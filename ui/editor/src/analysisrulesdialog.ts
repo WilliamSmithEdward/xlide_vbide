@@ -111,6 +111,30 @@ export function openAnalysisRulesDialog(
   // persists, and its notice reports the outcome; the next open re-reads the truth.
   const overrides = new Map<string, string>();
 
+  const SEVERITY_LABEL_KEYS: Readonly<Record<string, string>> = {
+    error: "ui.vbide.rules.severity.error",
+    warning: "ui.vbide.rules.severity.warning",
+    information: "ui.vbide.rules.severity.information",
+    hint: "ui.vbide.rules.severity.hint",
+    off: "ui.vbide.rules.severity.off",
+  };
+  const CATEGORY_LABEL_KEYS: Readonly<Record<string, string>> = {
+    syntax: "ui.vbide.rules.category.syntax",
+    declaration: "ui.vbide.rules.category.declaration",
+    "module-kind": "ui.vbide.rules.category.moduleKind",
+    "project-symbol": "ui.vbide.rules.category.projectSymbol",
+    semantic: "ui.vbide.rules.category.semantic",
+    style: "ui.vbide.rules.category.style",
+  };
+  const localizeSeverity = (severity: string): string => {
+    const key = SEVERITY_LABEL_KEYS[severity.toLowerCase()];
+    return key ? uiT(key) : severity;
+  };
+  const localizeCategory = (category: string): string => {
+    const key = CATEGORY_LABEL_KEYS[category.toLowerCase()];
+    return key ? uiT(key) : category;
+  };
+
   const rowFor = (rule: HostAnalysisRule): HTMLElement => {
     const row = document.createElement("div");
     row.className = "settings-row analysis-rule-row";
@@ -128,8 +152,8 @@ export function openAnalysisRulesDialog(
     description.className = "settings-description";
     description.textContent = uiT("ui.vbide.rules.ruleMeta", {
       code: rule.code,
-      category: rule.category,
-      severity: rule.defaultSeverity,
+      category: localizeCategory(rule.category),
+      severity: localizeSeverity(rule.defaultSeverity),
     });
 
     text.append(label, description);
@@ -210,7 +234,9 @@ export function openAnalysisRulesDialog(
         wanted.length === 0 ||
         rule.code.toLowerCase().includes(wanted) ||
         rule.title.toLowerCase().includes(wanted) ||
-        rule.category.toLowerCase().includes(wanted)
+        rule.category.toLowerCase().includes(wanted) ||
+        localizeCategory(rule.category).toLowerCase().includes(wanted) ||
+        localizeSeverity(rule.defaultSeverity).toLowerCase().includes(wanted)
       );
     });
 
@@ -244,7 +270,7 @@ export function openAnalysisRulesDialog(
         category = rule.category;
         const heading = document.createElement("div");
         heading.className = "analysis-rules-category";
-        heading.textContent = category;
+        heading.textContent = localizeCategory(category);
         fragment.appendChild(heading);
       }
 

@@ -180,11 +180,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
         }
     }
 
-    /// <summary>Starts a repeating timer, or changes its interval.</summary>
+    private uint _pollInterval;
+
+    /// <summary>Starts a repeating timer, or changes its interval when it differs.</summary>
     public void StartPollTimer(uint milliseconds)
     {
-        if (_handle != 0)
+        if (_handle != 0 && _pollInterval != milliseconds)
         {
+            _pollInterval = milliseconds;
             Win32.SetTimer(_handle, PollTimerId, milliseconds, 0);
         }
     }
@@ -192,6 +195,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     /// <summary>Stops the repeating timer.</summary>
     public void StopPollTimer()
     {
+        _pollInterval = 0;
+
         if (_handle != 0)
         {
             Win32.KillTimer(_handle, PollTimerId);

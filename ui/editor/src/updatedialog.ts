@@ -58,7 +58,7 @@ const IDLE: UpdateState = {
   installed: "",
   developmentBuild: false,
   loadedFrom: null,
-  host: "Excel",
+  host: "Office",
   feed: "",
   checkedAt: null,
   manual: false,

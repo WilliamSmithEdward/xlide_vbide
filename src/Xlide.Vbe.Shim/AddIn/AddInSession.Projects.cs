@@ -1571,15 +1571,22 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (
-            string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase)
-            && Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } processDir
-        )
+        if (Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } processDir)
         {
-            AddDir(Path.Combine(processDir, "STARTUP"));
+            if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(processDir, "XLSTART"));
+            }
+
+            else if (string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(processDir, "STARTUP"));
+            }
         }
 
-        if (HostApp.Name is "excel" or "word" or "visio")
+        var queriedHost = HostApp.Name is not ("excel" or "word" or "visio");
+
+        if (!queriedHost)
         {
             try
             {
@@ -1587,6 +1594,8 @@ internal sealed partial class AddInSession
 
                 if (host is not null)
                 {
+                    queriedHost = true;
+
                     if (string.Equals(HostApp.Name, "visio", StringComparison.OrdinalIgnoreCase))
                     {
                         var raw = host.GetString("StartupPaths");
@@ -1614,13 +1623,19 @@ internal sealed partial class AddInSession
 
             catch
             {
-                // Keep static fallback directories and retry after the TTL elapses.
+                // Keep static fallback directories and retry on the next refresh instead of freezing a 30s TTL.
             }
         }
 
-        _startupDirectories = [.. dirs];
-        _startupDirectoriesRefreshedAtMs = now;
-        return _startupDirectories;
+        var resolved = dirs.ToArray();
+
+        if (queriedHost)
+        {
+            _startupDirectories = resolved;
+            _startupDirectoriesRefreshedAtMs = now;
+        }
+
+        return resolved;
     }
 
     private void PublishProjects()

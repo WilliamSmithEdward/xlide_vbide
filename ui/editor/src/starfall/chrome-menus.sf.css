@@ -344,11 +344,8 @@
   /* The About dialog. Same card as settings, so the surface has one kind of modal rather than a
   collection of them. */
 
-  /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
-  remove confirm at 95 can stand over any of them. */
-  #help-backdrop {
-    z-index: $z.dialog;
-  }
+  /* The scaffold rides .modal-backdrop / .modal-card (z-index: $z.dialog by default;
+  alertdialog confirmations use the confirm variant at $z.modal so they stand over dialogs). */
 
   #help-card {
     /* Wide enough for an install path on one line. The paths this shows are real ones out of a
@@ -459,11 +456,8 @@
     background: $color.toolbar-hover;
   }
 
-  /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
+  /* Support xlide. Shares the About card's frame (same width, same head, same copy button) because
   it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
-  #sponsor-backdrop {
-    z-index: $z.dialog;
-  }
 
   #sponsor-card {
     width: 460px;

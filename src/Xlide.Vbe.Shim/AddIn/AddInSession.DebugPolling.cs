@@ -169,7 +169,7 @@ internal sealed partial class AddInSession
             if (_designerRunStanding is { } standing)
             {
                 var targetExecuting = ProjectModeOf(standing.ProjectId) != DesignMode;
-                var runningFormVisible = DialogWatch.RunningFormHandle(null) != 0;
+                var runningFormVisible = DialogWatch.HasAnyRunningForm();
                 var action = DesignerRunGuard.EvaluateDesignerRunStanding(
                     targetExecuting,
                     runningFormVisible,
@@ -190,6 +190,8 @@ internal sealed partial class AddInSession
                 {
                     _designerRunStanding = null;
                     FormDesignService.StandingForRun = null;
+                    _lastExecutionLaunchAt = 0;
+                    FormDesignService.LastExecutionLaunchAt = 0;
 
                     try
                     {
@@ -198,8 +200,8 @@ internal sealed partial class AddInSession
                         if (ranForm is not null)
                         {
                             // The service directly, not the guarded put-down: this IS the end of
-                            // the exception, and the field it guards on was cleared a line ago.
-                            FormDesignService.KeepDesignerDown(ranForm);
+                            // the exception, and the guard fields were cleared above.
+                            FormDesignService.KeepDesignerDown(ranForm, force: true);
                             Log.Info($"run form: {standing.Module}'s designer put back down");
                         }
                     }
@@ -213,9 +215,10 @@ internal sealed partial class AddInSession
                 }
             }
 
-            if (_deferredDesignerMarkup.Count > 0 && !IsDesignerAccessBlocked())
+            if ((_deferredDesignerMarkup.Count > 0 || _deferredPublishProperties) && !IsDesignerAccessBlocked())
             {
                 FlushDeferredDesignerMarkup();
+                FlushDeferredProperties();
                 UpdatePolling();
             }
 
@@ -422,8 +425,11 @@ internal sealed partial class AddInSession
              * a Type or an Enum is not something the line can say - and this runs on every poll.
              */
             var stopKey = name is null ? ((string? ProjectId, string Module, int Line)?)null : (stoppedIn, name, line);
+            var preStepBaseline = _viewingCallStackFrame > 0
+                ? (_lastCallStackJumpTarget ?? _topBreakStop)
+                : _topBreakStop;
             var stepLanded = _pendingDebugStep
-                && (!SameStop(stopKey, _topBreakStop) || Environment.TickCount64 - _pendingDebugStepAt >= 120);
+                && (!SameStop(stopKey, preStepBaseline) || Environment.TickCount64 - _pendingDebugStepAt >= 120);
 
             if (!_inBreak || stepLanded)
             {
@@ -763,7 +769,10 @@ internal sealed partial class AddInSession
             || _deferredDebugCommand is not null
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
-            : _pollsRemaining > 0 || _designerRunStanding is not null || _deferredDesignerMarkup.Count > 0
+            : _pollsRemaining > 0
+                || _designerRunStanding is not null
+                || _deferredDesignerMarkup.Count > 0
+                || _deferredPublishProperties
                 ? DebugPollMilliseconds
                 : _watchingImmediate && _frameVisible
                     ? ImmediatePollMilliseconds
@@ -1072,8 +1081,7 @@ internal sealed partial class AddInSession
             _resyncPanePolls == 0
             && _pollsRemaining == 0
             && !_watchingEmpty
-            && _designerRunStanding is null
-            && _deferredDesignerMarkup.Count == 0
+            && _designerRunStanding is null && _deferredDesignerMarkup.Count == 0 && !_deferredPublishProperties
         )
         {
             if (_watchingImmediate && !_nativeImmediateOpen && !_nativeVbeMode)
@@ -1541,8 +1549,11 @@ internal sealed partial class AddInSession
         else
         {
             // When leaving fullChain while inspecting a caller frame, move VBE7's ActiveCodePane
-            // back to frame 0 first so subsequent polls do not mistake the caller line for a new stop.
-            if (_viewingCallStackFrame > 0)
+            // back to frame 0 first and sync XLIDE's surface immediately so subsequent polls do
+            // not mistake the caller line for a new stop.
+            var wasViewingCaller = _viewingCallStackFrame > 0;
+
+            if (wasViewingCaller)
             {
                 _selectingCallStackFrame = true;
 
@@ -1565,6 +1576,20 @@ internal sealed partial class AddInSession
             _viewingCallStackFrame = 0;
             _lastCallStackStopKey = stop;
             PublishCurrentCallStackFrame(stop.ProjectId, stop.Module, stop.Line, null);
+
+            if (wasViewingCaller && _editorSurface is { } surface)
+            {
+                if (
+                    !string.Equals(stop.Module, surface.Module, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(stop.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    ShowModuleInSurface(stop.Module, stop.ProjectId);
+                }
+
+                surface.ShowCurrentLine(stop.Line);
+                surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), stop.Line, 1, stop.Line, 1);
+            }
         }
     }
 
@@ -1664,15 +1689,20 @@ internal sealed partial class AddInSession
 
         for (var i = 0; i < rawFrames.Length; i++)
         {
-            var parsed = CallStackFrameParser.Parse(rawFrames[i], i, i == 0 ? line : null);
+            var raw = rawFrames[i];
+            var parsed = CallStackFrameParser.Parse(raw, i, null);
 
             if (parsed is null)
             {
                 continue;
             }
 
+            var matchesTopModule = i == 0
+                && !string.IsNullOrEmpty(parsed.Module)
+                && string.Equals(parsed.Module, module, StringComparison.OrdinalIgnoreCase);
+            var frameLine = matchesTopModule ? line : parsed.Line;
             var isEphemeral = !string.IsNullOrEmpty(parsed.Module) && IsEphemeralComponent(parsed.Module);
-            var displayProject = i == 0 && !string.IsNullOrEmpty(topDisplay)
+            var displayProject = matchesTopModule && !string.IsNullOrEmpty(topDisplay)
                 ? topDisplay
                 : ResolveUniqueDisplayForVbaProjectName(parsed.Project) ?? parsed.Project;
 
@@ -1682,7 +1712,7 @@ internal sealed partial class AddInSession
                     displayProject,
                     parsed.Module,
                     parsed.Procedure,
-                    parsed.Line,
+                    frameLine,
                     parsed.Raw,
                     parsed.IsNavigable && !isEphemeral
                 )
@@ -1742,13 +1772,14 @@ internal sealed partial class AddInSession
                 }
 
                 bool jumped;
+                string[]? latestFrames;
                 _selectingCallStackFrame = true;
 
                 try
                 {
                     using (HoldCodePanes())
                     {
-                        jumped = CallStackReader.SelectAndShowFrame(_editor, chosen.Index, out _);
+                        jumped = CallStackReader.SelectAndShowFrame(_editor, chosen.Index, out latestFrames);
                     }
                 }
 
@@ -1759,6 +1790,52 @@ internal sealed partial class AddInSession
 
                 if (!jumped)
                 {
+                    if (latestFrames is { Length: > 0 } && _topBreakStop is { } currentStop)
+                    {
+                        var topDisplay = DisplayFromProjectId(currentStop.ProjectId);
+                        _callStackFrames.Clear();
+
+                        for (var i = 0; i < latestFrames.Length; i++)
+                        {
+                            var parsed = CallStackFrameParser.Parse(latestFrames[i], i, null);
+
+                            if (parsed is null)
+                            {
+                                continue;
+                            }
+
+                            var matchesTop = i == 0
+                                && string.Equals(parsed.Module, currentStop.Module, StringComparison.OrdinalIgnoreCase);
+                            var isEphemeral = !string.IsNullOrEmpty(parsed.Module)
+                                && IsEphemeralComponent(parsed.Module);
+                            var displayProj = matchesTop && !string.IsNullOrEmpty(topDisplay)
+                                ? topDisplay
+                                : ResolveUniqueDisplayForVbaProjectName(parsed.Project) ?? parsed.Project;
+
+                            _callStackFrames.Add(
+                                new SurfaceCallStackFrame(
+                                    parsed.Index,
+                                    displayProj,
+                                    parsed.Module,
+                                    parsed.Procedure,
+                                    matchesTop ? currentStop.Line : parsed.Line,
+                                    parsed.Raw,
+                                    parsed.IsNavigable && !isEphemeral
+                                )
+                            );
+                        }
+
+                        if (_callStackFrames.Count > 0)
+                        {
+                            surface.ShowCallStack(
+                                stopped: true,
+                                [.. _callStackFrames],
+                                activeIndex: Math.Clamp(_viewingCallStackFrame, 0, _callStackFrames.Count - 1),
+                                fullChain: true
+                            );
+                        }
+                    }
+
                     return;
                 }
 

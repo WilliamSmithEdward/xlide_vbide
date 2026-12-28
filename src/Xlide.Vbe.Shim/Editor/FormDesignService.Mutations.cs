@@ -97,44 +97,45 @@ internal static partial class FormDesignService
             );
         }
 
-        using var designer = component.GetObject("Designer");
-
-        if (designer is null)
-        {
-            return new ApplyOutcome(false, [], [], 0, $"{module} has no designer", [], false);
-        }
-
-        // Identity and containment only: the diff matches by NAME and writes the document's own
-        // property lines, so reading what the form currently holds for each of them would be a
-        // walk whose answer the apply is about to overwrite.
-        var walked = new List<DesignRow>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        Walk(
-            designer,
-            null,
-            string.Empty,
-            walked,
-            seen,
-            0,
-            new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true)
-        );
-        var current = walked
-            .Select(row => row.Spec)
-            .ToList();
-
-        var currentByName = current.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
-
         var added = new List<string>();
         var removed = new List<string>();
         var removedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var setCount = 0;
         var notes = new List<string>();
-
-        var wantedByName = wanted.Controls.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
         var controlsByName = new Dictionary<string, DispatchObject>(StringComparer.OrdinalIgnoreCase);
+        DispatchObject? designer = null;
+        ApplyOutcome outcome;
 
         try
         {
+            designer = OpenDesigner(component);
+
+            if (designer is null)
+            {
+                return new ApplyOutcome(false, [], [], 0, $"{module} has no designer", [], false);
+            }
+
+            // Identity and containment only: the diff matches by NAME and writes the document's own
+            // property lines, so reading what the form currently holds for each of them would be a
+            // walk whose answer the apply is about to overwrite.
+            var walked = new List<DesignRow>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Walk(
+                designer,
+                null,
+                string.Empty,
+                walked,
+                seen,
+                0,
+                new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true)
+            );
+            var current = walked
+                .Select(row => row.Spec)
+                .ToList();
+
+            var currentByName = current.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
+            var wantedByName = wanted.Controls.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
+
             // The form's own header and properties first: caption, size, property lines.
             if (wanted.Caption is { } formCaption)
             {
@@ -441,6 +442,9 @@ internal static partial class FormDesignService
                     setCount++;
                 }
             }
+
+            Log.Info($"designer: markup applied to {module}: +{added.Count} -{removed.Count} set {setCount}");
+            outcome = new ApplyOutcome(true, [.. added], [.. removed], setCount, null, [.. notes], false);
         }
 
         catch (Exception ex)
@@ -449,8 +453,7 @@ internal static partial class FormDesignService
             // three separate investigations looking for a COM refusal that was never there
             // (2026-08-17): what it actually says is which property, and which control.
             Log.Warn($"designer: apply to {module} stopped partway " + $"({ex.GetType().Name}: {ex.Message.Trim()})");
-            KeepDesignerDown(component);
-            return new ApplyOutcome(
+            outcome = new ApplyOutcome(
                 false,
                 [.. added],
                 [.. removed],
@@ -467,11 +470,19 @@ internal static partial class FormDesignService
             {
                 held.Dispose();
             }
+
+            controlsByName.Clear();
+            designer?.Dispose();
+
+            if (added.Count > 0 || removed.Count > 0 || setCount > 0)
+            {
+                InvalidateControlMembers(module);
+            }
+
+            KeepDesignerDown(component);
         }
 
-        Log.Info($"designer: markup applied to {module}: +{added.Count} -{removed.Count} set {setCount}");
-        KeepDesignerDown(component);
-        return new ApplyOutcome(true, [.. added], [.. removed], setCount, null, [.. notes], false);
+        return outcome;
     }
 
     /// <summary>Parents compare with the form's own name standing for "no parent", so a
@@ -686,15 +697,17 @@ internal static partial class FormDesignService
             return (null, null, "Cannot apply form changes while the project or a UserForm is running.");
         }
 
-        using var designer = component.GetObject("Designer");
-
-        if (designer is null)
-        {
-            return (null, null, $"{module} has no designer to measure");
-        }
+        DispatchObject? designer = null;
 
         try
         {
+            designer = OpenDesigner(component);
+
+            if (designer is null)
+            {
+                return (null, null, $"{module} has no designer to measure");
+            }
+
             using var found = FindControlNamed(designer, control, 0);
 
             if (found is null)
@@ -767,6 +780,8 @@ internal static partial class FormDesignService
 
         finally
         {
+            designer?.Dispose();
+
             try
             {
                 KeepDesignerDown(component);

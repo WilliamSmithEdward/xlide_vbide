@@ -81,6 +81,7 @@ export {
   ComponentKind,
   componentOrder,
   isPersonalWorkbook,
+  kindFolderLabelKey,
   kindFolderName,
   moduleOrder,
   orderExplorerProjects,
@@ -432,6 +433,8 @@ export class Explorer {
           }
         }
       }
+    } else if (!hasNonStartup) {
+      this.firstNonStartupExpanded = false;
     } else if (!this.firstNonStartupExpanded && hasNonStartup) {
       // Transitioned from startup-only projects to having a normal workbook open (#566):
       // expand the first unlocked non-startup workbook and auto-collapse startup projects under pinToBottom.

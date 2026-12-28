@@ -7,7 +7,7 @@ most of the value is in probes that drive the real thing rather than tests of th
 
 ## The four kinds, and when each is right
 
-**Unit tests** (`tests/`, 675 of them, none need Excel). Pure logic with a real answer: the split
+**Unit tests** (`tests/`, 1,100+ of them, none need Excel). Pure logic with a real answer: the split
 tree's arithmetic, the lexer against its corpus, registration plans, pixel maths. Fast enough to
 run on every gate. If a thing can be a unit test it should be, and if it cannot, that is usually a
 sign the logic is tangled with the host and worth extracting.
@@ -204,8 +204,8 @@ to its starting value is a far better detector than a heap figure nobody can int
 
 ```powershell
 tools\verify.ps1                  # the headless gate, under a minute
-tools\verify.ps1 -Live            # plus the live suites; launches its own Excel, twice
-tools\verify.ps1 -Deep            # the pre-release tier: two more Excel sessions on top of -Live
+tools\verify.ps1 -Live            # plus the live suites across Access, Word, and Excel fixtures
+tools\verify.ps1 -Deep            # the pre-release tier: four additional deep tiers on top of -Live
 tools\dev.ps1 -KeepOpen -Configuration Debug   # a session to run a single probe against by hand
 ```
 
@@ -213,8 +213,10 @@ The gate waits for the session to be healthy before probing rather than sleeping
 that has only just launched is still seeding, and a probe asserting a healthy session then fails on
 the truth that it is not healthy YET, which is a real answer to the wrong question.
 
-Debug builds only for anything using the xlide api. Release has none of it, and the gate verifies
-that by inspecting the built binary rather than trusting the compiler flag.
+Debug builds open the local xlide api by default; Release builds carry the same routes behind
+`api.enabled` (off by default) and strip all unauthenticated DevTools flags while passing
+`--disable-features=AutofillAiWalletPrivatePasses`. The gate verifies the built Release binary
+directly rather than trusting the compiler flag.
 
 ### The 32-bit shim, which no Office on this machine can load
 
@@ -247,8 +249,8 @@ The editor inside a 32-bit Office is the Office hosts workflow's question
 (`.github/workflows/office.yml`). A hosted runner is the one machine that can hold a 32-bit Office
 beside this product's development, so each of its two jobs installs an Excel of one width, and
 `Test-OfficeHost.ps1` loads the Debug shim of that width into it and runs the suites that depend
-on the width of a pointer. The 64-bit job is the control. CI calls the 32-bit job alone with the two quick suites,
-and `CI passed` waits on it; started by hand (`gh workflow run office.yml --ref <branch>`) the
+on the width of a pointer. The 64-bit job is the control. Release builds (`publish.yml`) call the
+32-bit job with the quick suites; started by hand (`gh workflow run office.yml --ref <branch>`) the
 workflow runs both widths and every suite. It rests on a download from Microsoft that sometimes
 fails, and a job that failed for that reason is run again. See
 [driving-excel.md](driving-excel.md), section 3d.

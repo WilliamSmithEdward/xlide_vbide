@@ -428,7 +428,6 @@
   #changes-full-backdrop {
     align-items: center;
     padding: 0;
-    z-index: $z.dialog;
   }
 
   #changes-full-card {

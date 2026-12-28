@@ -60,7 +60,7 @@ internal sealed partial class AddInSession
 
         try
         {
-            designer = component.GetObject("Designer");
+            designer = FormDesignService.OpenDesigner(component);
 
             if (designer is null)
             {
@@ -199,7 +199,10 @@ internal sealed partial class AddInSession
         // operation by construction, its own JSON.
         var outcome = FormDesignService.ApplyMarkup(component, module, body);
 
-        if (!outcome.ParseFailed)
+        if (
+            !outcome.ParseFailed
+            && (outcome.Ok || outcome.Added.Count > 0 || outcome.Removed.Count > 0 || outcome.Set > 0)
+        )
         {
             RefreshDesignerTabFor(module, projectId);
         }

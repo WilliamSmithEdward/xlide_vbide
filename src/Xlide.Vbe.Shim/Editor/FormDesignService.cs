@@ -82,16 +82,18 @@ internal static partial class FormDesignService
             return null;
         }
 
-        using var designer = component.GetObject("Designer");
-
-        if (designer is null)
-        {
-            reason = $"{module} has no designer";
-            return null;
-        }
+        DispatchObject? designer = null;
 
         try
         {
+            designer = OpenDesigner(component);
+
+            if (designer is null)
+            {
+                reason = $"{module} has no designer";
+                return null;
+            }
+
             var rows = new List<DesignRow>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -163,6 +165,8 @@ internal static partial class FormDesignService
 
         finally
         {
+            designer?.Dispose();
+
             try
             {
                 KeepDesignerDown(component);
@@ -333,9 +337,58 @@ internal static partial class FormDesignService
     /// the list, an empty one included (xlide_vscode#26), so folding "read it, empty" into
     /// null hid every unknown-member finding on a control-less form.
     /// </summary>
-    public static Xlide.Vbe.Core.Engine.EngineImplicitMember[]? ControlMembers(DispatchObject component)
+    private static readonly Lock ControlMembersCacheGate = new();
+    private static readonly Dictionary<string, Xlide.Vbe.Core.Engine.EngineImplicitMember[]> ControlMembersCache = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    internal static void InvalidateControlMembers(string? moduleName = null)
     {
-        if (component.GetInt32("Type") != 3 || IsDesignerAccessBlocked(component))
+        lock (ControlMembersCacheGate)
+        {
+            if (string.IsNullOrEmpty(moduleName))
+            {
+                ControlMembersCache.Clear();
+                return;
+            }
+
+            var suffix = $"\0{moduleName}";
+            var keys = ControlMembersCache.Keys
+                .Where(k => k.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            foreach (var key in keys)
+            {
+                ControlMembersCache.Remove(key);
+            }
+        }
+    }
+
+    public static Xlide.Vbe.Core.Engine.EngineImplicitMember[]? ControlMembers(
+        DispatchObject component,
+        string? projectId = null
+    )
+    {
+        if (component.GetInt32("Type") != 3)
+        {
+            return null;
+        }
+
+        var moduleName = TryText(component, "Name");
+        var cacheKey = moduleName is { Length: > 0 } ? $"{projectId ?? string.Empty}\0{moduleName}" : null;
+
+        if (cacheKey is not null)
+        {
+            lock (ControlMembersCacheGate)
+            {
+                if (ControlMembersCache.TryGetValue(cacheKey, out var cached))
+                {
+                    return cached;
+                }
+            }
+        }
+
+        if (IsDesignerAccessBlocked(component))
         {
             return null;
         }
@@ -356,9 +409,13 @@ internal static partial class FormDesignService
          * nothing, so the form simply contributes no implicit members and every other module
          * in the project analyses as it always did.
          */
+        DispatchObject? designer = null;
+        var touchedDesigner = false;
+
         try
         {
-            using var designer = component.GetObject("Designer");
+            touchedDesigner = true;
+            designer = component.GetObject("Designer");
 
             if (designer is null)
             {
@@ -381,14 +438,7 @@ internal static partial class FormDesignService
                 new WalkContext(null, default, IdentityOnly: true, IncludeTabs: false)
             );
 
-            // Unconditionally: the walk touched the Designer, which materialises its window
-            // whether or not any control was found, and an empty form's designer goes back down
-            // the same as a full one. (This sat after an early return for the empty case until
-            // 2026-08-19, so a control-less form left its designer standing - and a save while
-            // one stands restores it on open, per the note below.)
-            KeepDesignerDown(component);
-
-            return
+            Xlide.Vbe.Core.Engine.EngineImplicitMember[] result =
             [
                 .. rows.Select(
                     row => new Xlide.Vbe.Core.Engine.EngineImplicitMember(
@@ -397,28 +447,45 @@ internal static partial class FormDesignService
                     )
                 )
             ];
+
+            if (cacheKey is not null)
+            {
+                lock (ControlMembersCacheGate)
+                {
+                    ControlMembersCache[cacheKey] = result;
+                }
+            }
+
+            return result;
         }
 
         catch (Exception ex)
         {
             Diagnostics.Log.Warn(
-                $"seed: {TryText(component, "Name")}'s designer would not answer, "
+                $"seed: {moduleName}'s designer would not answer, "
                     + $"so it vouches for no controls ({ex.Message.Trim()})"
             );
-
-            // The walk may have stirred the window before it failed, and a workbook saved while
-            // a designer stands restores it on open - so it goes back down on this path too.
-            try
-            {
-                KeepDesignerDown(component);
-            }
-
-            catch (Exception putting)
-            {
-                Diagnostics.Log.Warn($"seed: and its designer could not be put back down ({putting.GetType().Name})");
-            }
-
             return null;
+        }
+
+        finally
+        {
+            designer?.Dispose();
+
+            if (touchedDesigner)
+            {
+                try
+                {
+                    KeepDesignerDown(component);
+                }
+
+                catch (Exception putting)
+                {
+                    Diagnostics.Log.Warn(
+                        $"seed: and its designer could not be put back down ({putting.GetType().Name})"
+                    );
+                }
+            }
         }
     }
 
@@ -460,17 +527,18 @@ internal static partial class FormDesignService
     /// <summary>
     /// Centralized run-mode guard for all <c>VBComponent.Designer</c> and <c>DesignerWindow</c>
     /// access across the shim (#563, #565). Checks all open projects (failing closed on COM busy),
-    /// visible runtime <c>ThunderDFrame</c> windows, <see cref="StandingForRun"/>, and post-launch
-    /// grace.
+    /// any runtime <c>ThunderDFrame</c> window (including hidden modeless forms),
+    /// <see cref="StandingForRun"/>, and post-launch grace.
     /// </summary>
     internal static bool IsDesignerAccessBlocked(DispatchObject? component = null, bool ignoreRecentLaunch = false) =>
         Core.Editor.DesignerRunGuard.ShouldBlockDesignerAccess(
             anyProjectExecuting: component is not null && AnyProjectExecutingOrBusy(component),
-            runningFormVisible: DialogWatch.RunningFormHandle(null) != 0,
+            runningFormVisible: DialogWatch.HasAnyRunningForm(),
             designerRunStanding: StandingForRun is { Length: > 0 },
             nowMs: Environment.TickCount64,
             lastExecutionLaunchMs: LastExecutionLaunchAt,
-            ignoreRecentLaunch: ignoreRecentLaunch
+            ignoreRecentLaunch: ignoreRecentLaunch,
+            lastRunningFormSeenMs: DialogWatch.LastRunningFormSeenAt
         );
 
     /// <summary>
@@ -522,7 +590,82 @@ internal static partial class FormDesignService
         }
     }
 
-    internal static void KeepDesignerDown(DispatchObject component)
+    /// <summary>
+    /// Returns the live MSForms designer for a UserForm component, materialising it through
+    /// <c>DesignerWindow</c> when VBE tore down the hidden designer window during a prior run
+    /// (activating the component's owning <c>VBProject</c> first if VBE switched active projects
+    /// when a modeless form returned focus to another workbook). Callers must pair this with
+    /// <see cref="KeepDesignerDown"/> in <c>finally</c>.
+    /// </summary>
+    internal static DispatchObject? OpenDesigner(DispatchObject component)
+    {
+        var designer = component.GetObject("Designer");
+
+        if (designer is not null)
+        {
+            return designer;
+        }
+
+        if (component.GetInt32("Type") != 3 || IsDesignerAccessBlocked(component))
+        {
+            return null;
+        }
+
+        var name = TryText(component, "Name") ?? "?";
+
+        try
+        {
+            using var window = component.CallObject("DesignerWindow");
+
+            if (window is not null)
+            {
+                if (!window.GetBool("Visible"))
+                {
+                    window.SetBool("Visible", true);
+                }
+
+                return component.GetObject("Designer");
+            }
+
+            // VBE7 answers Nothing from DesignerWindow() when HasOpenDesigner is false and the
+            // component's owning project is not VBE.ActiveVBProject (for example after a modeless
+            // form closes and returns focus to Excel on a different workbook).
+            using var collection = component.GetObject("Collection");
+            using var ownerProject = collection?.GetObject("Parent");
+            using var vbe = ownerProject?.GetObject("VBE");
+
+            if (vbe is not null && ownerProject is not null)
+            {
+                vbe.SetObject("ActiveVBProject", ownerProject);
+
+                using var retriedWindow = component.CallObject("DesignerWindow");
+
+                if (retriedWindow is not null)
+                {
+                    if (!retriedWindow.GetBool("Visible"))
+                    {
+                        retriedWindow.SetBool("Visible", true);
+                    }
+
+                    designer = component.GetObject("Designer");
+                    Log.Verbose(
+                        $"designer: OpenDesigner({name}) activated owning project to reopen designer -> {(designer is not null ? "ok" : "null")}"
+                    );
+                    return designer;
+                }
+            }
+
+            return null;
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"designer: OpenDesigner({name}) failed: {ex.GetType().Name}: {ex.Message.Trim()}");
+            return null;
+        }
+    }
+
+    internal static void KeepDesignerDown(DispatchObject component, bool force = false)
     {
         var putting = TryText(component, "Name") ?? "?";
 
@@ -541,18 +684,19 @@ internal static partial class FormDesignService
             return;
         }
 
-        // NAMED, because "who put that window down" is the question every race here has raised and
-        // the trace could never answer: the hide arrives as a window event with no class and no
-        // owner, and a designer torn down mid-run looks exactly like one the editor closed itself.
-        if (StandingForRun is { Length: > 0 } held)
+        // Check HasOpenDesigner first so we never call DesignerWindow() on a form whose native
+        // designer window is not open (calling DesignerWindow materialises it and raises Toolbox).
+        if (!force)
         {
-            Log.Verbose($"designer: putting {putting} down (holding {held} up)");
+            var hasOpenDesigner = component.TryGetBool("HasOpenDesigner", out var isOpen) ? isOpen : (bool?)null;
+
+            if (hasOpenDesigner == false)
+            {
+                return;
+            }
         }
 
-        else
-        {
-            Log.Verbose($"designer: putting {putting} down");
-        }
+        var hidDesigner = false;
 
         try
         {
@@ -560,13 +704,29 @@ internal static partial class FormDesignService
 
             if (window is not null && window.GetBool("Visible"))
             {
+                if (StandingForRun is { Length: > 0 } held)
+                {
+                    Log.Verbose($"designer: putting {putting} down (holding {held} up)");
+                }
+
+                else
+                {
+                    Log.Verbose($"designer: putting {putting} down");
+                }
+
                 window.SetBool("Visible", false);
+                hidDesigner = true;
             }
         }
 
         catch
         {
             // A designer without a window has nothing to put down.
+        }
+
+        if (!hidDesigner && !force)
+        {
+            return;
         }
 
         try

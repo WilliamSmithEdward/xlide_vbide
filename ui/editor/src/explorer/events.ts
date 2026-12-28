@@ -271,6 +271,11 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
   });
 
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      handlers.focusEditor?.();
+      return;
+    }
     const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
     if (!row || !root.contains(row)) {
       return;

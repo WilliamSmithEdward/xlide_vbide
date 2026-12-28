@@ -491,4 +491,34 @@ public class ProductSettingsTests
         var emptyRoundTripped = ProductSettings.Parse(new ProductSettings { HiddenPaneBadges = [] }.ToJson());
         Assert.Null(emptyRoundTripped.HiddenPaneBadges);
     }
+
+    [Theory]
+    [InlineData("keepOpen", "keepOpen")]
+    [InlineData("KEEPOPEN", "keepOpen")]
+    [InlineData("onEditorFollow", "onEditorFollow")]
+    [InlineData("ONEDITORFOLLOW", "onEditorFollow")]
+    [InlineData("always", "always")]
+    [InlineData("ALWAYS", "always")]
+    [InlineData("bogus", "keepOpen")]
+    [InlineData("", "keepOpen")]
+    public void ExplorerFolderAutoCollapseRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("keepOpen", ProductSettings.Default.ExplorerFolderAutoCollapse);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { ExplorerFolderAutoCollapse = input }.ToJson());
+        Assert.Equal(expected, roundTripped.ExplorerFolderAutoCollapse);
+    }
+
+    [Theory]
+    [InlineData("current", "current")]
+    [InlineData("CURRENT", "current")]
+    [InlineData("fullChain", "fullChain")]
+    [InlineData("FULLCHAIN", "fullChain")]
+    [InlineData("bogus", "current")]
+    [InlineData("", "current")]
+    public void CallStackModeRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("current", ProductSettings.Default.CallStackMode);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { CallStackMode = input }.ToJson());
+        Assert.Equal(expected, roundTripped.CallStackMode);
+    }
 }

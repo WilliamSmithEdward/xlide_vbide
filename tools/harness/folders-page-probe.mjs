@@ -123,6 +123,26 @@ const DRIVE = `(async () => {
   check('following the editor into a folded folder opens the folders above the module',
     rows().includes('module:Module1') && state().explorer.projects[0].folders.every((one) => one.expanded),
     rows().join(' '));
+
+  // onEditorFollow (#562): automatic editor follow collapses non-ancestor folders while manual
+  // folder clicks keep sibling folders open.
+  act('settings', { key: 'explorerFolderAutoCollapse', value: 'onEditorFollow' });
+  await waitFor('onEditorFollow', () => state().settings.explorerFolderAutoCollapse === 'onEditorFollow');
+  act('activate', { module: 'Module2' });
+  await waitFor('active', () => state().explorer.active === 'Module2');
+  check('onEditorFollow collapses non-ancestor folders when editor follows another module (#562)',
+    state().explorer.projects[0].folders.every((one) => !one.expanded),
+    JSON.stringify(state().explorer.projects[0].folders));
+  // Manually expanding Sales in onEditorFollow keeps Sales open when clicked directly
+  document.querySelector('[data-folder="Sales"]').click();
+  await sleep(50);
+  check('onEditorFollow allows manually expanding a folder without collapsing it',
+    state().explorer.projects[0].folders.find((one) => one.path === 'Sales')?.expanded === true,
+    JSON.stringify(state().explorer.projects[0].folders));
+  act('settings', { key: 'explorerFolderAutoCollapse', value: 'keepOpen' });
+  await waitFor('keepOpen', () => state().settings.explorerFolderAutoCollapse === 'keepOpen');
+  act('activate', { module: 'Module1' });
+  await waitFor('active', () => state().explorer.active === 'Module1');
   check('and the accordion unfolds the module there, under its folder',
     state().explorer.unfolded?.module === 'Module1' && rows().indexOf('proc:RecalculateSub') > rows().indexOf('module:Module1'),
     rows().join(' '));

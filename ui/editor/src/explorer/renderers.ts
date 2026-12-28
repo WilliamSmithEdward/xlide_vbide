@@ -643,15 +643,25 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
       if (project.locked) {
         continue;
       }
-      const matching = project.components.filter(
-        (c) =>
+      const matching = project.components.filter((c) => {
+        if (
           c.name.toLowerCase().includes(needle) ||
           (c.caption ?? "").toLowerCase().includes(needle) ||
-          (c.folder ?? "").toLowerCase().includes(needle) ||
-          (view === "folders" &&
-            !ctx.hasExplicitFolders(project) &&
-            kindFolderName(c.kind).toLowerCase().includes(needle)),
-      );
+          (c.folder ?? "").toLowerCase().includes(needle)
+        ) {
+          return true;
+        }
+        if (view === "folders" && !ctx.hasExplicitFolders(project)) {
+          const rawKindFolder = kindFolderName(c.kind);
+          const labelKey = kindFolderLabelKey(rawKindFolder);
+          const localizedKindFolder = labelKey ? uiT(labelKey) : rawKindFolder;
+          return (
+            rawKindFolder.toLowerCase().includes(needle) ||
+            localizedKindFolder.toLowerCase().includes(needle)
+          );
+        }
+        return false;
+      });
       const hasMatchingPq = ctx.pq.hasMatchingQueries(project.name, needle);
       if (matching.length === 0 && !hasMatchingPq) {
         continue;

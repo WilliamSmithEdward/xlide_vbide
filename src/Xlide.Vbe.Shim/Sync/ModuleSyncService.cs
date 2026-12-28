@@ -167,6 +167,7 @@ internal static class ModuleSyncService
             // the product's own - the same text the designer tab holds - so a file written here
             // and a document edited there are the same thing.
             string? design = null;
+            string? designReason = null;
 
             if (
                 string.Equals(kind, "userform", StringComparison.OrdinalIgnoreCase)
@@ -175,11 +176,12 @@ internal static class ModuleSyncService
             {
                 try
                 {
-                    design = FormDesignService.MarkupOf(component, name, out _, defaults);
+                    design = FormDesignService.MarkupOf(component, name, out designReason, defaults);
                 }
 
                 catch (Exception ex)
                 {
+                    designReason = ex.Message.Trim();
                     Log.Info($"sync: {name}'s design could not be projected ({ex.GetType().Name})");
                 }
 
@@ -189,7 +191,9 @@ internal static class ModuleSyncService
                 );
             }
 
-            modules.Add(new LiveModule(name, kind, FullSourceFor(component, cacheKey, name, kind, body), design));
+            modules.Add(
+                new LiveModule(name, kind, FullSourceFor(component, cacheKey, name, kind, body), design, designReason)
+            );
         }
 
         return modules;

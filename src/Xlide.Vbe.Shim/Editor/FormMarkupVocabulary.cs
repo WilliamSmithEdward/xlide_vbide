@@ -69,8 +69,39 @@ internal static class FormMarkupVocabulary
     public static FormMarkupKind[] Of(ControlDefaults defaults, PropertyTypes types, DispatchObject? form)
     {
         var kinds = new List<FormMarkupKind>();
+        FormMarkupProperty[] formProperties = [];
+        var pageKind = Describe(defaults, "Page");
+        var tabKind = Describe(defaults, "Tab");
 
-        if (FormProperties(types, form) is { Length: > 0 } formProperties)
+        if (form is not null && !FormDesignService.IsDesignerAccessBlocked(form))
+        {
+            DispatchObject? designer = null;
+
+            try
+            {
+                designer = form.GetObject("Designer");
+
+                if (designer is not null)
+                {
+                    formProperties = PropertiesOf(types, designer);
+                    pageKind = DescribeFromDesigner(pageKind, types, designer, "Page");
+                    tabKind = DescribeFromDesigner(tabKind, types, designer, "Tab");
+                }
+            }
+
+            catch (Exception)
+            {
+                // Leave bare vocabulary intact if the live designer refuses.
+            }
+
+            finally
+            {
+                designer?.Dispose();
+                FormDesignService.KeepDesignerDown(form);
+            }
+        }
+
+        if (formProperties.Length > 0)
         {
             kinds.Add(new FormMarkupKind("Form", null, true, formProperties, Descriptions["Form"]));
         }
@@ -84,36 +115,26 @@ internal static class FormMarkupVocabulary
         // instantiate bare - the same problem the Form has, with the same answer: describe one
         // that is standing on the live form. Without a form open they keep the empty vocabulary
         // the bare walk gives them, which is honest rather than invented.
-        kinds.Add(DescribedLive(defaults, types, form, "Page"));
-        kinds.Add(DescribedLive(defaults, types, form, "Tab"));
+        kinds.Add(pageKind);
+        kinds.Add(tabKind);
 
         return [.. kinds];
     }
 
     /// <summary>
     /// A kind with no coclass, described from one that is LIVE on the open form: a Page off the
-    /// first MultiPage, a Tab off the first TabStrip. Falls back to the bare description - which
-    /// for these two is empty - when no form is open or the form has none of them, because an
-    /// empty list is the truth and a written-down one would be a guess.
+    /// first MultiPage, a Tab off the first TabStrip.
     /// </summary>
-    private static FormMarkupKind DescribedLive(
-        ControlDefaults defaults,
+    private static FormMarkupKind DescribeFromDesigner(
+        FormMarkupKind bare,
         PropertyTypes types,
-        DispatchObject? form,
+        DispatchObject designer,
         string kind
     )
     {
-        var bare = Describe(defaults, kind);
-
-        if (form is null || FormDesignService.IsDesignerAccessBlocked(form))
-        {
-            return bare;
-        }
-
         try
         {
-            using var designer = form.GetObject("Designer");
-            using var live = designer is null ? null : FirstOfKind(designer, kind);
+            using var live = FirstOfKind(designer, kind);
 
             if (live is null)
             {
@@ -127,11 +148,6 @@ internal static class FormMarkupVocabulary
         catch (Exception)
         {
             return bare;
-        }
-
-        finally
-        {
-            FormDesignService.KeepDesignerDown(form);
         }
     }
 
@@ -206,39 +222,6 @@ internal static class FormMarkupVocabulary
     /// </summary>
     private static string[]? ValuesFor(string property) =>
         property.Equals("FontName", StringComparison.OrdinalIgnoreCase) ? [.. InstalledFonts.All] : null;
-
-    /// <summary>
-    /// The form's own properties, from the designer the panel reads and the component's Properties
-    /// bag beside it - the two slots a form-level write goes through, in that order, so what is
-    /// offered here is what an apply can land. Empty when no form is open, which is honest: the
-    /// document's Form line still completes its geometry from the grammar.
-    /// </summary>
-    private static FormMarkupProperty[] FormProperties(PropertyTypes types, DispatchObject? component)
-    {
-        if (component is null || FormDesignService.IsDesignerAccessBlocked(component))
-        {
-            return [];
-        }
-
-        try
-        {
-            using var designer = component.GetObject("Designer");
-
-            if (designer is null)
-            {
-                return [];
-            }
-
-            return PropertiesOf(types, designer);
-        }
-
-        finally
-        {
-            // Touching Designer materialises the designer window; every walk in this product
-            // puts it back down, and this one is no different.
-            FormDesignService.KeepDesignerDown(component);
-        }
-    }
 
     /// <summary>
     /// One live object's properties, shaped for the page: what it holds now, what its type library

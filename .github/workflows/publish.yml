@@ -172,6 +172,9 @@ jobs:
             foreach ($needle in '--remote-debugging-port', '--remote-allow-origins') {
               if ($text.Contains($needle)) { throw "$runtime carries an unauthenticated door: found '$needle'." }
             }
+            if (-not $text.Contains('--disable-features=AutofillAiWalletPrivatePasses')) {
+              throw "$runtime does not turn off AutofillAiWalletPrivatePasses: every surface would cost a failed Windows sign-in (#29)."
+            }
           }
           $installer = 'artifacts/xlide-setup.exe'
           if (-not (Test-Path $installer)) { throw "No installer at $installer." }

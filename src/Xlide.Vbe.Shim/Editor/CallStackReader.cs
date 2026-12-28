@@ -25,7 +25,8 @@ internal static unsafe partial class CallStackReader
     private const int HcbtActivate = 5;
     private const uint WmClose = 0x0010;
     private const uint WmCommand = 0x0111;
-    private const uint BmClick = 0x00F5;
+    private const uint DmGetDefId = 0x0400;
+    private const uint DcHasDefId = 0x534B;
     private const uint LbSetCurSel = 0x0186;
     private const uint LbGetText = 0x0189;
     private const uint LbGetTextLen = 0x018A;
@@ -35,12 +36,11 @@ internal static unsafe partial class CallStackReader
     private const int IdCancel = 2;
     private const int IdHelp = 9;
     private const int GwlStyle = -16;
+    private const long BsPushButton = 0x0000;
     private const long BsDefPushButton = 0x0001;
     private const long BsTypeMask = 0x000F;
     private const uint SwpNoSize = 0x0001;
-    private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
-    private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
     private const int CwUseDefault = unchecked((int)0x80000000);
     private const uint PmRemove = 0x0001;
@@ -49,6 +49,7 @@ internal static unsafe partial class CallStackReader
     private static nint s_cbtHook;
     private static nuint s_timerId;
     private static nint s_dialog;
+    private static nint s_dialogParent;
     private static int s_originalX;
     private static int s_originalY;
     private static long s_originalExStyle;
@@ -109,6 +110,7 @@ internal static unsafe partial class CallStackReader
     {
         public nint ListBox;
         public nint ShowButton;
+        public nint FallbackShowButton;
         public nint CancelButton;
     }
 
@@ -139,6 +141,7 @@ internal static unsafe partial class CallStackReader
 
         s_probing = true;
         s_dialog = 0;
+        s_dialogParent = 0;
         s_selectIndex = selectAndShowIndex;
         s_dismissPosted = false;
         s_dismissPostedAtMs = 0;
@@ -167,10 +170,28 @@ internal static unsafe partial class CallStackReader
                 return null;
             }
 
+            if (s_dismissPosted && (s_dialog == 0 || !Win32.IsWindow(s_dialog)))
+            {
+                s_completed = true;
+            }
+
+            // If VbeCommands.Execute returned without creating a dialog (for example Break Mode
+            // exited mid-command), bound the wait tightly rather than pumping for the full 800ms.
+            if (s_dialog == 0 && !s_completed)
+            {
+                s_deadlineMs = Math.Min(s_deadlineMs, Environment.TickCount64 + 120);
+            }
+
             // If VbeCommands.Execute posted the command instead of running the modal loop inline,
             // pump the host thread briefly so the dialog opens, gets read, and closes cleanly.
             while (!s_completed && !s_abortedNonCallStack && Environment.TickCount64 < s_deadlineMs)
             {
+                if (s_dismissPosted && (s_dialog == 0 || !Win32.IsWindow(s_dialog)))
+                {
+                    s_completed = true;
+                    break;
+                }
+
                 if (PeekMessageW(out var msg, 0, 0, 0, PmRemove))
                 {
                     TranslateMessage(in msg);
@@ -235,6 +256,7 @@ internal static unsafe partial class CallStackReader
             }
 
             s_dialog = 0;
+            s_dialogParent = 0;
             s_selectIndex = null;
             s_probing = false;
 
@@ -261,6 +283,7 @@ internal static unsafe partial class CallStackReader
                     if (create->Lpcs != null)
                     {
                         s_dialog = wParam;
+                        s_dialogParent = create->Lpcs->HwndParent;
                         s_originalX = create->Lpcs->X;
                         s_originalY = create->Lpcs->Y;
                         s_originalExStyle = create->Lpcs->DwExStyle;
@@ -366,8 +389,35 @@ internal static unsafe partial class CallStackReader
                     && s_originalY != CwUseDefault
                     && s_originalX > -16000
                     && s_originalY > -16000;
-                var flags = SwpNoSize | SwpNoZOrder | SwpFrameChanged | (validCoords ? 0u : SwpNoMove);
-                Win32.SetWindowPos(s_dialog, 0, s_originalX, s_originalY, 0, 0, flags);
+                var restoreX = s_originalX;
+                var restoreY = s_originalY;
+
+                if (!validCoords)
+                {
+                    // Never pass SWP_NOMOVE after parking at (-32000,-32000): compute a visible
+                    // position centered over the owner window (or a safe primary-monitor fallback)
+                    // so a non-Call-Stack modal dialog can never be stranded off-screen.
+                    restoreX = 200;
+                    restoreY = 200;
+
+                    Rect ownerRect;
+
+                    if (
+                        s_dialogParent != 0
+                        && Win32.IsWindow(s_dialogParent)
+                        && Win32.GetWindowRect(s_dialogParent, &ownerRect)
+                    )
+                    {
+                        Rect dlgRect;
+                        var hasDlgRect = Win32.GetWindowRect(s_dialog, &dlgRect);
+                        var dlgW = hasDlgRect ? Math.Max(0, dlgRect.Right - dlgRect.Left) : 0;
+                        var dlgH = hasDlgRect ? Math.Max(0, dlgRect.Bottom - dlgRect.Top) : 0;
+                        restoreX = ownerRect.Left + Math.Max(40, ((ownerRect.Right - ownerRect.Left) - dlgW) / 2);
+                        restoreY = ownerRect.Top + Math.Max(40, ((ownerRect.Bottom - ownerRect.Top) - dlgH) / 2);
+                    }
+                }
+
+                Win32.SetWindowPos(s_dialog, 0, restoreX, restoreY, 0, 0, SwpNoSize | SwpNoZOrder | SwpFrameChanged);
                 return;
             }
 
@@ -411,10 +461,33 @@ internal static unsafe partial class CallStackReader
                 var listId = Win32.GetDlgCtrlId(scan.ListBox);
                 _ = Win32.SendMessage(s_dialog, WmCommand, (listId & 0xFFFF) | (LbnSelChange << 16), scan.ListBox);
 
-                if (scan.ShowButton != 0 && Win32.IsWindowEnabled(scan.ShowButton))
+                var showBtn = scan.ShowButton;
+
+                if (showBtn == 0)
+                {
+                    var defResult = (uint)Win32.SendMessage(s_dialog, DmGetDefId, 0, 0);
+
+                    if ((defResult >> 16) == DcHasDefId)
+                    {
+                        var defId = (int)(defResult & 0xFFFF);
+
+                        if (defId != IdCancel && defId != IdHelp)
+                        {
+                            showBtn = GetDlgItem(s_dialog, defId);
+                        }
+                    }
+
+                    if (showBtn == 0)
+                    {
+                        showBtn = scan.FallbackShowButton;
+                    }
+                }
+
+                if (showBtn != 0 && Win32.IsWindowEnabled(showBtn))
                 {
                     s_showSucceeded = true;
-                    Win32.PostMessage(scan.ShowButton, BmClick, 0, 0);
+                    var showId = Win32.GetDlgCtrlId(showBtn);
+                    Win32.PostMessage(s_dialog, WmCommand, (nint)(showId & 0xFFFF), showBtn);
                     return;
                 }
 
@@ -424,7 +497,8 @@ internal static unsafe partial class CallStackReader
 
             if (scan.CancelButton != 0 && Win32.IsWindowEnabled(scan.CancelButton))
             {
-                Win32.PostMessage(scan.CancelButton, BmClick, 0, 0);
+                var cancelId = Win32.GetDlgCtrlId(scan.CancelButton);
+                Win32.PostMessage(s_dialog, WmCommand, (nint)(cancelId & 0xFFFF), scan.CancelButton);
             }
 
             else
@@ -481,10 +555,16 @@ internal static unsafe partial class CallStackReader
                 else if (scan->ShowButton == 0)
                 {
                     var style = (long)Win32.GetWindowLongPtr(child, GwlStyle);
+                    var btnType = style & BsTypeMask;
 
-                    if ((style & BsTypeMask) == BsDefPushButton)
+                    if (btnType == BsDefPushButton)
                     {
                         scan->ShowButton = child;
+                    }
+
+                    else if (btnType == BsPushButton && scan->FallbackShowButton == 0)
+                    {
+                        scan->FallbackShowButton = child;
                     }
                 }
             }
@@ -503,6 +583,9 @@ internal static unsafe partial class CallStackReader
 
     [LibraryImport("user32.dll")]
     private static partial nint GetFocus();
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetDlgItem(nint hDlg, int nIDDlgItem);
 
     [LibraryImport("user32.dll")]
     private static partial nint SetFocus(nint hWnd);

@@ -16,6 +16,19 @@ export interface CallStackFrame {
   navigable?: boolean;
 }
 
+const BIDI_EDGE_RE =
+  /^[\s\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+|[\s\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+$/g;
+
+function isBracketedNonBasic(trimmed: string): boolean {
+  return (
+    (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
+    (trimmed.startsWith("<") && trimmed.endsWith(">")) ||
+    (trimmed.startsWith("\uFF3B") && trimmed.endsWith("\uFF3D")) ||
+    (trimmed.startsWith("\uFF1C") && trimmed.endsWith("\uFF1E")) ||
+    (trimmed.startsWith("\u3010") && trimmed.endsWith("\u3011"))
+  );
+}
+
 /**
  * Parses a VBE context or stack-frame string such as `"VBAProject.Module1.Calculate"` or
  * `"Helper.DemoV110"` into structured fields.
@@ -24,14 +37,11 @@ export function parseCallStackFrame(
   raw: string,
   line: number | null = null,
 ): CallStackFrame | null {
-  const trimmed = raw.trim();
+  const trimmed = raw.replace(BIDI_EDGE_RE, "");
   if (!trimmed) {
     return null;
   }
-  if (
-    (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
-    (trimmed.startsWith("<") && trimmed.endsWith(">"))
-  ) {
+  if (isBracketedNonBasic(trimmed)) {
     return {
       project: null,
       module: "",
@@ -47,9 +57,9 @@ export function parseCallStackFrame(
     .filter(Boolean);
   if (parts.length >= 3) {
     return {
-      project: parts[0]!,
-      module: parts[1]!,
-      procedure: parts.slice(2).join("."),
+      project: parts.slice(0, -2).join("."),
+      module: parts[parts.length - 2]!,
+      procedure: parts[parts.length - 1]!,
       line,
       raw: trimmed,
       navigable: true,
@@ -67,11 +77,11 @@ export function parseCallStackFrame(
   }
   return {
     project: null,
-    module: parts[0]!,
-    procedure: "",
-    line,
+    module: "",
+    procedure: parts[0] ?? trimmed,
+    line: null,
     raw: trimmed,
-    navigable: true,
+    navigable: false,
   };
 }
 

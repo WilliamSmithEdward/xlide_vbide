@@ -7,7 +7,7 @@ Requested by u/CptBadAss2016 on Reddit
 
 ## Turning it on
 
-Open Settings (Tools > Options, or the wrench menu) and tick **Vim mode**. It takes effect at
+Open Settings (the Settings gear menu on the toolbar) and tick **Vim mode**. It takes effect at
 once in every open code tab, and the status bar starts with `-- NORMAL --`. Untick it and the
 caret, and every key, go back to how they were.
 

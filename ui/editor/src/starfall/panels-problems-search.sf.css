@@ -110,10 +110,6 @@
     color: $color.problems-info;
   }
 
-  #problems-filters[hidden] {
-    display: none;
-  }
-
   .row {
     display: flex;
     gap: 8px;
@@ -329,14 +325,11 @@
 
   /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
   are nearly the same shape read as a mistake rather than a family. */
-  #references-backdrop {
-    z-index: $z.dialog;
-  }
 
   #references-card {
     position: relative;
     width: 720px;
-    min-width: 360px;
+    min-width: min(360px, 100%);
     min-height: 220px;
     display: flex;
     flex-direction: column;

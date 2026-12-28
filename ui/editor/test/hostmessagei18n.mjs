@@ -990,4 +990,129 @@ assert.equal(
   localizeHostMessage("Closed Power Query code tab.", t),
   "ui.vbide.host.pq.closedCodeTab",
 );
+
+// Step 5 P0 regression guards: moduleNotInRef must NOT hijack unrelated SCM/Sync messages
+assert.equal(
+  localizeHostMessage("Mod1 is not in main; every line is live", t),
+  'ui.vbide.host.scm.notInRefEveryLineLive:{"module":"Mod1","ref":"main"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 is not in the project; every line is at main", t),
+  'ui.vbide.host.scm.notInProjectEveryLineAtRef:{"module":"Mod1","ref":"main"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Sheet1 is a document and is not in the project; a document cannot be re-added from its code alone.",
+    t,
+  ),
+  'ui.vbide.host.scm.cannotReaddKindFromCode:{"module":"Sheet1","kind":"document"}',
+);
+assert.equal(
+  localizeHostMessage("UserForm1: skipped, because the form itself is not in the project.", t),
+  'ui.vbide.host.sync.skippedMissingForm:{"module":"UserForm1"}',
+);
+assert.equal(
+  localizeHostMessage("UserForm1: skipped, because UserForm1.frx is not in the folder.", t),
+  'ui.vbide.host.sync.skippedMissingSidecar:{"module":"UserForm1","sidecar":"UserForm1.frx"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1.bas is not in the folder any more", t),
+  'ui.vbide.host.sync.fileNotInFolderAnymore:{"file":"Mod1.bas"}',
+);
+assert.equal(
+  localizeHostMessage("UserForm1.frm names UserForm1.frx, which is not in the folder", t),
+  'ui.vbide.host.sync.sidecarNotInFolder:{"file":"UserForm1.frm","sidecar":"UserForm1.frx"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 is not in main", t),
+  'ui.vbide.host.scm.moduleNotInRef:{"module":"Mod1","ref":"main"}',
+);
+
+// attrNotWritten precedes attrDocModule and recursively localizes refusals
+assert.equal(
+  localizeHostMessage(
+    "Annotations not written before saving: Sheet1 is a document module. The editor only takes attributes through an import, and a document module cannot be imported, so its annotations cannot be applied.",
+    t,
+  ),
+  'ui.vbide.host.attributes.notWritten:{"when":"ui.vbide.host.attributes.whenBeforeSaving","refusals":"ui.vbide.host.attributes.documentModuleRefused:{\\"module\\":\\"Sheet1\\"}"}',
+);
+
+// testAssertMissing / testAssertOutdated do not leak "- install it first" into {file}
+assert.equal(
+  localizeHostMessage(
+    "the XlideAssert module is not installed in Book1.xlsm - install it first (tests?action=install)",
+    t,
+  ),
+  'ui.vbide.host.tests.assertMissingInstallFirst:{"module":"XlideAssert","file":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "the XlideAssert module is out of date in Book1.xlsm - reinstall it first (tests?action=install)",
+    t,
+  ),
+  'ui.vbide.host.tests.assertOutdatedReinstallFirst:{"module":"XlideAssert","file":"Book1.xlsm"}',
+);
+
+// Exact-match casing/punctuation variants and Compile error (error N)
+assert.equal(
+  localizeHostMessage(
+    "The project is stopped in the debugger. Restoring now would reset it and lose the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and restore again.",
+    t,
+  ),
+  "ui.vbide.host.scm.debuggerBlockedRestore",
+);
+assert.equal(
+  localizeHostMessage("The project would not answer its components.", t),
+  "ui.vbide.host.tests.componentsUnreadable",
+);
+assert.equal(
+  localizeHostMessage("Compile error: Syntax error (error 35)", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.immediate.errorWithNumber:{\\"detail\\":\\"ui.vbide.host.vbe.syntaxError\\",\\"number\\":\\"35\\"}"}',
+);
+
+// Multi-host FolderLock + "another process" + Sync design omitted/skipped + Changes/Tests/SCM/Refs/Props
+assert.equal(
+  localizeHostMessage(
+    "Another Office instance is syncing this folder (another process). Wait for it to finish, or choose a different folder.",
+    t,
+  ),
+  'ui.vbide.host.sync.folderLocked:{"who":"ui.vbide.host.sync.anotherProcess"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "UserForm1: design omitted (Cannot read form design while the project or a UserForm is running.)",
+    t,
+  ),
+  'ui.vbide.host.sync.designOmitted:{"module":"UserForm1","reason":"ui.vbide.host.designer.cannotReadWhileRunning"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "UserForm1: design skipped (Cannot read form design while the project or a UserForm is running.)",
+    t,
+  ),
+  'ui.vbide.host.sync.designSkipped:{"module":"UserForm1","reason":"ui.vbide.host.designer.cannotReadWhileRunning"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "2 restored, 1 skipped, 0 already right, to round 3. The accept mark stays where it was: the modules listed below were not returned to it - settle them, then reject again",
+    t,
+  ),
+  'ui.vbide.host.changes.rejectMarkStays:{"summary":"ui.vbide.host.changes.restoreSummary:{\\"restored\\":\\"2\\",\\"skipped\\":\\"1\\",\\"right\\":\\"0\\",\\"boundary\\":\\"3\\"}"}',
+);
+assert.equal(
+  localizeHostMessage("VBA error 11 from VBAProject: Division by zero", t),
+  'ui.vbide.host.tests.vbaErrorFromSource:{"number":"11","source":"VBAProject","message":"ui.vbide.host.vbe.divisionByZero"}',
+);
+assert.equal(
+  localizeHostMessage("git did not finish in time and was stopped", t),
+  "ui.vbide.host.scm.gitTimedOut",
+);
+assert.equal(
+  localizeHostMessage("Set FastCombine=True on 'Book1.xlsm'.", t),
+  'ui.vbide.host.pq.setFastCombine:{"value":"True","workbook":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("Caption: Type mismatch", t),
+  'ui.vbide.host.properties.valueError:{"property":"Caption","error":"ui.vbide.host.vbe.typeMismatch"}',
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

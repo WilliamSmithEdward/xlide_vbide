@@ -24,6 +24,7 @@ import {
   onDidChangeUiLanguage,
   uiT,
 } from "./i18n.js";
+import { wireListKeyboardNav } from "./listnav.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import { TagSelect, type TagEntry } from "./tagselect.js";
 
@@ -37,6 +38,8 @@ export interface TestsPaneDeps {
   act(action: string, test?: string, file?: string, tags?: string, outcomes?: string): void;
   /** Open the test's module at its declaration line, in the file that holds it. */
   navigate(module: string, line: number, file: string): void;
+  /** Return focus to the active editor on Escape. */
+  focusEditor?(): void;
 }
 
 /** A module's identity in a session: its name is only unique inside its own file. */
@@ -56,15 +59,17 @@ function focusKeyOf(element: HTMLElement): string {
     element.closest<HTMLElement>("[data-test]")?.dataset.test ??
     element.closest<HTMLElement>("[data-module]")?.dataset.module ??
     "";
-  const kind = element.classList.contains("tests-name")
-    ? "name"
-    : element.classList.contains("tests-tag")
-      ? `tag:${element.textContent ?? ""}`
-      : element.classList.contains("codicon-play")
-        ? "run"
-        : element.classList.contains("codicon-debug-alt")
-          ? "debug"
-          : `button:${element.textContent ?? ""}`;
+  const kind = element.classList.contains("tests-row")
+    ? "row"
+    : element.classList.contains("tests-name")
+      ? "name"
+      : element.classList.contains("tests-tag")
+        ? `tag:${element.textContent ?? ""}`
+        : element.dataset.act === "run" || element.classList.contains("codicon-play")
+          ? "run"
+          : element.dataset.act === "debug" || element.classList.contains("codicon-debug-alt")
+            ? "debug"
+            : `button:${element.textContent ?? ""}`;
   return `${test}|${kind}`;
 }
 
@@ -229,6 +234,9 @@ export class TestsPane {
   private activeModule: string | null = null;
   private activeFile: string | null = null;
 
+  /** Visible rows currently rendered in the list, indexed for roving keyboard navigation. */
+  private renderedRows: TestRow[] = [];
+
   private state: SetTestsState = {
     support: "missing",
     running: false,
@@ -351,6 +359,19 @@ export class TestsPane {
       filterRow.appendChild(button);
       this.filterButtons.set(group, button);
     }
+
+    wireListKeyboardNav(this.list, {
+      indexAttr: "data-test-i",
+      getCount: () => this.renderedRows.length,
+      onActivate: (index) => {
+        const row = this.renderedRows[index];
+        if (row) {
+          this.deps.navigate(row.module, row.line, row.file);
+        }
+      },
+      onEscape: () => this.deps.focusEditor?.(),
+      ignoreButtons: true,
+    });
   }
 
   private pendingPaintOnShow = false;
@@ -729,6 +750,7 @@ export class TestsPane {
 
     const scrollTop = this.list.scrollTop;
     if (state.rows.length === 0) {
+      this.renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       empty.textContent =
@@ -743,6 +765,7 @@ export class TestsPane {
     // pane says so and offers its way back, rather than reading as a session that has lost its
     // tests.
     if (shown.length === 0) {
+      this.renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
@@ -766,6 +789,7 @@ export class TestsPane {
     // row was filtered away is never drawn in the first place - and an emptied list says
     // WHICH filter emptied it, or a developer who left a tag pressed reads a clean project.
     if (visible.length === 0) {
+      this.renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
@@ -804,11 +828,13 @@ export class TestsPane {
 
     // Two headings, and the outer one only when it is telling the developer something: with one
     // file's tests on screen every row would carry the same file name, which is noise.
+    this.renderedRows = visible;
     const fragment = document.createDocumentFragment();
     const manyFiles = new Set(visible.map((row) => row.file.toLowerCase())).size > 1;
     let lastFile = "";
     let lastModule = "";
-    for (const row of visible) {
+    for (let rowIndex = 0; rowIndex < visible.length; rowIndex++) {
+      const row = visible[rowIndex]!;
       if (manyFiles && row.file !== lastFile) {
         const fileHeading = document.createElement("div");
         fileHeading.className = "tests-file";
@@ -831,7 +857,12 @@ export class TestsPane {
         const modReady = installedFiles.has(row.file.toLowerCase());
         const runMod = document.createElement("button");
         runMod.type = "button";
-        runMod.className = "tests-act tests-module-run codicon codicon-play";
+        runMod.className = "tests-act tests-module-run";
+        runMod.dataset.act = "run";
+        const runModIcon = document.createElement("span");
+        runModIcon.className = "codicon codicon-play";
+        runModIcon.setAttribute("aria-hidden", "true");
+        runMod.appendChild(runModIcon);
         const runModLabel = uiT("ui.vbide.tests.runAllInModule", { module: row.module });
         runMod.title = runModLabel;
         runMod.setAttribute("aria-label", runModLabel);
@@ -848,7 +879,7 @@ export class TestsPane {
 
       lastFile = row.file;
       lastModule = row.module;
-      fragment.appendChild(this.renderRow(row, installedFiles));
+      fragment.appendChild(this.renderRow(row, rowIndex, installedFiles));
     }
 
     this.list.replaceChildren(fragment);
@@ -860,7 +891,7 @@ export class TestsPane {
       focused !== null &&
       (document.activeElement === document.body || document.activeElement === null)
     ) {
-      for (const one of this.list.querySelectorAll<HTMLElement>("button")) {
+      for (const one of this.list.querySelectorAll<HTMLElement>("button, .tests-row[tabindex]")) {
         if (focusKeyOf(one) === focused) {
           one.focus({ preventScroll: true });
           break;
@@ -869,12 +900,24 @@ export class TestsPane {
     }
   }
 
-  private renderRow(row: TestRow, installedFiles: ReadonlySet<string>): HTMLElement {
+  private renderRow(
+    row: TestRow,
+    rowIndex: number,
+    installedFiles: ReadonlySet<string>,
+  ): HTMLElement {
     const shape = STATUS_GLYPH[row.status] ?? UNKNOWN_STATUS;
     const line = document.createElement("div");
     line.className = `tests-row ${shape.className}`;
     line.setAttribute("role", "treeitem");
+    line.tabIndex = 0;
+    line.dataset.testI = String(rowIndex);
     line.dataset.test = `${row.file.toLowerCase()}!${row.id.toLowerCase()}`;
+    line.addEventListener("click", (event) => {
+      if ((event.target as HTMLElement | null)?.closest("button")) {
+        return;
+      }
+      this.deps.navigate(row.module, row.line, row.file);
+    });
 
     const statusWord = uiT(shape.wordKey);
     const glyph = document.createElement("span");
@@ -945,7 +988,12 @@ export class TestsPane {
 
     const run = document.createElement("button");
     run.type = "button";
-    run.className = "tests-act codicon codicon-play";
+    run.className = "tests-act";
+    run.dataset.act = "run";
+    const runIcon = document.createElement("span");
+    runIcon.className = "codicon codicon-play";
+    runIcon.setAttribute("aria-hidden", "true");
+    run.appendChild(runIcon);
     const runLabel = uiT("ui.vbide.tests.runNamed", { procedure: row.procedure });
     run.title = runLabel;
     run.setAttribute("aria-label", runLabel);
@@ -954,7 +1002,12 @@ export class TestsPane {
 
     const debug = document.createElement("button");
     debug.type = "button";
-    debug.className = "tests-act codicon codicon-debug-alt";
+    debug.className = "tests-act";
+    debug.dataset.act = "debug";
+    const debugIcon = document.createElement("span");
+    debugIcon.className = "codicon codicon-debug-alt";
+    debugIcon.setAttribute("aria-hidden", "true");
+    debug.appendChild(debugIcon);
     debug.title = uiT("ui.vbide.tests.debugNamedTitle", { procedure: row.procedure });
     debug.setAttribute(
       "aria-label",

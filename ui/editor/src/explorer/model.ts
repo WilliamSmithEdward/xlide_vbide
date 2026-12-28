@@ -164,6 +164,8 @@ export interface ExplorerHandlers {
   changeSort(sort: ExplorerSort): void;
   /** Right-click on empty space in Project Explorer (toggles Explorer problem badges). */
   emptyContext?(x: number, y: number): void;
+  /** Return focus to the active editor on Escape. */
+  focusEditor?(): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }
@@ -229,8 +231,11 @@ export function isPersonalWorkbook(project: Pick<ExplorerProject, "name" | "star
   if (project.startup === true) {
     return true;
   }
-  const leaf = project.name.trim().replace(/^.*[/\\]/, "");
-  return leaf.toLowerCase() === "personal.xlsb";
+  const leaf = project.name
+    .trim()
+    .replace(/^.*[/\\]/, "")
+    .toLowerCase();
+  return leaf === "personal.xlsb" || leaf === "personal.xls";
 }
 
 /**

@@ -258,6 +258,7 @@ export class Shell {
         dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
         dragProject: (project, start, became) =>
           handlers.dragProjectFromTree?.(project, start, became),
+        focusEditor: () => handlers.focusEditor?.(),
         trace: (text) => handlers.trace(text),
       },
       root.querySelector("#explorer-views") as HTMLElement | null,
@@ -789,7 +790,12 @@ export class Shell {
         message: m.message,
       };
     });
-    const baseReport = computeWorkbookHealth(this.currentProjects(), problems);
+    const visibleProjects = this.currentProjects();
+    const visibleProjectKeys = new Set(visibleProjects.map((p) => p.name.toLowerCase()));
+    const visibleProblems = problems.filter(
+      (p) => !p.project || visibleProjectKeys.has(p.project.toLowerCase()),
+    );
+    const baseReport = computeWorkbookHealth(visibleProjects, visibleProblems);
     const report = extras?.refOverrides
       ? {
           ...baseReport,

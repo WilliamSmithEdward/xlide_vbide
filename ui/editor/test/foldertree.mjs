@@ -9,8 +9,13 @@ import { importTsModule } from "./_bundle.mjs";
 
 const { buildFolderTree, allFolders, ancestorPaths, folderSegments } =
   await importTsModule("src/foldertree.ts");
-const { isPersonalWorkbook, moduleOrder, kindFolderName, orderExplorerProjects } =
-  await importTsModule("src/explorer.ts");
+const {
+  isPersonalWorkbook,
+  moduleOrder,
+  kindFolderName,
+  kindFolderLabelKey,
+  orderExplorerProjects,
+} = await importTsModule("src/explorer.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -140,6 +145,12 @@ check("kindFolderName maps component kinds to default folder labels", () => {
   assert.equal(kindFolderName(1), "Modules");
   assert.equal(kindFolderName(2), "Class Modules");
   assert.equal(kindFolderName(11), "Designers");
+  assert.equal(kindFolderLabelKey("Documents"), "ui.vbide.explorer.folder.documents");
+  assert.equal(kindFolderLabelKey("Forms"), "ui.vbide.explorer.folder.forms");
+  assert.equal(kindFolderLabelKey("Modules"), "ui.vbide.explorer.folder.modules");
+  assert.equal(kindFolderLabelKey("Class Modules"), "ui.vbide.explorer.folder.classModules");
+  assert.equal(kindFolderLabelKey("Designers"), "ui.vbide.explorer.folder.designers");
+  assert.equal(kindFolderLabelKey("UserCustomFolder"), null);
 });
 
 check("orderExplorerProjects places ignored projects after active projects (#562)", () => {
@@ -184,6 +195,7 @@ check(
     assert.equal(isPersonalWorkbook({ name: "Normal.dotm", startup: true }), true);
     assert.equal(isPersonalWorkbook({ name: "personal.xlsm", startup: false }), false);
     assert.equal(isPersonalWorkbook({ name: "PERSONAL.XLSB" }), true);
+    assert.equal(isPersonalWorkbook({ name: "PERSONAL.XLS" }), true);
 
     const projects = [
       { name: "personal.xlsm", ignored: false, startup: true },

@@ -1483,11 +1483,12 @@ internal sealed partial class AddInSession
     private bool IsDesignerAccessBlocked(bool ignoreRecentLaunch = false) =>
         DesignerRunGuard.ShouldBlockDesignerAccess(
             anyProjectExecuting: AnyProjectExecutingOrBusy(),
-            runningFormVisible: DialogWatch.RunningFormHandle(null) != 0,
+            runningFormVisible: DialogWatch.HasAnyRunningForm(),
             designerRunStanding: _designerRunStanding is not null,
             nowMs: Environment.TickCount64,
             lastExecutionLaunchMs: _lastExecutionLaunchAt,
-            ignoreRecentLaunch: ignoreRecentLaunch
+            ignoreRecentLaunch: ignoreRecentLaunch,
+            lastRunningFormSeenMs: DialogWatch.LastRunningFormSeenAt
         );
 
     /// <summary>
@@ -1755,6 +1756,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ComponentsChanged()
     {
+        FormDesignService.InvalidateControlMembers();
         PublishModules();
         PublishProjects();
 

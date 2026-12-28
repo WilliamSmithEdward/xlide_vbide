@@ -285,10 +285,22 @@ export class ScmModals {
     detail.id = "scm-restore-outcome";
     const did = asString(outcome.did);
     const why = asString(outcome.why);
+    const didKeyMap: Readonly<Record<string, string>> = {
+      restored: "ui.vbide.changes.outcomeRestored",
+      written: "ui.vbide.changes.outcomeRestored",
+      deleted: "ui.vbide.changes.outcomeDeleted",
+      skipped: "ui.vbide.changes.outcomeSkipped",
+      failed: "ui.vbide.changes.outcomeFailed",
+      added: "ui.vbide.changes.outcomeAdded",
+      unchanged: "ui.vbide.changes.outcomeUnchanged",
+    };
+    const didKey = didKeyMap[did.toLowerCase()];
+    const localizedDid = didKey ? uiT(didKey) : did;
+    const localizedWhy = why ? localizeHostMessage(why, uiT) : "";
     detail.textContent = did
-      ? why
-        ? `${showing.module}: ${did} - ${why}`
-        : `${showing.module}: ${did}`
+      ? localizedWhy
+        ? `${showing.module}: ${localizedDid} - ${localizedWhy}`
+        : `${showing.module}: ${localizedDid}`
       : "";
 
     const done = document.createElement("button");

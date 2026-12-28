@@ -319,6 +319,7 @@ export class ChangesPane {
     private readonly ask: ChangesRequest,
     private readonly files: OpenFiles,
     private readonly highlight: HighlightChanges,
+    private readonly focusEditor?: () => void,
   ) {
     this.list = root.querySelector("#changes-list") as HTMLElement;
     this.diff = root.querySelector("#changes-diff") as HTMLElement;
@@ -362,6 +363,11 @@ export class ChangesPane {
     );
 
     this.list.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.focusEditor?.();
+        return;
+      }
       if (
         event.key !== "ArrowDown" &&
         event.key !== "ArrowUp" &&
@@ -505,7 +511,10 @@ export class ChangesPane {
     // name beside it goes the other way, so the project is said exactly once either way.
     this.file.hidden = names.length < 2;
     this.title.hidden = !this.file.hidden;
-    this.file.value = kept ?? current ?? names[0] ?? "";
+    const validCurrent = current
+      ? names.find((name) => name.toLowerCase() === current.toLowerCase())
+      : undefined;
+    this.file.value = kept ?? validCurrent ?? names[0] ?? "";
 
     // Read back, so what is drawn and what is sent cannot disagree: assigning a value the list
     // does not hold leaves a select showing its first option and reports nothing about it.

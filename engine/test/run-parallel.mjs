@@ -1,10 +1,23 @@
 import { spawn } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
-const suites = process.argv.slice(2);
+const SERIAL_RATIO_SUITES = new Set(['pass-cost', 'edit-reuse', 'index-reuse', 'project-size']);
+const NON_SUITE_FILES = new Set(['harness.mjs', 'run-parallel.mjs']);
+
+function discoverParallelSuites() {
+    return readdirSync('test')
+        .filter((name) => name.endsWith('.mjs') && !NON_SUITE_FILES.has(name))
+        .map((name) => name.slice(0, -4))
+        .filter((suite) => !SERIAL_RATIO_SUITES.has(suite))
+        .sort();
+}
+
+const rawArgs = process.argv.slice(2);
+const suites = rawArgs.length === 1 && rawArgs[0] === '--all' ? discoverParallelSuites() : rawArgs;
 if (suites.length === 0) {
-    console.error('Usage: node test/run-parallel.mjs <suite> [<suite> ...]');
+    console.error('Usage: node test/run-parallel.mjs --all | <suite> [<suite> ...]');
     process.exit(2);
 }
 

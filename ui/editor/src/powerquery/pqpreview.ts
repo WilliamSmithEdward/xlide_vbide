@@ -708,15 +708,21 @@ export class PqPreviewPane {
       card.className = "pq-preview-error-card";
       const title = document.createElement("div");
       title.className = "pq-preview-error-title";
-      title.textContent = r.evaluationError?.reason ?? uiT("ui.vbide.pq.preview.evaluationError");
+      const rawReason = r.evaluationError?.reason;
+      title.textContent =
+        !rawReason || rawReason === "EvaluationError"
+          ? uiT("ui.vbide.pq.preview.evaluationError")
+          : localizeHostMessage(rawReason, uiT);
       const msg = document.createElement("div");
       msg.className = "pq-preview-error-msg";
-      msg.textContent = r.evaluationError?.message ?? uiT("ui.vbide.pq.preview.evalErrorDefault");
+      msg.textContent = r.evaluationError?.message
+        ? localizeHostMessage(r.evaluationError.message, uiT)
+        : uiT("ui.vbide.pq.preview.evalErrorDefault");
       card.append(title, msg);
       if (r.evaluationError?.detail) {
         const det = document.createElement("div");
         det.className = "pq-preview-error-detail";
-        det.textContent = r.evaluationError.detail;
+        det.textContent = localizeHostMessage(r.evaluationError.detail, uiT);
         card.appendChild(det);
       }
       this.bodyEl.replaceChildren(card);

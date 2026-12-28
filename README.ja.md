@@ -142,7 +142,7 @@ dotnet build xlide_vbide.slnx      # 発行なしでシムと単体テストを�
 
 ```powershell
 tools\verify.ps1                   # ヘッドレス 22 ステップ (約 3 分)
-tools\verify.ps1 -Live             # 起動中のエディターが必要な 4 ステップを追加
+tools\verify.ps1 -Live             # 起動中のエディターが必要な 8 ステップを追加
 tools\verify.ps1 -Deep             # さらに 4 ステップを追加 (リリース前に実行する段階)
 ```
 

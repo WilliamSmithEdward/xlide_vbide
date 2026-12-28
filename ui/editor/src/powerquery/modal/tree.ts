@@ -1,3 +1,4 @@
+import { localizeHostMessage } from "../../hostmessagei18n.js";
 import { uiT, uiTPlural } from "../../i18n.js";
 import { pqQueryGlyphClass } from "../../membericons.js";
 import {
@@ -64,7 +65,10 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     if (queryCountEl) queryCountEl.textContent = "0";
     const empty = document.createElement("div");
     empty.className = "pq-empty-note";
-    empty.textContent = store.getSnapshot().refusal ?? uiT("ui.vbide.pq.tree.noWorkbook");
+    const refusal = store.getSnapshot().refusal;
+    empty.textContent = refusal
+      ? localizeHostMessage(refusal, uiT)
+      : uiT("ui.vbide.pq.tree.noWorkbook");
     frag.appendChild(empty);
     treeContainer.replaceChildren(frag);
     return;
@@ -223,6 +227,88 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
   }
 
   treeContainer.replaceChildren(frag);
+}
+
+/**
+ * Wires standard roving arrow-key navigation (ArrowUp/ArrowDown/Home/End + ArrowLeft/ArrowRight
+ * group expand/collapse) onto the Power Query modal's query tree container.
+ */
+export function wireQueryTreeKeyboardNav(treeContainer: HTMLElement): void {
+  treeContainer.addEventListener("keydown", (event) => {
+    const item = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+      ".pq-tree-group, .pq-tree-row",
+    );
+    if (!item || !treeContainer.contains(item)) {
+      return;
+    }
+
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp" ||
+      event.key === "Home" ||
+      event.key === "End"
+    ) {
+      const items = [
+        ...treeContainer.querySelectorAll<HTMLElement>(".pq-tree-group, .pq-tree-row"),
+      ];
+      const idx = items.indexOf(item);
+      if (idx >= 0 && items.length > 0) {
+        event.preventDefault();
+        const next =
+          event.key === "Home"
+            ? items[0]
+            : event.key === "End"
+              ? items[items.length - 1]
+              : event.key === "ArrowDown"
+                ? items[Math.min(items.length - 1, idx + 1)]
+                : items[Math.max(0, idx - 1)];
+        next?.focus();
+      }
+      return;
+    }
+
+    if (event.key === "ArrowRight" && item.classList.contains("pq-tree-group")) {
+      event.preventDefault();
+      if (item.getAttribute("aria-expanded") !== "true") {
+        item.click();
+      } else {
+        const items = [
+          ...treeContainer.querySelectorAll<HTMLElement>(".pq-tree-group, .pq-tree-row"),
+        ];
+        const idx = items.indexOf(item);
+        items[idx + 1]?.focus();
+      }
+      return;
+    }
+
+    if (event.key === "ArrowLeft") {
+      if (
+        item.classList.contains("pq-tree-group") &&
+        item.getAttribute("aria-expanded") === "true"
+      ) {
+        event.preventDefault();
+        item.click();
+        return;
+      }
+      const items = [
+        ...treeContainer.querySelectorAll<HTMLElement>(".pq-tree-group, .pq-tree-row"),
+      ];
+      const idx = items.indexOf(item);
+      const myPad = parseFloat(item.style.paddingInlineStart) || 0;
+      for (let i = idx - 1; i >= 0; i--) {
+        const candidate = items[i];
+        if (
+          candidate &&
+          candidate.classList.contains("pq-tree-group") &&
+          (parseFloat(candidate.style.paddingInlineStart) || 0) < myPad
+        ) {
+          event.preventDefault();
+          candidate.focus();
+          return;
+        }
+      }
+    }
+  });
 }
 
 export function updateTreeRowBadgesInPlace(opts: {

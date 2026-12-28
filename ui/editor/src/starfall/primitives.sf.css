@@ -149,7 +149,7 @@
   justify-content: center;
   padding: 24px 20px;
   box-sizing: border-box;
-  z-index: $z.modal;
+  z-index: $z.dialog;
 }
 
 @macro xl-modal-surface-rules() {

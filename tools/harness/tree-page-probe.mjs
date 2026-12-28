@@ -160,7 +160,7 @@ const DRIVE = `(async () => {
   // copy of that list (2026-08-20).
   const bookMenu = act('treeMenu', { project: 'Book1.xlsm' });
   check('the workbook menu offers the dialogs a row cannot otherwise reach',
-    bookMenu.did && bookMenu.detail === 'New Module | New Class Module | New UserForm | New Module from Template | References... | Project Properties... | Reference Map... | Workbook Health Audit | Module Dependency Graph | Ignore Project | Hide Problem Badges in Explorer', bookMenu.detail);
+    bookMenu.did && bookMenu.detail === 'New Module | New Class Module | New UserForm | New Module from Template | References... | Project Properties... | Reference Map... | Project Health Audit | Module Dependency Graph | Ignore Project | Hide Problem Badges in Explorer', bookMenu.detail);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
   // NOTHING GOES WITHOUT THE QUESTION.

@@ -765,10 +765,19 @@ export class PropertiesPanel {
       thumb.classList.add("has-picture");
     }
 
+    const pictureLabelKeyMap: Readonly<Record<string, string>> = {
+      "(none)": "ui.vbide.props.picture.none",
+      "(bitmap)": "ui.vbide.props.picture.bitmap",
+      "(metafile)": "ui.vbide.props.picture.metafile",
+      "(icon)": "ui.vbide.props.picture.icon",
+    };
+    const picKey = pictureLabelKeyMap[property.value.toLowerCase()];
+    const displayValue = picKey ? uiT(picKey) : property.value;
+
     const held = document.createElement("span");
     held.className = "prop-value readonly";
-    held.textContent = property.value;
-    held.title = property.preview ? `${property.name}: ${property.value}` : property.value;
+    held.textContent = displayValue;
+    held.title = property.preview ? `${property.name}: ${displayValue}` : displayValue;
 
     const browse = document.createElement("button");
     browse.type = "button";

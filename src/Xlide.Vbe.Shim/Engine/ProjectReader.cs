@@ -803,7 +803,7 @@ internal static class ProjectReader
                 // read the analyzer's #17 fix exists to receive, and it costs a designer walk
                 // only for form components, on the host thread this reader already owns.
                 var members = componentType == 3 && designMode
-                    ? Editor.FormDesignService.ControlMembers(component)
+                    ? Editor.FormDesignService.ControlMembers(component, identity.Id)
                     : null;
 
                 if (componentType == 3 && Diagnostics.Log.VerboseEnabled)

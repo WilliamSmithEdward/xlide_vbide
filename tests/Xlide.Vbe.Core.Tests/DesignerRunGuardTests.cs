@@ -121,4 +121,106 @@ public sealed class DesignerRunGuardTests
             )
         );
     }
+
+    [Fact]
+    public void ShouldBlockDesignerAccessBlocksWhenDesignerRunStandingEvenIfIgnoreRecentLaunch() =>
+        Assert.True(
+            DesignerRunGuard.ShouldBlockDesignerAccess(
+                anyProjectExecuting: false,
+                runningFormVisible: false,
+                designerRunStanding: true,
+                nowMs: 9000,
+                lastExecutionLaunchMs: 0,
+                ignoreRecentLaunch: true
+            )
+        );
+
+    [Theory]
+    [InlineData(1000, 1000, 1000, true)]
+    [InlineData(1999, 1000, 1000, true)]
+    [InlineData(2000, 1000, 1000, false)]
+    [InlineData(999, 1000, 1000, false)]
+    [InlineData(1050, 0, 1000, false)]
+    [InlineData(1250, 1000, 300, true)]
+    [InlineData(1300, 1000, 300, false)]
+    public void ShouldBlockDesignerAccessHonorsExactLaunchGraceBoundaries(
+        long nowMs,
+        long lastLaunchMs,
+        long graceMs,
+        bool expectedBlocked
+    ) =>
+        Assert.Equal(
+            expectedBlocked,
+            DesignerRunGuard.ShouldBlockDesignerAccess(
+                anyProjectExecuting: false,
+                runningFormVisible: false,
+                designerRunStanding: false,
+                nowMs: nowMs,
+                lastExecutionLaunchMs: lastLaunchMs,
+                launchGraceMs: graceMs
+            )
+        );
+
+    [Fact]
+    public void EvaluateDesignerRunStandingCoversTargetExecutingAndExactDeadlineBoundary()
+    {
+        Assert.Equal(
+            DesignerRunGuard.StandingAction.Running,
+            DesignerRunGuard.EvaluateDesignerRunStanding(
+                targetProjectExecuting: true,
+                runningFormVisible: false,
+                sawRun: false,
+                nowMs: 5000,
+                deadlineMs: 3000
+            )
+        );
+
+        Assert.Equal(
+            DesignerRunGuard.StandingAction.Running,
+            DesignerRunGuard.EvaluateDesignerRunStanding(
+                targetProjectExecuting: true,
+                runningFormVisible: false,
+                sawRun: true,
+                nowMs: 2000,
+                deadlineMs: 3000
+            )
+        );
+
+        Assert.Equal(
+            DesignerRunGuard.StandingAction.WaitForStart,
+            DesignerRunGuard.EvaluateDesignerRunStanding(
+                targetProjectExecuting: false,
+                runningFormVisible: false,
+                sawRun: false,
+                nowMs: 3000,
+                deadlineMs: 3000
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData(2000, 2000, 500, false, true)]
+    [InlineData(2499, 2000, 500, false, true)]
+    [InlineData(2500, 2000, 500, false, false)]
+    [InlineData(2100, 2000, 500, true, false)]
+    public void ShouldBlockDesignerAccessHonorsPostFormCloseCooldown(
+        long nowMs,
+        long lastRunningFormSeenMs,
+        long cooldownMs,
+        bool ignoreRecentLaunch,
+        bool expectedBlocked
+    ) =>
+        Assert.Equal(
+            expectedBlocked,
+            DesignerRunGuard.ShouldBlockDesignerAccess(
+                anyProjectExecuting: false,
+                runningFormVisible: false,
+                designerRunStanding: false,
+                nowMs: nowMs,
+                lastExecutionLaunchMs: 0,
+                ignoreRecentLaunch: ignoreRecentLaunch,
+                lastRunningFormSeenMs: lastRunningFormSeenMs,
+                formCloseCooldownMs: cooldownMs
+            )
+        );
 }

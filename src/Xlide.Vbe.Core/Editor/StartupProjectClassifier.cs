@@ -40,7 +40,8 @@ public static class StartupProjectClassifier
             }
 
             var leaf = LeafName(path ?? displayName);
-            return string.Equals(leaf, "PERSONAL.XLSB", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(leaf, "PERSONAL.XLSB", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(leaf, "PERSONAL.XLS", StringComparison.OrdinalIgnoreCase);
         }
 
         if (string.Equals(hostName, "word", StringComparison.OrdinalIgnoreCase))
@@ -186,6 +187,23 @@ public static class StartupProjectClassifier
         var trimmed = raw
             .Trim()
             .Replace('/', '\\');
+
+        if (trimmed.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = @"\\" + trimmed[8..];
+        }
+
+        else if (trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[4..];
+        }
+
+        var isUnc = trimmed.StartsWith(@"\\", StringComparison.Ordinal);
+
+        while (trimmed.IndexOf(@"\\", isUnc ? 2 : 0, StringComparison.Ordinal) is var dup && dup >= 0)
+        {
+            trimmed = trimmed.Remove(dup, 1);
+        }
 
         if (trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Contains(@"\.\", StringComparison.Ordinal))
         {

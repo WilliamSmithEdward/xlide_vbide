@@ -21,6 +21,40 @@ public sealed record ParsedCallStackFrame(
 /// </summary>
 public static class CallStackFrameParser
 {
+    private static string StripBidiControls(string value)
+    {
+        var start = 0;
+        var end = value.Length - 1;
+
+        while (start <= end && IsBidiOrWhitespace(value[start]))
+        {
+            start++;
+        }
+
+        while (end >= start && IsBidiOrWhitespace(value[end]))
+        {
+            end--;
+        }
+
+        return start > end ? string.Empty : value[start..(end + 1)];
+    }
+
+    private static bool IsBidiOrWhitespace(char c) =>
+        char.IsWhiteSpace(c)
+            || c is '\u200E'
+                or '\u200F'
+                or '\u200B'
+                or '\uFEFF'
+                || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2066' && c <= '\u2069');
+
+    private static bool IsBracketedNonBasic(string trimmed) =>
+        (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            || (trimmed.StartsWith('<') && trimmed.EndsWith('>'))
+            || (trimmed.StartsWith('\uFF3B') && trimmed.EndsWith('\uFF3D'))
+            || (trimmed.StartsWith('\uFF1C') && trimmed.EndsWith('\uFF1E'))
+            || (trimmed.StartsWith('\u3010') && trimmed.EndsWith('\u3011'));
+
     public static ParsedCallStackFrame? Parse(string? raw, int index, int? line = null)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -28,12 +62,17 @@ public static class CallStackFrameParser
             return null;
         }
 
-        var trimmed = raw.Trim();
+        var trimmed = StripBidiControls(raw);
+
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
 
         // Non-VBA stack frames appear bracketed in VBE7 (e.g. "[<Non-Basic Code>]" or localized
-        // equivalents such as "[<非 Basic コード>]"). Keep them visible in the chain but mark them
-        // non-navigable so clicking them does not attempt to open a nonexistent module.
-        if ((trimmed.StartsWith('[') && trimmed.EndsWith(']')) || (trimmed.StartsWith('<') && trimmed.EndsWith('>')))
+        // equivalents such as "[<非 Basic コード>]" or RTL/fullwidth variants). Keep them visible in
+        // the chain but mark them non-navigable so clicking them does not try to open a module.
+        if (IsBracketedNonBasic(trimmed))
         {
             return new ParsedCallStackFrame(index, null, string.Empty, trimmed, null, trimmed, false);
         }
@@ -42,8 +81,8 @@ public static class CallStackFrameParser
 
         if (parts.Length >= 3)
         {
-            var procedure = parts.Length == 3 ? parts[2] : string.Join('.', parts, 2, parts.Length - 2);
-            return new ParsedCallStackFrame(index, parts[0], parts[1], procedure, line, trimmed, true);
+            var project = parts.Length == 3 ? parts[0] : string.Join('.', parts, 0, parts.Length - 2);
+            return new ParsedCallStackFrame(index, project, parts[^2], parts[^1], line, trimmed, true);
         }
 
         if (parts.Length == 2)
@@ -51,6 +90,9 @@ public static class CallStackFrameParser
             return new ParsedCallStackFrame(index, null, parts[0], parts[1], line, trimmed, true);
         }
 
-        return new ParsedCallStackFrame(index, null, trimmed, string.Empty, line, trimmed, true);
+        // A real VBA frame in VBE7 always carries Module.Procedure (or Project.Module.Procedure);
+        // bare 1-part or dot-only entries (such as unbracketed runtime labels) are non-navigable.
+        var label = parts.Length == 1 ? parts[0] : trimmed;
+        return new ParsedCallStackFrame(index, null, string.Empty, label, null, trimmed, false);
     }
 }

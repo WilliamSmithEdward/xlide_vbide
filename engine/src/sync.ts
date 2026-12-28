@@ -77,15 +77,17 @@ function bridgeOver(modules: SyncLiveModule[]): {
                 const wanted = String((params as { module?: string })?.module ?? '').toLowerCase();
                 const found = byName.get(wanted);
                 if (!found) {
-                    throw new Error(`the live project has no module named ${wanted}`);
+                    throw new Error(
+                        engineUiT('ui.engine.sync.liveModuleNotFound', { module: wanted }),
+                    );
                 }
 
                 return { source: found.source } as T;
             }
 
             throw new Error(
-                `module sync asked the workbook for '${method}', which this host cannot answer: ` +
-                    'the project is open in Excel and is read over COM, not from the file.',
+                `module sync asked the project for '${method}', which this host cannot answer: ` +
+                    'the project is open in the host application and is read over COM, not from the file.',
             );
         },
     };

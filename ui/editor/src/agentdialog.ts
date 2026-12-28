@@ -17,6 +17,7 @@
  */
 
 import { writeClipboardText } from "./clipboard.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, openModal } from "./modal.js";
@@ -321,16 +322,17 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       : uiT("ui.vbide.agent.consequenceOff");
 
     const script = instructionsFor(state);
+    const localizedError = state.error ? localizeHostMessage(state.error, uiT) : "";
     text.value =
       script ||
-      (state.error
-        ? uiT("ui.vbide.agent.errorReading", { error: state.error })
+      (localizedError
+        ? uiT("ui.vbide.agent.errorReading", { error: localizedError })
         : uiT("ui.vbide.agent.turnOnPrompt"));
     text.disabled = !state.on;
     copy.disabled = !state.on || busy;
     paste.classList.toggle("agent-paste-shut", !state.on);
-    if (state.error) {
-      said.textContent = state.error;
+    if (localizedError) {
+      said.textContent = localizedError;
     } else if (!copied && said.textContent) {
       said.textContent = "";
     }

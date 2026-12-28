@@ -68,10 +68,6 @@
     @include xl-focus-ring-rules();
   }
 
-  #tags-help-backdrop {
-    z-index: $z.dialog;
-  }
-
   #tags-help-card {
     width: 540px;
   }

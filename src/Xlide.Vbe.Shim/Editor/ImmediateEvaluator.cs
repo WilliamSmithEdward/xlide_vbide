@@ -184,7 +184,7 @@ internal sealed partial class ImmediateEvaluator
             return new Result(
                 "Closing a workbook or document or quitting the host from here would tear down the very "
                     + "project this line runs in, and the editor does not survive that. Close a "
-                    + "workbook through the door instead: "
+                    + "file through the door instead: "
                     + "file?action=close&project=<name>&saveChanges=0|1.",
                 Failed: true
             );

@@ -135,6 +135,6 @@ internal sealed partial class AddInSession
     /// <summary>What to say once the add has happened, or has turned out to be unnecessary.</summary>
     private static string AddedReferenceNotice(string displayName, bool added) =>
         added
-            ? $"{displayName} is referenced by this project now. Save the workbook to keep it."
+            ? $"{displayName} is referenced by this project now. Save the file to keep it."
             : $"This project already references {displayName}.";
 }

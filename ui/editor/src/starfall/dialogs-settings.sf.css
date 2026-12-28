@@ -9,6 +9,218 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+
+    & .settings-controls .settings-filter-row {
+      padding: 0;
+      border-bottom: 0;
+    }
+
+    & .settings-tabs {
+      @include xl-wrap-row-rules();
+    }
+
+    & .settings-tab {
+      @include xl-pill-tab-rules();
+      max-width: 190px;
+
+      &:hover {
+        @include xl-control-hover-rules();
+      }
+
+      &.active {
+        @include xl-pill-tab-active-rules();
+      }
+    }
+
+    & .settings-section-head {
+      letter-spacing: 0.03em;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+
+    & .settings-row-stack {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    & .settings-badges-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    & .settings-badges-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    & .settings-pane-badges-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 6px 12px;
+    }
+
+    & .settings-pane-badge-item {
+      @include xl-flex-center-rules;
+      gap: 8px;
+      padding: 5px 8px;
+      border: 1px solid $color.tint | alpha(16%);
+      border-radius: $radius.sm;
+      cursor: pointer;
+      user-select: none;
+
+      &:hover {
+        background: $color.tint | alpha(8%);
+      }
+    }
+
+    & .settings-pane-badge-name {
+      flex: 1 1 auto;
+      @include xl-truncate-rules();
+    }
+
+    & .settings-list-add-row {
+      @include xl-flex-row(6px);
+    }
+
+    & .settings-list-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 4px 8px;
+      border: 1px solid $color.edge;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: inherit;
+      font: inherit;
+    }
+
+    & .settings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+
+    & .settings-list-item {
+      flex: 0 0 auto;
+      @include xl-flex-center-rules;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: $radius.sm;
+      background: $color.tint | alpha(8%);
+    }
+
+    & .settings-list-value {
+      flex: 1 1 auto;
+      font-size: 12px;
+    }
+
+    & .settings-list-empty {
+      color: $color.muted;
+      font-size: 12px;
+    }
+
+    & > .settings-list-empty {
+      padding: 10px 14px 14px;
+    }
+
+    /* The label and its 'i', which sits on the baseline beside the words rather than above them. */
+    & .settings-label-row {
+      position: relative;
+      @include xl-flex-center-rules;
+      gap: 6px;
+    }
+
+    /*
+     * 16px of ink inside a 24px target. The circle is the size this dialog's type wants; the button
+     * around it is the size a pointer wants, which is not the same number and should not be pretended
+     * to be. Anything smaller is a pixel hunt, and the label immediately beside it is a target too.
+     */
+    & .settings-more {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: $color.muted;
+      cursor: help;
+
+      & > span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 15px;
+        height: 15px;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+        font: 600 10px/1 $font.ui;
+      }
+
+      &:hover,
+      &[aria-expanded="true"] {
+        color: $color.fg;
+      }
+
+      &:focus-visible {
+        @include xl-focus-ring-outer-rules();
+        border-radius: $radius.md;
+        color: $color.fg;
+      }
+    }
+
+    /*
+     * Hidden by CLIPPING rather than by display:none, so the text stays in the accessibility tree for
+     * the aria-describedby that points at it. A tooltip removed from the tree describes nothing.
+     */
+    & .settings-detail {
+      position: absolute;
+      top: calc(100% + 6px);
+      inset-inline-start: 0;
+      z-index: $z.raised;
+      width: max-content;
+      max-width: min(360px, 70vw);
+      padding: 8px 10px;
+      border: 1px solid $color.widget-border;
+      border-radius: $radius.md;
+      background: $color.hover-bg;
+      color: $color.hover-fg;
+      box-shadow: $shadow.widget;
+      font-weight: 400;
+      font-size: 12px;
+      line-height: 1.45;
+      /* Paragraphs, so a choice and what it costs are not one wall of words. */
+      white-space: pre-line;
+      display: none;
+      pointer-events: none;
+
+      &.shown {
+        display: block;
+        pointer-events: auto;
+      }
+
+      /* Flipped when the room below has run out, which the last row in the list regularly finds. */
+      &.above {
+        top: auto;
+        bottom: calc(100% + 6px);
+      }
+    }
+
+    & .settings-row select {
+      flex: 0 0 196px;
+      width: 196px;
+      max-width: 48%;
+    }
   }
 
   @slot controls {
@@ -28,10 +240,6 @@
 }
 
 @layer sf.utilities {
-  #settings-backdrop {
-    z-index: $z.dialog;
-  }
-
   /* The Panes menu: the surface's own dropdown, with a tick column so the checked state
   reads at a glance and the labels still line up when nothing is ticked. */
 
@@ -57,36 +265,6 @@
     flex: 0 0 auto;
     width: 16px;
     font-size: 13px;
-  }
-
-  .settings-controls .settings-filter-row {
-    padding: 0;
-    border-bottom: 0;
-  }
-
-  .settings-tabs {
-    @include xl-wrap-row-rules();
-  }
-
-  .settings-tab {
-    @include xl-pill-tab-rules();
-    max-width: 190px;
-  }
-
-  .settings-tab:hover {
-    @include xl-control-hover-rules();
-  }
-
-  .settings-tab.active {
-    @include xl-pill-tab-active-rules();
-  }
-
-  .settings-section-head {
-    letter-spacing: 0.03em;
-  }
-
-  .settings-section-head[hidden] {
-    display: none;
   }
 
   #settings-head,
@@ -121,66 +299,6 @@
     border-top: 1px solid $color.tint | alpha(12%);
   }
 
-  .settings-row-stack {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .settings-badges-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .settings-badges-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 0 0 auto;
-  }
-
-  .settings-pane-badges-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-    gap: 6px 12px;
-  }
-
-  .settings-pane-badge-item {
-    @include xl-flex-center-rules;
-    gap: 8px;
-    padding: 5px 8px;
-    border: 1px solid $color.tint | alpha(16%);
-    border-radius: $radius.sm;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .settings-pane-badge-item:hover {
-    background: $color.tint | alpha(8%);
-  }
-
-  .settings-pane-badge-name {
-    flex: 1 1 auto;
-    @include xl-truncate-rules();
-  }
-
-  .settings-list-add-row {
-    @include xl-flex-row(6px);
-  }
-
-  .settings-list-input {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 4px 8px;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: inherit;
-    font: inherit;
-  }
-
   .settings-list-add,
   .settings-list-remove {
     flex: 0 0 auto;
@@ -203,37 +321,6 @@
   .settings-list-add:disabled,
   .settings-list-remove:disabled {
     @include xl-disabled-rules();
-  }
-
-  .settings-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    max-height: 140px;
-    overflow-y: auto;
-  }
-
-  .settings-list-item {
-    flex: 0 0 auto;
-    @include xl-flex-center-rules;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: $radius.sm;
-    background: $color.tint | alpha(8%);
-  }
-
-  .settings-list-value {
-    flex: 1 1 auto;
-    font-size: 12px;
-  }
-
-  .settings-list-empty {
-    color: $color.muted;
-    font-size: 12px;
-  }
-
-  #settings-card > .settings-list-empty {
-    padding: 10px 14px 14px;
   }
 
   #sync-folder-mismatch-card {
@@ -290,103 +377,6 @@
     color: $color.muted;
     font-size: 12px;
     line-height: 1.35;
-  }
-
-  /* The label and its 'i', which sits on the baseline beside the words rather than above them. */
-  .settings-label-row {
-    position: relative;
-    @include xl-flex-center-rules;
-    gap: 6px;
-  }
-
-  /*
-   * 16px of ink inside a 24px target. The circle is the size this dialog's type wants; the button
-   * around it is the size a pointer wants, which is not the same number and should not be pretended
-   * to be. Anything smaller is a pixel hunt, and the label immediately beside it is a target too.
-   */
-  .settings-more {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: $color.muted;
-    cursor: help;
-  }
-
-  .settings-more > span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 15px;
-    height: 15px;
-    border: 1px solid currentColor;
-    border-radius: 50%;
-    font: 600 10px/1 $font.ui;
-  }
-
-  .settings-more:hover,
-  .settings-more[aria-expanded="true"] {
-    color: $color.fg;
-  }
-
-  .settings-more:focus-visible {
-    @include xl-focus-ring-outer-rules();
-    border-radius: $radius.md;
-    color: $color.fg;
-  }
-
-  /*
-   * Hidden by CLIPPING rather than by display:none, so the text stays in the accessibility tree for
-   * the aria-describedby that points at it. A tooltip removed from the tree describes nothing.
-   */
-  .settings-detail {
-    position: absolute;
-    top: calc(100% + 6px);
-    inset-inline-start: 0;
-    z-index: $z.raised;
-    width: max-content;
-    max-width: min(360px, 70vw);
-    padding: 8px 10px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.md;
-    background: $color.hover-bg;
-    color: $color.hover-fg;
-    box-shadow: $shadow.widget;
-    font-weight: 400;
-    font-size: 12px;
-    line-height: 1.45;
-    /* Paragraphs, so a choice and what it costs are not one wall of words. */
-    white-space: pre-line;
-
-    /* OUT OF THE LAYOUT, not merely out of sight. Clipped and transparent it was still an
-    absolutely positioned box hanging below its row, and once the card could scroll, the card's
-    scroll area grew to cover it: the dialog scrolled past its last row into 118px of nothing
-    (the owner's screenshot, 2026-09-13). The flip-above measurement still works, because it is
-    taken after the shown class is on. */
-    display: none;
-    pointer-events: none;
-  }
-
-  .settings-detail.shown {
-    display: block;
-    pointer-events: auto;
-  }
-
-  /* Flipped when the room below has run out, which the last row in the list regularly finds. */
-  .settings-detail.above {
-    top: auto;
-    bottom: calc(100% + 6px);
-  }
-
-  .settings-row select {
-    flex: 0 0 196px;
-    width: 196px;
-    max-width: 48%;
   }
 
   .settings-row input[type="checkbox"] {
@@ -501,9 +491,6 @@
   scrolls rather than grows, a progress bar while the installer downloads, and the shared button
   row. Its parts are appended straight to the card, so the card pads them, like the other
   question cards. Wide enough for a sentence about closing Excel to read as one. */
-  #update-backdrop {
-    z-index: $z.dialog;
-  }
 
   #update-card {
     box-sizing: border-box;

@@ -481,9 +481,27 @@ internal static unsafe class DialogWatch
 
     /// <summary>The window class a RUNNING form wears - the forms runtime's own frame.</summary>
     private const string RunFormClass = "ThunderDFrame";
+    private const int GwlStyle = -16;
 
     /// <summary>WM_CLOSE: what clicking a form's X posts, QueryClose and all.</summary>
     private const uint WmClose = 0x0010;
+    private static long _lastRunningFormSeenAtMs;
+
+    /// <summary>
+    /// <see cref="Environment.TickCount64"/> timestamp when a top-level runtime UserForm window
+    /// was most recently seen alive, hiding, or closing (#563, #565).
+    /// </summary>
+    public static long LastRunningFormSeenAt => Volatile.Read(ref _lastRunningFormSeenAtMs);
+
+    /// <summary>Records runtime UserForm activity so background Designer probes stand down during teardown.</summary>
+    public static void NoteRunningFormSeen() => Volatile.Write(ref _lastRunningFormSeenAtMs, Environment.TickCount64);
+
+    /// <summary>
+    /// True when <paramref name="window"/> is a top-level runtime <c>ThunderDFrame</c> rather than
+    /// a child design-time preview hosted inside a VBE <c>DesignerWindow</c>.
+    /// </summary>
+    public static bool IsTopLevelRuntimeForm(nint window) =>
+        window != 0 && (Win32.GetWindowLongPtr(window, GwlStyle) & Win32.WsChild) == 0;
 
     /// <summary>
     /// The captions of every form RUNNING in this process right now. Off the host thread on
@@ -514,6 +532,7 @@ internal static unsafe class DialogWatch
                     .Contains(caption, StringComparison.OrdinalIgnoreCase)
             )
             {
+                NoteRunningFormSeen();
                 return form;
             }
         }
@@ -536,6 +555,7 @@ internal static unsafe class DialogWatch
                 continue;
             }
 
+            NoteRunningFormSeen();
             Log.Info($"dialog watch: closing the running form \"{title}\"");
             Win32.PostMessage(form, WmClose, 0, 0);
             return true;
@@ -570,6 +590,30 @@ internal static unsafe class DialogWatch
             Win32.EnumWindows((nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelForm, 0);
             return [.. Collected];
         }
+    }
+
+    /// <summary>
+    /// True when any runtime <c>ThunderDFrame</c> UserForm window belongs to this process,
+    /// including hidden modeless forms (<c>Load UserForm1</c> / <c>Me.Hide</c>) so background
+    /// Designer access never destroys loaded runtime form state (#563, #565).
+    /// </summary>
+    public static bool HasAnyRunningForm()
+    {
+        bool found;
+
+        lock (Gate)
+        {
+            Collected.Clear();
+            Win32.EnumWindows((nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelFormAny, 0);
+            found = Collected.Count > 0;
+        }
+
+        if (found)
+        {
+            NoteRunningFormSeen();
+        }
+
+        return found;
     }
 
     private static nint[] ChildrenOf(nint parent)
@@ -627,6 +671,29 @@ internal static unsafe class DialogWatch
             }
 
             return Collected.Count < 32 ? 1 : 0;
+        }
+
+        catch
+        {
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static int OnTopLevelFormAny(nint window, nint parameter)
+    {
+        try
+        {
+            uint owner;
+            Win32.GetWindowThreadProcessId(window, &owner);
+
+            if (owner == Win32.GetCurrentProcessId() && Win32.ReadClassName(window) == RunFormClass)
+            {
+                Collected.Add(window);
+                return 0;
+            }
+
+            return 1;
         }
 
         catch

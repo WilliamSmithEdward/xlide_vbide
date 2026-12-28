@@ -1679,6 +1679,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         _stopped = true;
+        FormDesignService.InvalidateControlMembers();
         _deferredDebugCommand = null;
         _returnAfterDeferredRestore = null;
         _pendingBreakpointRestores.Clear();

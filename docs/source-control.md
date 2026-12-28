@@ -1,6 +1,6 @@
 # Source Control
 
-A git repository behind the folder a project's modules are exported to, and a ninth dockable pane
+A git repository behind the folder a project's modules are exported to, and a dockable pane
 that works it. **Designed 2026-09-08; the sections at the end record what shipped against it.**
 
 Rubberduck's source control panel was its most requested feature and it never shipped working.
@@ -33,12 +33,12 @@ pane until it is moved, then the width it was left at, kept across reloads, betw
 rows can still be read at and a ceiling that leaves the message box and the comparison their room.
 
 The branch is a select. Changing it is a checkout followed by an import into the project, refused
-while the workbook is dirty, the way git refuses a checkout over uncommitted work. Its last entry,
+while the project is dirty, the way git refuses a checkout over uncommitted work. Its last entry,
 New branch..., asks for a name and cuts one from the head, staying on the same commit, so nothing
-is imported and a dirty workbook is no bar. After a fetch, the branches only a remote has are
+is imported and a dirty project is no bar. After a fetch, the branches only a remote has are
 listed under the remote's name; picking one checks it out as a local branch of that name tracking
 it. Fetch and Push are buttons that run git and report what it said. Pull is a checkout's shape:
-refused while the workbook is dirty, then git, then an import of what it brought into every open
+refused while the project is dirty, then git, then an import of what it brought into every open
 project in the repository - it has to import, because a save's true-up export writes the project's
 text over the folder, and a pull left unimported would be undone by the next save. A pull that
 stops on a conflict is the conflicted state, with Abort.
@@ -53,21 +53,21 @@ from.
 ## The three copies
 
 A module exists in three places and they stay in this order: the editor is never behind the
-workbook, and the workbook is never behind the repository.
+host file, and the host file is never behind the repository.
 
 1. The editor's text, flushed to the module when typing pauses.
-2. The workbook's module, saved to the .xlsm by a save.
+2. The host project's module, saved to the file (for example `.xlsm`, `.docm`, or `.accdb`) by a save.
 3. The file in the folder, committed to the repository.
 
 - **The rows are live.** The pane compares the editor's current text with what HEAD holds, read
   with `git cat-file`, using the same comparison the sync dialog draws with. Computing the rows
   writes nothing.
 - **Saving exports.** A save made through this editor writes the folder through the existing
-  export path in true-up mode, so the folder always equals the last saved workbook and a developer
+  export path in true-up mode, so the folder always equals the last saved file and a developer
   using VS Code or the command line on the folder sees a normal working tree. A save made from
-  Excel's own window is not seen; the folder catches up at the next save here or at Commit.
+  the host application's own window is not seen; the folder catches up at the next save here or at Commit.
 - **Commit is save, then export, then commit.** Commit applies pending annotations, saves the
-  workbook if it is dirty, exports, and commits the ticked rows' files with `git commit --only`,
+  project if it is dirty, exports, and commits the ticked rows' files with `git commit --only`,
   so files somebody staged outside are left alone.
 - **Staging is per module.** No hunks. A module is the unit VBA compiles, and half a module
   staged is a commit that cannot build.
@@ -117,8 +117,8 @@ modules. Two projects can share a repository. Branch and remotes are the reposit
 checkout imports into every open project that lives in it and refuses if any of them is dirty,
 naming which.
 
-An unsaved workbook has no path and no identity that survives a restart, so the pane says to save
-the workbook first.
+An unsaved project has no path and no identity that survives a restart, so the pane says to save
+the file first.
 
 ## Blame
 
@@ -159,9 +159,9 @@ Abort. Resolving conflicts inside the VBE is a later milestone.
 ## What it deliberately does not do
 
 - No hunks, no merge or rebase inside the VBE, no history rewriting, no submodules.
-- The workbook binary is not committed. The repository holds source.
+- The host binary file is not committed. The repository holds source.
 - A form's design is compared and written at commit, not in the live rows.
-- Saves from Excel's own window are not exported until the next save through this editor.
+- Saves from the host application's own window are not exported until the next save through this editor.
 
 ## The wire contract
 

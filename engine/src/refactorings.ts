@@ -211,7 +211,7 @@ function refusalOf(
         }
 
         default:
-            return `'${kind}' is not a refactoring this engine knows.`;
+            return engineUiT('ui.engine.refactor.unknownKind', { kind });
     }
 }
 

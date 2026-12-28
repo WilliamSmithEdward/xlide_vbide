@@ -91,14 +91,52 @@ function extractSettings() {
     }
   }
 
-  // Collect const defaults declared in ProductSettings so `= DefaultEditorZoom` resolves cleanly.
+  // Collect const defaults and C# property -> JSON key mappings declared in ProductSettings
+  // so `= DefaultEditorZoom` and `<see cref="UiFontSize"/>` resolve cleanly for settings.json readers.
   const consts = new Map();
+  const propToKey = new Map();
   for (let i = 0; i < settingsEnd; i++) {
     const cm = /public\s+const\s+(?:int|string|bool|double)\s+(\w+)\s*=\s*([^;]+);/.exec(lines[i]);
     if (cm) {
       consts.set(cm[1], cm[2].trim());
     }
+    const attr = /\[JsonPropertyName\("([^"]+)"\)\]/.exec(lines[i]);
+    if (attr) {
+      for (let k = i + 1; k < Math.min(i + 6, settingsEnd); k++) {
+        const pm = /public\s+[\w<>?,\s]+?\s+(\w+)\s*\{\s*get;\s*set;\s*\}/.exec(lines[k]);
+        if (pm) {
+          propToKey.set(pm[1], attr[1]);
+          break;
+        }
+      }
+    }
   }
+
+  const formatSeeCref = (symbol) => {
+    if (propToKey.has(symbol)) return `\`${propToKey.get(symbol)}\``;
+    if (consts.has(symbol)) return `\`${consts.get(symbol)}\``;
+    if (symbol === "ColorThemes") return "the built-in `appearance.theme` palettes";
+    if (symbol === "SupportedLanguages") return "the 24 supported language codes";
+    return `\`${symbol}\``;
+  };
+
+  const conciseSummaryOf = (rawDoc) => {
+    const first = firstSentenceOf(rawDoc);
+    if (first.length >= rawDoc.length) return first;
+    const rest = rawDoc.slice(first.length).trim();
+    if (!rest) return first;
+    const second = firstSentenceOf(rest);
+    const combined = `${first} ${second}`;
+    if (
+      combined.length <= 320 &&
+      /^(?:Superseded|Zero means|Empty |On by default|Off |Read only|Values are|Positive )/i.test(
+        second,
+      )
+    ) {
+      return combined;
+    }
+    return first;
+  };
 
   const results = [];
   for (let i = 0; i < settingsEnd; i++) {
@@ -121,13 +159,13 @@ function extractSettings() {
     const rawDoc = docLines
       .join(" ")
       .replace(/<\/?summary>/g, "")
-      .replace(/<see cref="([^"]+)"\s*\/>/g, "`$1`")
+      .replace(/<see cref="([^"]+)"\s*\/>/g, (_, sym) => formatSeeCref(sym))
       .replace(/<c>([^<]+)<\/c>/g, "`$1`")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
       .replace(/\s+/g, " ")
       .trim();
-    const firstSentence = firstSentenceOf(rawDoc);
+    const firstSentence = conciseSummaryOf(rawDoc);
 
     // Walk forward to find the property declaration.
     let type = "unknown";
@@ -216,7 +254,7 @@ function generate() {
     ``,
     `## What XLIDE Is`,
     ``,
-    `XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Editor (VBE) document surface with Monaco (the editor behind VS Code) inside Excel, Word, PowerPoint, and Access on Microsoft 365 (64-bit Windows, 64-bit or 32-bit Office). The native VBE remains underneath as the text of record, compile target, and debugger (F5, F8, Break Mode, breakpoints).`,
+    `XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Editor (VBE) document surface with Monaco (the editor behind VS Code) inside Excel, Word, PowerPoint, Access, Outlook, Visio, and Project on Microsoft 365 (64-bit Windows, 64-bit or 32-bit Office). The native VBE remains underneath as the text of record, compile target, and debugger (F5, F8, Break Mode, breakpoints).`,
     ``,
     `## Guidance for AI Assistants Helping Users`,
     ``,
@@ -237,22 +275,31 @@ function generate() {
     `| Surface / Feature | Key Files |`,
     `| --- | --- |`,
     `| Settings schema & defaults | \`src/Xlide.Vbe.Core/Editor/ProductSettings.cs\`, \`ui/editor/src/settings.ts\`, \`ui/editor/src/settingsdialog.ts\` |`,
-    `| Keyboard shortcuts & Quick Reference (\`Alt+/\`) | \`ui/editor/src/hotkeys.ts\`, \`ui/editor/src/hotkeysdialog.ts\` |`,
+    `| Keyboard shortcuts & Quick Reference (\`Alt+/\`) | \`ui/editor/src/hotkeys.ts\` |`,
     `| Themes, palettes & Custom Theme Editor | \`ui/editor/src/palettes.ts\`, \`ui/editor/src/customthemes.ts\`, \`ui/editor/src/themedialog.ts\` |`,
     `| Editor surface, Monaco providers, hover & Quick Fix | \`ui/editor/src/main.ts\`, \`ui/editor/src/bridge.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.LanguageFeatures.cs\` |`,
-    `| Break-mode hover data tips, Locals/Watch & Call Stack | \`src/Xlide.Vbe.Core/Editor/HoverExpression.cs\`, \`src/Xlide.Vbe.Shim/Editor/CallStackReader.cs\`, \`ui/editor/src/callstackpane.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs\` |`,
+    `| Break-mode hover data tips, Locals/Watch, Breakpoints & Call Stack | \`src/Xlide.Vbe.Core/Editor/HoverExpression.cs\`, \`src/Xlide.Vbe.Shim/Editor/CallStackReader.cs\`, \`ui/editor/src/callstackpane.ts\`, \`ui/editor/src/breakpointspane.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs\` |`,
     `| Immediate pane (classic & free-edit mode) | \`ui/editor/src/immediateentry.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Immediate.cs\` |`,
     `| Project Explorer, folders, startup/personal projects & drag-drop | \`ui/editor/src/explorer.ts\`, \`src/Xlide.Vbe.Core/Editor/StartupProjectClassifier.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Projects.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.ExternalDrag.cs\` |`,
+    `| Properties, Outline, Problems & Analyzer Rules | \`ui/editor/src/shell/propertiesPanel.ts\`, \`ui/editor/src/outlinepane.ts\`, \`ui/editor/src/shell/problemsPanel.ts\`, \`ui/editor/src/analysisrulesdialog.ts\` |`,
+    `| Tests, Bookmarks, Regions, Tags, Call Hierarchy & Profiler panes | \`ui/editor/src/testspane.ts\`, \`ui/editor/src/bookmarkspane.ts\`, \`ui/editor/src/regionspane.ts\`, \`ui/editor/src/tagspane.ts\`, \`ui/editor/src/callhierarchypane.ts\`, \`ui/editor/src/profilerpane.ts\` |`,
     `| Dockable panes & editor split groups | \`ui/editor/src/docktree.ts\`, \`ui/editor/src/workspace.ts\`, \`ui/editor/src/preferences.ts\` |`,
     `| Module Sync & UTF-8/ANSI encoding | \`src/Xlide.Vbe.Shim/Sync/ModuleSyncService.cs\`, \`src/Xlide.Vbe.Core/Vba/AnsiText.cs\` |`,
-    `| Git Source Control & Changes pane | \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Scm*.cs\`, \`ui/editor/src/scmpane.ts\` |`,
+    `| Git Source Control & Changes pane | \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Scm*.cs\`, \`ui/editor/src/scmpane.ts\`, \`ui/editor/src/changespane.ts\` |`,
+    `| Project Health Audit, Dependency Graph, Reference Map, Project Replace & Snippets | \`ui/editor/src/workbookhealthdialog.ts\`, \`ui/editor/src/depgraphdialog.ts\`, \`ui/editor/src/referencemapdialog.ts\`, \`ui/editor/src/projectreplacedialog.ts\`, \`ui/editor/src/snippetsdialog.ts\` |`,
     `| Power Query M editor & lineage | \`ui/editor/src/powerquery/\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.PowerQuery.cs\` |`,
     `| UserForm Designer (canvas + markup) | \`ui/editor/src/designer/\`, \`ui/editor/src/formmarkuplang.ts\` |`,
     `| Object Browser & References | \`ui/editor/src/objectbrowser.ts\`, \`ui/editor/src/referencesdialog.ts\` |`,
     `| About / Help dialog & AI help context copy | \`ui/editor/src/helpdialog.ts\`, \`ui/editor/src/aihelp.ts\` |`,
-    `| UI localization catalog & 23 translation packs | \`ui/editor/src/i18nCatalog.ts\`, \`ui/editor/src/i18n.ts\`, \`locales/ui.<lang>.json\` |`,
+    `| UI localization catalog & ${locales.length} translation packs | \`ui/editor/src/i18nCatalog.ts\`, \`ui/editor/src/i18n.ts\`, \`locales/ui.<lang>.json\` |`,
+    ``,
+    `## Dockable Tool Panes (17)`,
+    ``,
+    `Explorer (\`explorer\`), Properties (\`properties\`), Outline (\`outline\`), Problems (\`problems\`), Immediate (\`immediate\`), Locals (\`locals\`), Watch (\`watch\`), Tests (\`tests\`), Changes (\`changes\`), Source Control (\`scm\`), Tags (\`tags\`), Bookmarks (\`bookmarks\`), Regions (\`regions\`), Breakpoints (\`breakpoints\`), Call Stack (\`callstack\`), Call Hierarchy (\`callhierarchy\`), and Profiler (\`profiler\`).`,
     ``,
     `## Settings Reference (\`%LOCALAPPDATA%\\xlide_vbide\\settings.json\`)`,
+    ``,
+    `Additional per-user UI preferences (dock layout, custom snippets, \`debugInlineValues\`, \`builtinSnippets\`, \`customModuleTemplates\`, and \`profilerTimeout\`) persist in \`%LOCALAPPDATA%\\xlide_vbide\\ui-state.json\` via \`ui/editor/src/preferences.ts\`.`,
     ``,
     `| Key | Type | Default | Description |`,
     `| --- | --- | --- | --- |`,

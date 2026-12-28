@@ -8,6 +8,286 @@
     width: 960px;
     height: 640px;
     max-height: calc(100vh - 6vh - 24px);
+
+    /* The two directions, as one control. Which one is chosen changes what every other row in the
+    card means, so it sits at the top and is the largest thing on it. */
+    & .sync-directions {
+      display: flex;
+      gap: 8px;
+      padding: 12px 14px 4px 14px;
+    }
+
+    & .sync-direction {
+      @include xl-flex-center-rules();
+      gap: 10px;
+      flex: 1 1 0;
+      padding: 10px 12px;
+      border: 1px solid $color.widget-border;
+      border-radius: $radius.lg;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+
+      &:hover {
+        background: $color.toolbar-hover;
+      }
+
+      &.active {
+        border-color: $color.accent;
+        background: $color.selection-subtle;
+      }
+
+      & .codicon {
+        font-size: 18px;
+        color: $color.muted;
+      }
+    }
+
+    & .sync-direction-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.35;
+    }
+
+    & .sync-direction-label {
+      font-weight: 600;
+    }
+
+    & .sync-direction-hint {
+      font-size: 11px;
+      color: $color.muted;
+    }
+
+    & .sync-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+    }
+
+    & .sync-row-label {
+      flex: 0 0 132px;
+      min-width: 0;
+      @include xl-truncate-rules();
+      color: $color.fg | alpha(85%);
+    }
+
+    & .sync-row-hint {
+      font-size: 11px;
+      color: $color.muted;
+    }
+
+    & .sync-folder {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 4px 8px;
+      border: 1px solid $color.edge;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: $color.input-fg;
+      font: inherit;
+    }
+
+    & .sync-mode {
+      height: auto;
+      padding: 3px 6px;
+    }
+
+    & #sync-body {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      margin: 6px 14px;
+      border: 1px solid $color.widget-border;
+      border-radius: $radius.lg;
+      overflow: hidden;
+    }
+
+    & #sync-list-side {
+      display: flex;
+      flex-direction: column;
+      flex: 0 0 300px;
+      min-width: 0;
+      border-inline-end: 1px solid $color.widget-border;
+    }
+
+    & .sync-list-head,
+    & .sync-diff-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid $color.widget-border;
+      font-size: 11px;
+    }
+
+    & .sync-counts {
+      flex: 1 1 auto;
+      @include xl-truncate-rules();
+      color: $color.muted;
+    }
+
+    & .sync-link {
+      border: 0;
+      background: transparent;
+      color: $color.link;
+      font: inherit;
+      cursor: pointer;
+      padding: 0 2px;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    & #sync-list {
+      @include xl-scroll-list-rules();
+    }
+
+    & .sync-item {
+      padding: 5px 10px;
+      border-radius: 0;
+
+      &.selected {
+        background: $color.selection-subtle;
+
+        & .sync-item-detail {
+          color: $color.on-selection | alpha(82%);
+        }
+
+        & .sync-chip[data-tone="muted"] {
+          color: $color.on-selection | alpha(85%);
+        }
+      }
+    }
+
+    & .sync-tick {
+      flex: 0 0 auto;
+      margin: 0;
+    }
+
+    & .sync-item-text {
+      @include xl-flex-col-fill-rules;
+      line-height: 1.3;
+    }
+
+    & .sync-item-name {
+      @include xl-truncate-rules();
+    }
+
+    /* 0.75: it also sits on a PICKED row, whose blue is lighter than the card, and 0.65 read 4.3:1
+    there. */
+    & .sync-item-detail {
+      @include xl-truncate-rules();
+      font-size: 11px;
+      color: $color.muted;
+    }
+
+    & .sync-item-warning {
+      flex: 0 0 auto;
+      font-size: 13px;
+      color: $color.warning;
+    }
+
+    /* The status chip. The tone carries a word as well as a colour, so nothing here is said by
+    colour alone. */
+    & .sync-chip {
+      flex: 0 0 auto;
+      padding: 1px 6px;
+      border-radius: 9px;
+      font-size: 10px;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+
+      &[data-tone="create"] {
+        color: $color.git-added;
+        border-color: $color.git-added | alpha(45%);
+      }
+
+      &[data-tone="write"] {
+        color: $color.git-modified;
+        border-color: $color.git-modified | alpha(45%);
+      }
+
+      /* The dark red is the Changes pane's, for the reason given there: #c74e39 read 3.3:1 on this
+      card. The border keeps the hue it had. */
+      &[data-tone="remove"] {
+        color: $color.git-deleted;
+        border-color: $color.git-deleted | alpha(45%);
+      }
+
+      &[data-tone="error"] {
+        color: $color.error;
+        border-color: $color.error | alpha(45%);
+      }
+
+      /* The quiet chip still says a word, "same". 0.55 read 4.2:1 on the card and 3.5:1 on a picked
+      row; 0.75 is the detail line's figure beside it, for the same row. */
+      &[data-tone="muted"] {
+        color: $color.muted;
+        border-color: $color.widget-border;
+      }
+    }
+
+    & #sync-diff-side {
+      @include xl-flex-col-fill-rules();
+    }
+
+    & .sync-diff-title {
+      flex: 1 1 0;
+      @include xl-truncate-rules();
+      color: $color.muted;
+    }
+
+    & .sync-header-toggle {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      cursor: pointer;
+      color: $color.muted;
+    }
+
+    & #sync-diff {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      font-family: $font.mono;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    & .sync-empty {
+      padding: 16px;
+      color: $color.muted;
+      font-family: $font.ui;
+      font-size: 12px;
+      white-space: normal;
+    }
+
+    & #sync-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-top: 1px solid $color.widget-border;
+    }
+
+    & #sync-status {
+      @include xl-muted-trunc-rules();
+      font-size: 12px;
+
+      &[data-tone="error"] {
+        color: $color.error;
+      }
+
+      &[data-tone="good"] {
+        color: $color.git-added;
+      }
+    }
   }
 
   @slot head {
@@ -21,93 +301,17 @@
 }
 
 @layer sf.utilities {
-  #sync-backdrop {
-    z-index: $z.dialog;
-  }
+  @media (max-width: 640px) {
+    #sync-body {
+      flex-direction: column;
+    }
 
-  /* The two directions, as one control. Which one is chosen changes what every other row in the
-  card means, so it sits at the top and is the largest thing on it. */
-  .sync-directions {
-    display: flex;
-    gap: 8px;
-    padding: 12px 14px 4px 14px;
-  }
-
-  .sync-direction {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex: 1 1 0;
-    padding: 10px 12px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.lg;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .sync-direction:hover {
-    background: $color.toolbar-hover;
-  }
-
-  .sync-direction.active {
-    border-color: $color.accent;
-    background: $color.selection-subtle;
-  }
-
-  .sync-direction .codicon {
-    font-size: 18px;
-    color: $color.muted;
-  }
-
-  .sync-direction-text {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.35;
-  }
-
-  .sync-direction-label {
-    font-weight: 600;
-  }
-
-  .sync-direction-hint {
-    font-size: 11px;
-    color: $color.muted;
-  }
-
-  .sync-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-  }
-
-  .sync-row-label {
-    flex: 0 0 132px;
-    color: $color.fg | alpha(85%);
-  }
-
-  .sync-row-hint {
-    font-size: 11px;
-    color: $color.muted;
-  }
-
-  .sync-folder {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 4px 8px;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    font: inherit;
-  }
-
-  .sync-mode {
-    height: auto;
-    padding: 3px 6px;
+    #sync-list-side {
+      flex: 0 0 auto;
+      max-height: 45%;
+      border-inline-end: 0;
+      border-bottom: 1px solid $color.widget-border;
+    }
   }
 
   .sync-button {
@@ -139,170 +343,6 @@
   .sync-button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-
-  #sync-body {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-    margin: 6px 14px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.lg;
-    overflow: hidden;
-  }
-
-  #sync-list-side {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 300px;
-    min-width: 0;
-    border-inline-end: 1px solid $color.widget-border;
-  }
-
-  .sync-list-head,
-  .sync-diff-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid $color.widget-border;
-    font-size: 11px;
-  }
-
-  .sync-counts {
-    flex: 1 1 auto;
-    @include xl-truncate-rules();
-    color: $color.muted;
-  }
-
-  .sync-link {
-    border: 0;
-    background: transparent;
-    color: $color.link;
-    font: inherit;
-    cursor: pointer;
-    padding: 0 2px;
-  }
-
-  .sync-link:hover {
-    text-decoration: underline;
-  }
-
-  #sync-list {
-    @include xl-scroll-list-rules();
-  }
-
-  .sync-item {
-    padding: 5px 10px;
-    border-radius: 0;
-  }
-
-  .sync-item.selected {
-    background: $color.selection-subtle;
-  }
-
-  .sync-tick {
-    flex: 0 0 auto;
-    margin: 0;
-  }
-
-  .sync-item-text {
-    @include xl-flex-col-fill-rules;
-    line-height: 1.3;
-  }
-
-  .sync-item-name {
-    @include xl-truncate-rules();
-  }
-
-  /* 0.75: it also sits on a PICKED row, whose blue is lighter than the card, and 0.65 read 4.3:1
-  there. */
-  .sync-item-detail {
-    @include xl-truncate-rules();
-    font-size: 11px;
-    color: $color.muted;
-  }
-
-  .sync-item.selected .sync-item-detail {
-    color: $color.on-selection | alpha(82%);
-  }
-
-  .sync-item-warning {
-    flex: 0 0 auto;
-    font-size: 13px;
-    color: $color.warning;
-  }
-
-  /* The status chip. The tone carries a word as well as a colour, so nothing here is said by
-  colour alone. */
-  .sync-chip {
-    flex: 0 0 auto;
-    padding: 1px 6px;
-    border-radius: 9px;
-    font-size: 10px;
-    letter-spacing: 0.02em;
-    border: 1px solid transparent;
-  }
-
-  .sync-chip[data-tone="create"] {
-    color: $color.git-added;
-    border-color: $color.git-added | alpha(45%);
-  }
-
-  .sync-chip[data-tone="write"] {
-    color: $color.git-modified;
-    border-color: $color.git-modified | alpha(45%);
-  }
-
-  /* The dark red is the Changes pane's, for the reason given there: #c74e39 read 3.3:1 on this
-  card. The border keeps the hue it had. */
-  .sync-chip[data-tone="remove"] {
-    color: $color.git-deleted;
-    border-color: $color.git-deleted | alpha(45%);
-  }
-
-  .sync-chip[data-tone="error"] {
-    color: $color.error;
-    border-color: $color.error | alpha(45%);
-  }
-
-  /* The quiet chip still says a word, "same". 0.55 read 4.2:1 on the card and 3.5:1 on a picked
-  row; 0.75 is the detail line's figure beside it, for the same row. */
-  .sync-chip[data-tone="muted"] {
-    color: $color.muted;
-    border-color: $color.widget-border;
-  }
-
-  .sync-item.selected .sync-chip[data-tone="muted"] {
-    color: $color.on-selection | alpha(85%);
-  }
-
-  #sync-diff-side {
-    @include xl-flex-col-fill-rules();
-  }
-
-  .sync-diff-title {
-    flex: 1 1 0;
-    @include xl-truncate-rules();
-    color: $color.muted;
-  }
-
-  .sync-header-toggle {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex: 0 0 auto;
-    cursor: pointer;
-    color: $color.muted;
-  }
-
-  #sync-diff {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    font-family: $font.mono;
-    font-size: 12px;
-    line-height: 1.45;
   }
 
   /* Four columns: a number and a line for each side. One grid rather than two scrolling panes, so
@@ -358,35 +398,6 @@
   .sync-inline-add {
     background: $color.git-added | alpha(36%);
     border-radius: $radius.xs;
-  }
-
-  .sync-empty {
-    padding: 16px;
-    color: $color.muted;
-    font-family: $font.ui;
-    font-size: 12px;
-    white-space: normal;
-  }
-
-  #sync-foot {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-top: 1px solid $color.widget-border;
-  }
-
-  #sync-status {
-    @include xl-muted-trunc-rules();
-    font-size: 12px;
-  }
-
-  #sync-status[data-tone="error"] {
-    color: $color.error;
-  }
-
-  #sync-status[data-tone="good"] {
-    color: $color.git-added;
   }
 
   /* A run of identical lines left out of a comparison. Spans both sides, because it is about

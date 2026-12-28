@@ -245,7 +245,7 @@ shim and reloads the page in a running editor, without restarting Excel or repub
 
 ```powershell
 tools\verify.ps1                   # 22 headless steps, about three minutes
-tools\verify.ps1 -Live             # adds four steps that need an open editor
+tools\verify.ps1 -Live             # adds eight steps that need an open editor
 tools\verify.ps1 -Deep             # four more; the tier to run before a release
 ```
 

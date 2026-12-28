@@ -425,6 +425,7 @@ export function wireToolPanes(deps: {
     // The file goes with the module: two open files can each hold an InvoiceTests, and a
     // navigation that named only the module would open whichever answered first.
     navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
+    focusEditor: () => workspace.activeEditor().focus(),
   });
   bridge.testsChanged = (tests) => {
     testsPane.update(tests);
@@ -440,10 +441,10 @@ export function wireToolPanes(deps: {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
       projectName: (key) =>
-        shell.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
+        shell.allProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
       files: () =>
         shell
-          .currentProjects()
+          .allProjects()
           .map((one) => one.name)
           .filter((name) => name.length > 0),
       badge: (count) => shell.setTabBadge("bookmarks", uiT("ui.vbide.pane.bookmarks"), count),
@@ -793,6 +794,7 @@ export function wireToolPanes(deps: {
       current: workspace.activeDocument()?.project ?? null,
     }),
     views.highlightChanges,
+    () => workspace.activeEditor().focus(),
   );
 
   // The host's tap on the shoulder when it records a change. It does NOT make the pane re-read -
@@ -820,6 +822,7 @@ export function wireToolPanes(deps: {
         return model ? blame.blameOn(model).on : false;
       },
     },
+    () => workspace.activeEditor().focus(),
   );
   blame.onChanged = () => scmPane.blameChanged();
   blame.onError = (message) => scmPane.blameFailed(message);

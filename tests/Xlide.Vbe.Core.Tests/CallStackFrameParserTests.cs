@@ -55,4 +55,40 @@ public sealed class CallStackFrameParserTests
         Assert.Null(CallStackFrameParser.Parse(null, 0));
         Assert.Null(CallStackFrameParser.Parse("   ", 0));
     }
+
+    [Theory]
+    [InlineData("<Non-Basic Code>")]
+    [InlineData("［＜非 Basic コード＞］")]
+    [InlineData("【Non-Basic】")]
+    [InlineData("SingleTokenFrame")]
+    [InlineData(".")]
+    [InlineData("...")]
+    public void ParseNonStandardAndMalformedFramesAreNonNavigable(string raw)
+    {
+        var frame = CallStackFrameParser.Parse(raw, 4);
+
+        Assert.NotNull(frame);
+        Assert.False(frame.IsNavigable);
+        Assert.Equal(string.Empty, frame.Module);
+        Assert.Equal(raw, frame.Procedure);
+    }
+
+    [Fact]
+    public void ParseStripsBidiControlsAndHandlesWhitespaceOrExtraDots()
+    {
+        var bidi = CallStackFrameParser.Parse("\u200FVBAProject.Module1.ProcA\u200E", 0, 9);
+        Assert.NotNull(bidi);
+        Assert.True(bidi.IsNavigable);
+        Assert.Equal("VBAProject", bidi.Project);
+        Assert.Equal("Module1", bidi.Module);
+        Assert.Equal("ProcA", bidi.Procedure);
+        Assert.Equal(9, bidi.Line);
+
+        var dotted = CallStackFrameParser.Parse("  My.Project . Mod1 . RunIt  ", 1);
+        Assert.NotNull(dotted);
+        Assert.True(dotted.IsNavigable);
+        Assert.Equal("My.Project", dotted.Project);
+        Assert.Equal("Mod1", dotted.Module);
+        Assert.Equal("RunIt", dotted.Procedure);
+    }
 }

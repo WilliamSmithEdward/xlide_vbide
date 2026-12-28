@@ -18,6 +18,14 @@ public static class DesignerRunGuard
     public const long DefaultLaunchGraceMilliseconds = 1000;
 
     /// <summary>
+    /// Cooldown window (in milliseconds) after a runtime <c>ThunderDFrame</c> UserForm disappears.
+    /// For modeless UserForms (<c>Show vbModeless</c>), <c>VBProject.Mode</c> is already Design
+    /// when <c>WM_CLOSE</c> destroys the window, and touching <c>VBComponent.Designer</c> while
+    /// VBE7 is still finishing form teardown corrupts VBE7's component list (#563, #565).
+    /// </summary>
+    public const long DefaultFormCloseCooldownMilliseconds = 500;
+
+    /// <summary>
     /// Next lifecycle decision for a native designer window kept visible while a form launched
     /// from the Designer tab via F5 is starting or running.
     /// </summary>
@@ -45,7 +53,9 @@ public static class DesignerRunGuard
         long nowMs,
         long lastExecutionLaunchMs,
         bool ignoreRecentLaunch = false,
-        long launchGraceMs = DefaultLaunchGraceMilliseconds
+        long launchGraceMs = DefaultLaunchGraceMilliseconds,
+        long lastRunningFormSeenMs = 0,
+        long formCloseCooldownMs = DefaultFormCloseCooldownMilliseconds
     )
     {
         if (anyProjectExecuting || runningFormVisible || designerRunStanding)
@@ -53,13 +63,32 @@ public static class DesignerRunGuard
             return true;
         }
 
-        if (ignoreRecentLaunch || lastExecutionLaunchMs <= 0)
+        if (ignoreRecentLaunch)
         {
             return false;
         }
 
-        var elapsed = nowMs - lastExecutionLaunchMs;
-        return elapsed >= 0 && elapsed < launchGraceMs;
+        if (lastExecutionLaunchMs > 0)
+        {
+            var elapsed = nowMs - lastExecutionLaunchMs;
+
+            if (elapsed >= 0 && elapsed < launchGraceMs)
+            {
+                return true;
+            }
+        }
+
+        if (lastRunningFormSeenMs > 0)
+        {
+            var sinceForm = nowMs - lastRunningFormSeenMs;
+
+            if (sinceForm >= 0 && sinceForm < formCloseCooldownMs)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -117,7 +117,11 @@ const modalZ = Number(tokensSf.match(/\$z\.modal\s*:\s*(\d+)\s*;/)?.[1] ?? 0);
 const dropdownZ = Number(tokensSf.match(/\$z\.dropdown\s*:\s*(\d+)\s*;/)?.[1] ?? 0);
 assert.match(
   primitivesSf,
-  /@macro xl-modal-backdrop-layout-rules\(\)[\s\S]*?z-index\s*:\s*\$z\.modal\s*;/,
+  /@macro xl-modal-backdrop-layout-rules\(\)[\s\S]*?z-index\s*:\s*\$z\.dialog\s*;/,
+);
+assert.match(
+  modalsSf,
+  /@template xl-modal-backdrop[\s\S]*?@variant confirm[\s\S]*?z-index\s*:\s*\$z\.modal\s*;/,
 );
 assert.match(
   modalsSf,

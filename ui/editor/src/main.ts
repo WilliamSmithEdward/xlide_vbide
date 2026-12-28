@@ -81,6 +81,7 @@ import {
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { registerFormatting } from "./format.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
   loadAndApplyUiLanguage,
@@ -880,13 +881,14 @@ function boot(): void {
           answer.modules.length,
         );
         activeBridge.shell?.notify(
-          answer.refused ??
-            uiT("ui.vbide.refactor.renamedModuleNotice", {
-              oldName: name,
-              newName,
-              mentions,
-              modules,
-            }),
+          answer.refused
+            ? localizeHostMessage(answer.refused, uiT)
+            : uiT("ui.vbide.refactor.renamedModuleNotice", {
+                oldName: name,
+                newName,
+                mentions,
+                modules,
+              }),
         );
       });
     },

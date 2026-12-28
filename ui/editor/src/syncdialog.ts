@@ -141,7 +141,10 @@ export function openSyncDialog(
    * it. An empty string means the session offered nothing to choose from, and the host falls back
    * to the shown project exactly as before.
    */
-  let project = session.current ?? session.names[0] ?? "";
+  const validInitialProject = session.current
+    ? session.names.find((name) => name.toLowerCase() === session.current!.toLowerCase())
+    : undefined;
+  let project = validInitialProject ?? session.names[0] ?? "";
   let plan: SyncPlan | null = null;
   let selectedId: string | null = null;
   let showHeaders = false;
@@ -463,7 +466,8 @@ export function openSyncDialog(
         item.module.toLowerCase().includes(needle) ||
         item.file.toLowerCase().includes(needle) ||
         item.status.toLowerCase().includes(needle) ||
-        item.detail.toLowerCase().includes(needle),
+        item.detail.toLowerCase().includes(needle) ||
+        localizeHostMessage(item.detail, uiT).toLowerCase().includes(needle),
     );
   };
 

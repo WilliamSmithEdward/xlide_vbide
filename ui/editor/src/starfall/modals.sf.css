@@ -29,6 +29,10 @@
   @block surface {
     background: $color.scrim | alpha(35%);
   }
+
+  @variant confirm {
+    z-index: $z.modal;
+  }
 }
 
 @abstract template xl-dialog-surface implements xl-surface-contract {

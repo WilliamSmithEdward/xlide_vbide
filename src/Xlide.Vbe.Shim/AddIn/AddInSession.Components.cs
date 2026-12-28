@@ -125,8 +125,8 @@ internal sealed partial class AddInSession
                     {
                         // Closing on a failed save would lose the very thing the developer asked
                         // to keep. The tab stays; the log says why.
-                        Log.Warn($"close: {display ?? "the workbook"} would not save; {component}'s tab stays");
-                        return CloseOutcome.Stayed($"{display ?? "the workbook"} would not save");
+                        Log.Warn($"close: {display ?? "the file"} would not save; {component}'s tab stays");
+                        return CloseOutcome.Stayed($"{display ?? "the file"} would not save");
                     }
 
                     CloseModule(component, projectDisplay);
@@ -557,7 +557,7 @@ internal sealed partial class AddInSession
 
             if (kind == DocumentComponent)
             {
-                _editorSurface?.Notify($"{actualName} belongs to the workbook and cannot be removed.");
+                _editorSurface?.Notify($"{actualName} belongs to the host file and cannot be removed.");
                 return;
             }
 
@@ -1092,7 +1092,7 @@ internal sealed partial class AddInSession
             if (doomed.GetInt32("Type") == DocumentComponent)
             {
                 Log.Warn($"project: {removed} is a document module and cannot be removed");
-                return $"{removed} belongs to the workbook and cannot be removed.";
+                return $"{removed} belongs to the host file and cannot be removed.";
             }
 
             var owner = DisplayFromProjectId(foundIn ?? projectId);

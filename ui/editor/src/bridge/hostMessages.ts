@@ -560,13 +560,13 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "syncResult":
       ctx.pending.syncs.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "changesResult":
       ctx.pending.changes.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "changesStamp":

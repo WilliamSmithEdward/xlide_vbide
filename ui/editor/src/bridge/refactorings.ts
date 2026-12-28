@@ -1,5 +1,6 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId, DocumentStore } from "../documents.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT, uiTPlural } from "../i18n.js";
 import type { Shell } from "../shell.js";
 import type { Workspace } from "../workspace.js";
@@ -155,12 +156,13 @@ export class BridgeRefactorings {
     this.hooks
       .getShell()
       ?.notify(
-        answer.refused ??
-          uiTPlural(
-            "ui.vbide.refactor.renameUndoneOne",
-            "ui.vbide.refactor.renameUndoneMany",
-            answer.modules.length,
-          ),
+        answer.refused
+          ? localizeHostMessage(answer.refused, uiT)
+          : uiTPlural(
+              "ui.vbide.refactor.renameUndoneOne",
+              "ui.vbide.refactor.renameUndoneMany",
+              answer.modules.length,
+            ),
       );
   }
 

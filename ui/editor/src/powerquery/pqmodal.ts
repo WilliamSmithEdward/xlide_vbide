@@ -37,6 +37,7 @@ import {
   renderQueryTree,
   syncWorkbooksDropdown as syncWorkbooksDropdownInDom,
   updateTreeRowBadgesInPlace as updateTreeRowBadgesInDom,
+  wireQueryTreeKeyboardNav,
 } from "./modal/tree.js";
 import {
   PQ_MODAL_URI_SCHEME,
@@ -871,6 +872,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       getPreviewPane: () => previewPane,
       layoutEditor: () => editor?.layout(),
     });
+    wireQueryTreeKeyboardNav(dom.treeContainer);
 
     disposeResizeHandles = installModalResizeHandles({
       card,

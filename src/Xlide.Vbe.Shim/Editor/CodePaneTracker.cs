@@ -368,6 +368,32 @@ internal sealed class CodePaneTracker : IDisposable
             NativeToolbox.NotePutDown();
         }
 
+        // Track top-level runtime UserForm windows (ThunderDFrame without WS_CHILD) so that even
+        // when a modeless form closes while VBProject.Mode is already Design, background Designer
+        // probes stand down across VBE7's teardown window instead of racing WM_DESTROY (#563, #565).
+        var isRuntimeFormEvent = false;
+
+        if (
+            string.Equals(className, "ThunderDFrame", StringComparison.Ordinal)
+            && Diagnostics.DialogWatch.IsTopLevelRuntimeForm(windowEvent.Window)
+        )
+        {
+            _seenRuntimeForms.Add(windowEvent.Window);
+            Diagnostics.DialogWatch.NoteRunningFormSeen();
+            isRuntimeFormEvent = true;
+        }
+
+        else if ((windowEvent.IsHide || windowEvent.IsDestroy) && _seenRuntimeForms.Contains(windowEvent.Window))
+        {
+            Diagnostics.DialogWatch.NoteRunningFormSeen();
+            isRuntimeFormEvent = true;
+
+            if (windowEvent.IsDestroy)
+            {
+                _seenRuntimeForms.Remove(windowEvent.Window);
+            }
+        }
+
         // Moves are logged only for the editor's own windows. The hook hears the whole
         // process, and resizing the HOST streams thousands of move events for its own
         // controls per second - a line each was most of the resize lag all by itself.
@@ -455,11 +481,32 @@ internal sealed class CodePaneTracker : IDisposable
         // session is BRACKETED by them: raising the window is a show, closing it a hide or a
         // destroy. Moves are not included, deliberately: a drag inside a form raises none (MSForms
         // draws its controls windowless) and a frame resize raises thousands.
-        if (windowEvent.IsShow || windowEvent.IsHide || windowEvent.IsCreate || windowEvent.IsDestroy)
+        if (
+            (windowEvent.IsShow || windowEvent.IsHide || windowEvent.IsCreate || windowEvent.IsDestroy)
+            && !isRuntimeFormEvent
+            && !IsForeignPopupClass(className)
+        )
         {
             SurfaceStirred?.Invoke();
         }
     }
+
+    private readonly HashSet<nint> _seenRuntimeForms = [];
+
+    /// <summary>
+    /// Host, WebView2/Chromium, tooltip, and IME popup classes that never represent a VBE
+    /// designer or unlock dialog and therefore must not stir designer liveness walks.
+    /// </summary>
+    private static bool IsForeignPopupClass(string? className) =>
+        className is { Length: > 0 }
+            && (className.StartsWith("Chrome_", StringComparison.OrdinalIgnoreCase)
+                || className.StartsWith("tooltips_", StringComparison.OrdinalIgnoreCase)
+                || className.StartsWith("MSO_", StringComparison.OrdinalIgnoreCase)
+                || className.StartsWith("NetUI", StringComparison.OrdinalIgnoreCase)
+                || className.StartsWith("MSCTFIME", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "IME", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "Intermediate D3D Window", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "XlideEditorOverlay", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The window classes whose movements concern the editor surface.</summary>
     private static bool IsEditorClass(string? className) =>

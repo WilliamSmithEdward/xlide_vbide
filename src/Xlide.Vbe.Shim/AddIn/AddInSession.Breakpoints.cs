@@ -195,8 +195,11 @@ internal sealed partial class AddInSession
     /// </summary>
     private bool PumpPendingBreakpointRestore()
     {
+        var hadWork = false;
+
         while (_pendingBreakpointRestores.Count > 0)
         {
+            hadWork = true;
             var next = _pendingBreakpointRestores.Dequeue();
             var stillShown = string.Equals(_editorSurface?.Module, next.Component, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_shownProject, next.ProjectId, StringComparison.OrdinalIgnoreCase);
@@ -247,6 +250,7 @@ internal sealed partial class AddInSession
 
         while (_pendingUserBreakpointToggles.Count > 0)
         {
+            hadWork = true;
             var toggle = _pendingUserBreakpointToggles.Dequeue();
             var stillShown = string.Equals(_editorSurface?.Module, toggle.Component, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_shownProject, toggle.ProjectId, StringComparison.OrdinalIgnoreCase);
@@ -276,6 +280,7 @@ internal sealed partial class AddInSession
 
             while (_deferredBreakpointRestores.Count > 0)
             {
+                hadWork = true;
                 var next = _deferredBreakpointRestores[0];
                 var display = DisplayFromProjectId(next.ProjectId);
 
@@ -293,7 +298,11 @@ internal sealed partial class AddInSession
             }
         }
 
-        UpdatePolling();
+        if (hadWork)
+        {
+            UpdatePolling();
+        }
+
         return false;
     }
 

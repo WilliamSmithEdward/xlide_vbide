@@ -17,7 +17,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Not offered: applying it would leave an error that is not there now ({code}: {detail})",
   "ui.engine.moduleNotHeld": "This module is not one the engine holds.",
   "ui.engine.notWorkbookModule":
-    "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
+    "'{moduleName}' is not a module of this project. The engine was seeded with: {known}.",
   "ui.engine.nothingSeeded": "(nothing)",
 
   // Static shell & accessibility landmarks (`ui/editor/index.html`)
@@ -28,7 +28,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.shell.resizeBottomPanes": "Resize the bottom panes",
   "ui.vbide.shell.resizeRightPanes": "Resize the right panes",
   "ui.vbide.shell.emptyTitle": "No module is open.",
-  "ui.vbide.shell.emptyHint": "Pick one in the explorer, or right-click a workbook to add one.",
+  "ui.vbide.shell.emptyHint": "Pick one in the explorer, or right-click a project to add one.",
   "ui.vbide.shell.projectExplorerAria": "Project explorer",
   "ui.vbide.shell.selectedObjectAria": "Selected object",
   "ui.vbide.shell.filterPropertiesPlaceholder": "Filter properties...",
@@ -159,7 +159,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.callstack.emptyIdle":
     "Not paused. Pause execution (F8 or a breakpoint) to inspect the Call Stack.",
   "ui.vbide.callstack.emptyStopped": "No active stack frames reported.",
-  "ui.vbide.health.title": "Workbook Health Audit",
+  "ui.vbide.health.title": "Project Health Audit",
   "ui.vbide.health.summary": "{projects}, {modules}, {procedures} analyzed.",
   "ui.vbide.health.projectCountOne": "{count} project",
   "ui.vbide.health.projectCountMany": "{count} projects",
@@ -611,7 +611,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
 
   // Quick Open (`quickopen.ts`)
   "ui.vbide.quickOpen.title": "Quick Open Module",
-  "ui.vbide.quickOpen.placeholder": "Go to module by name, sheet caption, or folder...",
+  "ui.vbide.quickOpen.placeholder": "Go to module by name, document caption, or folder...",
   "ui.vbide.quickOpen.placeholderWithPq":
     "Go to module or Power Query by name, sheet caption, or folder...",
   "ui.vbide.quickOpen.hint": "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close",
@@ -2377,7 +2377,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "'{name}' here does not refer to the local variable '{declared}'.",
   "ui.engine.refactor.sharedDeclarationWithOthers":
     "'{name}' shares its declaration with other names. Give it a line of its own first.",
-  "ui.engine.refactor.workbookHasModule": "This workbook already has a module called '{newName}'.",
+  "ui.engine.refactor.unknownKind": "'{kind}' is not a refactoring this engine knows.",
+  "ui.engine.refactor.workbookHasModule": "This project already has a module called '{newName}'.",
   "ui.engine.rename.alreadyDeclaredInOther":
     "'{newName}' is already declared in '{where}' and would be reached from here.",
   "ui.engine.rename.alreadyFieldOf": "'{newName}' is already a field of '{typeName}'.",
@@ -2393,7 +2394,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.engine.rename.lineLabelsUnsupported": "Renaming line labels is not supported.",
   "ui.engine.rename.moduleChanged": "'{module}' changed while renaming, so nothing was renamed.",
   "ui.engine.rename.noSymbol": "There is no symbol here to rename.",
-  "ui.engine.rename.notWorkbookModule": "'{oldName}' is not a module of this workbook.",
+  "ui.engine.rename.notWorkbookModule": "'{oldName}' is not a module of this project.",
   "ui.engine.rename.shadowsModuleCalls":
     "'{module}' can see a procedure called '{newName}', which would shadow the module and break every '{newName}.' call in it.",
   "ui.engine.rhs.containsColonStatement":
@@ -2408,6 +2409,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.engine.sync.fileWillCreateTitle": "File: {name} (will create)",
   "ui.engine.sync.folderMismatch":
     "Folder mismatch: file is in '{diskFolder}', but @Folder declares '{annotatedFolder}'.",
+  "ui.engine.sync.liveModuleNotFound": "The live project has no module named {module}.",
   "ui.engine.sync.noneFolder": "(none)",
   "ui.engine.sync.rootFolder": "(root)",
   "ui.engine.sync.willCreate": "Will create",
@@ -2569,17 +2571,17 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.sync.replaceModuleCode": "Replace the module's code",
   "ui.vbide.host.sync.skipped": "Skipped",
   "ui.vbide.host.sync.warnCannotCreateDocument":
-    "A worksheet or workbook module belongs to the workbook and cannot be created from a file. Add the sheet first and this will update its code.",
+    "A document module belongs to the host file and cannot be created from a file. Add the host object first and this will update its code.",
   "ui.vbide.host.sync.warnCannotCreateForm":
     "A UserForm's designer is not in this file, so the form cannot be created from it. Add the form first and this will update its code.",
   "ui.vbide.host.sync.warnDeleteFile":
     "No module of this name is in the project. Making the folder match will delete this file.",
   "ui.vbide.host.sync.warnDeleteModule":
-    "The folder has no file for this module. Making the project match will delete it from the workbook.",
+    "The folder has no file for this module. Making the project match will delete it from the project.",
   "ui.vbide.host.sync.warnMissingFormDesign":
     "This is a form's design. Add the form first and this will build its controls.",
   "ui.vbide.host.sync.warnReplaceExisting":
-    "The module already exists, so its code will be replaced. The sheet or form itself is untouched.",
+    "The module already exists, so its code will be replaced. The document or form itself is untouched.",
   "ui.vbide.pq.actionFailed": "Power Query action failed: {message}",
   "ui.vbide.pq.appliedNotice": "Applied '{name}'.",
   "ui.vbide.pq.appliedQuickFixDraft": "Applied quick fix in '{name}' (unapplied draft).",
@@ -2792,7 +2794,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.components.insertFailed": "The component could not be inserted: {error}",
   "ui.vbide.host.components.noOpenProjectNamed": "There is no open project named {project}.",
   "ui.vbide.host.components.workbookBelongsCannotRemove":
-    "{name} belongs to the workbook and cannot be removed.",
+    "{name} belongs to the host file and cannot be removed.",
   "ui.vbide.host.components.exportCancelledNotRemoved": "Export cancelled; {name} was not removed.",
   "ui.vbide.host.components.exportFailedNotRemoved":
     "Could not export {component} ({error}); it was not removed.",
@@ -2995,22 +2997,21 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "XLIDE {version} will not be offered again. Check for Updates is under Settings on the toolbar.",
   "ui.vbide.host.attributes.didNotCarry": "{module} did not carry that attribute.",
   "ui.vbide.host.attributes.removedFrom":
-    "Removed from {module}: {changes}. Save the workbook to keep it.",
+    "Removed from {module}: {changes}. Save the file to keep it.",
   "ui.vbide.host.attributes.predeclaredApplied":
-    "{module} is a predeclared class now: '@PredeclaredId added and applied. Save the workbook to keep it.",
+    "{module} is a predeclared class now: '@PredeclaredId added and applied. Save the file to keep it.",
   "ui.vbide.host.attributes.alreadyMatch": "{module}'s attributes already match its annotations.",
   "ui.vbide.host.attributes.alreadyMatchSkipped":
     "{module}'s attributes already match its annotations. Skipped: {skipped}",
-  "ui.vbide.host.attributes.appliedTo":
-    "Applied to {module}: {changes}. Save the workbook to keep it.",
+  "ui.vbide.host.attributes.appliedTo": "Applied to {module}: {changes}. Save the file to keep it.",
   "ui.vbide.host.attributes.appliedToSkipped":
-    "Applied to {module}: {changes}. Save the workbook to keep it. Skipped: {skipped}",
+    "Applied to {module}: {changes}. Save the file to keep it. Skipped: {skipped}",
   "ui.vbide.host.attributes.carriesNone":
     "{module} carries no attribute annotations. Add one ('@PredeclaredId, '@Description(\"...\") and the rest) above the module's first procedure or above a member, then apply.",
   "ui.vbide.host.attributes.writtenInto": "Annotations written into {written} {when}.",
   "ui.vbide.host.attributes.notWritten": "Annotations not written {when}: {refusals}",
   "ui.vbide.host.references.added":
-    "{library} is referenced by this project now. Save the workbook to keep it.",
+    "{library} is referenced by this project now. Save the file to keep it.",
   "ui.vbide.host.references.alreadyReferenced": "This project already references {library}.",
   "ui.vbide.host.scm.gitNotFoundInstall":
     "git.exe was not found on PATH or in Git for Windows' folders. Install Git for Windows (git-scm.com/download/win) and try again.",
@@ -3063,7 +3064,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.immediate.scratchUnavailableBreak":
     "Scratch evaluation is unavailable while execution is stopped. Use the native Immediate evaluator.",
   "ui.vbide.host.immediate.selfDestructiveRefused":
-    "Closing a workbook or document or quitting the host from here would tear down the very project this line runs in, and the editor does not survive that. Close a workbook through the door instead: file?action=close&project=<name>&saveChanges=0|1.",
+    "Closing a workbook or document or quitting the host from here would tear down the very project this line runs in, and the editor does not survive that. Close a file through the door instead: file?action=close&project=<name>&saveChanges=0|1.",
   "ui.vbide.host.immediate.nothingToEvaluate": "Nothing to evaluate.",
   "ui.vbide.host.immediate.hostUnreachable": "The host application could not be reached.",
   "ui.vbide.host.immediate.noApplicationRun":
@@ -3826,6 +3827,155 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Workbook.Connections.Add2 returned null; existing load targets were kept.",
   "ui.vbide.host.pq.openedCodeTab": "Opened Power Query code tab.",
   "ui.vbide.host.pq.closedCodeTab": "Closed Power Query code tab.",
+  "ui.vbide.rules.severity.error": "error",
+  "ui.vbide.rules.severity.warning": "warning",
+  "ui.vbide.rules.severity.information": "information",
+  "ui.vbide.rules.severity.hint": "hint",
+  "ui.vbide.rules.severity.off": "off",
+  "ui.vbide.rules.category.syntax": "Syntax",
+  "ui.vbide.rules.category.declaration": "Declaration",
+  "ui.vbide.rules.category.moduleKind": "Module Kind",
+  "ui.vbide.rules.category.projectSymbol": "Project Symbol",
+  "ui.vbide.rules.category.semantic": "Semantic",
+  "ui.vbide.rules.category.style": "Style",
+  "ui.vbide.props.picture.none": "(None)",
+  "ui.vbide.props.picture.bitmap": "(Bitmap)",
+  "ui.vbide.props.picture.metafile": "(Metafile)",
+  "ui.vbide.props.picture.icon": "(Icon)",
+  "ui.vbide.host.tests.assertMissingInstallFirst":
+    "The {module} module is not installed in {file}; install it first.",
+  "ui.vbide.host.tests.assertOutdatedReinstallFirst":
+    "The {module} module is out of date in {file}; reinstall it first.",
+  "ui.vbide.host.tests.ignoredViaAttr": "Ignored via @IgnoreTest",
+  "ui.vbide.host.tests.invalidRunnerIdentifier":
+    "'{id}' is not a name the generated runner can spell; rename the module or procedure.",
+  "ui.vbide.host.tests.skippedByDirective": "Skipped by its directive.",
+  "ui.vbide.host.tests.notRunProjectRefused":
+    "Not run: the project would not run anything. {refusal}",
+  "ui.vbide.host.tests.answeredNothing":
+    "The test answered nothing; it may have been reset mid-run.",
+  "ui.vbide.host.tests.notAResult": "The runner answered something that is not a result: {answer}",
+  "ui.vbide.host.tests.vbaErrorFromSource": "VBA error {number} from {source}: {message}",
+  "ui.vbide.host.tests.expectedAnyErrorNone": "Expected a VBA error, but no error was raised.",
+  "ui.vbide.host.tests.expectedErrorNone":
+    "Expected VBA error {expected}, but no error was raised.",
+  "ui.vbide.host.tests.expectedAnyErrorAssertFailed":
+    "Expected a VBA error, but an assertion failed: {message}",
+  "ui.vbide.host.tests.expectedErrorAssertFailed":
+    "Expected VBA error {expected}, but an assertion failed: {message}",
+  "ui.vbide.host.tests.expectedErrorNoNumber":
+    "Expected VBA error {expected}, but got a failure without a VBA error number: {message}",
+  "ui.vbide.host.tests.expectedErrorWrongNumber":
+    "Expected VBA error {expected}, but got VBA error {number}: {message}",
+  "ui.vbide.host.tests.expectedFailureDidNotOccur": "Expected failure did not occur.",
+  "ui.vbide.host.tests.expectedFailureDidNotOccurReason":
+    "Expected failure did not occur: {reason}",
+  "ui.vbide.host.tests.runnerModuleRefused": "The project would not accept the {name} module.",
+  "ui.vbide.host.changes.restoreSummary":
+    "{restored} restored, {skipped} skipped, {right} already right, to round {boundary}",
+  "ui.vbide.host.changes.restoreSummaryFailed":
+    "{restored} restored, {skipped} skipped, {failed} failed, {right} already right, to round {boundary}",
+  "ui.vbide.host.changes.rejectMarkStays":
+    "{summary}. The accept mark stays where it was: the modules listed below were not returned to it; settle them, then reject again.",
+  "ui.vbide.host.changes.alreadyAbsent": "Already absent.",
+  "ui.vbide.host.changes.unwrittenEdits":
+    "It holds edits you have not written yet. Save or discard them, then restore again.",
+  "ui.vbide.host.changes.renameBackInUse":
+    "Cannot rename {from} back to {to}: {to} is already in use.",
+  "ui.vbide.host.changes.formDesignNotRecorded":
+    "It is a form, and a form's design is not recorded; only its code would come back.",
+  "ui.vbide.host.changes.kindCannotReadd": "A {kind} cannot be re-added.",
+  "ui.vbide.host.changes.textNoLongerHeldEmpty":
+    "Its text is no longer held, so it came back empty.",
+  "ui.vbide.host.changes.textAgedOut": "The text is no longer held; the log has aged it out.",
+  "ui.vbide.host.changes.alreadyAtBoundary": "Already holds its text from this boundary.",
+  "ui.vbide.host.changes.nothingToRenameBack": "Nothing named {from} to rename back.",
+  "ui.vbide.host.changes.renameBackFailed": "{from} would not take the name {to} back: {error}",
+  "ui.vbide.host.changes.nothingChangedSinceAccept":
+    "Nothing about {module} has changed since the accept mark.",
+  "ui.vbide.host.changes.textAtMarkNoLongerHeld": "The text at the mark is no longer held.",
+  "ui.vbide.host.changes.noRoundRange": "The log holds no round {round}; it runs 1 to {max}.",
+  "ui.vbide.host.changes.noRound": "The log holds no round {round}.",
+  "ui.vbide.host.changes.roundDidNotTouch": "Round {round} did not touch {module}.",
+  "ui.vbide.host.changes.nothingChangedSinceRound":
+    "Nothing about {module} has changed since round {round}, so there is nothing to restore.",
+  "ui.vbide.host.changes.textNoLongerHeld": "The text is no longer held.",
+  "ui.vbide.host.changes.noTextBeforeRound": "{module} had no text before round {round}.",
+  "ui.vbide.host.changes.noTextAfterRound": "{module} had no text after round {round}.",
+  "ui.vbide.host.scm.gitTimedOut": "Git did not finish in time and was stopped.",
+  "ui.vbide.host.scm.noChangeAgainstHead": "No change against the branch head.",
+  "ui.vbide.host.scm.projectUnreachable": "The project could not be reached.",
+  "ui.vbide.host.scm.argCannotStartWithDash":
+    "{what}= cannot begin with a dash; git would read it as an option.",
+  "ui.vbide.host.scm.settingsNeedsFolder": "Choose a folder to keep this project's modules in.",
+  "ui.vbide.host.scm.identityNeedsNameEmail":
+    "Enter both the name and email address commits are signed with.",
+  "ui.vbide.host.scm.remoteNeedsUrl": "Enter the remote URL pushes go to and pulls come from.",
+  "ui.vbide.host.scm.branchNeedsName": "Enter a name for the new branch.",
+  "ui.vbide.host.scm.blameNeedsModule": "Select a module to show git blame for.",
+  "ui.vbide.host.scm.initializedRepo": "Initialized a repository in {folder}.",
+  "ui.vbide.host.scm.initializedRepoOnBranch": "Initialized a repository in {folder}, on {branch}.",
+  "ui.vbide.host.scm.notInRefEveryLineLive": "{module} is not in {ref}; every line is live.",
+  "ui.vbide.host.scm.notInProjectEveryLineAtRef":
+    "{module} is not in the project; every line is at {ref}.",
+  "ui.vbide.host.scm.moduleAtRefAgainstEditor": "{module} at {ref} against the editor",
+  "ui.vbide.host.scm.blameLineCounts": "{committed} committed line(s), {uncommitted} not",
+  "ui.vbide.host.scm.undidCommit": "Undid {short}: {subject}; its changes are back in the rows.",
+  "ui.vbide.host.scm.checkedOutRef": "Checked out {ref}.",
+  "ui.vbide.host.scm.branchOnMultipleRemotes":
+    "{wanted} is a branch on {count} remotes ({remotes}); name the one to track.",
+  "ui.vbide.host.scm.checkoutSkippedImport":
+    "{detail}; skipped import because code is running or paused in the debugger.",
+  "ui.vbide.host.scm.exportedSummary":
+    "Exported {display}: {written} written, {removed} removed, {failed} failed.",
+  "ui.vbide.host.scm.exportFailedDetail": "The export failed: {error}",
+  "ui.vbide.host.scm.cannotReaddKindFromCode":
+    "{module} is a {kind} and is not in the project; a {kind} cannot be re-added from its code alone.",
+  "ui.vbide.host.scm.alreadyHoldsTextFromCommit": "Already holds its text from {short}.",
+  "ui.vbide.host.scm.restoreDetail": "{module} from {short}: {did}",
+  "ui.vbide.host.scm.restoreDetailWhy": "{module} from {short}: {did} - {why}",
+  "ui.vbide.host.sync.anotherProcess": "another process",
+  "ui.vbide.host.sync.designOmitted": "{module}: design omitted ({reason})",
+  "ui.vbide.host.sync.designSkipped": "{module}: design skipped ({reason})",
+  "ui.vbide.host.sync.skippedMissingForm":
+    "{module}: skipped, because the form itself is not in the project.",
+  "ui.vbide.host.sync.skippedMissingSidecar":
+    "{module}: skipped, because {sidecar} is not in the folder.",
+  "ui.vbide.host.sync.skippedCannotCreateKind":
+    "{module}: skipped, because a {kind} cannot be created from source.",
+  "ui.vbide.host.sync.warnFormMissingSidecar":
+    "This form names {sidecar}, which is not in the folder. That file holds its controls, so the form cannot be created without it. Add the form first and this will update its code.",
+  "ui.vbide.host.sync.warnDuplicateModule":
+    "Duplicate module '{module}' exists in multiple paths ({paths}). Remove the duplicate file before importing.",
+  "ui.vbide.host.sync.warnFormFromPair":
+    "The form is created from the pair the VBE's own exporter writes (this file and its binary sidecar) so it arrives whole: controls, fonts, pictures and all.",
+  "ui.vbide.host.sync.warnFolderMismatch":
+    "Disk folder ({disk}) differs from '@Folder ({annotated}).",
+  "ui.vbide.host.sync.fileOutsideFolder": "{file} does not name a file in this folder.",
+  "ui.vbide.host.sync.fileNotInFolderAnymore": "{file} is not in the folder any more.",
+  "ui.vbide.host.sync.sidecarOutsideFolder": "{file} names {sidecar}, which is outside the folder.",
+  "ui.vbide.host.sync.sidecarNotInFolder": "{file} names {sidecar}, which is not in the folder.",
+  "ui.vbide.host.sync.importedFormNotAppeared":
+    "The editor imported {file} but no form named {module} appeared.",
+  "ui.vbide.host.sync.importedFormErrorWithLog": "{file} ({error}); the editor's log says: {log}",
+  "ui.vbide.host.sync.importedModuleLeftBehind":
+    "{refused} An imported {module} was left in the project.",
+  "ui.vbide.host.references.unknownLibrary": "'{library}' is not a library this editor can add.",
+  "ui.vbide.host.references.projectNotOpenNotAdded":
+    "There is no open VBA project named '{project}', so {library} was not added.",
+  "ui.vbide.host.references.noActiveProject":
+    "No VBA project is active, so there is nothing to add a reference to.",
+  "ui.vbide.host.references.noReferenceList":
+    "This project does not expose a reference list, so {library} cannot be added.",
+  "ui.vbide.host.references.addFailed": "{library} could not be added: {error}",
+  "ui.vbide.host.commands.notPresentInHost": "Not present in this host.",
+  "ui.vbide.host.commands.noCommandBars": "The editor exposed no command bars.",
+  "ui.vbide.host.commands.currentlyDisabled":
+    "Currently disabled (all {count} controls carrying it are greyed: {where}).",
+  "ui.vbide.host.pq.noOpenExcelWorkbook": "No open Excel workbook was found.",
+  "ui.vbide.host.pq.editorSurfaceNotRunning": "Editor surface is not running.",
+  "ui.vbide.host.pq.setFastCombine": "Set FastCombine={value} on '{workbook}'.",
+  "ui.vbide.host.properties.valueError": "{property}: {error}",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

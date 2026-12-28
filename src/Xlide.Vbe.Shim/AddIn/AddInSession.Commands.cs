@@ -497,7 +497,7 @@ internal sealed partial class AddInSession
             var mode = EffectiveProjectMode();
             var standing = DialogWatch.RunningFormHandle(null);
 
-            if (mode == RunMode || standing != 0)
+            if (mode == RunMode || standing != 0 || _designerRunStanding is not null)
             {
                 if (standing != 0)
                 {
@@ -675,6 +675,13 @@ internal sealed partial class AddInSession
             or VbeCommands.Command.RunToCursor
             or VbeCommands.Command.SetNextStatement;
 
+        if (isExecutionStep && CallStackReader.IsProbing)
+        {
+            _deferredDebugCommand = (command, skipDesignerApply);
+            UpdatePolling();
+            return VbeCommands.CommandRun.Ok("deferred while Call Stack probe finishes");
+        }
+
         if (
             command is VbeCommands.Command.Run
                 or VbeCommands.Command.StepInto
@@ -740,7 +747,7 @@ internal sealed partial class AddInSession
             if (_designModeStuck)
             {
                 outcome = VbeCommands.CommandRun.No(
-                    "Excel will not leave design mode, which usually means this workbook's macros "
+                    $"{Engine.HostApp.DisplayName} will not leave design mode, which usually means this file's macros "
                         + "are disabled; close it and reopen it with macros enabled"
                 );
                 ran = false;
@@ -758,19 +765,19 @@ internal sealed partial class AddInSession
         )
         {
             // TWO DESIGN MODES, AND THE ADVICE IS DIFFERENT. One the developer pressed, which the
-            // toggle undoes; one EXCEL is holding down because the workbook's macros are disabled,
+            // toggle undoes; one the host is holding down because the file's macros are disabled,
             // which it will not. Telling the second to press Design Mode is advice that cannot
             // work - measured: the toggle stays -1 and Reset stays 0 of 6 however many times it
             // is pressed, while the button answers "executed" every time.
             Log.Info(
-                $"command: {command} is greyed because Excel is in design mode"
+                $"command: {command} is greyed because {Engine.HostApp.DisplayName} is in design mode"
                     + (_designModeStuck ? ", which it will not leave" : string.Empty)
             );
             outcome = VbeCommands.CommandRun.No(
-                $"{outcome.Detail} - Excel is in DESIGN MODE, so "
+                $"{outcome.Detail} - {Engine.HostApp.DisplayName} is in DESIGN MODE, so "
                     + (_designModeStuck
                         ? "nothing will run, and it will not leave it - which usually means this "
-                            + "workbook's macros are disabled; close it and reopen with macros enabled"
+                            + "file's macros are disabled; close it and reopen with macros enabled"
                         : "nothing will run; press Design Mode to leave it")
             );
             _editorSurface?.Notify(

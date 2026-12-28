@@ -109,4 +109,60 @@ public sealed class StartupProjectClassifierTests
             )
         );
     }
+
+    [Theory]
+    [InlineData(@"\\?\C:\Users\Jim\AppData\Roaming\Microsoft\Excel\XLSTART\personal.xlsm", "personal.xlsm", true)]
+    [InlineData(@"\\?\UNC\fileserver\share\XLSTART\Tools.xlam", "Tools.xlam", true)]
+    [InlineData(@"\\fileserver\share\\XLSTART//Team.xlsb", "Team.xlsb", true)]
+    [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\Excel\XLSTART\..\Budget.xlsm", "Budget.xlsm", false)]
+    [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\Excel\XLSTART\.\Helper.xlsm", "Helper.xlsm", true)]
+    [InlineData(@"C:\Work\PERSONAL.XLSB", "PERSONAL.XLSB", true)]
+    [InlineData(@"C:\Work\PERSONAL.XLS", "PERSONAL.XLS", true)]
+    [InlineData("   ", "PERSONAL.XLS", true)]
+    public void ExcelHandlesExtendedPathsUncTraversalAndLegacyPersonalNames(
+        string path,
+        string display,
+        bool expected
+    ) => Assert.Equal(expected, StartupProjectClassifier.IsStartupProject(path, display, "excel"));
+
+    [Fact]
+    public void StartupDirectoryCheckRejectsEqualDirectoryPathAndHandlesUncDirectories()
+    {
+        var dirs = new[] { @"\\fileserver\share\AutoOpen" };
+
+        Assert.True(
+            StartupProjectClassifier.IsStartupProject(
+                @"\\fileserver\share\AutoOpen\AddIn.xlam",
+                "AddIn.xlam",
+                "excel",
+                dirs
+            )
+        );
+        Assert.False(
+            StartupProjectClassifier.IsStartupProject(@"\\fileserver\share\AutoOpen", "AutoOpen", "excel", dirs)
+        );
+    }
+
+    [Fact]
+    public void WordProjectAndOtherHostsHandleEdgeCases()
+    {
+        Assert.True(
+            StartupProjectClassifier.IsStartupProject(
+                @"C:\Users\Jim\AppData\Roaming\Microsoft\Templates\Normal.dot",
+                "Normal.dot",
+                "word"
+            )
+        );
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"C:\Docs\Normal", "Normal", "word"));
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"C:\Docs\Global", "Global", "project"));
+
+        var hostDirs = new[] { @"D:\HostStartup" };
+        Assert.True(
+            StartupProjectClassifier.IsStartupProject(@"D:\HostStartup\Init.ppam", "Init.ppam", "powerpoint", hostDirs)
+        );
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"D:\Work\Deck.pptm", "Deck.pptm", "powerpoint"));
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"D:\Work\Db.accdb", "Db.accdb", "access"));
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"D:\Work\Mail.otm", "Mail.otm", "outlook"));
+        Assert.False(StartupProjectClassifier.IsStartupProject(@"D:\Work\Other.vba", "Other.vba", null));
+    }
 }

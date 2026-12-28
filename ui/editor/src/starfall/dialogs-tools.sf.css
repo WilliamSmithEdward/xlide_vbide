@@ -1,10 +1,6 @@
 // XLIDE Agent, Help, Sponsor, Analysis Rules & Snippets Dialogs (#513 Milestone 9)
 
 @layer sf.utilities {
-  #agent-backdrop {
-    z-index: $z.dialog;
-  }
-
   #agent-card {
     width: 720px;
     max-height: min(76vh, 100%);
@@ -332,6 +328,10 @@
   .snippets-row[aria-selected="true"] {
     background: $color.selection-inactive;
     box-shadow: inset 2px 0 0 $color.accent;
+
+    @rtl {
+      box-shadow: inset -2px 0 0 $color.accent;
+    }
   }
 
   .snippets-row:focus-visible {

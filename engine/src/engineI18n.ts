@@ -63,7 +63,7 @@ const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.fr
             'Not offered: applying it would leave an error that is not there now ({code}: {detail})',
         'ui.engine.moduleNotHeld': 'This module is not one the engine holds.',
         'ui.engine.notWorkbookModule':
-            "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
+            "'{moduleName}' is not a module of this project. The engine was seeded with: {known}.",
         'ui.engine.nothingSeeded': '(nothing)',
         'ui.engine.liveAttribute.title': 'Exported Attribute line in live code pane',
         'ui.engine.liveAttribute.message':
@@ -342,8 +342,9 @@ const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.fr
             "'{name}' here does not refer to the local variable '{declared}'.",
         'ui.engine.refactor.sharedDeclarationWithOthers':
             "'{name}' shares its declaration with other names. Give it a line of its own first.",
+        'ui.engine.refactor.unknownKind': "'{kind}' is not a refactoring this engine knows.",
         'ui.engine.refactor.workbookHasModule':
-            "This workbook already has a module called '{newName}'.",
+            "This project already has a module called '{newName}'.",
         'ui.engine.rename.alreadyDeclaredInOther':
             "'{newName}' is already declared in '{where}' and would be reached from here.",
         'ui.engine.rename.alreadyFieldOf': "'{newName}' is already a field of '{typeName}'.",
@@ -363,7 +364,7 @@ const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.fr
         'ui.engine.rename.moduleChanged':
             "'{module}' changed while renaming, so nothing was renamed.",
         'ui.engine.rename.noSymbol': 'There is no symbol here to rename.',
-        'ui.engine.rename.notWorkbookModule': "'{oldName}' is not a module of this workbook.",
+        'ui.engine.rename.notWorkbookModule': "'{oldName}' is not a module of this project.",
         'ui.engine.rename.shadowsModuleCalls':
             "'{module}' can see a procedure called '{newName}', which would shadow the module and break every '{newName}.' call in it.",
         'ui.engine.rhs.containsColonStatement':
@@ -378,6 +379,7 @@ const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.fr
         'ui.engine.sync.fileWillCreateTitle': 'File: {name} (will create)',
         'ui.engine.sync.folderMismatch':
             "Folder mismatch: file is in '{diskFolder}', but @Folder declares '{annotatedFolder}'.",
+        'ui.engine.sync.liveModuleNotFound': 'The live project has no module named {module}.',
         'ui.engine.sync.noneFolder': '(none)',
         'ui.engine.sync.rootFolder': '(root)',
         'ui.engine.sync.willCreate': 'Will create',
