@@ -2,9 +2,7 @@ import { openAgentDialog } from "../agentdialog.js";
 import { openAnalysisRulesDialog } from "../analysisrulesdialog.js";
 import type { EditorBridge } from "../bridge.js";
 import { openCodeStyleDialog } from "../codestyledialog.js";
-import { formatVbaCodeStyle } from "../codestyle/index.js";
 import { isPowerQueryFace } from "../documents.js";
-import { markNotTyped, syncModelEolToOutput } from "../format.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
@@ -110,39 +108,6 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
           return null;
         }
         return { name: active.module, source: model.getValue() };
-      },
-      formatActiveModule: () => {
-        const editor = getWorkspace()?.activeEditor();
-        const model = editor?.getModel();
-        if (!editor || !model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
-          return false;
-        }
-        const result = formatVbaCodeStyle(model.getValue(), currentSettings().codeStyle, {
-          forceSpaces: true,
-        });
-        if (result.safetyRefused) {
-          getShell()?.notify(
-            uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
-          );
-          return false;
-        }
-        if (!result.changed) {
-          return false;
-        }
-        const selections = editor.getSelections() ?? [];
-        syncModelEolToOutput(model, result.output);
-        if (model.getValue() === result.output) {
-          return true;
-        }
-        markNotTyped(model);
-        editor.pushUndoStop();
-        model.pushEditOperations(
-          selections,
-          [{ range: model.getFullModelRange(), text: result.output }],
-          () => selections,
-        );
-        editor.pushUndoStop();
-        return true;
       },
       closed: focusActiveEditor,
     });

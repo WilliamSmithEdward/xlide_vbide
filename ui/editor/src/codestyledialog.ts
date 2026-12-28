@@ -61,8 +61,6 @@ export interface CodeStyleDialogOptions {
   changeSettings: (patch: Partial<EditorSettings>) => void;
   /** Returns the currently active VBA module's name and source, or null when none is open. */
   activeModuleSource?: () => { name: string; source: string } | null;
-  /** Formats the active VBA module using the current Code Style settings. Returns true if formatted. */
-  formatActiveModule?: () => boolean;
   /** Runs after the dialog closes. */
   closed?: () => void;
 }
@@ -70,7 +68,7 @@ export interface CodeStyleDialogOptions {
 type ConfigTab = "rules" | "global" | "io";
 
 const SPLIT_WIDTH_STORAGE_KEY = "xlide.codeStyle.splitWidth";
-const DEFAULT_SPLIT_WIDTH = 420;
+const DEFAULT_SPLIT_WIDTH = 468;
 const MIN_CONFIG_PANE_WIDTH = 280;
 const MIN_PREVIEW_PANE_WIDTH = 280;
 const SPLITTER_WIDTH = 6;
@@ -730,11 +728,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   const headActions = document.createElement("div");
   headActions.className = "cs-head-actions";
 
-  const formatActiveBtn = document.createElement("button");
-  formatActiveBtn.type = "button";
-  formatActiveBtn.id = "codestyle-format-active";
-  formatActiveBtn.dataset.sf = sf("xl-btn", "compact", "primary");
-
   const resetPresetBtn = document.createElement("button");
   resetPresetBtn.type = "button";
   resetPresetBtn.id = "codestyle-reset-preset";
@@ -745,7 +738,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     onClose: () => modal.dismiss(),
   });
 
-  headActions.append(formatActiveBtn, resetPresetBtn, closeBtn);
+  headActions.append(resetPresetBtn, closeBtn);
   headSlot.append(headTitleGroup, headActions);
 
   // Preset strip slot
@@ -1273,12 +1266,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
             total: RULES.length,
           });
     }
-
-    const activeMod = getActiveModule();
-    formatActiveBtn.textContent = activeMod
-      ? uiT("ui.vbide.codestyle.formatActiveModule", { module: activeMod.name })
-      : uiT("ui.vbide.codestyle.formatActiveModuleNone");
-    formatActiveBtn.disabled = !masterEnabled || activeMod === null || !options.formatActiveModule;
 
     resetPresetBtn.textContent = uiT("ui.vbide.codestyle.resetToPreset");
     resetPresetBtn.disabled = !canReset;
@@ -2725,21 +2712,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   }
 
   // --- Wire event handlers ---
-
-  formatActiveBtn.addEventListener("click", () => {
-    const activeMod = refreshActiveModuleCache();
-    if (!activeMod || !options.formatActiveModule) return;
-    const formatted = options.formatActiveModule();
-    refreshActiveModuleCache();
-    setTransientStatus(
-      formatted
-        ? uiT("ui.vbide.codestyle.statusFormattedModule", { module: activeMod.name })
-        : uiT("ui.vbide.codestyle.statusAlreadyFormatted", { module: activeMod.name }),
-    );
-    if (isActiveModuleSlide() && customSlideSource === null) {
-      renderPreview();
-    }
-  });
 
   resetPresetBtn.addEventListener("click", () => {
     const next = resetConfigToPreset(config);

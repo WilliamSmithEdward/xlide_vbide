@@ -32,7 +32,7 @@ export interface CodeStyleRuleOverride {
 }
 
 export interface CodeStyleAutoStyleConfig {
-  /** Format the active VBA module automatically before saving the workbook. */
+  /** Format the active VBA module automatically before saving the file. */
   formatOnSave: boolean;
   /** Run selectively chosen line-safe rules when committing a line with Enter. */
   onLineCommit: boolean;

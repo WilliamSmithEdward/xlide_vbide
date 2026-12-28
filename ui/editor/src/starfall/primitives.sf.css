@@ -517,8 +517,9 @@
   }
 
   @variant num {
-    flex: 0 0 72px;
-    width: 72px;
+    flex: 0 0 56px;
+    width: 56px;
+    padding-inline: 6px 4px;
     text-align: end;
     font-variant-numeric: tabular-nums;
   }

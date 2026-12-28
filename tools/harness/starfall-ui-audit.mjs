@@ -796,8 +796,8 @@ const DRIVE = `(async () => {
     const numInputsAligned =
       !!indentRect &&
       !!tabRect &&
-      Math.round(indentRect.width) === 72 &&
-      Math.round(tabRect.width) === 72 &&
+      Math.round(indentRect.width) === 56 &&
+      Math.round(tabRect.width) === 56 &&
       Math.round(indentRect.height) === 26 &&
       Math.round(tabRect.height) === 26 &&
       Math.abs(indentRect.right - tabRect.right) <= 1;
@@ -816,8 +816,9 @@ const DRIVE = `(async () => {
       await sleep(40);
     }
     const splitWidthReset = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    const hasFormatActiveBtn = !!document.getElementById('codestyle-format-active');
     const splitterResizesCleanly =
-      splitCursor === 'ew-resize' && splitWidthWidened > splitWidthBefore && splitWidthReset === 420;
+      splitCursor === 'ew-resize' && splitWidthWidened > splitWidthBefore && splitWidthReset === 468;
     // Verify dedicated Import / Export tab (Export JSON, Copy JSON, Load File..., Import JSON validation + apply)
     document.getElementById('codestyle-tab-io')?.click();
     await sleep(50);
@@ -939,6 +940,7 @@ const DRIVE = `(async () => {
         && hasFormatOnSave
         && numInputsAligned
         && splitterResizesCleanly
+        && !hasFormatActiveBtn
         && hasJsonShare
         && exportBtnFits
         && blockSelFits
@@ -981,6 +983,7 @@ const DRIVE = `(async () => {
         hasFormatOnSave,
         numInputsAligned,
         splitterResizesCleanly,
+        hasFormatActiveBtn,
         splitWidthBefore,
         splitWidthWidened,
         splitWidthReset,

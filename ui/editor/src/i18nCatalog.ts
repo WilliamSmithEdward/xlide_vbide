@@ -4003,11 +4003,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.turnOn": "Turn on",
   "ui.vbide.codestyle.disableAllRules": "Disable all",
   "ui.vbide.codestyle.disableAllRulesHint":
-    "Turn off all 24 rules so you can pick only the ones you want.",
+    "Turn off all 27 rules so you can pick only the ones you want.",
   "ui.vbide.codestyle.summaryPreset": "{preset} · {enabled} / {total}",
   "ui.vbide.codestyle.summaryCustom": "{preset} (Custom) · {enabled} / {total}",
-  "ui.vbide.codestyle.formatActiveModule": "Format {module}",
-  "ui.vbide.codestyle.formatActiveModuleNone": "Format Active Module",
   "ui.vbide.codestyle.resetToPreset": "Reset to Preset",
   "ui.vbide.codestyle.presetsLabel": "Code Style Presets",
   "ui.vbide.codestyle.tab.rules": "Rules ({enabled}/{total})",
@@ -4027,7 +4025,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.section.typing": "Typing & Smart Enter",
   "ui.vbide.codestyle.auto.formatOnSave": "Format active module on Save",
   "ui.vbide.codestyle.auto.formatOnSaveDesc":
-    "Format the active VBA module before saving the workbook.",
+    "Format the active VBA module before saving the file.",
   "ui.vbide.codestyle.auto.onLineCommit": "Auto-style line on Enter",
   "ui.vbide.codestyle.auto.onLineCommitDesc":
     "Apply selected rules to the line you leave when pressing Enter.",
@@ -4077,8 +4075,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.statusImmediate": "Changes apply immediately.",
   "ui.vbide.codestyle.statusPresetApplied": "Switched to {preset}.",
   "ui.vbide.codestyle.statusResetPreset": "Reset to {preset}.",
-  "ui.vbide.codestyle.statusFormattedModule": "Formatted {module}.",
-  "ui.vbide.codestyle.statusAlreadyFormatted": "{module} is already formatted.",
   "ui.vbide.codestyle.statusExportedJson": "Exported xlide-codestyle.json.",
   "ui.vbide.codestyle.statusExportFailed": "Could not export xlide-codestyle.json.",
   "ui.vbide.codestyle.statusCopiedJson": "Copied xlide-codestyle.json to clipboard.",
