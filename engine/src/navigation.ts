@@ -1362,7 +1362,7 @@ function anchorFor(
             ambiguous:
                 where.length > 1
                     ? engineUiT('ui.engine.rename.ambiguousMultipleModules', {
-                          modules: where.join("' and '"),
+                          modules: where.join(', '),
                       })
                     : engineUiT('ui.engine.rename.ambiguousSingleModule'),
         };

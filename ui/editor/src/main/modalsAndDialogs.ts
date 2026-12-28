@@ -4,6 +4,7 @@ import type { EditorBridge } from "../bridge.js";
 import { isPowerQueryFace } from "../documents.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import { openLanguageDialog } from "../languagedialog.js";
 import { openQuickOpenDialog } from "../quickopen.js";
@@ -254,8 +255,9 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
       if (!pqRuntime.store.isSupported()) {
         void pqRuntime.refreshList().then(() => {
           if (!pqRuntime.store.isSupported()) {
+            const refusal = pqRuntime.store.getSnapshot().refusal;
             getShell()?.notify(
-              pqRuntime.store.getSnapshot().refusal ?? uiT("ui.vbide.pq.onlyInExcel"),
+              refusal ? localizeHostMessage(refusal, uiT) : uiT("ui.vbide.pq.onlyInExcel"),
             );
             return;
           }

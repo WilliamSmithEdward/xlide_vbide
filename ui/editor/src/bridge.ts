@@ -20,6 +20,7 @@ import {
 import type { CommandRef } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 export type {
+  AnalysisStatus,
   BootTimings,
   ClientMessage,
   FormMarkupApplied,
@@ -71,6 +72,7 @@ export type {
 export { demoTransport } from "./bridgeDemo.js";
 export { MARKER_OWNER, webView2Transport } from "./bridgeHelpers.js";
 import type {
+  AnalysisStatus,
   BootTimings,
   FormMarkupApplied,
   FormMarkupDraft,
@@ -162,6 +164,24 @@ export class EditorBridge {
   breakContextChanged:
     ((stopped: boolean, context: string | null, line: number | null) => void) | null = null;
 
+  /** Host-pushed full native Call Stack snapshot (#560). */
+  callStackChanged:
+    | ((
+        stopped: boolean,
+        frames: {
+          index: number;
+          project: string | null;
+          module: string;
+          procedure: string;
+          line: number | null;
+          raw: string;
+          navigable?: boolean;
+        }[],
+        activeIndex: number,
+        fullChain: boolean,
+      ) => void)
+    | null = null;
+
   /** High-level VBA productivity tools (Call Hierarchy, Dependency Graph, Profiler, Health). */
   productivity?: ProductivityToolsApi;
 
@@ -209,6 +229,7 @@ export class EditorBridge {
   private testRows: readonly TestRow[] = [];
 
   private engineReadyNotified = false;
+  private analysisStatusState: AnalysisStatus = "ready";
 
   /** Whether the host has been told a theme yet: the first one goes whether or not it moved. */
   private themeReported = false;
@@ -308,6 +329,14 @@ export class EditorBridge {
         this.hostActive = active;
         this.modulesRevision = revision;
       },
+      setAnalysisStatus: (status) => {
+        const previous = this.analysisStatusState;
+        this.analysisStatusState = status;
+        this.shell?.setAnalysisStatus(status);
+        if (status === "ready" && previous !== "ready") {
+          this.lang.onAnalysisMoved();
+        }
+      },
       setDiagnostics: (moduleName, project, markers) =>
         this.docSync.setDiagnostics(moduleName, project, markers),
       invalidateDocCaches: (docKey) => this.lang.invalidateDocCaches(docKey),
@@ -337,6 +366,9 @@ export class EditorBridge {
         }
       },
       setLocals: (stopped, context, rows) => this.debug.setLocals(stopped, context, rows),
+      setCallStack: (stopped, frames, activeIndex, fullChain) => {
+        this.callStackChanged?.(stopped, frames, activeIndex, fullChain);
+      },
       setDebugState: (mode) => this.debug.setDebugState(mode),
       setTests: (state, rows) => {
         this.testRows = rows;
@@ -580,6 +612,11 @@ export class EditorBridge {
     this.transport.post({ type: "updateSettings", [key]: value } as {
       type: "updateSettings";
     } & Partial<EditorSettings>);
+  }
+
+  /** Asks the host to jump to a caller frame via VBE7's native Call Stack (#560). */
+  selectCallStackFrame(index: number): void {
+    this.transport.post({ type: "selectCallStackFrame", index });
   }
 
   /** Posts multiple setting fields atomically in one `updateSettings` message. */
@@ -1127,6 +1164,11 @@ export class EditorBridge {
       hostActive: this.hostActive ? { ...this.hostActive } : null,
       stoppedRows: this.debug.stoppedRowCount(),
     };
+  }
+
+  /** Current lifecycle status of the background analysis engine (#567). */
+  analysisStatus(): AnalysisStatus {
+    return this.analysisStatusState;
   }
 
   /** The host-active document's model, which is what engine answers are computed against. */

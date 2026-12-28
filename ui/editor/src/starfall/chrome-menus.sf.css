@@ -58,19 +58,14 @@
   }
 
   @slot close {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 24px;
     height: 24px;
     margin: 2px 4px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: inherit;
-    cursor: pointer;
 
     &[hidden] {
       display: none;
@@ -303,18 +298,12 @@
   }
 
   .toolbar-flyout .toolbar-flyout-item {
+    @include xl-row-btn-reset-rules();
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     align-items: center;
     column-gap: 7px;
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .toolbar-flyout .menu-shortcut {
@@ -344,11 +333,8 @@
   /* The About dialog. Same card as settings, so the surface has one kind of modal rather than a
   collection of them. */
 
-  /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
-  remove confirm at 95 can stand over any of them. */
-  #help-backdrop {
-    z-index: $z.dialog;
-  }
+  /* The scaffold rides .modal-backdrop / .modal-card (z-index: $z.dialog by default;
+  alertdialog confirmations use the confirm variant at $z.modal so they stand over dialogs). */
 
   #help-card {
     /* Wide enough for an install path on one line. The paths this shows are real ones out of a
@@ -459,11 +445,8 @@
     background: $color.toolbar-hover;
   }
 
-  /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
+  /* Support xlide. Shares the About card's frame (same width, same head, same copy button) because
   it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
-  #sponsor-backdrop {
-    z-index: $z.dialog;
-  }
 
   #sponsor-card {
     width: 460px;

@@ -104,7 +104,10 @@ internal sealed partial class AddInSession
                 }
             }
 
-            if (!silent) _editorSurface?.Focus();
+            if (!silent && DialogWatch.RunningFormHandle(null) == 0)
+            {
+                _editorSurface?.Focus();
+            }
 
             return result;
         }
@@ -139,7 +142,25 @@ internal sealed partial class AddInSession
     private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
     {
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
+        var launchStamp = NoteExecutionLaunch();
 
+        try
+        {
+            return EvaluateImmediateCoreBody(line, stoppedScopeOnly, autoDismissNotices);
+        }
+
+        finally
+        {
+            ClearCompletedExecutionLaunch(launchStamp);
+        }
+    }
+
+    private ImmediateEvaluator.Result EvaluateImmediateCoreBody(
+        string line,
+        bool stoppedScopeOnly,
+        bool autoDismissNotices
+    )
+    {
         // An attachment that failed at start-up is retried the moment output is about to
         // matter.
         EnsureImmediateReaderAttached(resetBaseline: false);
@@ -457,10 +478,14 @@ internal sealed partial class AddInSession
                 ForgetBreakpoints();
             }
 
-            // A menu item can start a run, and it can open or close native windows the surface
-            // must make room for. Both are watched for rather than assumed.
+            // A menu item can start a run, open or close native windows, or mutate VBA code
+            // through an external add-in (such as Rubberduck Refresh/Refactor). Refresh the
+            // open modules, project tree, and analysis after executing it (#567).
             WatchDebugState();
             RefreshSurfacePlacement();
+            ResyncFromModule();
+            PublishProjects();
+            _analysis?.Reanalyse();
         }
 
         catch (Exception ex)

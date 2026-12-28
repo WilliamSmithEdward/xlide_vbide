@@ -54,6 +54,8 @@ export interface HostMarker extends HostRange {
   tag?: string;
 }
 
+export type AnalysisStatus = "starting" | "ready" | "restarting" | "unavailable";
+
 export type HostMessage =
   | {
       type: "openDocument";
@@ -93,6 +95,7 @@ export type HostMessage =
       revision?: number;
     }
   | { type: "setFindings"; findings: ShellFinding[] }
+  | { type: "setAnalysisStatus"; status: AnalysisStatus; detail?: string }
   | { type: "setProjects"; projects: ExplorerProject[]; host?: string }
   | { type: "setDiagnostics"; moduleName: string; project?: string | null; markers: HostMarker[] }
   | { type: "analysisMoved" }
@@ -290,6 +293,21 @@ export type HostMessage =
       type: "setWatches";
       stopped: boolean;
       rows: { expression: string; value: string; kind: string; context: string }[];
+    }
+  | {
+      type: "setCallStack";
+      stopped: boolean;
+      frames: {
+        index: number;
+        project: string | null;
+        module: string;
+        procedure: string;
+        line: number | null;
+        raw: string;
+        navigable?: boolean;
+      }[];
+      activeIndex?: number;
+      fullChain?: boolean;
     }
   | { type: "setDebugState"; mode: string }
   | { type: "obLibrariesResult"; id: number; libraries: ObLibrary[] }
@@ -961,6 +979,7 @@ export type ClientMessage =
       outcomes?: string;
     }
   | { type: "requestTags"; refresh?: boolean }
+  | { type: "selectCallStackFrame"; index: number }
   | { type: "trace"; text: string };
 
 export interface HostTransport {

@@ -4,7 +4,7 @@
   @block layout {
     display: grid;
     grid-template-columns: minmax(220px, 1fr) 2fr;
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
   }
@@ -94,19 +94,13 @@
   }
 
   .changes-entry {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
     padding-block: 2px;
     padding-inline: 16px 10px;
-    background: none;
-    border: none;
     border-inline-start: 2px solid transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .changes-entry:hover {
@@ -428,7 +422,6 @@
   #changes-full-backdrop {
     align-items: center;
     padding: 0;
-    z-index: $z.dialog;
   }
 
   #changes-full-card {

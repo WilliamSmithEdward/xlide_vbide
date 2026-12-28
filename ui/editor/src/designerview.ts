@@ -29,6 +29,7 @@ import {
   setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import type { PictureLayer } from "./formpicture.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
@@ -121,6 +122,7 @@ export class DesignerView {
   private readonly debugHost: DebugActsHost;
 
   private lintTimer: ReturnType<typeof setTimeout> | undefined;
+  private selectionSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private lastPayload: FormMarkupPayload | null = null;
   private shownPayload: FormMarkupPayload | null = null;
   private readonly shownPage = new Map<string, string>();
@@ -662,7 +664,9 @@ export class DesignerView {
       return;
     }
 
-    this.chrome.errorStrip.textContent = outcome.refused ?? uiT("ui.vbide.designer.updateFailed");
+    this.chrome.errorStrip.textContent = outcome.refused
+      ? localizeHostMessage(outcome.refused, uiT)
+      : uiT("ui.vbide.designer.updateFailed");
     this.chrome.errorStrip.hidden = false;
   }
 
@@ -679,7 +683,9 @@ export class DesignerView {
     void this.annotations.paintHandlers();
 
     if (payload.markup === null) {
-      this.chrome.notice.textContent = payload.reason ?? uiT("ui.vbide.designer.loadFailed");
+      this.chrome.notice.textContent = payload.reason
+        ? localizeHostMessage(payload.reason, uiT)
+        : uiT("ui.vbide.designer.loadFailed");
       this.chrome.notice.hidden = false;
       return;
     }
@@ -1129,15 +1135,22 @@ export class DesignerView {
   }
 
   private selectFromMarkup(line: number, column?: number): void {
-    const found = resolveControlAtMarkupCaret(
-      this.model,
-      (name) => this.kindOf(name),
-      line,
-      column,
-    );
-    if (this.selectedName !== found) {
-      this.select(found, false, false);
-    }
+    clearTimeout(this.selectionSyncTimer);
+    this.selectionSyncTimer = setTimeout(() => {
+      this.selectionSyncTimer = undefined;
+      if (this.model.isDisposed()) {
+        return;
+      }
+      const found = resolveControlAtMarkupCaret(
+        this.model,
+        (name) => this.kindOf(name),
+        line,
+        column,
+      );
+      if (this.selectedName !== found) {
+        this.select(found, false, false);
+      }
+    }, 80);
   }
 
   private renderCanvas(payload: FormMarkupPayload): void {
@@ -1184,6 +1197,7 @@ export class DesignerView {
     this.endSplitterDrag();
     window.removeEventListener("blur", this.onWindowBlur);
     clearTimeout(this.lintTimer);
+    clearTimeout(this.selectionSyncTimer);
     this.unwatch();
     this.unwatchApplied();
     this.unwatchLint();

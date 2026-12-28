@@ -25,6 +25,7 @@ jobs:
   changes:
     name: Detect changed paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       engine: ${{ steps.filter.outputs.engine }}
       page: ${{ steps.filter.outputs.page }}
@@ -82,13 +83,13 @@ jobs:
             if printf '%s\n' "$changed" | grep -Eq '^(engine/|locales/|\.github/analyzer\.json)'; then
               engine=true
             fi
-            if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/|\.editorconfig|\.prettycsharp\.toml|\.github/requirements/prettycsharp\.txt)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/|\.editorconfig|\.prettycsharp\.toml|\.prettycsharpignore|\.github/requirements/prettycsharp\.txt)'; then
               dotnet=true
             fi
             if printf '%s\n' "$changed" | grep -Eq '^(src/|installer/|assets/|locales/|tools/Xlide\.Payload\.Pack/|tools/harness/Test-ShimLoad\.ps1|tools/harness/Test-InstallerWidths\.ps1)'; then
               shim=true
             fi
-            if [ "$shim" = "true" ] || printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|locales/|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
+            if [ "$shim" = "true" ] || printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|locales/|llms\.txt|tools/generate-llms-index\.mjs|tools/verify\.ps1|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
               page=true
             fi
           fi
@@ -112,6 +113,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -128,7 +130,7 @@ jobs:
         working-directory: xlide_vbide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
-          if ($pin.commit -ne '4072ff2e5261e615a40cfb59313fec8c1bf32638') {
+          if ($pin.commit -ne 'b4bea25744937f80a40e70876f97cb924886b028') {
             throw 'Update the CI analyzer checkout when .github/analyzer.json changes.'
           }
 
@@ -136,7 +138,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WilliamSmithEdward/xlide_vscode
-          ref: 4072ff2e5261e615a40cfb59313fec8c1bf32638 # xlide_vscode v14.1.0
+          ref: b4bea25744937f80a40e70876f97cb924886b028 # xlide_vscode v14.1.2
           path: xlide_vscode
           persist-credentials: false
 
@@ -177,12 +179,7 @@ jobs:
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
         working-directory: xlide_vbide/engine
-        run: |
-          node test/run-parallel.mjs \
-            smoke language forms positions freshness search quick-lane knowledge powerquery \
-            extract-method implement-interface encapsulate-field extract-variable \
-            inline-variable move-to-module introduce-parameter refactorings fix-dry-run \
-            localization
+        run: node test/run-parallel.mjs --all
 
       # Ratio-sensitive performance suites run serially so CPU contention cannot skew their ratios.
       - name: Performance ratio suites
@@ -208,6 +205,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.page == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -237,6 +235,8 @@ jobs:
           npm run lint:css
           npm run lint:sf
           npm run audit:sf
+          npm run audit:z-index
+          npm run contrast:sf
 
       - name: Check page formatting
         working-directory: ui/editor
@@ -264,6 +264,10 @@ jobs:
       - name: Run headless Starfall UI live DOM audit
         run: node tools/harness/starfall-ui-audit.mjs
 
+      - name: Run headless Starfall template verify probe
+        working-directory: ui/editor
+        run: npm run verify:sf
+
       - name: Audit the xlide api's routes
         run: node tools/harness/audit-routes.mjs
 
@@ -275,11 +279,62 @@ jobs:
           path: ui/editor/dist/
           if-no-files-found: error
 
+  # Headless browser probes consume the built editor-page artifact in parallel with the shim
+  # builds so all *-page-probe.mjs suites gate PRs without extending the critical path.
+  page-probes:
+    name: Headless page probes
+    needs: [changes, page]
+    if: needs.changes.outputs.page == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.2'
+
+      - name: Download the built page
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor-page
+          path: ui/editor/dist
+
+      - name: Run all headless page probes
+        run: node tools/harness/run-page-probes.mjs
+
+  dotnet-format:
+    name: C# formatting check
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/requirements/prettycsharp.txt
+
+      - name: Check C# formatting (prettycsharp)
+        run: |
+          python -m pip install --require-hashes -r .github/requirements/prettycsharp.txt
+          prettycsharp check xlide_vbide.slnx
+
   dotnet:
     name: .NET build and tests
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
     runs-on: windows-2025
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -289,15 +344,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Check C# formatting (prettycsharp)
-        run: |
-          python -m pip install --require-hashes -r .github/requirements/prettycsharp.txt
-          prettycsharp check xlide_vbide.slnx
 
       - name: Cache NuGet packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -341,6 +387,7 @@ jobs:
     needs: [changes, page]
     if: needs.changes.outputs.shim == 'true'
     runs-on: windows-2025
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -420,7 +467,10 @@ jobs:
             foreach ($needle in '--remote-debugging-port', '--remote-allow-origins') {
               if ($text.Contains($needle)) { throw "$runtime carries an unauthenticated door: found '$needle'." }
             }
-            Write-Host "$runtime ships the api shut, and no unauthenticated door."
+            if (-not $text.Contains('--disable-features=AutofillAiWalletPrivatePasses')) {
+              throw "$runtime does not turn off AutofillAiWalletPrivatePasses: every surface would cost a failed Windows sign-in (#29)."
+            }
+            Write-Host "$runtime ships the api shut, no unauthenticated door, and sign-in workaround in."
           }
 
       - name: Load each shim into a process of its own width
@@ -453,6 +503,7 @@ jobs:
     needs: [changes, page]
     if: needs.changes.outputs.shim == 'true'
     runs-on: windows-2025
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -507,6 +558,7 @@ jobs:
     needs: [changes, shim-check-build]
     if: needs.changes.outputs.shim == 'true'
     runs-on: windows-2025
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -549,7 +601,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, engine, page, dotnet, shim, shim-check-build, shim-check]
+    needs: [changes, engine, page, page-probes, dotnet-format, dotnet, shim, shim-check-build, shim-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

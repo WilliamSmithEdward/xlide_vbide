@@ -141,7 +141,10 @@ export function openSyncDialog(
    * it. An empty string means the session offered nothing to choose from, and the host falls back
    * to the shown project exactly as before.
    */
-  let project = session.current ?? session.names[0] ?? "";
+  const validInitialProject = session.current
+    ? session.names.find((name) => name.toLowerCase() === session.current!.toLowerCase())
+    : undefined;
+  let project = validInitialProject ?? session.names[0] ?? "";
   let plan: SyncPlan | null = null;
   let selectedId: string | null = null;
   let showHeaders = false;
@@ -463,7 +466,8 @@ export function openSyncDialog(
         item.module.toLowerCase().includes(needle) ||
         item.file.toLowerCase().includes(needle) ||
         item.status.toLowerCase().includes(needle) ||
-        item.detail.toLowerCase().includes(needle),
+        item.detail.toLowerCase().includes(needle) ||
+        localizeHostMessage(item.detail, uiT).toLowerCase().includes(needle),
     );
   };
 
@@ -1242,8 +1246,10 @@ export function openSyncDialog(
       return;
     }
 
-    const failed = (answer.failed as string[] | undefined) ?? [];
-    const summary = String(answer.summary ?? "");
+    const failed = ((answer.failed as string[] | undefined) ?? []).map((entry) =>
+      localizeHostMessage(entry, uiT),
+    );
+    const summary = localizeHostMessage(String(answer.summary ?? ""), uiT);
 
     // Straight back to a fresh plan, which is the honest confirmation: everything that was applied
     // now reads as "same", and anything that did not is still sitting there saying so.
@@ -1255,7 +1261,8 @@ export function openSyncDialog(
       } else if (failed.length > 0) {
         say(`${summary}: ${failed.join("; ")}`, "error");
       } else if (plan && plan.warnings.length > 0) {
-        say(`${summary} (${plan.warnings.join("; ")})`, "good");
+        const warnings = plan.warnings.map((w) => localizeHostMessage(w, uiT));
+        say(`${summary} (${warnings.join("; ")})`, "good");
       } else {
         say(summary, "good");
       }

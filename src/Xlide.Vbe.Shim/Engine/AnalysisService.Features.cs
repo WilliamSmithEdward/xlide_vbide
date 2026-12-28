@@ -752,7 +752,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string? source,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        string? moduleType = null
     )
     {
         if (_engine is not { IsRunning: true } engine)
@@ -760,22 +761,28 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return null;
         }
 
+        // When the caller explicitly provides live VBA source (for example, clicking a module in
+        // Explorer or opening an ignored project, #562), outline that text directly without
+        // seeding or diagnosing the ignored project.
+        if (source is not null)
+        {
+            var resolved = ResolveNamedHome(moduleName, projectId);
+            var targetProject = resolved?.ProjectId ?? projectId ?? "__unseeded__";
+            var targetType = moduleType ?? resolved?.ModuleType ?? "standard";
+            return await engine
+                .OutlineAsync(targetProject, moduleName, targetType, source, cancellation)
+                .ConfigureAwait(false);
+        }
+
         if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
         {
             return null;
         }
 
-        if (ResolveNamedHome(moduleName, projectId) is { } resolved)
+        if (ResolveNamedHome(moduleName, projectId) is { } named)
         {
             return await engine
-                .OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
-                .ConfigureAwait(false);
-        }
-
-        if (source is not null && !IsKnownProjectIgnored(PreferredProject))
-        {
-            return await engine
-                .OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
+                .OutlineAsync(named.ProjectId, moduleName, named.ModuleType, null, cancellation)
                 .ConfigureAwait(false);
         }
 
@@ -877,7 +884,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return ResolveHome(moduleName, aboutShownModule: false);
         }
 
-        if (IsKnownProjectIgnored(projectId))
+        if (IsIgnoredWithoutSymbols(projectId))
         {
             return null;
         }
@@ -1060,11 +1067,13 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         }
 
         // Bounded, because the door can also drop its action silently when the surface dies
-        // between accept and tick, and a pass that waits forever would sit on nothing.
+        // between accept and tick, and a pass that waits forever would sit on nothing. Give
+        // 20s so a co-installed VBE add-in parsing on startup (such as Rubberduck) does not
+        // spuriously starve the initial project snapshot (#567).
         try
         {
             return await read.Task
-                .WaitAsync(TimeSpan.FromSeconds(10), _stoppingToken)
+                .WaitAsync(TimeSpan.FromSeconds(20), _stoppingToken)
                 .ConfigureAwait(false);
         }
 
@@ -1184,8 +1193,11 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         foreach (var snapshot in ordered)
         {
             var ignored = IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName);
+            var neededForSymbols = referencedByActive.Contains(snapshot.ProjectId)
+                || string.Equals(PreferredProject, snapshot.ProjectId, StringComparison.OrdinalIgnoreCase)
+                || _symbolWantedProjects.ContainsKey(snapshot.ProjectId);
 
-            if (ignored && !referencedByActive.Contains(snapshot.ProjectId))
+            if (ignored && !neededForSymbols)
             {
                 SetModuleHomes(snapshot.ProjectId, snapshot.Modules);
                 Log.Verbose($"engine: {snapshot.ProjectId} is ignored, skipping analysis");
@@ -1345,9 +1357,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
                 if (ignored)
                 {
-                    Log.Info(
-                        $"engine: {snapshot.ProjectId} opened for cross-project symbols (ignored; diagnostics skipped)"
-                    );
+                    Log.Info($"engine: {snapshot.ProjectId} opened for symbols (ignored; diagnostics skipped)");
                     _seeded[snapshot.ProjectId] = new SeededProject(
                         snapshot.Generation,
                         snapshot.Modules.ToDictionary(m => m.ModuleName, SeedOf, StringComparer.Ordinal),
@@ -1534,9 +1544,20 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             if (!present.Contains(tracked))
             {
                 _projectMeta.TryRemove(tracked, out _);
+                _symbolWantedProjects.TryRemove(tracked, out _);
                 RemoveModuleHomes(tracked);
             }
         }
+
+        foreach (var wanted in _symbolWantedProjects.Keys)
+        {
+            if (!present.Contains(wanted))
+            {
+                _symbolWantedProjects.TryRemove(wanted, out _);
+            }
+        }
+
+        Volatile.Write(ref _hasCompletedPass, 1);
 
         // After every project has been seeded, so the tokenizer's word lists describe them all.
         LanguageFactsReady?.Invoke([.. factTypes], [.. factProcedures]);
@@ -1965,6 +1986,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         }
 
         _openProjects.Clear();
+        _symbolWantedProjects.Clear();
         _projectMeta.Clear();
         _stopping.Dispose();
         _onePass.Dispose();

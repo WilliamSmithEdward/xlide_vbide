@@ -17,6 +17,7 @@ export interface ExplorerEventContext {
   endPointerPressForClick(): void;
   isProjectLocked(project: string): boolean;
   isProjectExpanded(project: string): boolean;
+  isFiltered(): boolean;
   setProjectExpandedState(project: string, open: boolean): void;
   toggleModule(name: string, project?: string): void;
   toggleFolder(project: string, path: string): void;
@@ -250,12 +251,19 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
         handlers.unlockProject(project);
         return;
       }
+      // Projects are forced open while filtering; ignore header clicks so hidden state isn't mutated (#562).
+      if (ctx.isFiltered()) {
+        return;
+      }
       ctx.setProjectExpandedState(project, !ctx.isProjectExpanded(project));
       ctx.render();
     }
   });
 
   root.addEventListener("dblclick", (event) => {
+    if ((event.target as HTMLElement).closest("[data-toggle]")) {
+      return;
+    }
     const name = componentAt(event);
     if (name) {
       handlers.open(name, projectOf(event));
@@ -263,6 +271,11 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
   });
 
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      handlers.focusEditor?.();
+      return;
+    }
     const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
     if (!row || !root.contains(row)) {
       return;
@@ -531,13 +544,13 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
       return;
     }
 
-    // A button already turns Enter into a click; this turns it into an open instead, so the
-    // keyboard can do everything the mouse can. Procedure rows keep the click.
+    // A button already turns Enter into a click; route through selectAndOpenModule so Enter
+    // unfolds procedures consistently even when treeFollowsEditor is off (#562).
     if (event.key === "Enter") {
       const name = componentAt(event);
       if (name) {
         event.preventDefault();
-        handlers.open(name, projectOf(event));
+        ctx.selectAndOpenModule(name, projectOf(event));
         return;
       }
     }

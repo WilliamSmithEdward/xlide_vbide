@@ -127,11 +127,10 @@ internal sealed class EngineClient : IAsyncDisposable
 
         var client = new EngineClient(executablePath);
 
-        // Both at once, and both before the first seed: a lane that joined later would have to be
-        // told everything the other already holds, and starting them together costs no time.
-        var quick = new EngineClient(executablePath, isQuickLane: true);
-        var quickIsUp = quick.TryLaunchAsync(cancellation);
-
+        // Start the main lane first so antivirus scanners and the OS page cache warm the 90 MB
+        // executable once rather than contending across two simultaneous cold spawns (#567).
+        // The quick lane still launches immediately after and before the first project/open so
+        // both lanes receive every seed and edit in lockstep.
         try
         {
             await client
@@ -143,17 +142,19 @@ internal sealed class EngineClient : IAsyncDisposable
         catch (Exception ex)
         {
             Log.Error("engine: could not be started", ex);
-            await quickIsUp.ConfigureAwait(false);
-            await quick
-                .DisposeAsync()
-                .ConfigureAwait(false);
             await client
                 .DisposeAsync()
                 .ConfigureAwait(false);
             return null;
         }
 
-        if (await quickIsUp.ConfigureAwait(false))
+        var quick = new EngineClient(executablePath, isQuickLane: true);
+
+        if (
+            await quick
+                .TryLaunchAsync(cancellation)
+                .ConfigureAwait(false)
+        )
         {
             client._quick = quick;
         }
@@ -220,12 +221,62 @@ internal sealed class EngineClient : IAsyncDisposable
 
         _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 
+        // Give the main lane room for a cold antivirus scan (45s) while failing immediately if
+        // the child process exits early instead of waiting out the full timeout (#567).
+        var connectWindow = _isQuickLane ? TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(45);
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        connectTimeout.CancelAfter(TimeSpan.FromSeconds(20));
+        connectTimeout.CancelAfter(connectWindow);
 
-        await _pipe
-            .ConnectAsync(connectTimeout.Token)
-            .ConfigureAwait(false);
+        var processExitedEarly = false;
+
+        void OnProcessExited(object? sender, EventArgs args)
+        {
+            processExitedEarly = true;
+
+            try
+            {
+                connectTimeout.Cancel();
+            }
+
+            catch (ObjectDisposedException) { }
+        }
+
+        try
+        {
+            _process.EnableRaisingEvents = true;
+            _process.Exited += OnProcessExited;
+
+            if (_process.HasExited)
+            {
+                processExitedEarly = true;
+                throw new InvalidOperationException($"The engine exited before connecting (code {_process.ExitCode}).");
+            }
+
+            await _pipe
+                .ConnectAsync(connectTimeout.Token)
+                .ConfigureAwait(false);
+        }
+
+        catch (OperationCanceledException) when (processExitedEarly && !cancellation.IsCancellationRequested)
+        {
+            var code = _process.HasExited ? _process.ExitCode.ToString() : "unknown";
+            throw new InvalidOperationException($"The engine exited before connecting (code {code}).");
+        }
+
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The engine did not open its pipe within {(int)connectWindow.TotalSeconds}s.");
+        }
+
+        finally
+        {
+            try
+            {
+                _process.Exited -= OnProcessExited;
+            }
+
+            catch (Exception) { }
+        }
 
         _writer = new StreamWriter(_pipe, new UTF8Encoding(false)) { AutoFlush = true };
         _reader = new StreamReader(_pipe, new UTF8Encoding(false));

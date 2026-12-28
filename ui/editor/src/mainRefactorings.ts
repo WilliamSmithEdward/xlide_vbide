@@ -481,9 +481,20 @@ export async function showReferencesAt(
     return false;
   }
 
+  let emptyReason: string | undefined;
+  if (answer.found.length === 0) {
+    const status = bridge.analysisStatus();
+    if (status === "unavailable") {
+      emptyReason = uiT("ui.vbide.references.engineUnavailable");
+    } else if (status === "starting" || status === "restarting") {
+      emptyReason = uiT("ui.vbide.references.engineStarting");
+    }
+  }
+
   openReferencesDialog(answer.word || uiT("ui.vbide.references.thisSymbol"), answer.found, {
     navigate: (module, line, column, project) =>
       bridge.navigate(module, line, column, false, project ?? undefined),
+    ...(emptyReason ? { emptyReason } : {}),
   });
 
   return true;

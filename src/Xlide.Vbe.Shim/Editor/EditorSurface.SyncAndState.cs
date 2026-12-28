@@ -982,6 +982,19 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>
+    /// Reports the analysis engine's current lifecycle state ("starting", "ready", "restarting",
+    /// or "unavailable") so Problems and References reflect engine availability honestly (#567).
+    /// </summary>
+    public void ShowAnalysisStatus(string status, string? detail = null) =>
+        SendIfChanged(
+            "setAnalysisStatus",
+            JsonSerializer.Serialize(
+                new SetAnalysisStatusMessage("setAnalysisStatus", status, detail),
+                EditorMessageContext.Default.SetAnalysisStatusMessage
+            )
+        );
+
+    /// <summary>
     /// The settings as last sent to the page, which is the closest thing this side has to the
     /// file's contents. A change message that omits a field means "leave that one alone", and
     /// without somewhere to leave it alone TO, the only available answer was the shipped default -
@@ -1056,7 +1069,9 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.AutoAlignAsKeywords,
                     settings.DeclareVariablePosition,
                     settings.CustomThemes ?? new(StringComparer.Ordinal),
-                    settings.HiddenPaneBadges?.ToArray() ?? []
+                    settings.HiddenPaneBadges?.ToArray() ?? [],
+                    settings.ExplorerFolderAutoCollapse ?? "keepOpen",
+                    settings.CallStackMode ?? "current"
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )
@@ -1208,6 +1223,27 @@ internal sealed partial class EditorSurface : IDisposable
             JsonSerializer.Serialize(
                 new SetWatchesMessage("setWatches", stopped, rows),
                 EditorMessageContext.Default.SetWatchesMessage
+            )
+        );
+    }
+
+    /// <summary>
+    /// Pushes the active Break-Mode Call Stack frames (full native VBE chain when enabled, or
+    /// clears back to idle/single-frame mode) (#560).
+    /// </summary>
+    public void ShowCallStack(bool stopped, SurfaceCallStackFrame[] frames, int activeIndex, bool fullChain)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(
+            JsonSerializer.Serialize(
+                new SetCallStackMessage("setCallStack", stopped, frames, activeIndex, fullChain),
+                EditorMessageContext.Default.SetCallStackMessage
             )
         );
     }

@@ -1,10 +1,6 @@
 // XLIDE Agent, Help, Sponsor, Analysis Rules & Snippets Dialogs (#513 Milestone 9)
 
 @layer sf.utilities {
-  #agent-backdrop {
-    z-index: $z.dialog;
-  }
-
   #agent-card {
     width: 720px;
     max-height: min(76vh, 100%);
@@ -135,8 +131,7 @@
   }
 
   #agent-text {
-    flex: 1 1 auto;
-    min-height: 0;
+    @include xl-scroll-list-rules();
     resize: vertical;
     padding: 8px 10px;
     border: 1px solid $color.edge;
@@ -155,7 +150,6 @@
     white-space: pre-wrap;
     overflow-wrap: break-word;
     overflow-x: hidden;
-    overflow-y: auto;
   }
 
   #agent-text:focus-visible {
@@ -310,18 +304,12 @@
   }
 
   .snippets-row {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: baseline;
     gap: 8px;
-    width: 100%;
     min-height: 24px;
     padding: 3px 8px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .snippets-row:hover {
@@ -332,6 +320,10 @@
   .snippets-row[aria-selected="true"] {
     background: $color.selection-inactive;
     box-shadow: inset 2px 0 0 $color.accent;
+
+    @rtl {
+      box-shadow: inset -2px 0 0 $color.accent;
+    }
   }
 
   .snippets-row:focus-visible {
@@ -550,9 +542,7 @@
   }
 
   .health-hotspots {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     display: flex;
     flex-direction: column;
     gap: 2px;

@@ -97,19 +97,14 @@
   }
 
   .pq-filter-clear {
+    @include xl-inline-icon-reset-rules();
     position: absolute;
     inset-inline-end: 2px;
     width: 18px;
     height: 18px;
     padding: 0;
-    border: 0;
     border-radius: $radius.xs;
-    background: transparent;
     color: $color.muted;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .pq-filter-clear:hover {

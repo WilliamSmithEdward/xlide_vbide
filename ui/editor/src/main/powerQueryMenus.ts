@@ -1,6 +1,7 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "../contextmenu.js";
 import { POWER_QUERY_FACE, isPowerQueryFace, type DocumentStore } from "../documents.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import { openModal } from "../modal.js";
 import { unquoteMIdentifier } from "../powerquery/mCatalog.js";
@@ -142,8 +143,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
         );
         getShell()?.notify(
           reply.ok
-            ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
-            : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+            ? reply.detail
+              ? localizeHostMessage(reply.detail, uiT)
+              : uiT("ui.vbide.pq.createdNotice", { name })
+            : reply.refusal
+              ? localizeHostMessage(reply.refusal, uiT)
+              : uiT("ui.vbide.pq.createFailed"),
         );
         if (reply.ok) pqRuntime.openCodeTab(project, name);
       },
@@ -182,8 +187,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   );
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
-                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+                      ? reply.detail
+                        ? localizeHostMessage(reply.detail, uiT)
+                        : uiT("ui.vbide.pq.createdNotice", { name })
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.createFailed"),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, name);
                 },
@@ -212,8 +221,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   );
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
-                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+                      ? reply.detail
+                        ? localizeHostMessage(reply.detail, uiT)
+                        : uiT("ui.vbide.pq.createdNotice", { name })
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.createFailed"),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, name);
                 },
@@ -242,8 +255,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   );
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
-                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+                      ? reply.detail
+                        ? localizeHostMessage(reply.detail, uiT)
+                        : uiT("ui.vbide.pq.createdNotice", { name })
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.createFailed"),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, name);
                 },
@@ -332,9 +349,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   }
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ??
-                          uiT("ui.vbide.pq.renamedNotice", { oldName: queryName, newName }))
-                      : (reply.refusal ?? uiT("ui.vbide.pq.renameFailed")),
+                      ? reply.detail
+                        ? localizeHostMessage(reply.detail, uiT)
+                        : uiT("ui.vbide.pq.renamedNotice", { oldName: queryName, newName })
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.renameFailed"),
                   );
                 },
               );
@@ -355,7 +375,9 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   getShell()?.notify(
                     reply.ok
                       ? uiT("ui.vbide.pq.updatedDescNotice", { name: queryName })
-                      : (reply.refusal ?? uiT("ui.vbide.pq.updateFailed")),
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.updateFailed"),
                   );
                 },
               );
@@ -372,7 +394,9 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   getShell()?.notify(
                     reply.ok
                       ? uiT("ui.vbide.pq.duplicatedNotice", { name: queryName, copyName })
-                      : (reply.refusal ?? uiT("ui.vbide.pq.duplicateFailed")),
+                      : reply.refusal
+                        ? localizeHostMessage(reply.refusal, uiT)
+                        : uiT("ui.vbide.pq.duplicateFailed"),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, copyName);
                 });
@@ -424,8 +448,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   .then((reply) => {
                     getShell()?.notify(
                       reply.ok
-                        ? (reply.detail ?? uiT("ui.vbide.pq.deletedNotice", { name: queryName }))
-                        : (reply.refusal ?? uiT("ui.vbide.pq.deleteFailed")),
+                        ? reply.detail
+                          ? localizeHostMessage(reply.detail, uiT)
+                          : uiT("ui.vbide.pq.deletedNotice", { name: queryName })
+                        : reply.refusal
+                          ? localizeHostMessage(reply.refusal, uiT)
+                          : uiT("ui.vbide.pq.deleteFailed"),
                     );
                   });
               });

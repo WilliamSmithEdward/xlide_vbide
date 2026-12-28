@@ -68,18 +68,8 @@ internal sealed partial class AddInSession
                 .TrimEnd('\\')
                 .EndsWith(@"\Programs\xlide", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The Office application this library is loaded into, by its process name.</summary>
-    private static string HostDisplayName() => Path
-        .GetFileNameWithoutExtension(Environment.ProcessPath)
-        ?.ToUpperInvariant() switch
-    {
-        "EXCEL" => "Excel",
-        "WINWORD" => "Word",
-        "POWERPNT" => "PowerPoint",
-        "MSACCESS" => "Access",
-        { Length: > 0 } other => other,
-        _ => "the Office application"
-    };
+    /// <summary>The Office application this library is loaded into.</summary>
+    private static string HostDisplayName() => Engine.HostApp.DisplayName;
 
     /// <summary>
     /// Arms the once-per-session check, a few seconds after the first ready. A reload's ready

@@ -81,6 +81,7 @@ import {
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { registerFormatting } from "./format.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
   loadAndApplyUiLanguage,
@@ -525,7 +526,7 @@ function boot(): void {
         if (!id) {
           return;
         }
-        const multi = (shell?.currentProjects().length ?? 0) > 1;
+        const multi = (shell?.allProjects().length ?? 0) > 1;
         const suffix = isPowerQueryFace(id) ? " [PQ]" : "";
         const ref =
           multi && id.project
@@ -548,7 +549,7 @@ function boot(): void {
       editor,
       activeBridge,
       documents,
-      () => (shell?.currentProjects().length ?? 0) > 1,
+      () => (shell?.allProjects().length ?? 0) > 1,
     );
     vimMode.attach(editor);
   };
@@ -636,7 +637,7 @@ function boot(): void {
       if (isPowerQueryFace(id)) {
         return pqRuntime.store.findQuery(id.project, id.module) !== undefined;
       }
-      const projects = shell?.currentProjects() ?? [];
+      const projects = shell?.allProjects() ?? [];
       if (projects.length === 0) return true;
       return projects.some(
         (p) =>
@@ -880,13 +881,14 @@ function boot(): void {
           answer.modules.length,
         );
         activeBridge.shell?.notify(
-          answer.refused ??
-            uiT("ui.vbide.refactor.renamedModuleNotice", {
-              oldName: name,
-              newName,
-              mentions,
-              modules,
-            }),
+          answer.refused
+            ? localizeHostMessage(answer.refused, uiT)
+            : uiT("ui.vbide.refactor.renamedModuleNotice", {
+                oldName: name,
+                newName,
+                mentions,
+                modules,
+              }),
         );
       });
     },

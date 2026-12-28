@@ -9,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/WilliamSmithEdward/xlide_vbide/blob/main/LICENSE)
 [![Microsoft 365 Windows x64 on Excel, Word, PowerPoint and Access](https://img.shields.io/badge/Microsoft_365_Windows_x64-Excel,_Word,_PowerPoint,_Access-0078D4)](https://github.com/WilliamSmithEdward/xlide_vbide)
 
+**English** | [日本語](README.ja.md)
+
 ## Special thanks
 
 Thank you to our beta testers for trying xlide, reporting issues, and helping improve it:
@@ -58,9 +60,9 @@ native code, so Office never loads a .NET runtime on its account.
 
 - Monaco editing over every code pane, with VBA syntax highlighting, folding, multi-cursor, and
   bookmarks that stay with the module.
-- Light and dark themes for the whole editor, title bar included, fifteen dark color
-  themes, and high contrast in light and dark. It follows Windows' app mode by default, or
-  holds one from Settings.
+- Light and dark themes for the whole editor, title bar included, built-in color palettes,
+  a Custom Theme Editor, and high contrast in light and dark. It follows Windows' app mode by
+  default, or holds one from Settings.
 - Diagnostics as you type, with severity filters and a Problems panel that navigates to the line.
 - Completion, hover, and signature help from the analyzer, plus typing that follows VBA's own
   conventions: auto-casing, block closers, smart Enter and Tab, and auto-indent.
@@ -68,10 +70,11 @@ native code, so Office never loads a .NET runtime on its account.
   history, scroll position, and squiggles.
 - Editor groups. Split right or down with Ctrl+\, drag a tab to a group's edge, and work in two
   modules at once.
-- Nine tool panes that dock where you put them: Explorer, Properties, Problems, Immediate,
-  Locals, Watch, Tests, Changes and Source Control. Drag one by its title and a five-zone compass
-  appears over the region under the pointer. Pane activation, placement, sizes, editor splits,
-  and window bounds persist across Office restarts and are shared across hosts through the
+- Seventeen tool panes that dock where you put them: Explorer, Properties, Outline, Problems,
+  Immediate, Locals, Watch, Tests, Changes, Source Control, Tags, Bookmarks, Regions, Breakpoints,
+  Call Stack, Call Hierarchy, and Profiler. Drag one by its title and a five-zone compass appears
+  over the region under the pointer. Pane activation, placement, sizes, editor splits, and window
+  bounds persist across Office restarts and are shared across hosts through the
   [per-user preference store](docs/user-preferences.md).
 - Search as one floating widget, scoped to the module, the project, or every open project. Find
   All lists every match with a preview, and Replace All applies as a single edit that one undo
@@ -107,7 +110,9 @@ native code, so Office never loads a .NET runtime on its account.
   commands, and the mode in the status bar. `:w` saves the project and `:q` closes the tab. Ctrl
   shortcuts and the function keys keep their usual meaning, so F5 still runs and Ctrl+V still
   pastes. [docs/vim-mode.md](docs/vim-mode.md) has the keys and where it differs from Vim.
-- The size of the code text is yours to set: Editor font size in Settings, 8 to 40 pixels.
+- Independent text sizing in Settings: **Editor zoom** (`50%` to `300%`) for code and designer
+  markup, **Interface text size** (`9` to `20` px) for the workbench chrome, and **Tool pane text
+  size** (`9` to `24` px, or matching the interface size) for tool panes.
 - A Changes pane: what an agent, or you, changed in this project, in rounds, newest first, with
   the text from before kept so you can read it - and restored from: any round, one module or the
   whole project, or Reject everything since you last accepted. A restore is recorded as a round
@@ -159,7 +164,7 @@ against the digest GitHub published for that file, and starts it. The installer 
 own window; save your work and close Office, and it installs. The next time you open the editor it
 is the new build.
 
-Check for updates is also on the wrench menu and in About xlide. The check on open can be turned
+Check for updates is also on the Settings gear menu and in About xlide. The check on open can be turned
 off in Settings; nothing else ever reaches out, and the check sends nothing but the request.
 
 ## Uninstalling
@@ -240,7 +245,7 @@ shim and reloads the page in a running editor, without restarting Excel or repub
 
 ```powershell
 tools\verify.ps1                   # 22 headless steps, about three minutes
-tools\verify.ps1 -Live             # adds four steps that need an open editor
+tools\verify.ps1 -Live             # adds eight steps that need an open editor
 tools\verify.ps1 -Deep             # four more; the tier to run before a release
 ```
 

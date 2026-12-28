@@ -54,17 +54,48 @@ const release = `(() => {
   return true;
 })()`;
 
-// The first finding's message: its text, how many lines it was laid out on, whether it is cut,
-// and what a hover leaves in its title.
+// The first finding's message (preferring any clipping finding or our synthetic fallback row on
+// clean fixtures): its text, how many lines it was laid out on, whether it is cut, and what a
+// hover leaves in its title.
 const message = (hover) => `(() => {
-  const el = document.querySelector("#dock-bottom .row:not(.bookmark-row) .message, .row:not(.bookmark-row) .message");
-  if (!el) { return null; }
+  const candidates = [...document.querySelectorAll("#dock-bottom .row:not(.bookmark-row) .message, .row:not(.bookmark-row) .message")];
+  if (candidates.length === 0) { return null; }
+  const el = candidates.find((one) => one.scrollWidth > one.clientWidth + 1) ?? candidates[0];
   const range = document.createRange();
   range.selectNodeContents(el);
   const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
   ${hover ? 'el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));' : ""}
   return { text: el.textContent, lines, clipped: el.scrollWidth > el.clientWidth + 1,
-    title: el.getAttribute("title"), ours: el.dataset.overflowTip !== undefined };
+    title: el.getAttribute("title"), ours: el.dataset.overflowTip !== undefined,
+    synthetic: el.closest("#overflow-tips-synthetic-row") !== null };
+})()`;
+
+const ensureSyntheticFinding = `(() => {
+  const list = document.getElementById("panel-list");
+  if (!list || document.getElementById("overflow-tips-synthetic-row")) { return false; }
+  const row = document.createElement("div");
+  row.id = "overflow-tips-synthetic-row";
+  row.className = "row error";
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  mark.textContent = "x";
+  const body = document.createElement("div");
+  body.className = "body";
+  const msg = document.createElement("div");
+  msg.className = "message";
+  msg.textContent = "Ambiguous identifier 'RecalculateTotalsForQuarterlyConsolidatedReport' in module FinancialSummaryController; qualify the reference with its module name to resolve the ambiguity cleanly.";
+  const where = document.createElement("div");
+  where.className = "where";
+  where.textContent = "Module1:10";
+  body.append(msg, where);
+  row.append(mark, body);
+  list.prepend(row);
+  return true;
+})()`;
+
+const removeSyntheticFinding = `(() => {
+  document.getElementById("overflow-tips-synthetic-row")?.remove();
+  return true;
 })()`;
 
 const statusBar = `(() => {
@@ -99,22 +130,37 @@ const foreign = `(() => {
 
 try {
   await api.ask(`(() => { xlideBridge.shell.docks.reveal("problems"); return true; })()`);
-  await waitFor("a finding to be drawn", async () => (await api.ask(message(false))) !== null);
+  // Wait briefly for any real findings from the loaded fixture; on clean fixtures (such as
+  // FolderFixture.xlsm) we fall back to a temporary .row/.message inside #panel-list so the
+  // harness tests the real stylesheet and overflowtips.ts hover logic regardless of fixture.
+  let hasRealFinding = false;
+  for (let waited = 0; waited < 2500; waited += 100) {
+    if ((await api.ask(message(false))) !== null) {
+      hasRealFinding = true;
+      break;
+    }
+    await wait(100);
+  }
 
   const roomy = await api.ask(statusBar);
 
   await api.ask(squeeze);
   await wait(500);
 
-  const cut = await api.ask(message(false));
+  let cut = await api.ask(message(false));
+  if (!hasRealFinding || !cut || !cut.clipped) {
+    await api.ask(ensureSyntheticFinding);
+    await wait(100);
+    cut = await api.ask(message(false));
+  }
   check("a finding's message keeps to one line when the pane is narrow",
-    cut.lines === 1, `${cut.lines} line(s) for ${JSON.stringify(cut.text.slice(0, 60))}`);
+    cut !== null && cut.lines === 1, `${cut?.lines} line(s) for ${JSON.stringify((cut?.text ?? "").slice(0, 60))}`);
   check("and is cut there, which is what the tooltip is for",
-    cut.clipped === true, `scroll width against client width says clipped=${cut.clipped}`);
+    cut !== null && cut.clipped === true, `scroll width against client width says clipped=${cut?.clipped}`);
   const hovered = await api.ask(message(true));
   check("a hover gives the cut message its whole text",
-    hovered.ours === true && hovered.title === hovered.text.replace(/\s+/g, " ").trim(),
-    `title ${JSON.stringify((hovered.title ?? "").slice(0, 60))}`);
+    hovered !== null && hovered.ours === true && hovered.title === hovered.text.replace(/\s+/g, " ").trim(),
+    `title ${JSON.stringify((hovered?.title ?? "").slice(0, 60))}`);
 
   const squeezedBar = await api.ask(statusBar);
   check("the status bar stays one row however long the procedure's name",
@@ -152,9 +198,10 @@ try {
   // With room again, the same hover takes the tooltip back - if the message now fits.
   const wide = await api.ask(message(true));
   check("and with room again the tooltip goes, or still says the whole text",
-    wide.clipped ? wide.title === wide.text.replace(/\s+/g, " ").trim() : wide.title === null,
-    `clipped=${wide.clipped}, title ${JSON.stringify(wide.title)}`);
+    wide !== null && (wide.clipped ? wide.title === wide.text.replace(/\s+/g, " ").trim() : wide.title === null),
+    `clipped=${wide?.clipped}, title ${JSON.stringify(wide?.title)}`);
 } finally {
+  await api.ask(removeSyntheticFinding).catch(() => { });
   await api.ask(release).catch(() => { });
 }
 

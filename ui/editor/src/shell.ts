@@ -10,6 +10,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import type { AnalysisStatus } from "./bridgeTypes.js";
 import {
   defaultBadgeTypeForPane,
   formatBadgeCount,
@@ -258,10 +259,15 @@ export class Shell {
         dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
         dragProject: (project, start, became) =>
           handlers.dragProjectFromTree?.(project, start, became),
+        focusEditor: () => handlers.focusEditor?.(),
         trace: (text) => handlers.trace(text),
       },
       root.querySelector("#explorer-views") as HTMLElement | null,
     );
+    this.explorer.onVisibilityChanged = () => {
+      this.problemsPanel.onProjectsChanged();
+      this.projectsChanged?.();
+    };
 
     this.outline = new OutlinePane(
       root.querySelector("#outline-actions") as HTMLElement,
@@ -312,6 +318,8 @@ export class Shell {
       canTurnOffRule: (code) => handlers.canTurnOffRule(code),
       turnOffRule: (code) => handlers.turnOffRule(code),
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
+      reanalyse: () => this.hostCommand("reanalyse"),
+      unignoreProject: (project) => this.hostCommand("unignoreProject", project),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
       getProjects: () => this.explorer.snapshot(),
       setTabBadge: (count, badgeType) => this.setProblemsTabBadge(count, badgeType),
@@ -614,9 +622,14 @@ export class Shell {
     }
   }
 
-  /** The workspace as last published, for the Object Browser. */
+  /** The Explorer-visible workspace (respecting Startup & personal project visibility, #514, #566). */
   currentProjects(): ExplorerProject[] {
     return this.explorer.snapshot();
+  }
+
+  /** All live open projects reported by the host, including hidden startup projects (#566). */
+  allProjects(): ExplorerProject[] {
+    return this.explorer.allProjects();
   }
 
   /** Replaces the project explorer's contents. */
@@ -780,7 +793,12 @@ export class Shell {
         message: m.message,
       };
     });
-    const baseReport = computeWorkbookHealth(this.currentProjects(), problems);
+    const visibleProjects = this.currentProjects();
+    const visibleProjectKeys = new Set(visibleProjects.map((p) => p.name.toLowerCase()));
+    const visibleProblems = problems.filter(
+      (p) => !p.project || visibleProjectKeys.has(p.project.toLowerCase()),
+    );
+    const baseReport = computeWorkbookHealth(visibleProjects, visibleProblems);
     const report = extras?.refOverrides
       ? {
           ...baseReport,
@@ -1293,6 +1311,11 @@ export class Shell {
   /** Replaces the VBA host findings, merging with live Power Query M diagnostics. */
   setFindings(findings: ShellFinding[]): void {
     this.problemsPanel.setFindings(findings);
+  }
+
+  /** Reports analysis engine lifecycle state ("starting", "ready", "restarting", "unavailable"). */
+  setAnalysisStatus(status: AnalysisStatus): void {
+    this.problemsPanel.setAnalysisStatus(status);
   }
 
   /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */

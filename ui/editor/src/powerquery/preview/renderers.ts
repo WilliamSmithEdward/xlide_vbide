@@ -1,3 +1,4 @@
+import { localizeHostMessage } from "../../hostmessagei18n.js";
 import { uiT } from "../../i18n.js";
 import { formatMIdentifier } from "../mCatalog.js";
 import type {
@@ -266,7 +267,13 @@ export function renderPreviewErrorInspectBar(opts: {
   errorInspectBar.hidden = false;
   const text = document.createElement("span");
   text.className = "pq-err-inspect-text";
-  text.textContent = `${inspectedError.reason}: ${inspectedError.message}${inspectedError.detail ? ` (${inspectedError.detail})` : ""}`;
+  const reason =
+    inspectedError.reason === "EvaluationError"
+      ? uiT("ui.vbide.pq.preview.evaluationError")
+      : localizeHostMessage(inspectedError.reason, uiT);
+  const message = localizeHostMessage(inspectedError.message, uiT);
+  const detail = inspectedError.detail ? localizeHostMessage(inspectedError.detail, uiT) : "";
+  text.textContent = `${reason}: ${message}${detail ? ` (${detail})` : ""}`;
   const close = document.createElement("button");
   close.type = "button";
   close.className = "pq-icon-btn codicon codicon-close";

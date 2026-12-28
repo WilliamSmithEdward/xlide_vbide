@@ -9,7 +9,13 @@ import { importTsModule } from "./_bundle.mjs";
 
 const { buildFolderTree, allFolders, ancestorPaths, folderSegments } =
   await importTsModule("src/foldertree.ts");
-const { moduleOrder, kindFolderName } = await importTsModule("src/explorer.ts");
+const {
+  isPersonalWorkbook,
+  moduleOrder,
+  kindFolderName,
+  kindFolderLabelKey,
+  orderExplorerProjects,
+} = await importTsModule("src/explorer.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -139,7 +145,78 @@ check("kindFolderName maps component kinds to default folder labels", () => {
   assert.equal(kindFolderName(1), "Modules");
   assert.equal(kindFolderName(2), "Class Modules");
   assert.equal(kindFolderName(11), "Designers");
+  assert.equal(kindFolderLabelKey("Documents"), "ui.vbide.explorer.folder.documents");
+  assert.equal(kindFolderLabelKey("Forms"), "ui.vbide.explorer.folder.forms");
+  assert.equal(kindFolderLabelKey("Modules"), "ui.vbide.explorer.folder.modules");
+  assert.equal(kindFolderLabelKey("Class Modules"), "ui.vbide.explorer.folder.classModules");
+  assert.equal(kindFolderLabelKey("Designers"), "ui.vbide.explorer.folder.designers");
+  assert.equal(kindFolderLabelKey("UserCustomFolder"), null);
 });
+
+check("orderExplorerProjects places ignored projects after active projects (#562)", () => {
+  const projects = [
+    { name: "AddInIgnored.xlam", ignored: true },
+    { name: "PERSONAL.XLSB", ignored: false },
+    { name: "ActiveBookA.xlsm", ignored: false },
+    { name: "IgnoredBookB.xlsm", ignored: true },
+    { name: "ActiveBookC.xlsm", ignored: false },
+  ];
+  assert.deepEqual(
+    orderExplorerProjects(projects, "pinToBottom").map((p) => p.name),
+    [
+      "ActiveBookA.xlsm",
+      "ActiveBookC.xlsm",
+      "AddInIgnored.xlam",
+      "IgnoredBookB.xlsm",
+      "PERSONAL.XLSB",
+    ],
+  );
+  assert.deepEqual(
+    orderExplorerProjects(projects, "noChange").map((p) => p.name),
+    [
+      "PERSONAL.XLSB",
+      "ActiveBookA.xlsm",
+      "ActiveBookC.xlsm",
+      "AddInIgnored.xlam",
+      "IgnoredBookB.xlsm",
+    ],
+  );
+  assert.deepEqual(
+    orderExplorerProjects(projects, "hidden").map((p) => p.name),
+    ["ActiveBookA.xlsm", "ActiveBookC.xlsm", "AddInIgnored.xlam", "IgnoredBookB.xlsm"],
+  );
+});
+
+check(
+  "orderExplorerProjects applies startup/personal mode to any XLSTART or Word startup project (#566)",
+  () => {
+    assert.equal(isPersonalWorkbook({ name: "personal.xlsm", startup: true }), true);
+    assert.equal(isPersonalWorkbook({ name: "MyTools.xlam", startup: true }), true);
+    assert.equal(isPersonalWorkbook({ name: "Normal.dotm", startup: true }), true);
+    assert.equal(isPersonalWorkbook({ name: "personal.xlsm", startup: false }), false);
+    assert.equal(isPersonalWorkbook({ name: "PERSONAL.XLSB" }), true);
+    assert.equal(isPersonalWorkbook({ name: "PERSONAL.XLS" }), true);
+
+    const projects = [
+      { name: "personal.xlsm", ignored: false, startup: true },
+      { name: "Ignored.xlsm", ignored: true, startup: false },
+      { name: "MyTools.xlam", ignored: false, startup: true },
+      { name: "Budget.xlsm", ignored: false, startup: false },
+    ];
+    assert.deepEqual(
+      orderExplorerProjects(projects, "pinToBottom").map((p) => p.name),
+      ["Budget.xlsm", "Ignored.xlsm", "personal.xlsm", "MyTools.xlam"],
+    );
+    assert.deepEqual(
+      orderExplorerProjects(projects, "hidden").map((p) => p.name),
+      ["Budget.xlsm", "Ignored.xlsm"],
+    );
+    assert.deepEqual(
+      orderExplorerProjects(projects, "noChange").map((p) => p.name),
+      ["personal.xlsm", "MyTools.xlam", "Budget.xlsm", "Ignored.xlsm"],
+    );
+  },
+);
 
 let failures = 0;
 for (const { name, fn } of checks) {

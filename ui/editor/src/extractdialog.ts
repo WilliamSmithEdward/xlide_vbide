@@ -10,6 +10,7 @@
  * moving off the field the developer is still in.
  */
 
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
@@ -155,7 +156,7 @@ export function openExtractDialog(
     extract.textContent = uiT("ui.vbide.extract.extract");
 
     if (answer.refused) {
-      refuse(answer.refused);
+      refuse(localizeHostMessage(answer.refused, uiT));
       return;
     }
 

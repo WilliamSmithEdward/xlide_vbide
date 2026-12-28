@@ -71,20 +71,24 @@
 
   .pq-resize-se {
     bottom: 0;
-    right: 0;
+    inset-inline-end: 0;
     width: 14px;
     height: 14px;
     cursor: nwse-resize;
+
+    @rtl {
+      cursor: nesw-resize;
+    }
   }
 
   .pq-resize-se::after {
     content: "";
     position: absolute;
-    right: 3px;
+    inset-inline-end: 3px;
     bottom: 3px;
     width: 7px;
     height: 7px;
-    border-right: 2px solid $color.muted;
+    border-inline-end: 2px solid $color.muted;
     border-bottom: 2px solid $color.muted;
     opacity: 0.55;
     pointer-events: none;

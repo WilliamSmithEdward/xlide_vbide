@@ -213,6 +213,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Raised when the Tags pane asks for the latest project-wide tags (true to force a fresh scan).</summary>
     public Action<bool>? TagsRequested { get; set; }
 
+    /// <summary>Raised when the developer clicks a frame in the Call Stack pane in full-chain mode (#560).</summary>
+    public Action<int>? CallStackFrameSelected { get; set; }
+
     /// <summary>Raised when the canvas selection changes: (module, workbook display or
     /// null, control name or null for the form itself). The Properties panel follows.</summary>
     public Action<string, string?, string?>? DesignerSelectionRequested { get; set; }

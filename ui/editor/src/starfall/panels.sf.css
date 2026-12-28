@@ -104,6 +104,10 @@
       max-width: 100%;
     }
 
+    & button > span:not(.codicon) {
+      @include xl-truncate-rules();
+    }
+
     & button:hover:not(:disabled) {
       @include xl-control-hover-rules;
     }
@@ -415,17 +419,11 @@
   @use xl-focus-ring;
 
   @block layout {
+    @include xl-row-btn-reset-rules();
     @include xl-flex-center-rules;
     gap: 5px;
-    width: 100%;
     padding: 2px 8px;
-    border: none;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-size: var(--ui-font-size, 12px);
-    text-align: start;
-    cursor: pointer;
     user-select: none;
     box-sizing: border-box;
     content-visibility: auto;

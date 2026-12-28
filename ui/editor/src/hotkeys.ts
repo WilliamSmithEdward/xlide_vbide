@@ -1678,6 +1678,12 @@ export function openHotkeysDialog(
             startRecording(entry.id);
           }
         });
+        row.addEventListener("click", (event) => {
+          if ((event.target as HTMLElement | null)?.closest("button")) {
+            return;
+          }
+          keyBtn.click();
+        });
         actions.appendChild(keyBtn);
 
         if (isCustom) {

@@ -639,5 +639,9 @@ public sealed record DebugSettingsReply(
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
     [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null,
     /// <summary>Tool pane ids whose tab count badges are hidden.</summary>
-    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null
+    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null,
+    /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
+    [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
+    /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
+    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current"
 );

@@ -243,7 +243,30 @@ internal sealed partial class AddInSession
         var projectId = ProjectIdFromDisplay(projectDisplay);
         // Pass the live surface text whenever the module is open on the editor surface so Outline
         // always reflects the exact latest keystrokes without racing the debounced didChange pipe.
+        // If the module is not yet open on the surface (for example, clicking a module caret or an
+        // ignored project that the analyzer skipped seeding), read its VBA source directly from the
+        // host component so Explorer can always list its procedures (#562).
         var liveSource = surface.TextOf(moduleName, projectDisplay);
+        string? liveModuleType = null;
+
+        if (liveSource is null)
+        {
+            try
+            {
+                using var component = FindComponent(moduleName, projectId, out _);
+
+                if (component is not null)
+                {
+                    liveSource = ProjectReader.ReadSource(component);
+                    liveModuleType = ProjectReader.TypeName(component.GetInt32("Type"));
+                }
+            }
+
+            catch
+            {
+                // Fall back to the engine's seeded copy if the component is temporarily unreadable.
+            }
+        }
 
         _ = Task.Run(async () =>
         {
@@ -255,7 +278,7 @@ internal sealed partial class AddInSession
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 var answered = await analysis
-                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token)
+                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token, liveModuleType)
                     .ConfigureAwait(false);
 
                 if (answered is not null)
@@ -1276,6 +1299,8 @@ internal sealed partial class AddInSession
         }
 
         var namedProjectId = namedModule is null ? null : ProjectIdFromDisplay(namedProject);
+        EnsureProjectKnownForSymbols(namedModule is null ? _shownProject : namedProjectId);
+
         var workbook = namedModule is not null && !string.IsNullOrEmpty(namedProject)
             ? namedProject
             : DisplayFromProjectId(_shownProject);
@@ -1319,6 +1344,7 @@ internal sealed partial class AddInSession
         }
 
         var projectId = ProjectIdFromDisplay(projectDisplay);
+        EnsureProjectKnownForSymbols(projectId);
 
         _ = Task.Run(async () =>
         {

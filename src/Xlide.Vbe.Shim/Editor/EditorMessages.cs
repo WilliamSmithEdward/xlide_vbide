@@ -377,7 +377,31 @@ public sealed record SetSettingsMessage(
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
     [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null,
     /// <summary>Tool pane ids whose tab count badges are hidden.</summary>
-    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null
+    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null,
+    /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
+    [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
+    /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
+    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current"
+);
+
+/// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>
+public sealed record SurfaceCallStackFrame(
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("project")] string? Project,
+    [property: JsonPropertyName("module")] string Module,
+    [property: JsonPropertyName("procedure")] string Procedure,
+    [property: JsonPropertyName("line")] int? Line,
+    [property: JsonPropertyName("raw")] string Raw,
+    [property: JsonPropertyName("navigable")] bool IsNavigable
+);
+
+/// <summary>Host-pushed Break-Mode Call Stack snapshot (#560).</summary>
+public sealed record SetCallStackMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("stopped")] bool Stopped,
+    [property: JsonPropertyName("frames")] SurfaceCallStackFrame[] Frames,
+    [property: JsonPropertyName("activeIndex")] int ActiveIndex,
+    [property: JsonPropertyName("fullChain")] bool FullChain
 );
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
@@ -556,6 +580,19 @@ public sealed record SetFindingsMessage(
 );
 
 /// <summary>
+/// Current lifecycle status of the background analysis engine ("starting", "ready", "restarting",
+/// or "unavailable"), so Problems, References, and navigation never masquerade an offline engine
+/// as clean code (#567).
+/// </summary>
+public sealed record SetAnalysisStatusMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("detail"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Detail = null
+);
+
+/// <summary>
 /// One component in a project, with the kind the editor reports for it, and the folder its
 /// <c>'@Folder("Parent.Child")</c> annotation names - null for a module that carries none, which
 /// the folder view draws at the workbook's root.
@@ -576,7 +613,8 @@ public sealed record SurfaceProject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("components")] SurfaceComponent[] Components,
     [property: JsonPropertyName("locked")] bool Locked = false,
-    [property: JsonPropertyName("ignored")] bool Ignored = false
+    [property: JsonPropertyName("ignored")] bool Ignored = false,
+    [property: JsonPropertyName("startup")] bool Startup = false
 );
 
 /// <summary>
@@ -1446,6 +1484,7 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SearchResultMessage))]
 [JsonSerializable(typeof(SurfaceSearchMatch))]
 [JsonSerializable(typeof(SetFindingsMessage))]
+[JsonSerializable(typeof(SetAnalysisStatusMessage))]
 [JsonSerializable(typeof(SetProjectsMessage))]
 [JsonSerializable(typeof(SetTestsMessage))]
 [JsonSerializable(typeof(SyncDocumentMessage))]
@@ -1515,6 +1554,8 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SetLanguageFactsMessage))]
 [JsonSerializable(typeof(SurfaceCodeTag))]
 [JsonSerializable(typeof(SetTagsMessage))]
+[JsonSerializable(typeof(SurfaceCallStackFrame))]
+[JsonSerializable(typeof(SetCallStackMessage))]
 [JsonSerializable(typeof(SurfaceProject))]
 [JsonSerializable(typeof(SurfaceComponent))]
 [JsonSerializable(typeof(SurfaceFinding))]

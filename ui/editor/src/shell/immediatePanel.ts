@@ -14,6 +14,17 @@ import {
 import { ImmediateEntry } from "../immediateentry.js";
 import { currentSettings, onSettingsApplied } from "../settings.js";
 
+function setImmediateLineClasses(el: HTMLElement, kind: "echo" | "result" | "failed"): void {
+  el.classList.add("immediate-line");
+  if (kind === "echo") {
+    el.classList.add("echo");
+  } else if (kind === "failed") {
+    el.classList.add("failed");
+  } else {
+    el.classList.add("result");
+  }
+}
+
 export interface ImmediatePanelHandlers {
   evaluate(text: string): void;
   focusEditor?: () => void;
@@ -338,7 +349,7 @@ export class ImmediatePanel {
       this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight <= 24;
     for (let i = 0; i < lines.length; i++) {
       const line = document.createElement("div");
-      line.className = `immediate-line ${kind}`;
+      setImmediateLineClasses(line, kind);
       line.textContent = lines[i]!;
       if (trackKind !== null) {
         if (i === 0) {
@@ -409,7 +420,7 @@ export class ImmediatePanel {
         let nextEl = conts[k - 1];
         if (!nextEl) {
           nextEl = document.createElement("div");
-          nextEl.className = `immediate-line ${rawKind}`;
+          setImmediateLineClasses(nextEl, rawKind);
           nextEl.dataset.rawHostCont = "1";
           anchor.after(nextEl);
         }

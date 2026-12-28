@@ -319,6 +319,15 @@ export function registerVbaLanguageProviders(
       }
 
       const found = await bridge.requestNavigation(model.getOffsetAt(position), false);
+      if (found.length === 0) {
+        const status = bridge.analysisStatus();
+        if (status === "unavailable") {
+          bridge.shell?.notify(uiT("ui.vbide.host.pq.engineNotRunning"));
+        } else if (status === "starting" || status === "restarting") {
+          bridge.shell?.notify(uiT("ui.vbide.problems.engineStarting"));
+        }
+        return [];
+      }
 
       // The text is fetched before the answer is given, for any module the page does not already
       // hold. Peek draws each result by resolving it to a MODEL, and the page holds a module's

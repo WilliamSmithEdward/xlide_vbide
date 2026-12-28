@@ -54,7 +54,7 @@ export interface ProductivityToolsApi {
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
   stopActiveProfile(): void;
-  openWorkbookHealth(): void;
+  openWorkbookHealth(project?: string): void;
   openModuleTemplates(): void;
   openProjectReplace(): void;
   setBreakpointRule(module: string, line: number, rule: BreakpointRule): boolean;
@@ -528,14 +528,17 @@ export function createProductivityTools(deps: {
     }
   };
 
-  const openWorkbookHealth = (): void => {
+  const openWorkbookHealth = (project?: string): void => {
     const modules = collectModules();
     const userModules = modules.filter(
       (m) => !/^Xlide(Assert|TestDispatch|ImmediateScratch|Run\d*)$/i.test(m.module),
     );
     const complexityHotspots = analyzeProjectComplexity(userModules);
     const targetProject =
-      workspace.activeDocument()?.project ?? shell.currentProjects()[0]?.name ?? undefined;
+      project ??
+      workspace.activeDocument()?.project ??
+      shell.currentProjects()[0]?.name ??
+      undefined;
     void bridge
       .requestReferenceMap(targetProject)
       .then((answer) => {
@@ -549,7 +552,7 @@ export function createProductivityTools(deps: {
         shell.openWorkbookHealth(navigate, {
           fixMissingOptionExplicit,
           openDepGraph: () => {
-            void openDependencyGraph();
+            void openDependencyGraph(targetProject);
           },
           complexityHotspots,
           ...(refOverrides ? { refOverrides } : {}),
@@ -559,7 +562,7 @@ export function createProductivityTools(deps: {
         shell.openWorkbookHealth(navigate, {
           fixMissingOptionExplicit,
           openDepGraph: () => {
-            void openDependencyGraph();
+            void openDependencyGraph(targetProject);
           },
           complexityHotspots,
         });

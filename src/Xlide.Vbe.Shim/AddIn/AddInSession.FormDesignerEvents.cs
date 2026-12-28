@@ -100,6 +100,7 @@ internal sealed partial class AddInSession
         // list - until an unrelated module write happened to run a pass (the 2026-08-19 hunt).
         // Cheap when nothing material moved: the pass's sameness gate compares the walked
         // control list (SeedOf), so a geometry-only drag costs one comparison, not an analysis.
+        FormDesignService.InvalidateControlMembers(moduleName);
         _analysis?.Reanalyse();
 
         var tabs = _designerTabs
@@ -175,7 +176,7 @@ internal sealed partial class AddInSession
     {
         var stale = new List<string>();
 
-        if (_designerTabs.Count == 0 || _stopped)
+        if (_designerTabs.Count == 0 || _stopped || IsDesignerAccessBlocked(ignoreRecentLaunch: now))
         {
             return stale;
         }
@@ -278,9 +279,9 @@ internal sealed partial class AddInSession
                         Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
                         return true;
                     },
-                    _ =>
+                    reason =>
                     {
-                        surface.Notify($"{moduleName} has no designer.");
+                        surface.Notify(reason);
                         return false;
                     }
                 );
@@ -317,9 +318,9 @@ internal sealed partial class AddInSession
         {
             try
             {
-                var updated = WithFormDesigner<string?>(moduleName, projectId, (component, designer, _) => FormDesignService.SetControlProperty(component, designer, controlName, property, value, null), _ =>
+                var updated = WithFormDesigner<string?>(moduleName, projectId, (component, designer, _) => FormDesignService.SetControlProperty(component, designer, controlName, property, value, null), reason =>
                 {
-                    surface.Notify($"{moduleName} has no designer.");
+                    surface.Notify(reason);
                     return null;
                 });
 
@@ -355,6 +356,12 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                if (IsDesignerAccessBlocked())
+                {
+                    surface.Notify("Cannot apply form changes while the project or a UserForm is running.");
+                    return;
+                }
+
                 // The form's code edits first: the stub is written onto the module as the workbook
                 // holds it, and the sync that follows replaces the page's copy - typing in the code
                 // tab that had not reached the workbook yet would have gone with it (#105's hunt).
@@ -375,30 +382,45 @@ internal sealed partial class AddInSession
 
                     if (controlName is { Length: > 0 })
                     {
-                        using var designer = component.GetObject("Designer");
+                        DispatchObject? designer = null;
+                        var missingControl = false;
 
                         try
                         {
+                            designer = FormDesignService.OpenDesigner(component);
                             using var control = designer is null
                                 ? null
                                 : FormDesignService.FindControlNamed(designer, controlName, 0);
 
                             if (control is null)
                             {
-                                surface.Notify($"no control named {controlName} on {moduleName}");
-                                return;
+                                missingControl = true;
                             }
 
-                            owner = controlName;
-                            defaultEvent = FormDesignService.DefaultEventFor(FormDesignService.FriendlyTypeOf(control));
+                            else
+                            {
+                                owner = controlName;
+                                defaultEvent = FormDesignService.DefaultEventFor(
+                                    FormDesignService.FriendlyTypeOf(control)
+                                );
+                            }
                         }
 
                         finally
                         {
-                            if (designer is not null)
+                            var touched = designer is not null;
+                            designer?.Dispose();
+
+                            if (touched)
                             {
                                 FormDesignService.KeepDesignerDown(component);
                             }
+                        }
+
+                        if (missingControl)
+                        {
+                            surface.Notify($"no control named {controlName} on {moduleName}");
+                            return;
                         }
                     }
 
@@ -654,7 +676,9 @@ internal sealed partial class AddInSession
 
         if (removed > 0)
         {
-            _designerFingerprints.Remove(DesignerFingerprintKey(projectId, moduleName));
+            var key = DesignerFingerprintKey(projectId, moduleName);
+            _designerFingerprints.Remove(key);
+            _deferredDesignerMarkup.Remove(key);
             Log.Info($"designer tab: closed {moduleName}");
             PublishModules();
         }
@@ -678,6 +702,20 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                if (IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+                {
+                    surface.PublishFormMarkupApplied(
+                        moduleName,
+                        projectDisplay,
+                        false,
+                        [],
+                        [],
+                        0,
+                        "Cannot apply form changes while the project or a UserForm is running."
+                    );
+                    return;
+                }
+
                 try
                 {
                     using var component = FindComponent(moduleName, projectId, out var owner);
@@ -740,6 +778,7 @@ internal sealed partial class AddInSession
                         // The funnel's other mouth: this path publishes directly rather than
                         // through RefreshDesignerTabFor, so it pokes the analysis itself - the
                         // seed carries the control list, and an apply may have changed it.
+                        FormDesignService.InvalidateControlMembers(moduleName);
                         _analysis?.Reanalyse();
                     }
                 }
@@ -765,6 +804,26 @@ internal sealed partial class AddInSession
     /// The markup tab's text: the form walked into the markup layer's language, or the reason
     /// it could not be. Same conversion rule as PublishDocument below, same thread rule.
     /// </summary>
+    private readonly Dictionary<string, (string Module, string? ProjectDisplay)> _deferredDesignerMarkup = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    private void FlushDeferredDesignerMarkup()
+    {
+        if (_deferredDesignerMarkup.Count == 0 || IsDesignerAccessBlocked())
+        {
+            return;
+        }
+
+        var pending = _deferredDesignerMarkup.Values.ToArray();
+        _deferredDesignerMarkup.Clear();
+
+        foreach (var (module, display) in pending)
+        {
+            PublishFormMarkup(module, display);
+        }
+    }
+
     private void PublishFormMarkup(string moduleName, string? projectDisplay)
     {
         if (_editorSurface is not { } surface)
@@ -777,6 +836,18 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                var deferredKey = DesignerFingerprintKey(projectId, moduleName);
+
+                if (IsDesignerAccessBlocked())
+                {
+                    _deferredDesignerMarkup[deferredKey] = (moduleName, projectDisplay);
+                    UpdatePolling();
+                    Log.Verbose($"form markup: deferred {moduleName} while a project or UserForm is running");
+                    return;
+                }
+
+                _deferredDesignerMarkup.Remove(deferredKey);
+
                 try
                 {
                     using var component = FindComponent(moduleName, projectId, out var owner);

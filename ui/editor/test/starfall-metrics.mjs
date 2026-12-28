@@ -266,12 +266,49 @@ assert.equal(
   `starfall audit --budget failed: ${JSON.stringify(budgetReport.budget?.violations ?? budgetReport)}`,
 );
 
+// 4e. Verify semantic z-index stacking audit (`starfall audit --z-index --json`, StarfallCSS 1.8.3+
+//     separates CSS keywords like `auto` into keywordCount so rawCount stays strictly 0).
+const zIndexOut = execFileSync(process.execPath, [starfallBin, "audit", "--z-index", "--json"], {
+  cwd: root,
+  encoding: "utf8",
+});
+const zIndexReport = JSON.parse(zIndexOut);
+assert.equal(zIndexReport.ok, true, `starfall audit --z-index failed: ${zIndexOut}`);
+assert.equal(
+  zIndexReport.zIndex.rawCount,
+  0,
+  `Expected 0 raw numeric z-index declarations, got ${zIndexReport.zIndex.rawCount}`,
+);
+assert.equal(
+  zIndexReport.zIndex.collisions.length,
+  0,
+  `Unexpected z-index collisions: ${JSON.stringify(zIndexReport.zIndex.collisions)}`,
+);
+assert.ok(
+  zIndexReport.zIndex.tokenCount >= 40,
+  `Expected >= 40 tokenized z-index rules, got ${zIndexReport.zIndex.tokenCount}`,
+);
+
+// 4f. Verify WCAG 2.1 AA theme contrast across all configured contrastThemesFile palettes.
+const contrastOut = execFileSync(process.execPath, [starfallBin, "contrast", "--theme", "--json"], {
+  cwd: root,
+  encoding: "utf8",
+});
+const contrastReport = JSON.parse(contrastOut);
+assert.equal(contrastReport.ok, true, `starfall contrast --theme failed: ${contrastOut}`);
+assert.ok(
+  Array.isArray(contrastReport.checks) && contrastReport.checks.length >= 100,
+  `Expected >= 100 audited contrast pairs across themes, got ${contrastReport.checks?.length ?? 0}`,
+);
+
 // 5. Report final StarfallCSS modular metrics.
 console.log(
   `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), ` +
     `${sfModuleFiles.length} .sf.css module(s), ` +
     `strict-check=${strictReport.scannedFiles} files ok, ` +
     `budget=${budgetReport.budget.rawKb}KB/${budgetReport.budget.gzipKb}KB gzip, ` +
+    `z-index=0 raw/${zIndexReport.zIndex.tokenCount} tokens/${zIndexReport.zIndex.keywordCount} kw, ` +
+    `contrast=${contrastReport.checks.length} pairs ok, ` +
     `legacy styles.css=0 lines (retired), ` +
     `sf !important=${sfImportantCount} (0 in source), ` +
     `dist/editor.css=${builtCss.length} bytes`,

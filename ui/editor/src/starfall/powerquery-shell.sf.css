@@ -130,19 +130,14 @@
   }
 
   .pq-icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
     margin-inline-start: auto;
     width: 22px;
     height: 22px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: inherit;
-    cursor: pointer;
   }
 
   .pq-icon-btn:hover {

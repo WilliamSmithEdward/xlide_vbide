@@ -88,18 +88,13 @@
   chrome, no hover highlight, the same chevron at the same inset as the platform's own - the
   difference between these rows and a boolean's is that this one also takes typing. */
   .prop-caret {
+    @include xl-inline-icon-reset-rules();
     position: absolute;
     inset-inline-end: 4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 10px;
     height: 10px;
     padding: 0;
-    border: 0;
-    background: none;
     color: inherit;
-    cursor: pointer;
   }
 
   .prop-option {
@@ -177,19 +172,13 @@
   }
 
   .colour-system-row {
+    @include xl-row-btn-reset-rules();
     display: flex;
     gap: 6px;
     align-items: center;
-    width: 100%;
     padding: 2px 4px;
-    border: 0;
     border-radius: $radius.xs;
-    background: none;
-    color: inherit;
-    font: inherit;
     font-size: 12px;
-    text-align: start;
-    cursor: pointer;
   }
 
   .colour-system-row:hover {

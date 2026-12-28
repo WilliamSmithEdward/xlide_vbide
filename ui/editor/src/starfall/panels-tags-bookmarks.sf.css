@@ -68,10 +68,6 @@
     @include xl-focus-ring-rules();
   }
 
-  #tags-help-backdrop {
-    z-index: $z.dialog;
-  }
-
   #tags-help-card {
     width: 540px;
   }
@@ -310,6 +306,41 @@
   .bookmark-row .bookmark-blank {
     font-family: inherit;
     font-style: italic;
+    color: $color.muted;
+  }
+
+  .callstack-mode-select {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+  }
+
+  .row.bookmark-row.current,
+  .row.bookmark-row.current:hover {
+    @include xl-outline-current-rules();
+    color: $color.on-selection;
+  }
+
+  .row.bookmark-row.current .mark {
+    color: $color.on-selection;
+  }
+
+  .row.bookmark-row.current .where {
+    color: $color.on-selection | alpha(85%);
+  }
+
+  .row.bookmark-row.callstack-nonbasic {
+    color: $color.muted;
+    font-style: italic;
+    cursor: default;
+  }
+
+  .row.bookmark-row.callstack-nonbasic:hover {
+    background: transparent;
+  }
+
+  .row.bookmark-row.callstack-nonbasic .mark {
     color: $color.muted;
   }
 

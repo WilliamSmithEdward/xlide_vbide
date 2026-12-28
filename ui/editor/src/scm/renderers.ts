@@ -205,9 +205,19 @@ export function renderRow(row: ScmRow, opts: RenderRowOptions): HTMLElement {
     : scmStatusWord(row.status);
 
   entry.append(tick, name, status);
+  const scmKindKeyMap: Readonly<Record<string, string>> = {
+    document: "ui.vbide.explorer.kind.document",
+    userform: "ui.vbide.explorer.kind.userform",
+    form: "ui.vbide.explorer.kind.userform",
+    designer: "ui.vbide.explorer.kind.designer",
+    standard: "ui.vbide.explorer.kind.standard",
+    class: "ui.vbide.explorer.kind.class",
+    module: "ui.vbide.explorer.kind.module",
+  };
+  const kindKey = scmKindKeyMap[row.kind.toLowerCase()];
   entry.title = uiT("ui.vbide.scm.rowTitle", {
     module: row.module,
-    kind: row.kind,
+    kind: kindKey ? uiT(kindKey) : row.kind,
     file: row.file,
   });
   entry.addEventListener("click", () => opts.onOpenRow(row.module));
@@ -227,27 +237,6 @@ export function renderRow(row: ScmRow, opts: RenderRowOptions): HTMLElement {
       tick.checked = !tick.checked;
       tick.dispatchEvent(new Event("change"));
       return;
-    }
-    if (
-      event.key === "ArrowDown" ||
-      event.key === "ArrowUp" ||
-      event.key === "Home" ||
-      event.key === "End"
-    ) {
-      const rows = [...opts.listRoot.querySelectorAll<HTMLElement>('.scm-entry[tabindex="0"]')];
-      const idx = rows.indexOf(entry);
-      if (idx >= 0 && rows.length > 0) {
-        event.preventDefault();
-        const next =
-          event.key === "Home"
-            ? rows[0]
-            : event.key === "End"
-              ? rows[rows.length - 1]
-              : event.key === "ArrowDown"
-                ? rows[Math.min(rows.length - 1, idx + 1)]
-                : rows[Math.max(0, idx - 1)];
-        next?.focus();
-      }
     }
   });
   return entry;

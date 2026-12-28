@@ -30,6 +30,15 @@ internal sealed record Finding(
     string? Tag = null
 );
 
+/// <summary>Lifecycle status of the background analysis engine process (#567).</summary>
+internal enum AnalysisEngineState
+{
+    Starting,
+    Ready,
+    Restarting,
+    Unavailable
+}
+
 /// <summary>
 /// Keeps the engine supplied with the editor's current sources and hands back findings.
 ///
@@ -287,11 +296,42 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     /// <summary>Whether the engine ever connected, so a slow start is not reported as a death.</summary>
     private bool _engineHasBeenUp;
 
+    /// <summary>True once initial startup has settled (connected or failed), distinguishing cold start from failure.</summary>
+    private int _initialStartSettled;
+
+    /// <summary>True once at least one full project-read pass has completed.</summary>
+    private int _hasCompletedPass;
+    private int _engineState = (int)AnalysisEngineState.Starting;
+
+    /// <summary>Current engine lifecycle status for surface status banners and Problems (#567).</summary>
+    public AnalysisEngineState EngineState => (AnalysisEngineState)Volatile.Read(ref _engineState);
+
+    /// <summary>Whether at least one full analysis pass has read and processed the open projects.</summary>
+    public bool HasCompletedPass => Volatile.Read(ref _hasCompletedPass) != 0;
+
+    /// <summary>Raised whenever <see cref="EngineState"/> transitions.</summary>
+    public Action<AnalysisEngineState>? EngineStateChanged { get; set; }
+
+    private void SetEngineState(AnalysisEngineState next)
+    {
+        if ((AnalysisEngineState)Interlocked.Exchange(ref _engineState, (int)next) != next)
+        {
+            EngineStateChanged?.Invoke(next);
+        }
+    }
+
     /// <summary>
     /// Raised the first time a pass is wanted and the engine cannot serve it. The session turns it
     /// into something the developer can see; this class has no surface of its own.
     /// </summary>
     public Action? EngineStopped { get; set; }
+
+    /// <summary>
+    /// Raised when initial engine startup fails (missing executable, antivirus block, or timeout)
+    /// so the session can clear "Starting analysis..." and tell the developer instead of silently
+    /// leaving Problems, CodeLens, and References empty (#567).
+    /// </summary>
+    public Action? EngineStartFailed { get; set; }
 
     /// <summary>
     /// Raised when the engine finishes coming up. The session uses it to take away the notice it
@@ -335,6 +375,37 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     );
 
     /// <summary>
+    /// Projects whose modules were actively opened or navigated in the editor, so even an ignored
+    /// project gets symbol-only seeding (navigation, references, CodeLens, hover, completion) while
+    /// diagnostics, Problems, Tests, and Tags remain skipped (#567).
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _symbolWantedProjects = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    /// <summary>Marks a project as actively viewed so symbols stay available even if ignored (#567).</summary>
+    public void NoteProjectWantedForSymbols(string? projectId)
+    {
+        if (!string.IsNullOrEmpty(projectId))
+        {
+            _symbolWantedProjects.TryAdd(projectId, 0);
+        }
+    }
+
+    /// <summary>Drops on-demand symbol retention when an ignored project is not shown.</summary>
+    public void ForgetSymbolWantedProject(string? projectId)
+    {
+        if (!string.IsNullOrEmpty(projectId))
+        {
+            _symbolWantedProjects.TryRemove(projectId, out _);
+        }
+    }
+
+    /// <summary>Whether an ignored project has been intentionally opened for symbol queries only.</summary>
+    private bool IsIgnoredWithoutSymbols(string? projectId) =>
+        projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId) && !_openProjects.ContainsKey(projectId);
+
+    /// <summary>
     /// Which projects each module name belonged to at the last pass, and what kind of module
     /// each was. Requests arrive with a module name and nothing else; this is what turns the
     /// name back into the engine's addressing. A name can live in several open workbooks at
@@ -366,9 +437,9 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     {
         var homes = _moduleHomes;
         var preferred = PreferredProject;
-        var preferredIgnored = preferred is not null && IsKnownProjectIgnored(preferred);
+        var preferredBlocked = preferred is not null && IsIgnoredWithoutSymbols(preferred);
 
-        if (aboutShownModule && preferredIgnored)
+        if (aboutShownModule && preferredBlocked)
         {
             return null;
         }
@@ -381,12 +452,12 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 {
                     if (string.Equals(candidate.ProjectId, preferred, StringComparison.OrdinalIgnoreCase))
                     {
-                        return preferredIgnored ? null : candidate;
+                        return preferredBlocked ? null : candidate;
                     }
                 }
             }
 
-            if (preferredIgnored && !_projectMeta.ContainsKey(preferred!))
+            if (preferredBlocked && !_projectMeta.ContainsKey(preferred!))
             {
                 return null;
             }
@@ -395,7 +466,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             {
                 foreach (var candidate in candidates)
                 {
-                    if (!IsKnownProjectIgnored(candidate.ProjectId))
+                    if (!IsIgnoredWithoutSymbols(candidate.ProjectId))
                     {
                         return candidate;
                     }
@@ -407,7 +478,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return (preferred, "standard");
         }
 
-        if (preferredIgnored)
+        if (preferredBlocked)
         {
             return null;
         }
@@ -423,7 +494,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
         foreach (var entry in _openProjects)
         {
-            if (IsKnownProjectIgnored(entry.Key))
+            if (IsIgnoredWithoutSymbols(entry.Key))
             {
                 continue;
             }
@@ -520,6 +591,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return;
         }
 
+        SetEngineState(restarting ? AnalysisEngineState.Restarting : AnalysisEngineState.Starting);
         var enginePath = EnginePath();
         Log.Info($"engine: looking for {enginePath}");
 
@@ -600,6 +672,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
                     finally
                     {
+                        Volatile.Write(ref _initialStartSettled, 1);
+
                         // Open for the next death only once this start has settled, whichever way,
                         // so a pass asked for while it was coming up cannot start a second engine,
                         // and a start that threw does not leave every later pass waiting on it.
@@ -611,9 +685,17 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
                     if (started is null)
                     {
+                        Volatile.Write(ref _lastStartFailureAt, Environment.TickCount64);
+                        SetEngineState(AnalysisEngineState.Unavailable);
+
                         if (restarting)
                         {
                             NotifyEngineStopped();
+                        }
+
+                        else
+                        {
+                            NotifyEngineStartFailed();
                         }
 
                         return;
@@ -643,6 +725,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                     _engineHasBeenUp = true;
                     Volatile.Write(ref _reportedEngineDown, 0);
                     Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
+                    SetEngineState(AnalysisEngineState.Ready);
 
                     EngineReady?.Invoke();
 
@@ -662,14 +745,91 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 catch (Exception ex)
                 {
                     Log.Error("engine: start-up failed", ex);
+                    Volatile.Write(ref _lastStartFailureAt, Environment.TickCount64);
+                    SetEngineState(AnalysisEngineState.Unavailable);
 
                     if (restarting)
                     {
                         NotifyEngineStopped();
                     }
+
+                    else
+                    {
+                        NotifyEngineStartFailed();
+                    }
                 }
             }
         );
+    }
+
+    /// <summary>
+    /// Forces a fresh analysis pass over every open project (and restarts the engine if it failed
+    /// to start or stopped earlier in the session), backing the Problems panel's Refresh / Retry
+    /// button (#567).
+    /// </summary>
+    public void ForceReanalyse()
+    {
+        if (_stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _policyEdition);
+
+        if (_engine is not { IsRunning: true })
+        {
+            if (Volatile.Read(ref _engineRestarting) == 1 || Volatile.Read(ref _initialStartSettled) == 0)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _engineRestarting, 1, 0) != 0)
+            {
+                return;
+            }
+
+            Volatile.Write(ref _engineRestarts, 0);
+            Volatile.Write(ref _reportedEngineDown, 0);
+            Volatile.Write(ref _initialAutoRetries, 0);
+
+            var dead = Interlocked.Exchange(ref _engine, null);
+            _seeded.Clear();
+            _seededGenerations.Clear();
+            _openProjects.Clear();
+            _colouring.Clear();
+            _liveVersions.Clear();
+            EngineRestarting?.Invoke();
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (dead is not null)
+                    {
+                        await dead
+                            .DisposeAsync()
+                            .ConfigureAwait(false);
+                    }
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info($"engine: the dead engine did not dispose cleanly ({ex.GetType().Name})");
+                }
+
+                if (_stoppingToken.IsCancellationRequested)
+                {
+                    Volatile.Write(ref _engineRestarting, 0);
+                    return;
+                }
+
+                Start(restarting: true);
+            });
+            return;
+        }
+
+        Interlocked.Exchange(ref _passWanted, 1);
+        _ = Task.Run(RunPassesAsync);
     }
 
     /// <summary>
@@ -690,6 +850,12 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     {
         if (_engine is not { IsRunning: true })
         {
+            // Initial start is still in flight; its completion will run the first pass.
+            if (Volatile.Read(ref _initialStartSettled) == 0)
+            {
+                return;
+            }
+
             // Started again first, a bounded number of times (see TryRestartEngine). The first
             // pass of the new engine is the pass this call was asking for.
             if (TryRestartEngine())
@@ -714,7 +880,17 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             // Raised HERE rather than from a timer because this is the honest moment: something
             // just changed and nothing analysed it. An idle editor stops polling altogether, so a
             // timer would not have fired at all.
-            NotifyEngineStopped();
+            if (_engineHasBeenUp)
+            {
+                SetEngineState(AnalysisEngineState.Unavailable);
+                NotifyEngineStopped();
+            }
+
+            else
+            {
+                SetEngineState(AnalysisEngineState.Unavailable);
+                NotifyEngineStartFailed();
+            }
 
             return;
         }
@@ -730,9 +906,14 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
     /// <summary>How long an engine runs before its death stops counting against the limit.</summary>
     private const long HealthyEngineLifeMs = 10 * 60 * 1000;
+
+    /// <summary>Cooldown before automatically retrying once after a failed cold start (#567).</summary>
+    private const long InitialRetryCooldownMs = 15_000;
     private int _engineRestarts;
     private int _engineRestarting;
+    private int _initialAutoRetries;
     private long _engineStartedAt;
+    private long _lastStartFailureAt;
 
     /// <summary>Raised when a dead engine is being started again, so the surface can say so.</summary>
     public Action? EngineRestarting { get; set; }
@@ -754,7 +935,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     /// </summary>
     private bool TryRestartEngine()
     {
-        if (!_engineHasBeenUp || _stoppingToken.IsCancellationRequested)
+        if (_stoppingToken.IsCancellationRequested)
         {
             return false;
         }
@@ -762,6 +943,27 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         if (Volatile.Read(ref _engineRestarting) == 1)
         {
             // One is already coming up; its first pass covers this request.
+            return true;
+        }
+
+        if (!_engineHasBeenUp)
+        {
+            // Allow one automatic retry after a cold-start failure (for example, antivirus scanning
+            // the binary on first run) once the cooldown has elapsed (#567).
+            if (
+                Volatile.Read(ref _initialStartSettled) == 0
+                || Volatile.Read(ref _initialAutoRetries) >= 1
+                || Environment.TickCount64 - Volatile.Read(ref _lastStartFailureAt) < InitialRetryCooldownMs
+                || Interlocked.CompareExchange(ref _engineRestarting, 1, 0) != 0
+            )
+            {
+                return Volatile.Read(ref _engineRestarting) == 1;
+            }
+
+            Interlocked.Increment(ref _initialAutoRetries);
+            Log.Warn("engine: initial start did not connect; retrying once");
+            EngineRestarting?.Invoke();
+            Start(restarting: true);
             return true;
         }
 
@@ -897,6 +1099,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 {
                     if (!TryRestartEngine())
                     {
+                        SetEngineState(AnalysisEngineState.Unavailable);
                         NotifyEngineStopped();
                     }
 
@@ -932,6 +1135,14 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         }
     }
 
+    private void NotifyEngineStartFailed()
+    {
+        if (Interlocked.Exchange(ref _reportedEngineDown, 1) == 0)
+        {
+            EngineStartFailed?.Invoke();
+        }
+    }
+
     /// <summary>
     /// Streams a module's live text to the engine, whole or as edits. Fire-and-forget, but its
     /// place in the pipe's order is registered before this returns, so a request made a moment
@@ -951,7 +1162,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return;
         }
 
-        if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
+        if (projectId is { Length: > 0 } && IsIgnoredWithoutSymbols(projectId))
         {
             return;
         }
@@ -960,7 +1171,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             ? projectId
             : ResolveHome(moduleName) is { } found ? found.ProjectId : null;
 
-        if (home is null || IsKnownProjectIgnored(home))
+        if (home is null || IsIgnoredWithoutSymbols(home))
         {
             return;
         }

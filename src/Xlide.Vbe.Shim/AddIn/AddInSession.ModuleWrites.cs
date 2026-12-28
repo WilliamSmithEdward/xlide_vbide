@@ -1317,6 +1317,9 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>When an execution command (Run, Step, Run to Cursor) was last issued.</summary>
+    private long _lastExecutionLaunchAt;
+
     /// <summary>The active project's mode right now, read fresh; design when nothing answers.</summary>
     private int ProjectModeNow()
     {
@@ -1333,27 +1336,190 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
-    /// The window of a UserForm this process is showing - ThunderDFrame is the runtime form's
-    /// own class - or 0 when none stands. Break mode never shows one; run mode with a form up
-    /// always does.
+    /// Reads the execution mode of a specific project by id, or falls back to the active project.
     /// </summary>
-    private static nint FindStandingFormWindow()
+    private int ProjectModeOf(string? projectId)
     {
-        var pid = (uint)Environment.ProcessId;
-        nint frame = 0;
-
-        while ((frame = Win32.FindWindowEx(0, frame, "ThunderDFrame", null)) != 0)
+        if (string.IsNullOrEmpty(projectId))
         {
-            Win32.GetWindowThreadProcessId(frame, out var owner);
+            return ProjectModeNow();
+        }
 
-            if (owner == pid)
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
             {
-                return frame;
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+
+                    if (project is null)
+                    {
+                        continue;
+                    }
+
+                    var id = ProjectReader.Identity(project).Id;
+
+                    if (string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return project.GetInt32("Mode");
+                    }
+                }
             }
         }
 
-        return 0;
+        catch
+        {
+            // Fall through to the active project mode.
+        }
+
+        return ProjectModeNow();
     }
+
+    /// <summary>
+    /// Highest-priority execution mode across all open VBA projects: BreakMode beats RunMode,
+    /// which beats DesignMode. Prevents a non-active running workbook from reading as DesignMode.
+    /// </summary>
+    private int EffectiveProjectMode()
+    {
+        var active = ProjectModeNow();
+
+        if (active == BreakMode)
+        {
+            return BreakMode;
+        }
+
+        var result = active;
+
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+                    var mode = project?.GetInt32("Mode") ?? DesignMode;
+
+                    if (mode == BreakMode)
+                    {
+                        return BreakMode;
+                    }
+
+                    if (mode == RunMode)
+                    {
+                        result = RunMode;
+                    }
+                }
+            }
+        }
+
+        catch
+        {
+            // Keep the active project's mode when enumeration is briefly unavailable.
+        }
+
+        return result;
+    }
+
+    /// <summary>Records the start of a VBA execution launch for Designer run guards (#563, #565).</summary>
+    private long NoteExecutionLaunch()
+    {
+        var now = Environment.TickCount64;
+        _lastExecutionLaunchAt = now;
+        FormDesignService.LastExecutionLaunchAt = now;
+        return now;
+    }
+
+    /// <summary>
+    /// Clears a synchronous launch timestamp (such as Immediate evaluation) once execution finishes
+    /// cleanly in Design Mode with no running UserForm, so subsequent Designer edits are not
+    /// blocked by the async F5 post-launch grace window.
+    /// </summary>
+    private void ClearCompletedExecutionLaunch(long launchStamp)
+    {
+        if (launchStamp <= 0 || AnyProjectExecutingOrBusy() || Diagnostics.DialogWatch.HasAnyRunningForm())
+        {
+            return;
+        }
+
+        if (_lastExecutionLaunchAt == launchStamp)
+        {
+            _lastExecutionLaunchAt = 0;
+        }
+
+        if (FormDesignService.LastExecutionLaunchAt == launchStamp)
+        {
+            FormDesignService.LastExecutionLaunchAt = 0;
+        }
+    }
+
+    /// <summary>True when any open VBA project is executing, or VBE7 is busy/refuses mode reads (fail closed).</summary>
+    private bool AnyProjectExecutingOrBusy()
+    {
+        try
+        {
+            using var active = _editor.GetObject("ActiveVBProject");
+
+            if (active is not null && active.GetInt32("Mode") != DesignMode)
+            {
+                return true;
+            }
+
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+
+                    if (project is not null && project.GetInt32("Mode") != DesignMode)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        catch
+        {
+            // Fail closed: COM busy/rejection during run must block Designer teardown.
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// True when accessing <c>VBComponent.Designer</c> or hiding <c>DesignerWindow</c> must be
+    /// skipped because a VBA project or runtime UserForm is active or launching (#563, #565).
+    /// </summary>
+    private bool IsDesignerAccessBlocked(bool ignoreRecentLaunch = false) =>
+        DesignerRunGuard.ShouldBlockDesignerAccess(
+            anyProjectExecuting: AnyProjectExecutingOrBusy(),
+            runningFormVisible: DialogWatch.HasAnyRunningForm(),
+            designerRunStanding: _designerRunStanding is not null,
+            nowMs: Environment.TickCount64,
+            lastExecutionLaunchMs: _lastExecutionLaunchAt,
+            ignoreRecentLaunch: ignoreRecentLaunch,
+            lastRunningFormSeenMs: DialogWatch.LastRunningFormSeenAt
+        );
+
+    /// <summary>
+    /// The window of a visible UserForm this process is showing (ThunderDFrame is the runtime
+    /// form's own class), or 0 when none stands.
+    /// </summary>
+    private static nint FindStandingFormWindow() => DialogWatch.RunningFormHandle(null);
 
     /// <summary>How often the execution state is looked at while anything might be running.</summary>
     private const uint DebugPollMilliseconds = 150;
@@ -1614,6 +1780,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ComponentsChanged()
     {
+        FormDesignService.InvalidateControlMembers();
         PublishModules();
         PublishProjects();
 

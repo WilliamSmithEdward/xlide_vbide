@@ -60,7 +60,7 @@ public sealed class FolderLockTests : IDisposable
         using var second = FolderLock.Take(_folder);
 
         Assert.Contains(Environment.ProcessId.ToString(), second.Complaint);
-        Assert.Contains("Another Excel", second.Complaint);
+        Assert.Contains("Another Office instance", second.Complaint);
     }
 
     [Fact]

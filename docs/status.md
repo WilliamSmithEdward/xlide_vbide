@@ -19,12 +19,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
 
 ## Where it is
 
-- **The surface is the whole visible editor.** A toolbar, module tabs, and nine dockable panes:
-  Explorer, Properties, Problems, Immediate, Locals, Watch, Tests, Changes and Source Control.
+- **The surface is the whole visible editor.** A toolbar, module tabs, and 17 dockable panes:
+  Explorer, Properties, Outline, Problems, Immediate, Locals, Watch, Tests, Changes, Source
+  Control, Tags, Bookmarks, Regions, Breakpoints, Call Stack, Call Hierarchy, and Profiler.
   The Object Browser
   is a floating themed window of xlide's own. Nothing native shows through the canvas.
-- **There is no menu bar.** All ten of the editor's menus are suppressed; a wrench at the head of
-  the toolbar holds the five dialogs that are genuinely the editor's own. Everything the other
+- **There is no menu bar.** All ten of the editor's menus are suppressed; the Settings gear menu
+  and the VBA tools wrench menu on the toolbar hold XLIDE's tools and the dialogs that are
+  genuinely the editor's own. Everything the other
   menus carried has a home: modules are added from a plus on each project row in the tree and
   removed from the module's own right-click menu, import and export are the sync dialog, and
   running, stepping, compiling and Design Mode are toolbar buttons.
@@ -57,9 +59,11 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   from every module opened or not and moved on the typing pause. Both follow the editor under
   the one setting. The status bar names the procedure the caret is in, held to the editor's own
   ProcOfLine line by line, and the tree marks its row (#23).
-- **Break mode prints a local by name.** `? counter` answers from the Locals window; an
-  expression still declines, because evaluating one adds a procedure and resets the debugger
-  (#21).
+- **Break mode prints locals, supports hover data tips, and forwards Immediate commands.**
+  `? counter` answers from the Locals snapshot and safe break-mode hover tooltips inspect
+  variables and simple member chains without calling procedures; arbitrary Break-Mode expressions
+  can be evaluated through the native Immediate channel / free-edit mode without injecting a
+  temporary procedure (#21).
 - **Cross-application code is understood, because the project's references are.** A workbook
   that references Word compiles `Dim wd As Word.Application`; the analyzer resolves Word's types
   when it is told about the reference, and reports `missing-library-reference` - an error - when

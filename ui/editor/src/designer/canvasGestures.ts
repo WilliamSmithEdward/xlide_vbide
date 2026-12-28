@@ -19,6 +19,7 @@ import {
   type Guide,
 } from "../designerTypes.js";
 import { TOOLBOX } from "../formmarkuplang.js";
+import { getActiveUiLanguage, uiT } from "../i18n.js";
 import { currentSettings } from "../settings.js";
 import {
   buildContainerAppendEdit,
@@ -110,9 +111,18 @@ export class CanvasGestureController {
   }
 
   guideNote(): string {
-    return this.lastGuides.length === 0
-      ? ""
-      : `, lined up with ${this.lastGuides.map((one) => `${one.axis}=${one.at}`).join(" and ")}`;
+    if (this.lastGuides.length === 0) {
+      return "";
+    }
+    const items = this.lastGuides.map((one) => `${one.axis}=${one.at}`);
+    let guides: string;
+    try {
+      const lang = getActiveUiLanguage() || "en";
+      guides = new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(items);
+    } catch {
+      guides = items.join(", ");
+    }
+    return uiT("ui.vbide.designer.linedUpWith", { guides });
   }
 
   /**

@@ -121,6 +121,7 @@ export class ScmPane {
     private readonly ask: ScmRequest,
     private readonly files: OpenFiles,
     private readonly blame: BlameControl,
+    private readonly focusEditor?: () => void,
   ) {
     this.list = root.querySelector("#scm-list") as HTMLElement;
     this.diff = root.querySelector("#scm-diff") as HTMLElement;
@@ -226,10 +227,69 @@ export class ScmPane {
       if (isImeComposing(event)) {
         return;
       }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.focusEditor?.();
+        return;
+      }
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !this.commit.disabled) {
         event.preventDefault();
         this.commit.click();
       }
+    });
+
+    this.list.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement && target.type !== "checkbox") {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          this.focusEditor?.();
+        }
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.focusEditor?.();
+        return;
+      }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
+        return;
+      }
+      const items = [
+        ...this.list.querySelectorAll<HTMLElement>(
+          '.scm-entry[tabindex="0"], .scm-commit-head, .scm-commit-file',
+        ),
+      ];
+      if (items.length === 0) {
+        return;
+      }
+      const current = target?.closest<HTMLElement>(
+        '.scm-entry[tabindex="0"], .scm-commit-head, .scm-commit-file',
+      );
+      const idx = current ? items.indexOf(current) : -1;
+      event.preventDefault();
+      const next =
+        event.key === "Home"
+          ? items[0]
+          : event.key === "End"
+            ? items[items.length - 1]
+            : idx < 0
+              ? items[0]
+              : items[
+                  Math.max(
+                    0,
+                    Math.min(items.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)),
+                  )
+                ];
+      next?.focus();
     });
 
     this.draw();
@@ -324,7 +384,10 @@ export class ScmPane {
     // exactly once either way.
     this.file.hidden = names.length < 2;
     this.title.hidden = !this.file.hidden;
-    this.file.value = kept ?? current ?? names[0] ?? "";
+    const validCurrent = current
+      ? names.find((name) => name.toLowerCase() === current.toLowerCase())
+      : undefined;
+    this.file.value = kept ?? validCurrent ?? names[0] ?? "";
 
     if (this.file.value !== chosen) {
       this.forgetProject();

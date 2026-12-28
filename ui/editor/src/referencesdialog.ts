@@ -21,6 +21,8 @@ import { mergeJsonPreference, readJsonObjectPreference } from "./preferences.js"
 /** What the dialog needs of the world: where to go when a row is picked. */
 export interface ReferencesHandlers {
   navigate(module: string, line: number, column: number, project: string | null): void;
+  /** Optional explanation shown when no locations were returned (for example, engine offline). */
+  emptyReason?: string;
 }
 
 export interface ReferencesDialogLayout {
@@ -218,7 +220,7 @@ export function openReferencesDialog(
       empty.className = "references-empty";
       empty.textContent =
         count === 0
-          ? uiT("ui.vbide.references.emptyNone")
+          ? (handlers.emptyReason ?? uiT("ui.vbide.references.emptyNone"))
           : uiT("ui.vbide.references.emptyNoMatch", { query: filterInput.value.trim() });
       body.replaceChildren(empty);
       return;

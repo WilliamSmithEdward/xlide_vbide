@@ -151,7 +151,7 @@ const DRIVE = `(async () => {
   ui.act("scmPane", { commit: "a1b2c3d", module: "Module1" });
   await until(() => root.querySelector("#scm-restore"));
   const restorePress = ui.act("scmPane", { press: "restore" });
-  const outcome = await until(() => document.querySelector("#scm-restore-outcome") && document.querySelector("#scm-restore-outcome").textContent.includes("written") ? document.querySelector("#scm-restore-summary").textContent : null);
+  const outcome = await until(() => document.querySelector("#scm-restore-outcome") && document.querySelector("#scm-restore-outcome").textContent.includes("restored") ? document.querySelector("#scm-restore-summary").textContent : null);
   check("restore asks, runs and shows the outcome in its card", restorePress.did === true && !!outcome, outcome);
   document.querySelector("#scm-restore-done")?.click();
   check("the card closes", document.querySelector("#scm-restore-card") === null);

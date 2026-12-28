@@ -342,6 +342,21 @@ public class ProductSettingsTests
         Assert.False(settings.IsProjectIgnored(@"C:\Other\CustomTools.xlam", "CustomTools.xlam", "CustomTools"));
     }
 
+    [Fact]
+    public void IsProjectIgnoredDoesNotWildcardMatchGenericDefaultProjectNames()
+    {
+        var settings = new ProductSettings { IgnoredProjects = ["VBAProject", "Project", "MyCustomLib"] }.Normalized();
+
+        // Generic default VBA project names must not wildcard-ignore unrelated workbooks or databases (#567).
+        Assert.False(settings.IsProjectIgnored(@"C:\Work\Budget.xlsm", "Budget.xlsm", "VBAProject"));
+        Assert.False(settings.IsProjectIgnored("vbaproject#1234", "Book1", "VBAProject"));
+        Assert.False(settings.IsProjectIgnored(@"C:\Work\Orders.accdb", "Orders.accdb", "Project"));
+
+        // Explicit display name match and custom non-default project names still match.
+        Assert.True(settings.IsProjectIgnored("vbaproject#9999", "VBAProject", "VBAProject"));
+        Assert.True(settings.IsProjectIgnored(@"C:\Work\Helper.xlam", "Helper.xlam", "MyCustomLib"));
+    }
+
     [Theory]
     [InlineData("", "", "en")]
     [InlineData("   ", "", "en")]
@@ -490,5 +505,35 @@ public class ProductSettingsTests
 
         var emptyRoundTripped = ProductSettings.Parse(new ProductSettings { HiddenPaneBadges = [] }.ToJson());
         Assert.Null(emptyRoundTripped.HiddenPaneBadges);
+    }
+
+    [Theory]
+    [InlineData("keepOpen", "keepOpen")]
+    [InlineData("KEEPOPEN", "keepOpen")]
+    [InlineData("onEditorFollow", "onEditorFollow")]
+    [InlineData("ONEDITORFOLLOW", "onEditorFollow")]
+    [InlineData("always", "always")]
+    [InlineData("ALWAYS", "always")]
+    [InlineData("bogus", "keepOpen")]
+    [InlineData("", "keepOpen")]
+    public void ExplorerFolderAutoCollapseRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("keepOpen", ProductSettings.Default.ExplorerFolderAutoCollapse);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { ExplorerFolderAutoCollapse = input }.ToJson());
+        Assert.Equal(expected, roundTripped.ExplorerFolderAutoCollapse);
+    }
+
+    [Theory]
+    [InlineData("current", "current")]
+    [InlineData("CURRENT", "current")]
+    [InlineData("fullChain", "fullChain")]
+    [InlineData("FULLCHAIN", "fullChain")]
+    [InlineData("bogus", "current")]
+    [InlineData("", "current")]
+    public void CallStackModeRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("current", ProductSettings.Default.CallStackMode);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { CallStackMode = input }.ToJson());
+        Assert.Equal(expected, roundTripped.CallStackMode);
     }
 }

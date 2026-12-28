@@ -3,6 +3,7 @@
   "templates": ["src/starfall/index.sf.css"],
   "content": ["index.html", "src"],
   "types": "src/starfall/types.d.ts",
+  "augmentJsx": false,
   "includeReset": false,
   "includeHiddenReset": true,
   "includeFocusReset": true,
@@ -13,7 +14,7 @@
   "rtlSelector": "attr",
   "treeShakeStdlib": true,
   "treeShakeTemplates": true,
-  "safelist": ["xl-btn:*", "xl-badge:*"],
+  "safelist": ["xl-btn", "xl-btn:*", "xl-badge", "xl-badge:*"],
   "contrastThemesFile": "src/starfall/contrast-themes.json",
   "contrastPairs": [
     {
@@ -129,13 +130,16 @@
       ]
     }
   },
+  "verify": {
+    "timeoutMs": 30000
+  },
   "budget": {
-    "maxKb": 325,
-    "maxGzipKb": 41,
-    "maxRules": 2100,
-    "maxSelectors": 2550,
-    "maxUtilityPct": 70,
-    "maxUtilityKb": 225
+    "maxKb": 320,
+    "maxGzipKb": 40.5,
+    "maxRules": 2050,
+    "maxSelectors": 2500,
+    "maxUtilityPct": 68,
+    "maxUtilityKb": 215
   },
   "lint": {
     "forbidVarPrefixes": {

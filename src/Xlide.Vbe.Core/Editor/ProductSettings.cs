@@ -163,8 +163,9 @@ public sealed record ProductSettings
     public double UiScale => (double)UiFontSize / DefaultUiFontSize;
 
     /// <summary>
-    /// Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems,
-    /// Tests, Changes, Source Control, Tags, Bookmarks) (#506). Zero means follow
+    /// Separate text size in pixels for docked tool panes (Immediate, Locals, Watch, Problems,
+    /// Tests, Changes, Source Control, Tags, Bookmarks, Regions, Breakpoints, Call Stack, Call
+    /// Hierarchy, and Profiler) (#506). Zero means follow
     /// <see cref="UiFontSize"/>; positive values are clamped to
     /// <see cref="MinimumToolPaneFontSize"/>..<see cref="MaximumToolPaneFontSize"/>.
     /// </summary>
@@ -178,10 +179,10 @@ public sealed record ProductSettings
     public const int MaximumToolPaneFontSize = 24;
 
     /// <summary>
-    /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
-    /// the folders on the way to it open while the workbook's others fold (#23), and everything
-    /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
-    /// it.
+    /// The explorer's tree follows the editor: switching tabs unfolds that module's procedures,
+    /// opens its ancestor folders (with sibling-folder folding governed by
+    /// <see cref="ExplorerFolderAutoCollapse"/>, #23, #562), and folds away when the last tab
+    /// closes. Off leaves the tree entirely to the hand that opened it.
     /// </summary>
     [JsonPropertyName("explorer.treeFollowsEditor")]
     public bool TreeFollowsEditor { get; set; } = true;
@@ -265,12 +266,30 @@ public sealed record ProductSettings
     public bool ExplorerPinPersonalToBottom { get; set; } = true;
 
     /// <summary>
-    /// Controls how PERSONAL.XLSB appears in the Explorer and UI surface (#514):
-    /// "noChange" (normal order and expansion), "pinToBottom" (pinned at the bottom and
-    /// auto-collapsed), or "hidden" (completely hidden from the surface).
+    /// Controls how startup and personal projects (any file in Excel's XLSTART or alternate
+    /// startup folder, or Word's STARTUP folder and Normal template) appear in the Explorer and
+    /// UI surface (#514, #566): "noChange" (normal order and expansion), "pinToBottom" (pinned
+    /// at the bottom and auto-collapsed), or "hidden" (completely hidden from the surface).
     /// </summary>
     [JsonPropertyName("explorer.personalWorkbookMode")]
     public string ExplorerPersonalWorkbookMode { get; set; } = "pinToBottom";
+
+    /// <summary>
+    /// Controls how Explorer collapses sibling folders when a module is expanded or followed (#562):
+    /// "keepOpen" (default, never auto-collapse sibling folders), "onEditorFollow" (collapse only
+    /// when automatically following editor tab switches, never on manual Explorer clicks), or
+    /// "always" (collapse sibling folders on any module expansion or follow).
+    /// </summary>
+    [JsonPropertyName("explorer.folderAutoCollapse")]
+    public string ExplorerFolderAutoCollapse { get; set; } = "keepOpen";
+
+    /// <summary>
+    /// Controls what the docked Call Stack pane displays in Break Mode (#560):
+    /// "current" (default, active stopped procedure only) or "fullChain" (full native VBE
+    /// caller chain probed invisibly on break, with click-to-jump to caller lines).
+    /// </summary>
+    [JsonPropertyName("debug.callStackMode")]
+    public string CallStackMode { get; set; } = "current";
 
     /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
@@ -680,6 +699,17 @@ public sealed record ProductSettings
                 "pinToBottom",
                 StringComparison.Ordinal
             ),
+            ExplorerFolderAutoCollapse = ExplorerFolderAutoCollapse
+                ?.Trim()
+                .ToLowerInvariant() switch
+            {
+                "oneditorfollow" => "onEditorFollow",
+                "always" => "always",
+                _ => "keepOpen"
+            },
+            CallStackMode = string.Equals(CallStackMode?.Trim(), "fullChain", StringComparison.OrdinalIgnoreCase)
+                ? "fullChain"
+                : "current",
             Language = NormalizeLanguage(Language)
         };
     }
@@ -735,9 +765,19 @@ public sealed record ProductSettings
         IsProjectIgnored(IgnoredProjects, projectId, displayName, projectName);
 
     /// <summary>
+    /// Whether <paramref name="name"/> is a generic host default VBA project name ("VBAProject"
+    /// in Excel/Word/PowerPoint/Visio/Publisher or "Project" in Access) that nearly every file
+    /// shares unless renamed. Matching such a name against <c>VBProject.Name</c> would silently
+    /// ignore every open workbook (#567).
+    /// </summary>
+    public static bool IsGenericDefaultProjectName(string? name) =>
+        string.Equals(name, "VBAProject", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Project", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Whether the given project matches any entry in <paramref name="ignoredProjects"/>.
     /// Entries with a path separator match the full project path/id case-insensitively; bare
-    /// entries match the file name, display name, or VBA project name case-insensitively.
+    /// entries match the file name, display name, or non-default VBA project name case-insensitively.
     /// </summary>
     public static bool IsProjectIgnored(
         IReadOnlyList<string>? ignoredProjects,
@@ -770,8 +810,9 @@ public sealed record ProductSettings
                 return true;
             }
 
-            // Bare entries (no path separator) also match file name, display name, or project name
-            // so a user can ignore "FUNCRES.XLAM" or an unsaved workbook by name.
+            // Bare entries (no path separator) also match file name, display name, or a custom
+            // VBA project name so a user can ignore "FUNCRES.XLAM", "funcres", or an unsaved
+            // workbook by name without a bare "VBAProject" entry ignoring every workbook (#567).
             if (entry.IndexOf('\\') < 0)
             {
                 if (idFileName is not null && string.Equals(entry, idFileName, StringComparison.OrdinalIgnoreCase))
@@ -788,7 +829,8 @@ public sealed record ProductSettings
                 }
 
                 if (
-                    trimmedProjectName is { Length: > 0 }
+                    !IsGenericDefaultProjectName(entry)
+                    && trimmedProjectName is { Length: > 0 }
                     && string.Equals(entry, trimmedProjectName, StringComparison.OrdinalIgnoreCase)
                 )
                 {

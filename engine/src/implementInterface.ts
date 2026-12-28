@@ -190,14 +190,12 @@ function bare(name: string): string {
     return dot < 0 ? name : name.slice(dot + 1);
 }
 
-/** "IStore", or "IStore and ILog", or "IStore, ILog and IClock". */
+/** "'IStore'", or "'IStore', 'ILog', 'IClock'". */
 function list(names: readonly string[]): string {
-    if (names.length <= 1) {
-        return names.length === 0 ? 'nothing' : `'${names[0]}'`;
+    if (names.length === 0) {
+        return engineUiT('ui.engine.nothingSeeded');
     }
-
-    const quoted = names.map((one) => `'${one}'`);
-    return `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`;
+    return names.map((one) => `'${one}'`).join(', ');
 }
 
 /**

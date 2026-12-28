@@ -425,6 +425,7 @@ export function wireToolPanes(deps: {
     // The file goes with the module: two open files can each hold an InvoiceTests, and a
     // navigation that named only the module would open whichever answered first.
     navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
+    focusEditor: () => workspace.activeEditor().focus(),
   });
   bridge.testsChanged = (tests) => {
     testsPane.update(tests);
@@ -440,10 +441,10 @@ export function wireToolPanes(deps: {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
       projectName: (key) =>
-        shell.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
+        shell.allProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
       files: () =>
         shell
-          .currentProjects()
+          .allProjects()
           .map((one) => one.name)
           .filter((name) => name.length > 0),
       badge: (count) => shell.setTabBadge("bookmarks", uiT("ui.vbide.pane.bookmarks"), count),
@@ -631,7 +632,7 @@ export function wireToolPanes(deps: {
     );
   };
 
-  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump.
+  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump (#560).
   const callStackStore = new CallStackStore();
   const callStackPane = new CallStackPane(
     document.querySelector("#callstack") as HTMLElement,
@@ -639,6 +640,8 @@ export function wireToolPanes(deps: {
     {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
+      selectFrame: (index) => bridge.selectCallStackFrame(index),
+      changeMode: (mode) => bridge.changeSetting("callStackMode", mode),
       openNativeCallStack: () => {
         bridge.runCommand({
           id: "callStack",
@@ -649,6 +652,9 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+  bridge.callStackChanged = (stopped, frames, activeIndex, fullChain) => {
+    callStackStore.setHostFrames(stopped, frames, activeIndex, fullChain);
+  };
   let lastHandledBreakKey: string | null = null;
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);
@@ -788,6 +794,7 @@ export function wireToolPanes(deps: {
       current: workspace.activeDocument()?.project ?? null,
     }),
     views.highlightChanges,
+    () => workspace.activeEditor().focus(),
   );
 
   // The host's tap on the shoulder when it records a change. It does NOT make the pane re-read -
@@ -815,6 +822,7 @@ export function wireToolPanes(deps: {
         return model ? blame.blameOn(model).on : false;
       },
     },
+    () => workspace.activeEditor().focus(),
   );
   blame.onChanged = () => scmPane.blameChanged();
   blame.onError = (message) => scmPane.blameFailed(message);
@@ -848,8 +856,11 @@ export function wireToolPanes(deps: {
     changesPane.filesChanged();
     scmPane.filesChanged();
     tagsPane.filesChanged();
-    const open = shell.currentProjects();
-    const pqProjectsKey = open
+    // Use allProjects() for lifecycle pruning and PQ tracking so hiding startup projects
+    // ("explorerPersonalWorkbookMode": "hidden") never deletes persisted bookmarks, breakpoints,
+    // blame state, or markers belonging to PERSONAL.XLSB / personal.xlsm / Normal.dotm (#566).
+    const allOpen = shell.allProjects();
+    const pqProjectsKey = allOpen
       .map((p) => p.name.toLowerCase())
       .sort()
       .join("\0");
@@ -863,7 +874,7 @@ export function wireToolPanes(deps: {
     }
     // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     const moduleExists = (projectKey: string, module: string): boolean => {
-      const project = open.find((one) => namesTheSameProject(one.name, projectKey));
+      const project = allOpen.find((one) => namesTheSameProject(one.name, projectKey));
       return (
         project !== undefined &&
         (project.locked === true ||

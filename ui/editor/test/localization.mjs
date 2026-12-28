@@ -311,8 +311,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      3133,
-      `expected 3133 canonical UI keys, got ${canonicalKeys.length}`,
+      3365,
+      `expected 3365 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [
@@ -348,8 +348,8 @@ check(
       const analyzerKeys = Object.keys(analyzerJson).sort();
       assert.equal(
         analyzerKeys.length,
-        1178,
-        `Expected 1178 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+        2381,
+        `Expected 2381 keys in locales/${code}.json, got ${analyzerKeys.length}`,
       );
 
       if (!referenceAnalyzerKeys) {

@@ -9,6 +9,7 @@ import {
   countModules,
   indent,
   kindFolderLabelKey,
+  kindFolderName,
   kindMeta,
   moduleOrder,
   orderExplorerProjects,
@@ -642,12 +643,25 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
       if (project.locked) {
         continue;
       }
-      const matching = project.components.filter(
-        (c) =>
+      const matching = project.components.filter((c) => {
+        if (
           c.name.toLowerCase().includes(needle) ||
           (c.caption ?? "").toLowerCase().includes(needle) ||
-          (c.folder ?? "").toLowerCase().includes(needle),
-      );
+          (c.folder ?? "").toLowerCase().includes(needle)
+        ) {
+          return true;
+        }
+        if (view === "folders" && !ctx.hasExplicitFolders(project)) {
+          const rawKindFolder = kindFolderName(c.kind);
+          const labelKey = kindFolderLabelKey(rawKindFolder);
+          const localizedKindFolder = labelKey ? uiT(labelKey) : rawKindFolder;
+          return (
+            rawKindFolder.toLowerCase().includes(needle) ||
+            localizedKindFolder.toLowerCase().includes(needle)
+          );
+        }
+        return false;
+      });
       const hasMatchingPq = ctx.pq.hasMatchingQueries(project.name, needle);
       if (matching.length === 0 && !hasMatchingPq) {
         continue;
@@ -686,6 +700,11 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     const empty = document.createElement("div");
     empty.className = "explorer-empty";
     empty.textContent = uiT("ui.vbide.explorer.noMatches", { query: needle });
+    rows.appendChild(empty);
+  } else if (needle.length === 0 && orderedProjects.length === 0 && ctx.projects.length > 0) {
+    const empty = document.createElement("div");
+    empty.className = "explorer-empty";
+    empty.textContent = uiT("ui.vbide.explorer.allStartupHidden");
     rows.appendChild(empty);
   }
 

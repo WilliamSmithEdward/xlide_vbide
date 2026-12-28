@@ -39,6 +39,14 @@ internal sealed partial class AddInSession
             return;
         }
 
+        if (string.Equals(name, "reanalyse", StringComparison.Ordinal))
+        {
+            ResyncFromModule();
+            PublishProjects();
+            _analysis?.ForceReanalyse();
+            return;
+        }
+
         if (string.Equals(name, "switchToNativeVbe", StringComparison.Ordinal))
         {
             EnterNativeVbeMode();
@@ -496,6 +504,7 @@ internal sealed partial class AddInSession
         if (_analysis is not null)
         {
             _analysis.PreferredProject = owner;
+            _analysis.NoteProjectWantedForSymbols(owner);
         }
 
         // THE TESTS PANE SPEAKS FOR THE FILE THE DEVELOPER IS IN, so it has to hear when that
@@ -528,17 +537,7 @@ internal sealed partial class AddInSession
         // which is how an externally added workbook stayed unanalysed forever. Gated, because
         // a new workbook shows two panes in quick succession and the first pass has not had
         // time to make the project known before the second show asks.
-        if (
-            owner is not null
-                && _analysis is { } analysisService
-                && !analysisService.KnowsProject(owner)
-                && Environment.TickCount64 - _lastUnknownProjectPass > 2000
-        )
-        {
-            _lastUnknownProjectPass = Environment.TickCount64;
-            Log.Info($"analysis: {component}'s project is new, analysing everything");
-            analysisService.Reanalyse();
-        }
+        EnsureProjectKnownForSymbols(owner, component);
 
         // Opening a module also selects it, the way the editor's own tree behaves.
         _propertiesTarget = component;
@@ -1522,6 +1521,122 @@ internal sealed partial class AddInSession
     /// by, so it has to show modules that have never been opened. Reading a component's pane would
     /// create one, so nothing here touches CodeModule.
     /// </summary>
+    private string[]? _startupDirectories;
+    private long _startupDirectoriesRefreshedAtMs;
+    private const long StartupDirectoriesRefreshIntervalMs = 30_000;
+
+    private string[] StartupDirectories()
+    {
+        var now = Environment.TickCount64;
+
+        if (
+            _startupDirectories is not null
+                && now - _startupDirectoriesRefreshedAtMs < StartupDirectoriesRefreshIntervalMs
+        )
+        {
+            return _startupDirectories;
+        }
+
+        var dirs = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddDir(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var trimmed = path.Trim();
+
+            if (seen.Add(trimmed))
+            {
+                dirs.Add(trimmed);
+            }
+        }
+
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        if (!string.IsNullOrWhiteSpace(appData))
+        {
+            if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(appData, "Microsoft", "Excel", "XLSTART"));
+            }
+
+            else if (string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(appData, "Microsoft", "Word", "STARTUP"));
+            }
+        }
+
+        if (Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } processDir)
+        {
+            if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(processDir, "XLSTART"));
+            }
+
+            else if (string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(processDir, "STARTUP"));
+            }
+        }
+
+        var queriedHost = HostApp.Name is not ("excel" or "word" or "visio");
+
+        if (!queriedHost)
+        {
+            try
+            {
+                using var host = HostApplication.Find(quiet: true);
+
+                if (host is not null)
+                {
+                    queriedHost = true;
+
+                    if (string.Equals(HostApp.Name, "visio", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var raw = host.GetString("StartupPaths");
+
+                        if (!string.IsNullOrWhiteSpace(raw))
+                        {
+                            foreach (var segment in raw.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                AddDir(segment);
+                            }
+                        }
+                    }
+
+                    else
+                    {
+                        AddDir(host.GetString("StartupPath"));
+
+                        if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            AddDir(host.GetString("AltStartupPath"));
+                        }
+                    }
+                }
+            }
+
+            catch
+            {
+                // Keep static fallback directories and retry on the next refresh instead of freezing a 30s TTL.
+            }
+        }
+
+        var resolved = dirs.ToArray();
+
+        if (queriedHost)
+        {
+            _startupDirectories = resolved;
+            _startupDirectoriesRefreshedAtMs = now;
+        }
+
+        return resolved;
+    }
+
     private void PublishProjects()
     {
         var surface = _editorSurface;
@@ -1603,9 +1718,16 @@ internal sealed partial class AddInSession
                 }
 
                 var identity = ProjectReader.Identity(project).Id;
+                var savedPath = ProjectReader.SavedPathOf(project);
                 var display = numbered[i - 1];
                 var projectName = project.GetString("Name");
                 var ignored = IsProjectIgnored(identity, display, projectName);
+                var startup = StartupProjectClassifier.IsStartupProject(
+                    savedPath,
+                    display,
+                    HostApp.Name,
+                    StartupDirectories()
+                );
                 _projectNames[identity] = display;
 
                 if (!string.IsNullOrWhiteSpace(projectName))
@@ -1623,7 +1745,7 @@ internal sealed partial class AddInSession
                 {
                     locked.Add(identity);
                     shape.Append("|-");
-                    tree.Add(new SurfaceProject(display, [], Locked: true, Ignored: ignored));
+                    tree.Add(new SurfaceProject(display, [], Locked: true, Ignored: ignored, Startup: startup));
                     continue;
                 }
 
@@ -1725,7 +1847,7 @@ internal sealed partial class AddInSession
                 // The NUMBERED name, from the pass above, so the tree and the title bar call a
                 // workbook the same thing. A name only the tree knew would leave the title bar
                 // saying "VBAProject" for both of two workbooks the tree had told apart.
-                tree.Add(new SurfaceProject(display, [.. members], Ignored: ignored));
+                tree.Add(new SurfaceProject(display, [.. members], Ignored: ignored, Startup: startup));
             }
 
             surface.ShowProjects([.. tree]);

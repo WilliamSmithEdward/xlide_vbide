@@ -1,18 +1,18 @@
 # XLIDE for VBIDE (xlide_vbide): AI Reference Index
 
 > Auto-generated from repository sources by `tools/generate-llms-index.mjs`.
-> Current version: `v1.10.4` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
+> Current version: `v1.10.5` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
 
 ## What XLIDE Is
 
-XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Editor (VBE) document surface with Monaco (the editor behind VS Code) inside Excel, Word, PowerPoint, and Access on Microsoft 365 (64-bit Windows, 64-bit or 32-bit Office). The native VBE remains underneath as the text of record, compile target, and debugger (F5, F8, Break Mode, breakpoints).
+XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Editor (VBE) document surface with Monaco (the editor behind VS Code) inside Excel, Word, PowerPoint, Access, Outlook, Visio, and Project on Microsoft 365 (64-bit Windows, 64-bit or 32-bit Office). The native VBE remains underneath as the text of record, compile target, and debugger (F5, F8, Break Mode, breakpoints).
 
 ## Guidance for AI Assistants Helping Users
 
 - Answer in the user's language.
 - When referring to menus, buttons, dialogs, or settings, look up the exact localized UI string in `locales/ui.<lang>.json` using the locale keys listed below (never guess translations). English is canonical in `ui/editor/src/i18nCatalog.ts`. Available translation packs (23 + `en`): `ar`, `arz`, `bn`, `de`, `es`, `fr`, `ha`, `he`, `hi`, `id`, `it`, `ja`, `ko`, `mr`, `pcm`, `pt-br`, `ru`, `sw`, `te`, `ur`, `vi`, `zh-cn`, `zh-tw`.
 - User-facing guides to read first:
-  - [README.md](README.md): Overview, installation, updating, and feature highlights.
+  - [README.md](README.md) ([日本語](README.ja.md)): Overview, installation, updating, and feature highlights.
   - [docs/vbe-to-xlide.md](docs/vbe-to-xlide.md): Classic VBE to XLIDE migration map and VS Code / Monaco feature catalog for VBA developers.
   - [docs/user-preferences.md](docs/user-preferences.md): Per-user settings and layout persistence (`%LOCALAPPDATA%\xlide_vbide\settings.json`).
   - [docs/vim-mode.md](docs/vim-mode.md): Vim mode keys and VBA-specific behavior.
@@ -26,75 +26,77 @@ XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Ed
 | Surface / Feature | Key Files |
 | --- | --- |
 | Settings schema & defaults | `src/Xlide.Vbe.Core/Editor/ProductSettings.cs`, `ui/editor/src/settings.ts`, `ui/editor/src/settingsdialog.ts` |
-| Keyboard shortcuts & Quick Reference (`Alt+/`) | `ui/editor/src/hotkeys.ts`, `ui/editor/src/hotkeysdialog.ts` |
+| Keyboard shortcuts & Quick Reference (`Alt+/`) | `ui/editor/src/hotkeys.ts` |
 | Themes, palettes & Custom Theme Editor | `ui/editor/src/palettes.ts`, `ui/editor/src/customthemes.ts`, `ui/editor/src/themedialog.ts` |
 | Editor surface, Monaco providers, hover & Quick Fix | `ui/editor/src/main.ts`, `ui/editor/src/bridge.ts`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.LanguageFeatures.cs` |
-| Break-mode hover data tips & Locals/Watch | `src/Xlide.Vbe.Core/Editor/HoverExpression.cs`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.Locals.cs` |
+| Break-mode hover data tips, Locals/Watch, Breakpoints & Call Stack | `src/Xlide.Vbe.Core/Editor/HoverExpression.cs`, `src/Xlide.Vbe.Shim/Editor/CallStackReader.cs`, `ui/editor/src/callstackpane.ts`, `ui/editor/src/breakpointspane.ts`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs` |
 | Immediate pane (classic & free-edit mode) | `ui/editor/src/immediateentry.ts`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.Immediate.cs` |
-| Project Explorer, folders, PERSONAL.XLSB mode & drag-drop | `ui/editor/src/shell.ts`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.Components.cs`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.ExternalDrag.cs` |
+| Project Explorer, folders, startup/personal projects & drag-drop | `ui/editor/src/explorer.ts`, `src/Xlide.Vbe.Core/Editor/StartupProjectClassifier.cs`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.Projects.cs`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.ExternalDrag.cs` |
+| Properties, Outline, Problems & Analyzer Rules | `ui/editor/src/shell/propertiesPanel.ts`, `ui/editor/src/outlinepane.ts`, `ui/editor/src/shell/problemsPanel.ts`, `ui/editor/src/analysisrulesdialog.ts` |
+| Tests, Bookmarks, Regions, Tags, Call Hierarchy & Profiler panes | `ui/editor/src/testspane.ts`, `ui/editor/src/bookmarkspane.ts`, `ui/editor/src/regionspane.ts`, `ui/editor/src/tagspane.ts`, `ui/editor/src/callhierarchypane.ts`, `ui/editor/src/profilerpane.ts` |
 | Dockable panes & editor split groups | `ui/editor/src/docktree.ts`, `ui/editor/src/workspace.ts`, `ui/editor/src/preferences.ts` |
 | Module Sync & UTF-8/ANSI encoding | `src/Xlide.Vbe.Shim/Sync/ModuleSyncService.cs`, `src/Xlide.Vbe.Core/Vba/AnsiText.cs` |
-| Git Source Control & Changes pane | `src/Xlide.Vbe.Shim/AddIn/AddInSession.Scm*.cs`, `ui/editor/src/scmpane.ts` |
+| Git Source Control & Changes pane | `src/Xlide.Vbe.Shim/AddIn/AddInSession.Scm*.cs`, `ui/editor/src/scmpane.ts`, `ui/editor/src/changespane.ts` |
+| Project Health Audit, Dependency Graph, Reference Map, Project Replace & Snippets | `ui/editor/src/workbookhealthdialog.ts`, `ui/editor/src/depgraphdialog.ts`, `ui/editor/src/referencemapdialog.ts`, `ui/editor/src/projectreplacedialog.ts`, `ui/editor/src/snippetsdialog.ts` |
 | Power Query M editor & lineage | `ui/editor/src/powerquery/`, `src/Xlide.Vbe.Shim/AddIn/AddInSession.PowerQuery.cs` |
 | UserForm Designer (canvas + markup) | `ui/editor/src/designer/`, `ui/editor/src/formmarkuplang.ts` |
 | Object Browser & References | `ui/editor/src/objectbrowser.ts`, `ui/editor/src/referencesdialog.ts` |
 | About / Help dialog & AI help context copy | `ui/editor/src/helpdialog.ts`, `ui/editor/src/aihelp.ts` |
 | UI localization catalog & 23 translation packs | `ui/editor/src/i18nCatalog.ts`, `ui/editor/src/i18n.ts`, `locales/ui.<lang>.json` |
 
+## Dockable Tool Panes (17)
+
+Explorer (`explorer`), Properties (`properties`), Outline (`outline`), Problems (`problems`), Immediate (`immediate`), Locals (`locals`), Watch (`watch`), Tests (`tests`), Changes (`changes`), Source Control (`scm`), Tags (`tags`), Bookmarks (`bookmarks`), Regions (`regions`), Breakpoints (`breakpoints`), Call Stack (`callstack`), Call Hierarchy (`callhierarchy`), and Profiler (`profiler`).
+
 ## Settings Reference (`%LOCALAPPDATA%\xlide_vbide\settings.json`)
+
+Additional per-user UI preferences (dock layout, custom snippets, `debugInlineValues`, `builtinSnippets`, `customModuleTemplates`, and `profilerTimeout`) persist in `%LOCALAPPDATA%\xlide_vbide\ui-state.json` via `ui/editor/src/preferences.ts`.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `editor.blockLayout` | `string` | `"comfy"` | Smart Enter and block-snippet layout: "comfy" opens spacer lines around the editable body, "compact" places the body directly above the closer. |
 | `editor.continueCommentOnNewline` | `bool` | `true` | Enter at the end of a whole-line comment continues the apostrophes. |
 | `editor.mirrorCommentSpacing` | `bool` | `true` | A continued comment also mirrors the spaces after the apostrophes. |
-| `editor.insertOptionExplicit` | `bool` | `true` | A module xlide creates - the Insert menu, or the api's component add - starts with Option Explicit. |
-| `editor.codeLens` | `bool` | `true` | The lenses above procedures: Run test and Debug test over a test, and over every procedure a count of the places that use it. |
-| `editor.vimMode` | `bool` | `false` | Vim's modes and keys in the code editors (#173). |
-| `editor.minimap` | `bool` | `true` | The minimap at the right of every code editor (#283): the outline of the whole module with the visible part marked. |
-| `editor.fontFamily` | `string` | `""` | Custom monospace font family for code editors (#462). |
-| `toolbar.pinnedCommands` | `List<string>?` | `null` | Ordered command ids pinned by the user to the custom toolbar tray (#463). |
-| `editor.keybindings` | `Dictionary<string, string>?` | `null` | Custom keyboard shortcut overrides keyed by command id (#477). |
+| `editor.insertOptionExplicit` | `bool` | `true` | A module xlide creates - the Insert menu, or the api's component add - starts with Option Explicit. On by default because the analyzer's own option-explicit-missing rule is, so without this the product created modules it immediately flagged. |
+| `editor.codeLens` | `bool` | `true` | The lenses above procedures: Run test and Debug test over a test, and over every procedure a count of the places that use it. On by default; off draws nothing and asks the analysis nothing, for a developer who wants the text and only the text. |
+| `editor.vimMode` | `bool` | `false` | Vim's modes and keys in the code editors (#173). Off by default: it changes what every plain key means, so it is on only for the developer who asked for it. |
+| `editor.minimap` | `bool` | `true` | The minimap at the right of every code editor (#283): the outline of the whole module with the visible part marked. On by default. |
+| `editor.fontFamily` | `string` | `""` | Custom monospace font family for code editors (#462). Empty uses XLIDE's default stack ("Cascadia Mono", Consolas, "Courier New", monospace). |
+| `toolbar.pinnedCommands` | `List<string>?` | `null` | Ordered command ids pinned by the user to the custom toolbar tray (#463). Empty or null leaves the default toolbar strip untouched with only the '+' picker button. |
+| `editor.keybindings` | `Dictionary<string, string>?` | `null` | Custom keyboard shortcut overrides keyed by command id (#477). Values are canonical shortcut strings (for example "Ctrl+Alt+C") or empty string to unbind a default shortcut. |
 | `editor.indentGuideStyle` | `string` | `"solid"` | Visual style of editor indentation guides: "solid" (default), "dashed" (dashed inactive guides with solid active-block guide), "dotted", or "off" (#465). |
 | `editor.zoom` | `int` | `100` | The size of the code text, as a percentage (#184, #201): the code editors and the designer's markup. |
 | `ui.fontSize` | `int` | `12` | The size of the text everywhere that is not the code, in pixels (#202): the Project Explorer, the panes, the menus, the tabs, the status bar, every dialog and the Object Browser. |
-| `ui.toolPaneFontSize` | `int` | `0` | Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, Bookmarks) (#506). |
-| `explorer.treeFollowsEditor` | `bool` | `true` | The explorer's tree follows the editor: the module being worked on unfolds its procedures, the folders on the way to it open while the workbook's others fold (#23), and everything folds away when the last tab closes. |
-| `explorer.view` | `string` | `"tree"` | How the explorer lays a workbook out: "tree" is the flat list of modules by kind, and "folders" groups them by the `'@Folder("Parent. |
+| `ui.toolPaneFontSize` | `int` | `0` | Separate text size in pixels for docked tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, Bookmarks, Regions, Breakpoints, Call Stack, Call Hierarchy, and Profiler) (#506). Zero means follow `ui.fontSize`; positive values are clamped to `9`..`24`. |
+| `explorer.treeFollowsEditor` | `bool` | `true` | The explorer's tree follows the editor: switching tabs unfolds that module's procedures, opens its ancestor folders (with sibling-folder folding governed by `explorer.folderAutoCollapse`, #23, #562), and folds away when the last tab closes. Off leaves the tree entirely to the hand that opened it. |
+| `explorer.view` | `string` | `"tree"` | How the explorer lays a workbook out: "tree" is the flat list of modules by kind, and "folders" groups them by the `'@Folder("Parent.Child")` annotation each module carries, the Rubberduck convention (#23). |
 | `explorer.sort` | `string` | `"code"` | How an unfolded module lists its members: "code" in the order they are written, "name" alphabetically, "kind" by kind, or "visibility" (Public, Friend, Private). |
 | `explorer.hideProblemBadges` | `bool` | `false` | Hides the red diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). |
 | `editor.hideTabProblemBadges` | `bool` | `false` | Hides the diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). |
-| `ui.hiddenPaneBadges` | `List<string>?` | `null` | Pane identifiers whose tab count badges are hidden (e. |
+| `ui.hiddenPaneBadges` | `List<string>?` | `null` | Pane identifiers whose tab count badges are hidden (e.g. "problems", "tags", "bookmarks", "regions", "breakpoints", "callstack"). |
 | `immediate.freeEditMode` | `bool` | `false` | Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). |
 | `smartEnter.omitNextVariable` | `bool` | `false` | When Smart Enter closes a For / For Each loop, inserts plain `Next` instead of `Next <var>` (#472). |
 | `smartEnter.autoOnErrorGoto0` | `bool` | `false` | When pressing Enter after `On Error Resume Next`, inserts a blank line followed by `On Error GoTo 0` (#472). |
 | `format.autoAlignAsKeywords` | `bool` | `false` | Automatically aligns `As` keywords in declarations and multi-line parameter lists on line commit and Format Document (#468). |
 | `editor.declareVariablePosition` | `string` | `"top"` | Where the "Declare '<var>' As <Type> in this procedure" quick fix inserts its `Dim` statement (#540): "top" (default, below existing declarations) or "aboveUsage" (directly above the first usage of the undeclared variable in the procedure). |
-| `explorer.pinPersonalToBottom` | `bool` | `true` | Legacy boolean flag for pinning PERSONAL. |
-| `explorer.personalWorkbookMode` | `string` | `"pinToBottom"` | Controls how PERSONAL. |
+| `explorer.pinPersonalToBottom` | `bool` | `true` | Legacy boolean flag for pinning PERSONAL.XLSB to the bottom of the Explorer tree (#470). Superseded by `explorer.personalWorkbookMode` (#514) and kept synchronized for backward compatibility. |
+| `explorer.personalWorkbookMode` | `string` | `"pinToBottom"` | Controls how startup and personal projects (any file in Excel's XLSTART or alternate startup folder, or Word's STARTUP folder and Normal template) appear in the Explorer and UI surface (#514, #566): "noChange" (normal order and expansion), "pinToBottom" (pinned at the bottom and auto-collapsed), or "hidden" (completely hidden from the surface). |
+| `explorer.folderAutoCollapse` | `string` | `"keepOpen"` | Controls how Explorer collapses sibling folders when a module is expanded or followed (#562): "keepOpen" (default, never auto-collapse sibling folders), "onEditorFollow" (collapse only when automatically following editor tab switches, never on manual Explorer clicks), or "always" (collapse sibling folders on any module expansion or follow). |
+| `debug.callStackMode` | `string` | `"current"` | Controls what the docked Call Stack pane displays in Break Mode (#560): "current" (default, active stopped procedure only) or "fullChain" (full native VBE caller chain probed invisibly on break, with click-to-jump to caller lines). |
 | `outline.autoExpand` | `bool` | `true` | Whether the Outline pane automatically expands the active member (procedure, Enum, or Type) when the editor caret moves inside it. |
-| `attributes.applyOnSave` | `bool` | `true` | Saving the workbook first writes every module's attribute annotations into its attributes ('@PredeclaredId, '@Description and the rest), and so does importing a module. |
+| `attributes.applyOnSave` | `bool` | `true` | Saving the workbook first writes every module's attribute annotations into its attributes ('@PredeclaredId, '@Description and the rest), and so does importing a module. On by default, because an annotation the developer typed is what they meant the module to be, and the save is the moment the module is committed. |
 | `format.indentSize` | `int` | `4` | One indent level, in spaces. |
 | `designer.snap` | `string` | `"grid"` | What the form designer's canvas snaps POINTER gestures to: "grid", "objects" or "off". |
 | `designer.gridSize` | `int` | `6` | The grid's spacing in POINTS, the designer's own unit. |
-| `appearance.theme` | `string` | `"system"` | The editor's colours: "system" follows Windows' app mode (Settings, Personalization, Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of `ColorThemes` (#265). |
+| `appearance.theme` | `string` | `"system"` | The editor's colours: "system" follows Windows' app mode (Settings, Personalization, Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of the built-in `appearance.theme` palettes (#265). |
 | `appearance.customThemes` | `Dictionary<string, CustomThemeDefinition>?` | `null` | User-defined custom color themes keyed by slug id (#473). |
-| `update.checkOnStart` | `bool` | `true` | Whether the editor asks GitHub for the newest release when it opens, once per Office session, and offers it when it is newer than this build. |
+| `update.checkOnStart` | `bool` | `true` | Whether the editor asks GitHub for the newest release when it opens, once per Office session, and offers it when it is newer than this build. On by default, because the installer carries no code signature and a developer on an old build has no other way to hear that a fix shipped. |
 | `sync.engine` | `string` | `"xlide"` | Which code decides what an import or export will do: "xlide" or "builtIn". |
-| `analysis.ruleSeverityOverrides` | `Dictionary<string, string>?` | `null` | Machine-wide analyzer rule severity overrides, keyed by the rule's stable diagnostic code - the same key and vocabulary as the companion editor's `xlide. |
+| `analysis.ruleSeverityOverrides` | `Dictionary<string, string>?` | `null` | Machine-wide analyzer rule severity overrides, keyed by the rule's stable diagnostic code - the same key and vocabulary as the companion editor's `xlide.analysis.ruleSeverityOverrides`, so a team can carry one convention across both. |
 | `api.enabled` | `bool?` | `null` | The xlide api: the local, token-gated door an agent drives this session through. |
-| `projects.ignored` | `List<string>?` | `null` | Projects excluded from linting, Problems, and test discovery/support (#344): full paths for saved workbooks or add-ins (such as FUNCRES. |
-| `language` | `string` | `""` | Explicit display language chosen by the developer (one of `SupportedLanguages`), or empty when no explicit choice has been saved yet. |
+| `projects.ignored` | `List<string>?` | `null` | Projects excluded from linting, Problems, and test discovery/support (#344): full paths for saved workbooks or add-ins (such as FUNCRES.XLAM), or bare file/project names. |
+| `language` | `string` | `""` | Explicit display language chosen by the developer (one of the 24 supported language codes), or empty when no explicit choice has been saved yet. |
 | `language.welcomeDismissed` | `bool` | `false` | Whether the startup localization announcement dialog has been dismissed. |
-| `color` | `string` | `""` |  |
-| `bold` | `bool` | `false` |  |
-| `italic` | `bool` | `false` |  |
-| `name` | `string` | `""` |  |
-| `base` | `string` | `"dark"` |  |
-| `highContrast` | `bool` | `false` |  |
-| `accent` | `string` | `""` |  |
-| `tokens` | `Dictionary<string, CustomTokenStyle>?` | `null` |  |
-| `colors` | `Dictionary<string, string>?` | `null` |  |
 
 ## Commands, Default Shortcuts & Locale Keys
 
@@ -102,88 +104,88 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 
 | Command ID | Category | Default Key | English Label | Locale Key |
 | --- | --- | --- | --- | --- |
-| `save` | editing | `(unbound)` | Save | `ui.vbide.themes.save` |
-| `undo` | editing | `(unbound)` | Undo | `ui.vbide.edit.undo` |
-| `redo` | editing | `(unbound)` | Redo | `ui.vbide.hotkeys.cmd.redo` |
+| `save` | editing | `Ctrl+S` | Save | `ui.vbide.themes.save` |
+| `undo` | editing | `Ctrl+Z` | Undo | `ui.vbide.edit.undo` |
+| `redo` | editing | `Ctrl+Shift+Z` | Redo | `ui.vbide.hotkeys.cmd.redo` |
 | `editor.action.addCommentLine` | editing | `(unbound)` | Comment Lines | `ui.vbide.toolbar.cmd.commentLines` |
 | `editor.action.removeCommentLine` | editing | `(unbound)` | Uncomment Lines | `ui.vbide.toolbar.cmd.uncommentLines` |
-| `editor.action.commentLine` | editing | `(unbound)` | Toggle Comment | `ui.vbide.hotkeys.cmd.toggleComment` |
-| `editor.action.indentLines` | editing | `(unbound)` | Indent Lines | `ui.vbide.hotkeys.cmd.indentLines` |
-| `editor.action.outdentLines` | editing | `(unbound)` | Outdent Lines | `ui.vbide.hotkeys.cmd.outdentLines` |
-| `editor.action.formatDocument` | editing | `(unbound)` | Format Module | `ui.vbide.toolbar.cmd.formatModule` |
+| `editor.action.commentLine` | editing | `Ctrl+/` | Toggle Comment | `ui.vbide.hotkeys.cmd.toggleComment` |
+| `editor.action.indentLines` | editing | `Tab` | Indent Lines | `ui.vbide.hotkeys.cmd.indentLines` |
+| `editor.action.outdentLines` | editing | `Shift+Tab` | Outdent Lines | `ui.vbide.hotkeys.cmd.outdentLines` |
+| `editor.action.formatDocument` | editing | `Shift+Alt+F` | Format Module | `ui.vbide.toolbar.cmd.formatModule` |
 | `xlide.alignAs` | editing | `(unbound)` | Align 'As' Keywords | `ui.vbide.toolbar.cmd.alignAs` |
 | `xlide.generateDocComment` | editing | `(unbound)` | Generate Procedure Doc Comment | `ui.vbide.action.generateDocComment` |
-| `xlide.cutLine` | editing | `(unbound)` | Cut Line | `ui.vbide.action.cutLine` |
-| `xlide.toggleWordWrap` | editing | `(unbound)` | Toggle Word Wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
-| `editor.action.insertCursorAbove` | editing | `(unbound)` | Multi-Cursor: Add Cursor Above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
-| `editor.action.insertCursorBelow` | editing | `(unbound)` | Multi-Cursor: Add Cursor Below | `ui.vbide.hotkeys.cmd.multiCursorBelow` |
-| `editor.action.addSelectionToNextFindMatch` | editing | `(unbound)` | Multi-Cursor: Add Selection to Next Match | `ui.vbide.hotkeys.cmd.multiCursorNextMatch` |
-| `editor.action.selectHighlights` | editing | `(unbound)` | Multi-Cursor: Select All Occurrences | `ui.vbide.hotkeys.cmd.multiCursorSelectAll` |
-| `ref.multiCursor.altClick` | editing | `(unbound)` | Multi-Cursor: Insert Cursor at Click | `ui.vbide.hotkeys.cmd.multiCursorAltClick` |
-| `ref.multiCursor.boxSelect` | editing | `(unbound)` | Multi-Cursor: Column / Box Selection | `ui.vbide.hotkeys.cmd.multiCursorBoxSelect` |
-| `ref.zoom` | editing | `(unbound)` | Editor Zoom In / Out / Reset | `ui.vbide.hotkeys.cmd.editorZoom` |
-| `xlide.quickOpen` | navigation | `(unbound)` | Quick Open Module | `ui.vbide.hotkeys.cmd.quickOpen` |
-| `xlide.outline` | navigation | `(unbound)` | Go to Symbol in Module (Outline) | `ui.vbide.action.outlineGoToSymbol` |
-| `editor.action.gotoLine` | navigation | `(unbound)` | Go to Line | `ui.vbide.hotkeys.cmd.gotoLine` |
-| `editor.action.quickCommand` | navigation | `(unbound)` | Command Palette | `ui.vbide.hotkeys.cmd.commandPalette` |
-| `xlide.search.open` | navigation | `(unbound)` | Find in This Module | `ui.vbide.hotkeys.cmd.findInModule` |
-| `xlide.search.replace` | navigation | `(unbound)` | Replace in This Module | `ui.vbide.hotkeys.cmd.replaceInModule` |
-| `xlide.search.project` | navigation | `(unbound)` | Find Across the Project | `ui.vbide.hotkeys.cmd.findInProject` |
-| `xlide.reopenClosedTab` | navigation | `(unbound)` | Reopen Closed Tab | `ui.vbide.hotkeys.cmd.reopenClosedTab` |
-| `xlide.splitEditor` | navigation | `(unbound)` | Split Editor | `ui.vbide.hotkeys.cmd.splitEditor` |
-| `editor.action.revealDefinition` | navigation | `(unbound)` | Go to Definition | `ui.vbide.hotkeys.cmd.goToDefinition` |
-| `xlide.findReferences` | navigation | `(unbound)` | Find All References | `ui.vbide.hotkeys.cmd.findAllReferences` |
-| `cursorUndo` | navigation | `(unbound)` | Last Position | `ui.vbide.hotkeys.cmd.lastPosition` |
-| `editor.action.rename` | navigation | `(unbound)` | Rename Symbol | `ui.vbide.hotkeys.cmd.renameSymbol` |
-| `editor.action.quickFix` | navigation | `(unbound)` | Quick Fix | `ui.vbide.hotkeys.cmd.quickFix` |
-| `editor.action.marker.next` | navigation | `(unbound)` | Next Problem | `ui.vbide.hotkeys.cmd.nextProblem` |
-| `editor.action.marker.prev` | navigation | `(unbound)` | Previous Problem | `ui.vbide.hotkeys.cmd.prevProblem` |
-| `xlide.bookmark.toggle` | navigation | `(unbound)` | Toggle Bookmark | `ui.vbide.margin.toggleBookmark` |
-| `xlide.bookmark.next` | navigation | `(unbound)` | Next Bookmark | `ui.vbide.hotkeys.cmd.nextBookmark` |
-| `xlide.bookmark.previous` | navigation | `(unbound)` | Previous Bookmark | `ui.vbide.hotkeys.cmd.prevBookmark` |
-| `xlide.bookmark.clearAll` | navigation | `(unbound)` | Clear All Bookmarks | `ui.vbide.hotkeys.cmd.clearAllBookmarks` |
+| `xlide.cutLine` | editing | `Ctrl+Y` | Cut Line | `ui.vbide.action.cutLine` |
+| `xlide.toggleWordWrap` | editing | `Alt+Z` | Toggle Word Wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
+| `editor.action.insertCursorAbove` | editing | `Ctrl+Alt+Up` | Multi-Cursor: Add Cursor Above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
+| `editor.action.insertCursorBelow` | editing | `Ctrl+Alt+Down` | Multi-Cursor: Add Cursor Below | `ui.vbide.hotkeys.cmd.multiCursorBelow` |
+| `editor.action.addSelectionToNextFindMatch` | editing | `Ctrl+D` | Multi-Cursor: Add Selection to Next Match | `ui.vbide.hotkeys.cmd.multiCursorNextMatch` |
+| `editor.action.selectHighlights` | editing | `Ctrl+Shift+L` | Multi-Cursor: Select All Occurrences | `ui.vbide.hotkeys.cmd.multiCursorSelectAll` |
+| `ref.multiCursor.altClick` | editing | `Alt+Click` | Multi-Cursor: Insert Cursor at Click | `ui.vbide.hotkeys.cmd.multiCursorAltClick` |
+| `ref.multiCursor.boxSelect` | editing | `Shift+Alt+Drag` | Multi-Cursor: Column / Box Selection | `ui.vbide.hotkeys.cmd.multiCursorBoxSelect` |
+| `ref.zoom` | editing | `Ctrl+= / Ctrl+- / Ctrl+0` | Editor Zoom In / Out / Reset | `ui.vbide.hotkeys.cmd.editorZoom` |
+| `xlide.quickOpen` | navigation | `Ctrl+P` | Quick Open Module | `ui.vbide.hotkeys.cmd.quickOpen` |
+| `xlide.outline` | navigation | `Ctrl+Shift+O` | Go to Symbol in Module (Outline) | `ui.vbide.action.outlineGoToSymbol` |
+| `editor.action.gotoLine` | navigation | `Ctrl+Shift+G` | Go to Line | `ui.vbide.hotkeys.cmd.gotoLine` |
+| `editor.action.quickCommand` | navigation | `F1` | Command Palette | `ui.vbide.hotkeys.cmd.commandPalette` |
+| `xlide.search.open` | navigation | `Ctrl+F` | Find in This Module | `ui.vbide.hotkeys.cmd.findInModule` |
+| `xlide.search.replace` | navigation | `Ctrl+H` | Replace in This Module | `ui.vbide.hotkeys.cmd.replaceInModule` |
+| `xlide.search.project` | navigation | `Ctrl+Shift+F` | Find Across the Project | `ui.vbide.hotkeys.cmd.findInProject` |
+| `xlide.reopenClosedTab` | navigation | `Ctrl+Shift+T` | Reopen Closed Tab | `ui.vbide.hotkeys.cmd.reopenClosedTab` |
+| `xlide.splitEditor` | navigation | `Ctrl+\\` | Split Editor | `ui.vbide.hotkeys.cmd.splitEditor` |
+| `editor.action.revealDefinition` | navigation | `Shift+F2` | Go to Definition | `ui.vbide.hotkeys.cmd.goToDefinition` |
+| `xlide.findReferences` | navigation | `Shift+F12` | Find All References | `ui.vbide.hotkeys.cmd.findAllReferences` |
+| `cursorUndo` | navigation | `Ctrl+Shift+F2` | Last Position | `ui.vbide.hotkeys.cmd.lastPosition` |
+| `editor.action.rename` | navigation | `Ctrl+Shift+R` | Rename Symbol | `ui.vbide.hotkeys.cmd.renameSymbol` |
+| `editor.action.quickFix` | navigation | `Ctrl+.` | Quick Fix | `ui.vbide.hotkeys.cmd.quickFix` |
+| `editor.action.marker.next` | navigation | `Alt+F8` | Next Problem | `ui.vbide.hotkeys.cmd.nextProblem` |
+| `editor.action.marker.prev` | navigation | `Shift+Alt+F8` | Previous Problem | `ui.vbide.hotkeys.cmd.prevProblem` |
+| `xlide.bookmark.toggle` | navigation | `Ctrl+Alt+K` | Toggle Bookmark | `ui.vbide.margin.toggleBookmark` |
+| `xlide.bookmark.next` | navigation | `Ctrl+Alt+N` | Next Bookmark | `ui.vbide.hotkeys.cmd.nextBookmark` |
+| `xlide.bookmark.previous` | navigation | `Ctrl+Alt+P` | Previous Bookmark | `ui.vbide.hotkeys.cmd.prevBookmark` |
+| `xlide.bookmark.clearAll` | navigation | `Ctrl+Shift+Alt+K` | Clear All Bookmarks | `ui.vbide.hotkeys.cmd.clearAllBookmarks` |
 | `editor.foldAll` | navigation | `(unbound)` | Fold All | `ui.vbide.toolbar.cmd.foldAll` |
 | `editor.unfoldAll` | navigation | `(unbound)` | Unfold All | `ui.vbide.toolbar.cmd.unfoldAll` |
-| `compile` | debug | `(unbound)` | Compile Project | `ui.vbide.hotkeys.cmd.compileProject` |
-| `run` | debug | `(unbound)` | Run | `ui.vbide.hotkeys.cmd.run` |
-| `break` | debug | `(unbound)` | Break | `ui.vbide.hotkeys.cmd.break` |
-| `reset` | debug | `(unbound)` | Reset | `ui.vbide.hotkeys.cmd.reset` |
+| `compile` | debug | `Ctrl+Shift+C` | Compile Project | `ui.vbide.hotkeys.cmd.compileProject` |
+| `run` | debug | `F5` | Run | `ui.vbide.hotkeys.cmd.run` |
+| `break` | debug | `Ctrl+F5` | Break | `ui.vbide.hotkeys.cmd.break` |
+| `reset` | debug | `Shift+F5` | Reset | `ui.vbide.hotkeys.cmd.reset` |
 | `designMode` | debug | `(unbound)` | Toggle Design Mode | `ui.vbide.toolbar.cmd.designMode` |
-| `stepInto` | debug | `(unbound)` | Step Into | `ui.vbide.hotkeys.cmd.stepInto` |
-| `stepOver` | debug | `(unbound)` | Step Over | `ui.vbide.hotkeys.cmd.stepOver` |
-| `stepOut` | debug | `(unbound)` | Step Out | `ui.vbide.hotkeys.cmd.stepOut` |
-| `runToCursor` | debug | `(unbound)` | Run to Cursor | `ui.vbide.action.runToCursor` |
-| `toggleBreakpoint` | debug | `(unbound)` | Toggle Breakpoint | `ui.vbide.action.toggleBreakpoint` |
-| `setNextStatement` | debug | `(unbound)` | Set Next Statement | `ui.vbide.hotkeys.cmd.setNextStatement` |
+| `stepInto` | debug | `F8` | Step Into | `ui.vbide.hotkeys.cmd.stepInto` |
+| `stepOver` | debug | `Shift+F8` | Step Over | `ui.vbide.hotkeys.cmd.stepOver` |
+| `stepOut` | debug | `Ctrl+Shift+F8` | Step Out | `ui.vbide.hotkeys.cmd.stepOut` |
+| `runToCursor` | debug | `Ctrl+F8` | Run to Cursor | `ui.vbide.action.runToCursor` |
+| `toggleBreakpoint` | debug | `F9` | Toggle Breakpoint | `ui.vbide.action.toggleBreakpoint` |
+| `setNextStatement` | debug | `Ctrl+F9` | Set Next Statement | `ui.vbide.hotkeys.cmd.setNextStatement` |
 | `showNextStatement` | debug | `(unbound)` | Show Next Statement | `ui.vbide.toolbar.cmd.showNextStatement` |
-| `clearAllBreakpoints` | debug | `(unbound)` | Clear All Breakpoints | `ui.vbide.margin.clearAllBreakpoints` |
-| `callStack` | debug | `(unbound)` | Call Stack | `ui.vbide.action.callStack` |
-| `editor.action.showHover` | intellisense | `(unbound)` | Quick Info | `ui.vbide.hotkeys.cmd.quickInfo` |
-| `editor.action.triggerSuggest` | intellisense | `(unbound)` | List Members | `ui.vbide.hotkeys.cmd.listMembers` |
-| `ref.listConstants` | intellisense | `(unbound)` | List Constants | `ui.vbide.hotkeys.cmd.listConstants` |
-| `editor.action.triggerParameterHints` | intellisense | `(unbound)` | Parameter Info | `ui.vbide.hotkeys.cmd.parameterInfo` |
-| `objectBrowser` | panels | `(unbound)` | Object Browser | `ui.vbide.hotkeys.cmd.objectBrowser` |
-| `xlide.pane.properties` | panels | `(unbound)` | Properties Window | `ui.vbide.action.propertiesWindow` |
-| `xlide.viewCode` | panels | `(unbound)` | View Code | `ui.vbide.action.viewCode` |
-| `xlide.viewObject` | panels | `(unbound)` | View Object | `ui.vbide.action.viewObject` |
-| `xlide.pane.explorer` | panels | `(unbound)` | Project Explorer | `ui.vbide.action.projectExplorer` |
-| `xlide.pane.immediate` | panels | `(unbound)` | Immediate Window | `ui.vbide.action.immediateWindow` |
+| `clearAllBreakpoints` | debug | `Ctrl+Shift+F9` | Clear All Breakpoints | `ui.vbide.margin.clearAllBreakpoints` |
+| `callStack` | debug | `Ctrl+L` | Call Stack | `ui.vbide.action.callStack` |
+| `editor.action.showHover` | intellisense | `Ctrl+I` | Quick Info | `ui.vbide.hotkeys.cmd.quickInfo` |
+| `editor.action.triggerSuggest` | intellisense | `Ctrl+J` | List Members | `ui.vbide.hotkeys.cmd.listMembers` |
+| `ref.listConstants` | intellisense | `Ctrl+Shift+J` | List Constants | `ui.vbide.hotkeys.cmd.listConstants` |
+| `editor.action.triggerParameterHints` | intellisense | `Ctrl+Shift+I` | Parameter Info | `ui.vbide.hotkeys.cmd.parameterInfo` |
+| `objectBrowser` | panels | `F2` | Object Browser | `ui.vbide.hotkeys.cmd.objectBrowser` |
+| `xlide.pane.properties` | panels | `F4` | Properties Window | `ui.vbide.action.propertiesWindow` |
+| `xlide.viewCode` | panels | `F7` | View Code | `ui.vbide.action.viewCode` |
+| `xlide.viewObject` | panels | `Shift+F7` | View Object | `ui.vbide.action.viewObject` |
+| `xlide.pane.explorer` | panels | `Ctrl+R` | Project Explorer | `ui.vbide.action.projectExplorer` |
+| `xlide.pane.immediate` | panels | `Ctrl+G` | Immediate Window | `ui.vbide.action.immediateWindow` |
 | `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints Pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
 | `xlide.pane.callstack` | panels | `(unbound)` | Call Stack Pane | `ui.vbide.hotkeys.cmd.paneCallStack` |
 | `xlide.pane.callhierarchy` | panels | `(unbound)` | Call Hierarchy Pane | `ui.vbide.hotkeys.cmd.paneCallHierarchy` |
 | `xlide.pane.profiler` | panels | `(unbound)` | Profiler Pane | `ui.vbide.hotkeys.cmd.paneProfiler` |
-| `xlide.showCallHierarchy` | navigation | `(unbound)` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
+| `xlide.showCallHierarchy` | navigation | `Shift+Alt+H` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
 | `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
 | `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
-| `xlide.workbookHealth` | panels | `(unbound)` | Workbook Health Audit | `ui.vbide.health.title` |
+| `xlide.workbookHealth` | panels | `(unbound)` | Project Health Audit | `ui.vbide.health.title` |
 | `xlide.newModuleFromTemplate` | editing | `(unbound)` | New Module from Template | `ui.vbide.templates.title` |
-| `xlide.projectReplace` | navigation | `(unbound)` | Replace Across Project | `ui.vbide.projreplace.title` |
-| `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate Output (in Entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
+| `xlide.projectReplace` | navigation | `Ctrl+Shift+H` | Replace Across Project | `ui.vbide.projreplace.title` |
+| `ref.clearImmediate` | panels | `Ctrl+K` | Clear Immediate Output (in Entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
 | `openSync` | panels | `(unbound)` | Import and Export Modules | `ui.vbide.toolbar.cmd.openSync` |
 | `openPowerQuery` | panels | `(unbound)` | Power Query Explorer & Editor | `ui.vbide.toolbar.cmd.openPowerQuery` |
 | `openAgent` | panels | `(unbound)` | Work with an AI Agent | `ui.vbide.toolbar.cmd.openAgent` |
 | `openHotkeys` | panels | `(unbound)` | Keyboard Shortcuts | `ui.vbide.toolbar.cmd.openHotkeys` |
-| `openCheatSheet` | panels | `(unbound)` | Quick Reference Cheat Sheet | `ui.vbide.hotkeys.cmd.quickReference` |
+| `openCheatSheet` | panels | `Alt+/` | Quick Reference Cheat Sheet | `ui.vbide.hotkeys.cmd.quickReference` |
 | `openThemes` | panels | `(unbound)` | Color Themes | `ui.vbide.toolbar.cmd.openThemes` |
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
 | `openAnalysisRules` | panels | `(unbound)` | Analyzer Rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
@@ -197,6 +199,6 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 ## Known Intentional Differences & Limitations
 
 - **Native VBE remains the compiler and debugger:** VBA source is stored by VBE in the active Windows ANSI code page; characters outside the machine's ANSI code page cannot survive a write into VBE itself.
-- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Options...** / **Native VBE Options...** from the VBA wrench menu or the Settings modal header (`nativeVbeOptions`).
+- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Options...** / **Native VBE Options...** from the Settings gear menu, the VBA tools menu, or the Settings modal header (`nativeVbeOptions`).
 - **Break Mode hover:** Evaluates only safe identifiers and simple dotted member chains (e.g., `a`, `ws.Name`) in the active stopped module; function calls with `()` and callable declarations are never executed on hover.
 - **Offline & private by design:** XLIDE has no cloud telemetry, no external AI API keys, and keeps the local Agent API (`api.enabled`) off by default.

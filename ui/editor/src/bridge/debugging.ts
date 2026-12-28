@@ -502,7 +502,10 @@ export class BridgeDebugger {
                 className: "xlide-current-line",
                 glyphMarginClassName: "xlide-current-line-glyph",
                 overviewRuler: {
-                  color: "#ffd24a",
+                  color:
+                    getComputedStyle(document.documentElement)
+                      .getPropertyValue("--vscode-editor-stackFrameHighlightBackground")
+                      .trim() || "#ffd24a",
                   position: monaco.editor.OverviewRulerLane.Full,
                 },
                 stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
@@ -566,7 +569,10 @@ export class BridgeDebugger {
           glyphMarginClassName: "xlide-breakpoint-glyph",
           glyphMarginHoverMessage: { value: uiT("ui.vbide.editor.breakpointHover") },
           overviewRuler: {
-            color: "#e51400",
+            color:
+              getComputedStyle(document.documentElement)
+                .getPropertyValue("--vscode-debugIcon-breakpointForeground")
+                .trim() || "#e51400",
             position: monaco.editor.OverviewRulerLane.Left,
           },
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,

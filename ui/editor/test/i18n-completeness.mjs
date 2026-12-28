@@ -296,13 +296,45 @@ function sampleForCsInterpolation(expr) {
   const e = expr.toLowerCase();
   if (e.includes("hostapp") || e.includes("hostdisplayname")) return "Excel";
   if (e.includes("describe()")) return "'Δ' (U+0394)";
-  if (e.includes("line") || e.includes("count") || e.includes("max") || e.includes("length")) {
+  if (
+    e.includes("line") ||
+    e.includes("count") ||
+    e.includes("max") ||
+    e.includes("length") ||
+    e.includes("boundary") ||
+    e.includes("round")
+  ) {
     return "12";
   }
   if (e.includes("front") && e.includes("back")) return "front";
+  if (e.includes("re-pointed") && e.includes("added")) return "added";
+  if (e.endsWith(".action") || e === "action") return "fetch";
   if (e.includes("version")) return "1.10.2";
   if (e.includes("error") || e.includes("ex.message")) return "COM failure";
   return "SampleName";
+}
+
+function extractCsConstStrings(src) {
+  const map = new Map();
+  const re = /\bconst\s+string\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const val = extractCsStringExpression(src, m.index + m[0].length);
+    if (val !== null) map.set(m[1], val);
+  }
+  return map;
+}
+
+function extractCsStringOrConst(src, startIdx, constMap) {
+  const direct = extractCsStringExpression(src, startIdx);
+  if (direct !== null) return direct;
+  let i = startIdx;
+  while (i < src.length && /\s/.test(src[i])) i++;
+  const ident = /^([A-Za-z_][A-Za-z0-9_]*)\s*[,);]/.exec(src.slice(i));
+  if (ident && constMap.has(ident[1])) {
+    return constMap.get(ident[1]);
+  }
+  return null;
 }
 
 function checkCsHostBoundaryMessages() {
@@ -314,6 +346,11 @@ function checkCsHostBoundaryMessages() {
     { name: "ImmediateResult", re: /\bnew\s+ImmediateEvaluator\.Result\(\s*/g },
     { name: "ImmediateAnswer", re: /\bnew\s+ImmediateAnswer\(\s*(?:true|false)\s*,\s*/g },
     { name: "ImmediateReaderReturn", re: /\breturn\s+new\(\s*/g },
+    { name: "ShowSetLocalValueResult", re: /\bShowSetLocalValueResult\(\s*[^,]+,\s*false\s*,\s*/g },
+    { name: "RestoreRefused", re: /\bRestoreRefused\(\s*[^,]+,\s*/g },
+    { name: "ScmError", re: /\bScmError\(\s*/g },
+    { name: "ScmSkippedReply", re: /\bnew\s+ScmSkippedReply\(\s*[^,]+,\s*/g },
+    { name: "SyncErrorReply", re: /\bSyncErrorReply\(\s*/g },
   ];
 
   // Call sites intentionally passing dynamic passthrough text (e.g., `${name}: ${ex.Message}`
@@ -331,6 +368,7 @@ function checkCsHostBoundaryMessages() {
   for (const file of csFiles) {
     const rel = path.relative(repoRoot, file).replace(/\\/g, "/");
     const src = readFileSync(file, "utf8");
+    const constMap = extractCsConstStrings(src);
     const isImmediateFile =
       rel.includes("Immediate") || rel.endsWith("AddInSession.LanguageFeatures.cs");
 
@@ -340,7 +378,7 @@ function checkCsHostBoundaryMessages() {
       let m;
       while ((m = sink.re.exec(src)) !== null) {
         const start = m.index + m[0].length;
-        const sample = extractCsStringExpression(src, start);
+        const sample = extractCsStringOrConst(src, start, constMap);
         if (sample === null) continue;
         const trimmed = sample.trim();
         if (IGNORE_PATTERNS.some((p) => p.test(trimmed))) continue;

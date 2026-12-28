@@ -814,7 +814,7 @@ internal sealed partial class AddInSession
 
         if (actual is null)
         {
-            now = "The saved workbook does not carry this module's attributes yet; save it, or apply the annotations.";
+            now = "The saved file does not carry this module's attributes yet; save it, or apply the annotations.";
         }
 
         else
@@ -920,7 +920,7 @@ internal sealed partial class AddInSession
                         refused
                             ?? (changes.Count == 0
                                 ? $"{Arg(0)} did not carry that attribute."
-                                : $"Removed from {Arg(0)}: {string.Join("; ", changes)}. Save the workbook to keep it.")
+                                : $"Removed from {Arg(0)}: {string.Join("; ", changes)}. Save the file to keep it.")
                     );
                     break;
                 }
@@ -930,7 +930,7 @@ internal sealed partial class AddInSession
                     var refused = PredeclareClass(Arg(0) ?? string.Empty, Arg(1));
                     _editorSurface?.Notify(
                         refused
-                            ?? $"{Arg(0)} is a predeclared class now: '@PredeclaredId added and applied. Save the workbook to keep it."
+                            ?? $"{Arg(0)} is a predeclared class now: '@PredeclaredId added and applied. Save the file to keep it."
                     );
                     break;
                 }
@@ -967,7 +967,7 @@ internal sealed partial class AddInSession
     {
         var said = changes.Count == 0
             ? $"{module}'s attributes already match its annotations."
-            : $"Applied to {module}: {string.Join("; ", changes)}. Save the workbook to keep it.";
+            : $"Applied to {module}: {string.Join("; ", changes)}. Save the file to keep it.";
         return skipped.Count == 0 ? said : $"{said} Skipped: {string.Join(" ", skipped)}";
     }
 

@@ -201,9 +201,9 @@ try {
 
     for (const code of NON_ENGLISH_LOCALES) {
         const switched = await call('workspace/setLocale', { locale: code });
-        check(`bundled analyzer catalog loads all 1178 keys for ${code}`, () => {
+        check(`bundled analyzer catalog loads all 2381 keys for ${code}`, () => {
             assert.equal(switched.locale, code);
-            assert.equal(switched.loadedKeys, 1178);
+            assert.equal(switched.loadedKeys, 2381);
         });
     }
 
@@ -221,8 +221,8 @@ try {
         check(`workspace/setLocale applies ${locale} on both full and quick lanes`, () => {
             assert.equal(switched.locale, locale);
             assert.equal(quickSwitched.locale, locale);
-            assert.equal(switched.loadedKeys, 1178);
-            assert.equal(quickSwitched.loadedKeys, 1178);
+            assert.equal(switched.loadedKeys, 2381);
+            assert.equal(quickSwitched.loadedKeys, 2381);
         });
 
         // Calling diagnostics on the exact same documentKey and generation without editing must not
@@ -362,7 +362,7 @@ try {
     const aliasZh = await call('workspace/setLocale', { locale: 'zh-Hans-CN' });
     check('regional alias zh-Hans-CN normalizes to zh-cn', () => {
         assert.equal(aliasZh.locale, 'zh-cn');
-        assert.equal(aliasZh.loadedKeys, 1178);
+        assert.equal(aliasZh.loadedKeys, 2381);
     });
 
     for (const protoKey of ['constructor', '__proto__', 'toString', 'tlh-KL']) {

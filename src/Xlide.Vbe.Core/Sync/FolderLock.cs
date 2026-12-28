@@ -108,7 +108,7 @@ public sealed class FolderLock : IDisposable
                     var who = Describe(path);
                     return new FolderLock(
                         null,
-                        $"Another Excel is syncing this folder ({who}). "
+                        $"Another Office instance is syncing this folder ({who}). "
                             + "Wait for it to finish, or choose a different folder."
                     );
                 }
@@ -131,7 +131,7 @@ public sealed class FolderLock : IDisposable
                     var who = Describe(path);
                     return new FolderLock(
                         null,
-                        $"Another Excel is syncing this folder ({who}). "
+                        $"Another Office instance is syncing this folder ({who}). "
                             + "Wait for it to finish, or choose a different folder."
                     );
                 }

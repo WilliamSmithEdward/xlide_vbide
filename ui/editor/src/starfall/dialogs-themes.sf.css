@@ -85,16 +85,10 @@
   }
 
   @slot option {
-    width: 100%;
+    @include xl-row-btn-reset-rules();
     @include xl-theme-picker-grid-rules();
     padding: 5px 14px 5px 12px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-size: 12px;
-    text-align: start;
-    cursor: pointer;
     box-sizing: border-box;
 
     &.active,
@@ -409,9 +403,7 @@
   }
 
   .theme-controls {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     padding: 10px 18px 14px;
     display: flex;
     flex-direction: column;

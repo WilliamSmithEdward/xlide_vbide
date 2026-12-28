@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { editorRoot, importTsModule } from "./_bundle.mjs";
 
@@ -8,6 +9,36 @@ const generator = path.join(root, "tools/generate-llms-index.mjs");
 
 // 1. Verify llms.txt matches the live sources of truth.
 execFileSync(process.execPath, [generator, "--check"], { stdio: "inherit" });
+
+// 1b. Verify every concrete repo path in llms.txt's Code Map exists on disk.
+const llmsText = fs.readFileSync(path.join(root, "llms.txt"), "utf8");
+const codeMapStart = llmsText.indexOf("## Code Map");
+const codeMapEnd = llmsText.indexOf("\n## ", codeMapStart + 1);
+assert.ok(
+  codeMapStart >= 0 && codeMapEnd > codeMapStart,
+  "Could not locate Code Map section in llms.txt",
+);
+const codeMapSection = llmsText.slice(codeMapStart, codeMapEnd);
+const checkedPaths = [];
+for (const line of codeMapSection.split(/\r?\n/)) {
+  if (!line.startsWith("|") || line.startsWith("| ---") || line.startsWith("| Surface")) continue;
+  const cells = line.split("|").map((c) => c.trim());
+  const keyFilesCell = cells[2] ?? "";
+  for (const match of keyFilesCell.matchAll(/`([^`]+)`/g)) {
+    const rel = match[1];
+    if (!rel.includes("/") || rel.includes("*") || rel.includes("<") || rel.includes(">")) continue;
+    checkedPaths.push(rel);
+    assert.ok(
+      fs.existsSync(path.join(root, rel)),
+      `llms.txt Code Map references missing path: ${rel}`,
+    );
+  }
+}
+assert.ok(
+  checkedPaths.length >= 20,
+  `Expected at least 20 verified Code Map paths, got ${checkedPaths.length}`,
+);
+console.log(`ok   llms.txt Code Map paths (${checkedPaths.length}) all exist on disk`);
 
 // 2. Bundle and test ui/editor/src/aihelp.ts in isolation.
 const aihelp = await importTsModule("src/aihelp.ts");

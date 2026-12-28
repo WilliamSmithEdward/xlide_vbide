@@ -63,7 +63,9 @@ type SettingRowDefinition =
         | "indentGuideStyle"
         | "blockLayout"
         | "declareVariablePosition"
-        | "explorerPersonalWorkbookMode";
+        | "explorerPersonalWorkbookMode"
+        | "explorerFolderAutoCollapse"
+        | "callStackMode";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -312,6 +314,17 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.debugInlineValues.description"),
     },
     {
+      key: "callStackMode",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.callStackMode.label"),
+      description: uiT("ui.vbide.settings.callStackMode.description"),
+      choices: [
+        { value: "current", label: uiT("ui.vbide.settings.callStackMode.current") },
+        { value: "fullChain", label: uiT("ui.vbide.settings.callStackMode.fullChain") },
+      ],
+    },
+    {
       key: "vimMode",
       category: "editor",
       kind: "toggle",
@@ -327,6 +340,21 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.treeFollows.label"),
       description: uiT("ui.vbide.settings.treeFollows.description"),
+    },
+    {
+      key: "explorerFolderAutoCollapse",
+      category: "explorer",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.folderAutoCollapse.label"),
+      description: uiT("ui.vbide.settings.folderAutoCollapse.description"),
+      choices: [
+        { value: "keepOpen", label: uiT("ui.vbide.settings.folderAutoCollapse.keepOpen") },
+        {
+          value: "onEditorFollow",
+          label: uiT("ui.vbide.settings.folderAutoCollapse.onEditorFollow"),
+        },
+        { value: "always", label: uiT("ui.vbide.settings.folderAutoCollapse.always") },
+      ],
     },
     {
       key: "explorerPersonalWorkbookMode",
@@ -792,6 +820,26 @@ export function openSettingsDialog(
     rowsHost.appendChild(heading);
   };
 
+  const optionSearchText = (option: ReturnType<typeof buildOptions>[number]): string => {
+    const parts = [option.key, option.category, option.label, option.description];
+    if ("detail" in option && typeof option.detail === "string") {
+      parts.push(option.detail);
+    }
+    if (option.kind === "choice") {
+      for (const choice of option.choices) {
+        parts.push(choice.value, choice.label);
+      }
+    }
+    if (option.key === "callStackMode") {
+      parts.push("debug", "debug.callStackMode");
+    } else if (option.key === "explorerPersonalWorkbookMode") {
+      parts.push("xlstart", "personal", "personal.xlsb", "personal.xlsm", "normal.dotm", "startup");
+    } else if (option.key === "explorerFolderAutoCollapse") {
+      parts.push("explorer.folderAutoCollapse", "folders");
+    }
+    return parts.join(" ").toLowerCase();
+  };
+
   for (const option of buildOptions()) {
     ensureSectionHeader(option.category);
     const row = document.createElement("div");
@@ -799,7 +847,7 @@ export function openSettingsDialog(
     const rowEntry = {
       row,
       category: option.category,
-      text: `${option.key} ${option.category} ${option.label} ${option.description}`.toLowerCase(),
+      text: optionSearchText(option),
     };
     optionRows.push(rowEntry);
 
@@ -1082,7 +1130,7 @@ export function openSettingsDialog(
         populateSelectChoices(choiceSelect, latest);
         choiceSelect.value = heldValue;
       }
-      const nextSearchable = `${latest.label} ${latest.description}`.toLowerCase();
+      const nextSearchable = optionSearchText(latest);
       if (!rowEntry.text.includes(nextSearchable)) {
         rowEntry.text = `${rowEntry.text} ${nextSearchable}`;
       }

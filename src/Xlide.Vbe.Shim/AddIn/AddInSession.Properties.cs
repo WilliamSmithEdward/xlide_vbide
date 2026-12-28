@@ -129,7 +129,9 @@ internal sealed partial class AddInSession
     {
         try
         {
-            using var component = FindComponent(module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
+            using var component = IsDesignerAccessBlocked()
+                ? null
+                : FindComponent(module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
             _editorSurface?.PublishFormMarkupVocabulary(
                 FormMarkupVocabulary.Of(_controlDefaults, _propertyTypes, component)
             );
@@ -141,6 +143,19 @@ internal sealed partial class AddInSession
             // surface this product had yesterday - not a reason to take the tab down.
             Log.Info($"markup vocabulary: {module} could not be described ({ex.GetType().Name}: {ex.Message.Trim()})");
         }
+    }
+
+    private bool _deferredPublishProperties;
+
+    private void FlushDeferredProperties()
+    {
+        if (!_deferredPublishProperties || IsDesignerAccessBlocked())
+        {
+            return;
+        }
+
+        _deferredPublishProperties = false;
+        PublishProperties();
     }
 
     private void PublishProperties()
@@ -187,6 +202,14 @@ internal sealed partial class AddInSession
             }
 
             var componentType = found.GetInt32("Type");
+
+            if (componentType is 3 or 11 && IsDesignerAccessBlocked())
+            {
+                _deferredPublishProperties = true;
+                UpdatePolling();
+                return;
+            }
+
             var count = properties.GetInt32("Count");
 
             // What the values MEAN, from the type library of the thing that owns them - and what
@@ -382,9 +405,10 @@ internal sealed partial class AddInSession
 
             finally
             {
+                var openedDesigner = typed is not null;
                 typed?.Dispose();
 
-                if (componentType == 3)
+                if (componentType is 3 or 11 && openedDesigner && !IsDesignerAccessBlocked())
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }
@@ -427,7 +451,7 @@ internal sealed partial class AddInSession
 
             if (componentType != DocumentComponent)
             {
-                return componentType is 3 or 11 ? component.GetObject("Designer") : null;
+                return componentType is 3 or 11 && !IsDesignerAccessBlocked() ? component.GetObject("Designer") : null;
             }
 
             if (DisplayFromProjectId(projectId) is not { Length: > 0 } display)
@@ -528,63 +552,84 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnControlPropertyEdit(string formName, string controlName, string name, string value)
     {
+        if (IsDesignerAccessBlocked())
+        {
+            _editorSurface?.Notify("Cannot apply form changes while the project or a UserForm is running.");
+            return;
+        }
+
         try
         {
             using var component = FindPropertiesComponent(formName, out var foundIn);
-            using var designer = component?.GetObject("Designer");
 
-            if (component is null || designer is null)
+            if (component is null)
             {
-                if (component is not null)
-                {
-                    FormDesignService.KeepDesignerDown(component);
-                }
-
                 _propertiesControl = null;
                 PublishProperties();
                 return;
             }
 
+            DispatchObject? designer = null;
+            var missingDesigner = false;
+
             try
             {
-                var property = string.Equals(name, "(Name)", StringComparison.Ordinal) ? "Name" : name;
+                designer = FormDesignService.OpenDesigner(component);
 
-                // The panel shows the developer's spelling, the model stores a number: the same
-                // translation the component rows make, on the way in.
-                var stored = value;
-
-                using (var control = FormDesignService.FindControlNamed(designer, controlName, 0))
+                if (designer is null)
                 {
-                    if (
-                        control is not null
-                            && _propertyTypes
-                                .Of(control)
-                                .TryGetValue(property, out var shape)
-                    )
-                    {
-                        stored = PropertyTypes.Unspell(shape, value);
-                    }
+                    missingDesigner = true;
                 }
 
-                var display = FormDesignService.SetControlProperty(
-                    component,
-                    designer,
-                    controlName,
-                    property,
-                    stored,
-                    null
-                );
-                Log.Info($"properties: {formName}.{controlName}.{property} = {display}");
-
-                if (string.Equals(property, "Name", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    _propertiesControl = value;
+                    var property = string.Equals(name, "(Name)", StringComparison.Ordinal) ? "Name" : name;
+
+                    // The panel shows the developer's spelling, the model stores a number: the same
+                    // translation the component rows make, on the way in.
+                    var stored = value;
+
+                    using (var control = FormDesignService.FindControlNamed(designer, controlName, 0))
+                    {
+                        if (
+                            control is not null
+                                && _propertyTypes
+                                    .Of(control)
+                                    .TryGetValue(property, out var shape)
+                        )
+                        {
+                            stored = PropertyTypes.Unspell(shape, value);
+                        }
+                    }
+
+                    var display = FormDesignService.SetControlProperty(
+                        component,
+                        designer,
+                        controlName,
+                        property,
+                        stored,
+                        null
+                    );
+                    Log.Info($"properties: {formName}.{controlName}.{property} = {display}");
+
+                    if (string.Equals(property, "Name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _propertiesControl = value;
+                    }
                 }
             }
 
             finally
             {
+                designer?.Dispose();
                 FormDesignService.KeepDesignerDown(component);
+            }
+
+            if (missingDesigner)
+            {
+                _propertiesControl = null;
+                PublishProperties();
+                return;
             }
 
             RefreshDesignerTabFor(formName, foundIn);
@@ -639,191 +684,213 @@ internal sealed partial class AddInSession
             return;
         }
 
+        if (IsDesignerAccessBlocked())
+        {
+            _deferredPublishProperties = true;
+            UpdatePolling();
+            return;
+        }
+
         try
         {
             using var component = FindPropertiesComponent(formName, out _);
-            using var designer = component?.GetObject("Designer");
+
+            if (component is null)
+            {
+                _propertiesControl = null;
+                PublishProperties();
+                return;
+            }
+
+            DispatchObject? designer = null;
+            var fallbackToForm = false;
 
             try
             {
+                designer = FormDesignService.OpenDesigner(component);
                 using var control = designer is null
                     ? null
                     : FormDesignService.FindControlNamed(designer, controlName, 0);
 
-                if (component is null || control is null)
+                if (control is null)
                 {
                     // The control is gone (removed, or renamed via markup). Fall back to the form
-                    // rather than showing rows of nothing.
-                    _propertiesControl = null;
-                    PublishProperties();
-                    return;
+                    // after releasing the designer handle and putting the designer window down.
+                    fallbackToForm = true;
                 }
 
-                var kind = FormDesignService.FriendlyTypeOf(control);
-                var entries = new List<SurfacePropertyEntry> { new("(Name)", controlName, true, false) };
-
-                var described = _propertyTypes.Describe(control);
-                var candidateNames = new List<string>();
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var name in _propertyTypes.NamesOf(control))
+                else
                 {
-                    if (seen.Add(name))
-                    {
-                        candidateNames.Add(name);
-                    }
-                }
+                    var kind = FormDesignService.FriendlyTypeOf(control);
+                    var entries = new List<SurfacePropertyEntry> { new("(Name)", controlName, true, false) };
 
-                foreach (var extender in ControlExtenderProperties)
-                {
-                    if (seen.Add(extender) && control.GetDispId(extender) != DispId.Unknown)
-                    {
-                        candidateNames.Add(extender);
-                    }
-                }
+                    var described = _propertyTypes.Describe(control);
+                    var candidateNames = new List<string>();
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                foreach (var name in candidateNames)
-                {
-                    if (name.StartsWith('_') || NotDesignControlProperties.Contains(name))
+                    foreach (var name in _propertyTypes.NamesOf(control))
                     {
-                        continue;
+                        if (seen.Add(name))
+                        {
+                            candidateNames.Add(name);
+                        }
                     }
 
-                    described.TryGetValue(name, out var meaning);
-
-                    if (meaning is { Hidden: true })
+                    foreach (var extender in ControlExtenderProperties)
                     {
-                        continue;
+                        if (seen.Add(extender) && control.GetDispId(extender) != DispId.Unknown)
+                        {
+                            candidateNames.Add(extender);
+                        }
                     }
 
-                    if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase))
+                    foreach (var name in candidateNames)
                     {
+                        if (name.StartsWith('_') || NotDesignControlProperties.Contains(name))
+                        {
+                            continue;
+                        }
+
+                        described.TryGetValue(name, out var meaning);
+
+                        if (meaning is { Hidden: true })
+                        {
+                            continue;
+                        }
+
+                        if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                using var font = control.GetDispId("Font") != DispId.Unknown
+                                    ? control.GetObject("Font")
+                                    : null;
+                                entries.AddRange(FontRows(font));
+                            }
+
+                            catch
+                            {
+                                // A control without a readable font shows none.
+                            }
+
+                            continue;
+                        }
+
+                        if (FormDesignService.IsPictureSlot(name))
+                        {
+                            if (control.GetDispId(name) != DispId.Unknown)
+                            {
+                                entries.Add(PictureRow(control, name));
+                            }
+
+                            continue;
+                        }
+
+                        if (meaning is { Settable: false })
+                        {
+                            continue;
+                        }
+
+                        VarEnum variantKind;
+                        string display;
+
                         try
                         {
-                            using var font = control.GetDispId("Font") != DispId.Unknown
-                                ? control.GetObject("Font")
-                                : null;
-                            entries.AddRange(FontRows(font));
+                            (variantKind, display) = control.ReadProperty(name);
                         }
 
                         catch
                         {
-                            // A control without a readable font shows none.
+                            // Some properties (for example, runtime-only or unsupported on this control
+                            // class) decline to read at design time. Skip them rather than failing the
+                            // whole panel.
+                            continue;
                         }
 
-                        continue;
-                    }
-
-                    if (FormDesignService.IsPictureSlot(name))
-                    {
-                        if (control.GetDispId(name) != DispId.Unknown)
-                        {
-                            entries.Add(PictureRow(control, name));
-                        }
-
-                        continue;
-                    }
-
-                    if (meaning is { Settable: false })
-                    {
-                        continue;
-                    }
-
-                    VarEnum variantKind;
-                    string display;
-
-                    try
-                    {
-                        (variantKind, display) = control.ReadProperty(name);
-                    }
-
-                    catch
-                    {
-                        // Some properties (for example, runtime-only or unsupported on this control
-                        // class) decline to read at design time. Skip them rather than failing the
-                        // whole panel.
-                        continue;
-                    }
-
-                    var takesAValue = variantKind is VarEnum.VT_BSTR
-                        or VarEnum.VT_BOOL
-                        or VarEnum.VT_I2
-                        or VarEnum.VT_I4
-                        or VarEnum.VT_INT
-                        or VarEnum.VT_UI2
-                        or VarEnum.VT_UI4
-                        or VarEnum.VT_R4
-                        or VarEnum.VT_R8
-                        or VarEnum.VT_EMPTY
-                        or VarEnum.VT_NULL;
-
-                    if (!takesAValue)
-                    {
-                        continue;
-                    }
-
-                    var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
-                        ? null
-                        : new PropertyTypes.Shape(meaning.Members, meaning.Colour);
-
-                    if (shape is not null)
-                    {
-                        var spelled = PropertyTypes.Spell(shape, display);
-                        var options = shape.Members is { Count: > 0 } members
-                            ? members
-                                .Select(member => member.Name)
-                                .ToArray()
-                            : null;
-                        var swatch = shape.Colour
-                            && int.TryParse(
-                                display,
-                                System.Globalization.NumberStyles.Integer,
-                                System.Globalization.CultureInfo.InvariantCulture,
-                                out var ole
-                            )
-                            ? FormDesignService.OleColorToCss(ole)
-                            : null;
-                        entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
-                    }
-
-                    else if (variantKind == VarEnum.VT_BOOL)
-                    {
-                        entries.Add(new SurfacePropertyEntry(name, display, true, true));
-                    }
-
-                    else if (
-                        variantKind is VarEnum.VT_R4
+                        var takesAValue = variantKind is VarEnum.VT_BSTR
+                            or VarEnum.VT_BOOL
+                            or VarEnum.VT_I2
+                            or VarEnum.VT_I4
+                            or VarEnum.VT_INT
+                            or VarEnum.VT_UI2
+                            or VarEnum.VT_UI4
+                            or VarEnum.VT_R4
                             or VarEnum.VT_R8
-                            && double.TryParse(
-                                display,
-                                System.Globalization.NumberStyles.Float,
-                                System.Globalization.CultureInfo.InvariantCulture,
-                                out var number
-                            )
-                    )
-                    {
-                        entries.Add(
-                            new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false)
-                        );
+                            or VarEnum.VT_EMPTY
+                            or VarEnum.VT_NULL;
+
+                        if (!takesAValue)
+                        {
+                            continue;
+                        }
+
+                        var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
+                            ? null
+                            : new PropertyTypes.Shape(meaning.Members, meaning.Colour);
+
+                        if (shape is not null)
+                        {
+                            var spelled = PropertyTypes.Spell(shape, display);
+                            var options = shape.Members is { Count: > 0 } members
+                                ? members
+                                    .Select(member => member.Name)
+                                    .ToArray()
+                                : null;
+                            var swatch = shape.Colour
+                                && int.TryParse(
+                                    display,
+                                    System.Globalization.NumberStyles.Integer,
+                                    System.Globalization.CultureInfo.InvariantCulture,
+                                    out var ole
+                                )
+                                ? FormDesignService.OleColorToCss(ole)
+                                : null;
+                            entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
+                        }
+
+                        else if (variantKind == VarEnum.VT_BOOL)
+                        {
+                            entries.Add(new SurfacePropertyEntry(name, display, true, true));
+                        }
+
+                        else if (
+                            variantKind is VarEnum.VT_R4
+                                or VarEnum.VT_R8
+                                && double.TryParse(
+                                    display,
+                                    System.Globalization.NumberStyles.Float,
+                                    System.Globalization.CultureInfo.InvariantCulture,
+                                    out var number
+                                )
+                        )
+                        {
+                            entries.Add(
+                                new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false)
+                            );
+                        }
+
+                        else
+                        {
+                            entries.Add(new SurfacePropertyEntry(name, display, true, false));
+                        }
                     }
 
-                    else
-                    {
-                        entries.Add(new SurfacePropertyEntry(name, display, true, false));
-                    }
+                    entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                    surface.ShowProperties(controlName, kind, [.. entries]);
+                    Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
                 }
-
-                entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-                surface.ShowProperties(controlName, kind, [.. entries]);
-                Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
             }
 
             finally
             {
-                if (component is not null && designer is not null)
-                {
-                    FormDesignService.KeepDesignerDown(component);
-                }
+                designer?.Dispose();
+                FormDesignService.KeepDesignerDown(component);
+            }
+
+            if (fallbackToForm)
+            {
+                _propertiesControl = null;
+                PublishProperties();
             }
         }
 
@@ -1010,6 +1077,14 @@ internal sealed partial class AddInSession
                 return;
             }
 
+            var componentType = found.GetInt32("Type");
+
+            if (componentType is 3 or 11 && IsDesignerAccessBlocked())
+            {
+                _editorSurface?.Notify("Cannot apply form changes while the project or a UserForm is running.");
+                return;
+            }
+
             // "(Name)" is the code name, which is the component's own rather than one of the
             // collection's. For a document component the collection's Name is the host object's.
             if (string.Equals(name, "(Name)", StringComparison.Ordinal))
@@ -1038,24 +1113,41 @@ internal sealed partial class AddInSession
             // through FormDesignService.SetControlProperty.
             if (FormDesignService.IsPictureSlot(name) || name.Contains('.'))
             {
-                using var designer = found.GetObject("Designer");
-
-                if (designer is null)
+                if (IsDesignerAccessBlocked())
                 {
-                    FormDesignService.KeepDesignerDown(found);
-                    _editorSurface?.Notify($"{component} has no designer, so {name} was not set.");
+                    _editorSurface?.Notify("Cannot apply form changes while the project or a UserForm is running.");
                     return;
                 }
 
+                DispatchObject? designer = null;
+                var missingDesigner = false;
+
                 try
                 {
-                    var held = FormDesignService.SetControlProperty(found, designer, null, name, value, null);
-                    Log.Info($"properties: {component}.{name} is {held}");
+                    designer = FormDesignService.OpenDesigner(found);
+
+                    if (designer is null)
+                    {
+                        missingDesigner = true;
+                    }
+
+                    else
+                    {
+                        var held = FormDesignService.SetControlProperty(found, designer, null, name, value, null);
+                        Log.Info($"properties: {component}.{name} is {held}");
+                    }
                 }
 
                 finally
                 {
+                    designer?.Dispose();
                     FormDesignService.KeepDesignerDown(found);
+                }
+
+                if (missingDesigner)
+                {
+                    _editorSurface?.Notify($"{component} has no designer, so {name} was not set.");
+                    return;
                 }
 
                 RefreshDesignerTabFor(component, foundIn);
@@ -1073,17 +1165,16 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            var componentType = found.GetInt32("Type");
-
             // The panel shows what the developer WRITES - fmCycleAllForms, xlSheetVeryHidden,
             // &H8000000F& - and the model stores a number, so the name goes back through the type
             // library on the way in. Anything the library does not name passes through untouched,
             // which is how a developer who types the number still gets the number.
             PropertyTypes.Shape? shape = null;
+            DispatchObject? typed = null;
 
             try
             {
-                using var typed = TypeSourceOf(found, component, foundIn);
+                typed = TypeSourceOf(found, component, foundIn);
 
                 if (typed is not null)
                 {
@@ -1095,7 +1186,10 @@ internal sealed partial class AddInSession
 
             finally
             {
-                if (componentType == 3)
+                var openedDesigner = typed is not null;
+                typed?.Dispose();
+
+                if (componentType is 3 or 11 && openedDesigner && !IsDesignerAccessBlocked())
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }
@@ -1175,6 +1269,12 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                if (IsDesignerAccessBlocked())
+                {
+                    surface.Notify("Cannot apply form changes while the project or a UserForm is running.");
+                    return;
+                }
+
                 var chosen = FilePicker.Choose(
                     CodePaneTracker.MainWindow(),
                     HostText(

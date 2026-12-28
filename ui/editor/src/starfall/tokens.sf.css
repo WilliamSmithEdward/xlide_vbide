@@ -135,6 +135,7 @@
   $shadow.petal: 0 1px 6px rgba(0, 0, 0, 0.5);
   $shadow.swatch-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   $shadow.drawer: -4px 0 18px rgba(0, 0, 0, 0.35);
+  $shadow.drawer-rtl: 4px 0 18px rgba(0, 0, 0, 0.35);
 
   // Semantic z-index stacking scale (zero magic numbers across workbench surfaces).
   $z.base: 0;

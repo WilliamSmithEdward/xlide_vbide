@@ -22,6 +22,7 @@ import { updateVbaLanguageFacts } from "../vba.js";
 import type { Workspace } from "../workspace.js";
 import { pageSeverity, RequestTable } from "../bridgeHelpers.js";
 import type {
+  AnalysisStatus,
   FormMarkupApplied,
   FormMarkupDraft,
   FormMarkupKind,
@@ -149,6 +150,7 @@ export interface HostMessageContext {
   runEditorCommand(id: string): void;
   runCommand(command: CommandRef): void;
   setHostActive(active: DocumentId | null, revision: number | null): void;
+  setAnalysisStatus(status: AnalysisStatus): void;
   setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): boolean;
   invalidateDocCaches(docKey: string): void;
   scheduleSemanticsMoved(): void;
@@ -179,6 +181,20 @@ export interface HostMessageContext {
     stopped: boolean,
     context: string | null,
     rows: { expression: string; value: string; kind: string; depth?: number }[],
+  ): void;
+  setCallStack(
+    stopped: boolean,
+    frames: {
+      index: number;
+      project: string | null;
+      module: string;
+      procedure: string;
+      line: number | null;
+      raw: string;
+      navigable?: boolean;
+    }[],
+    activeIndex: number,
+    fullChain: boolean,
   ): void;
   setDebugState(mode: string): void;
   setTests(state: SetTestsState, rows: readonly TestRow[]): void;
@@ -276,6 +292,9 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       workspace?.setFindings(mapped);
       return;
     }
+    case "setAnalysisStatus":
+      ctx.setAnalysisStatus(message.status);
+      return;
     case "setProjects":
       shell?.setProjects(message.projects, message.host);
       return;
@@ -546,13 +565,13 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "syncResult":
       ctx.pending.syncs.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "changesResult":
       ctx.pending.changes.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "changesStamp":
@@ -562,7 +581,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "scmResult":
       ctx.pending.scm.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "scmStamp":
@@ -573,7 +592,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
         message.id,
         parseJsonReply(message.json, {
           ok: false,
-          refusal: "the host's Power Query answer could not be read",
+          refusal: uiT("ui.vbide.bridge.pqAnswerUnreadable"),
         }),
       );
       return;
@@ -586,7 +605,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "apiResult":
       ctx.pending.api.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "referenceMapResult":
@@ -644,6 +663,14 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     case "setWatches":
       shell?.setWatches(message.stopped, message.rows ?? []);
+      return;
+    case "setCallStack":
+      ctx.setCallStack(
+        message.stopped ?? false,
+        message.frames ?? [],
+        message.activeIndex ?? 0,
+        message.fullChain === true,
+      );
       return;
     case "setDebugState":
       ctx.setDebugState(message.mode);

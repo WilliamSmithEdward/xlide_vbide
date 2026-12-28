@@ -83,7 +83,7 @@
               <span class="codicon codicon-files"></span>
               <p>No module is open.</p>
               <p class="empty-hint" data-sf="@hint">
-                Pick one in the explorer, or right-click a workbook to add one.
+                Pick one in the explorer, or right-click a project to add one.
               </p>
             </div>
           </div>
@@ -655,6 +655,12 @@
             role="toolbar"
             aria-label="Call Stack"
           >
+            <select
+              id="callstack-mode"
+              data-sf="xl-select compact"
+              class="callstack-mode-select"
+              aria-label="Call Stack display"
+            ></select>
             <button
               id="callstack-native"
               data-sf="@action"

@@ -149,7 +149,7 @@
   justify-content: center;
   padding: 24px 20px;
   box-sizing: border-box;
-  z-index: $z.modal;
+  z-index: $z.dialog;
 }
 
 @macro xl-modal-surface-rules() {
@@ -265,9 +265,28 @@
 }
 
 @macro xl-scroll-list-rules() {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+
+@macro xl-row-btn-reset-rules() {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@macro xl-inline-icon-reset-rules() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 @macro xl-surface-fill-rules() {
@@ -304,6 +323,10 @@
   background: $color.selection;
   font-weight: 600;
   box-shadow: inset 2px 0 0 $color.accent;
+
+  @rtl {
+    box-shadow: inset -2px 0 0 $color.accent;
+  }
 }
 
 @macro xl-search-control-rules() {
@@ -616,21 +639,15 @@
 
 @template xl-list-row implements xl-focusable-contract, xl-list-row-contract {
   @block layout {
+    @include xl-row-btn-reset-rules();
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
     box-sizing: border-box;
     padding: 5px 8px;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-size: var(--ui-font-size, 12px);
-    text-align: start;
-    cursor: pointer;
     white-space: nowrap;
 
     &:hover {

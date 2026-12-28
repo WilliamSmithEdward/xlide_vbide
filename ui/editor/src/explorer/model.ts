@@ -43,6 +43,8 @@ export interface ExplorerProject {
   locked?: boolean;
   /** Excluded from linting, Problems, and Tests (#344). Rendered muted in the explorer. */
   ignored?: boolean;
+  /** True for host startup or personal macro/template projects (such as XLSTART files or Normal.dotm, #566). */
+  startup?: boolean;
 }
 
 /** One member of a module: kind, 1-based line, and optional endLine, visibility, detail, and children. */
@@ -88,6 +90,7 @@ export interface ExplorerSnapshot {
     name: string;
     locked: boolean;
     ignored: boolean;
+    startup: boolean;
     expanded: boolean;
     /** Every folder the project's annotations make, parents first, whether the folder view is showing or not. */
     folders: { path: string; expanded: boolean; modules: number }[];
@@ -161,6 +164,8 @@ export interface ExplorerHandlers {
   changeSort(sort: ExplorerSort): void;
   /** Right-click on empty space in Project Explorer (toggles Explorer problem badges). */
   emptyContext?(x: number, y: number): void;
+  /** Return focus to the active editor on Escape. */
+  focusEditor?(): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }
@@ -218,39 +223,54 @@ export function kindMeta(kind: number): KindMeta {
   return KIND_META[kind] ?? KIND_FALLBACK;
 }
 
-/** Whether an Explorer project entry represents Excel's PERSONAL.XLSB macro workbook (#470). */
-export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): boolean {
-  const leaf = project.name.trim().replace(/^.*[/\\]/, "");
-  return leaf.toLowerCase() === "personal.xlsb";
+/**
+ * Whether an Explorer project entry is a host startup or personal project (such as any file inside
+ * Excel's XLSTART/alternate startup folder, PERSONAL.XLSB, or Word's STARTUP/Normal.dotm, #470, #566).
+ */
+export function isPersonalWorkbook(project: Pick<ExplorerProject, "name" | "startup">): boolean {
+  if (project.startup === true) {
+    return true;
+  }
+  const leaf = project.name
+    .trim()
+    .replace(/^.*[/\\]/, "")
+    .toLowerCase();
+  return leaf === "personal.xlsb" || leaf === "personal.xls";
 }
 
 /**
- * Returns projects in display order according to the PERSONAL.XLSB mode (#470, #514):
- * - `"hidden"`: removes PERSONAL.XLSB completely from the list.
- * - `"pinToBottom"` (or legacy `true`): stably pins PERSONAL.XLSB to the bottom.
- * - `"noChange"` (or legacy `false`): preserves original order.
+ * Returns projects in display order according to ignored status (#562) and startup/personal project
+ * mode (#470, #514, #566):
+ * - `"hidden"`: removes startup/personal projects completely from the list.
+ * - Active (non-ignored) projects are stably ordered ahead of ignored projects.
+ * - `"pinToBottom"` (or legacy `true`): stably pins startup/personal projects to the very bottom.
+ * - `"noChange"` (or legacy `false`): keeps startup/personal projects with their active/ignored group.
  */
-export function orderExplorerProjects<T extends Pick<ExplorerProject, "name">>(
-  projects: readonly T[],
-  mode: PersonalWorkbookMode | boolean,
-): T[] {
-  if (mode === "hidden") {
-    return projects.filter((project) => !isPersonalWorkbook(project));
+export function orderExplorerProjects<
+  T extends Pick<ExplorerProject, "name" | "ignored" | "startup">,
+>(projects: readonly T[], mode: PersonalWorkbookMode | boolean): T[] {
+  const visible =
+    mode === "hidden" ? projects.filter((project) => !isPersonalWorkbook(project)) : projects;
+  if (visible.length <= 1) {
+    return [...visible];
   }
+
   const pinToBottom = mode === true || mode === "pinToBottom";
-  if (!pinToBottom || projects.length <= 1) {
-    return [...projects];
-  }
-  const regular: T[] = [];
+  const active: T[] = [];
+  const ignored: T[] = [];
   const personal: T[] = [];
-  for (const project of projects) {
-    if (isPersonalWorkbook(project)) {
+
+  for (const project of visible) {
+    if (pinToBottom && isPersonalWorkbook(project)) {
       personal.push(project);
+    } else if (project.ignored === true) {
+      ignored.push(project);
     } else {
-      regular.push(project);
+      active.push(project);
     }
   }
-  return personal.length === 0 ? [...projects] : [...regular, ...personal];
+
+  return [...active, ...ignored, ...personal];
 }
 
 /** The flat tree's default order: documents, forms, modules, classes, and by name within a kind. */

@@ -110,8 +110,95 @@ public sealed class HostLocalizer
 
         var clean = language
             .Trim()
-            .ToLowerInvariant();
-        return clean.Length == 0 ? "en" : clean;
+            .ToLowerInvariant()
+            .Replace('_', '-');
+
+        if (clean.Length == 0)
+        {
+            return "en";
+        }
+
+        if (
+            clean == "zh-hans"
+            || clean.StartsWith("zh-hans-", StringComparison.Ordinal)
+            || clean.StartsWith("zh-cn", StringComparison.Ordinal)
+            || clean.StartsWith("zh-sg", StringComparison.Ordinal)
+        )
+        {
+            return "zh-cn";
+        }
+
+        if (
+            clean == "zh-hant"
+            || clean.StartsWith("zh-hant-", StringComparison.Ordinal)
+            || clean.StartsWith("zh-tw", StringComparison.Ordinal)
+            || clean.StartsWith("zh-hk", StringComparison.Ordinal)
+            || clean.StartsWith("zh-mo", StringComparison.Ordinal)
+        )
+        {
+            return "zh-tw";
+        }
+
+        if (
+            clean == "ar-eg"
+            || clean.StartsWith("ar-eg-", StringComparison.Ordinal)
+            || clean.StartsWith("arz-", StringComparison.Ordinal)
+        )
+        {
+            return "arz";
+        }
+
+        if (clean == "pt" || clean.StartsWith("pt-", StringComparison.Ordinal))
+        {
+            return "pt-br";
+        }
+
+        if (clean == "iw" || clean.StartsWith("iw-", StringComparison.Ordinal))
+        {
+            return "he";
+        }
+
+        if (clean == "in" || clean.StartsWith("in-", StringComparison.Ordinal))
+        {
+            return "id";
+        }
+
+        if (clean == "zh")
+        {
+            return "zh-cn";
+        }
+
+        var dash = clean.IndexOf('-');
+
+        if (dash > 0)
+        {
+            var primary = clean[..dash];
+
+            if (primary == "zh")
+            {
+                return "zh-cn";
+            }
+
+            if (!IsSupportedLanguage(clean))
+            {
+                return primary;
+            }
+        }
+
+        return clean;
+    }
+
+    private static bool IsSupportedLanguage(string code)
+    {
+        for (var i = 0; i < ProductSettings.SupportedLanguages.Count; i++)
+        {
+            if (string.Equals(ProductSettings.SupportedLanguages[i], code, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static Dictionary<string, string>? LoadCatalog(string baseDirectory, string lang)

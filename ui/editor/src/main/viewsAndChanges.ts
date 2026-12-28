@@ -92,9 +92,10 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
 
       const outcome = await view.saveNow();
       if (outcome !== null && !outcome.ok) {
-        refused.push(
-          `${view.id.module}: ${outcome.refused ?? uiT("ui.vbide.designer.updateFailed")}`,
-        );
+        const reason = outcome.refused
+          ? localizeHostMessage(outcome.refused, uiT)
+          : uiT("ui.vbide.designer.updateFailed");
+        refused.push(`${view.id.module}: ${reason}`);
       } else {
         saved.push(view.id.module);
       }

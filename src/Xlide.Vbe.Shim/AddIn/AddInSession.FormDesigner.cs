@@ -51,11 +51,16 @@ internal sealed partial class AddInSession
             return onMissing($"{module} is not a UserForm of this project");
         }
 
+        if (IsDesignerAccessBlocked())
+        {
+            return onMissing("Cannot apply form changes while the project or a UserForm is running.");
+        }
+
         DispatchObject? designer = null;
 
         try
         {
-            designer = component.GetObject("Designer");
+            designer = FormDesignService.OpenDesigner(component);
 
             if (designer is null)
             {
@@ -194,7 +199,10 @@ internal sealed partial class AddInSession
         // operation by construction, its own JSON.
         var outcome = FormDesignService.ApplyMarkup(component, module, body);
 
-        if (!outcome.ParseFailed)
+        if (
+            !outcome.ParseFailed
+            && (outcome.Ok || outcome.Added.Count > 0 || outcome.Removed.Count > 0 || outcome.Set > 0)
+        )
         {
             RefreshDesignerTabFor(module, projectId);
         }

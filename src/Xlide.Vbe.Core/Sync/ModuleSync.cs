@@ -100,7 +100,13 @@ public sealed record SyncDiffLine(int? LeftNumber, int? RightNumber, string Left
 /// <param name="Name">The module's name in the project.</param>
 /// <param name="Kind">standard, class, document or userform.</param>
 /// <param name="Source">The full text INCLUDING the attribute header, so a file round-trips.</param>
-public sealed record LiveModule(string Name, string Kind, string Source, string? Design = null);
+public sealed record LiveModule(
+    string Name,
+    string Kind,
+    string Source,
+    string? Design = null,
+    string? DesignUnavailableReason = null
+);
 
 /// <summary>A module file as the folder currently holds it.</summary>
 /// <param name="FileName">The file's own name, with its extension.</param>
@@ -1420,7 +1426,7 @@ public static class ModuleSync
             })
             .ToList();
 
-        items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs, folderLayout));
+        items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs, folderLayout, warnings));
 
         if (mode == ExportMode.TrueUp)
         {
@@ -1493,7 +1499,8 @@ public static class ModuleSync
         IReadOnlyDictionary<string, RepoFile> byFileName,
         HashSet<string>? live = null,
         bool includeDiffs = true,
-        FolderLayout folderLayout = FolderLayout.Folders
+        FolderLayout folderLayout = FolderLayout.Folders,
+        List<string>? warnings = null
     )
     {
         var rows = new List<SyncItem>();
@@ -1502,6 +1509,11 @@ public static class ModuleSync
         {
             if (module.Design is not { } design)
             {
+                if (module.DesignUnavailableReason is { Length: > 0 } reason)
+                {
+                    warnings?.Add($"{module.Name}: design omitted ({reason})");
+                }
+
                 continue;
             }
 
@@ -1604,9 +1616,10 @@ public static class ModuleSync
                     && (blockedModules is null || !blockedModules.Contains(moduleName))
                     && CreatableFormFor(moduleName, folderFiles);
             var missing = !isDuplicate && existing is null && !arriving;
+            var designBlocked = existing is { Design: null, DesignUnavailableReason.Length: > 0 };
             var status = file.ReadError is not null
                 ? SyncStatus.ReadError
-                : isDuplicate || missing
+                : isDuplicate || missing || designBlocked
                     ? SyncStatus.SkippingImport
                     : existing is not null && SameText(file.Source, existing.Design ?? string.Empty)
                         ? SyncStatus.Unchanged
@@ -1617,7 +1630,12 @@ public static class ModuleSync
                 warnings?.Add($"{moduleName}: skipped, because the form itself is not in the project.");
             }
 
-            var designDiff = !includeDiffs || file.ReadError is not null
+            else if (designBlocked)
+            {
+                warnings?.Add($"{moduleName}: design skipped ({existing!.DesignUnavailableReason})");
+            }
+
+            var designDiff = !includeDiffs || file.ReadError is not null || designBlocked
                 ? []
                 : status == SyncStatus.Unchanged
                     ? Identical(file.Source)
@@ -1643,16 +1661,18 @@ public static class ModuleSync
                     Warning = file.ReadError
                         ?? (isDuplicate
                             ? $"Duplicate form design '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing."
-                            : missing
-                                ? "This is a form's design. Add the form first and this will build its controls."
-                                : arriving
-                                    ? "The form is being created from its own binary in this import, which already "
-                                        + "carries every control. Tick this only to make the form match this file "
-                                        + "exactly - a control the file does not name would be removed."
-                                    : status == SyncStatus.WillUpdate
-                                        ? "The controls this names are added, moved and set on the form itself. "
-                                            + "A control the file does not name is removed."
-                                        : null),
+                            : designBlocked
+                                ? existing!.DesignUnavailableReason
+                                : missing
+                                    ? "This is a form's design. Add the form first and this will build its controls."
+                                    : arriving
+                                        ? "The form is being created from its own binary in this import, which already "
+                                            + "carries every control. Tick this only to make the form match this file "
+                                            + "exactly - a control the file does not name would be removed."
+                                        : status == SyncStatus.WillUpdate
+                                            ? "The controls this names are added, moved and set on the form itself. "
+                                                + "A control the file does not name is removed."
+                                            : null),
                     ExistsInProject = existing is not null,
                     ExistsInFolder = true,
                     CannotBeCreated = isDuplicate || missing,
@@ -1840,8 +1860,8 @@ public static class ModuleSync
                     else if (cannotBeCreated)
                     {
                         warning = kind == "document"
-                            ? "A worksheet or workbook module belongs to the workbook and cannot be created from a file. "
-                                + "Add the sheet first and this will update its code."
+                            ? "A document module belongs to the host file and cannot be created from a file. "
+                                + "Add the host object first and this will update its code."
                             : missingSidecar is not null
                                 ? $"This form names {missingSidecar}, which is not in the folder. That file holds its "
                                     + "controls, so the form cannot be created without it. Add the form first and this "
@@ -1868,7 +1888,7 @@ public static class ModuleSync
                     else if (existing is not null && kind is "document" or "userform")
                     {
                         warning =
-                            "The module already exists, so its code will be replaced. The sheet or form itself is untouched.";
+                            "The module already exists, so its code will be replaced. The document or form itself is untouched.";
                     }
 
                     if (folderMismatch)
@@ -1948,7 +1968,7 @@ public static class ModuleSync
                     Checked = true,
                     Detail = "Delete the module",
                     Warning =
-                        "The folder has no file for this module. Making the project match will delete it from the workbook.",
+                        "The folder has no file for this module. Making the project match will delete it from the project.",
                     ExistsInProject = true,
                     ExistsInFolder = false,
                     CannotBeCreated = false,

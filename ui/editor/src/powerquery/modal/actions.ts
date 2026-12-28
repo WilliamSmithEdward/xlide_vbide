@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { localizeHostMessage } from "../../hostmessagei18n.js";
 import { uiT } from "../../i18n.js";
 import { computeRelatedQueryRewrites, rewriteQueryReferences } from "../mLineage.js";
 import type { PqPreviewPane } from "../pqpreview.js";
@@ -144,9 +145,10 @@ export async function applyCurrentQueryDraft(ctx: ModalActionContext): Promise<b
           ? uiT("ui.vbide.pq.status.updatedRefsOne")
           : uiT("ui.vbide.pq.status.updatedRefsMany", { count: reply.updatedReferences })
         : "";
-    ctx.setStatus(
-      `${reply.detail ?? uiT("ui.vbide.pq.status.applied", { name: finalName })}${refNote}`,
-    );
+    const baseStatus = reply.detail
+      ? localizeHostMessage(reply.detail, uiT)
+      : uiT("ui.vbide.pq.status.applied", { name: finalName });
+    ctx.setStatus(`${baseStatus}${refNote}`);
     ctx.syncWorkbooksDropdown();
     ctx.renderTree();
     if (stillOnSameQuery && !editedWhileSaving) {
@@ -374,7 +376,17 @@ export function applyQueryLoadTarget(
 ): void {
   void ctx.runBusy(async () => {
     const mySeq = ctx.getOpenSeq();
-    ctx.setStatus(uiT("ui.vbide.pq.status.loadingTo", { name: qName, target: payload.target }));
+    const targetLabel =
+      payload.target === "connectionOnly"
+        ? uiT("ui.vbide.pq.load.connectionOnly")
+        : payload.target === "worksheet"
+          ? uiT("ui.vbide.pq.load.worksheet")
+          : payload.target === "dataModel"
+            ? uiT("ui.vbide.pq.load.dataModel")
+            : payload.target === "worksheetAndModel"
+              ? uiT("ui.vbide.pq.load.sheetPlusModel")
+              : payload.target;
+    ctx.setStatus(uiT("ui.vbide.pq.status.loadingTo", { name: qName, target: targetLabel }));
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
     try {
