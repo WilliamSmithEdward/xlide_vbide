@@ -2336,6 +2336,61 @@ try {
     }),
   );
 
+  // E10: Code Style Welcome modal live in Excel (highlights, insets, Don't show again host persistence, Open Code Style handoff)
+  await api.settings({ codeStyleWelcomeDismissed: false });
+  await until(
+    "codeStyleWelcomeDismissed=false echoed",
+    async () => (await api.ui())?.settings?.codeStyleWelcomeDismissed === false,
+    6000,
+  );
+  await api.act("codeStyleWelcome");
+  await until(
+    "Code Style welcome open",
+    async () => (await api.ui())?.codeStyleWelcome?.open === true,
+    6000,
+  );
+  const e10Open = await api.ui();
+  const e10Insets = await api.ask(`(() => {
+    const card = document.getElementById('codestyle-welcome-card');
+    if (!card) return null;
+    const cr = card.getBoundingClientRect();
+    const parts = ['#codestyle-welcome-title','#codestyle-welcome-close','#codestyle-welcome-banner','#codestyle-welcome-highlights','.codestyle-welcome-checkbox','.codestyle-welcome-buttons']
+      .map((s) => card.querySelector(s)).filter(Boolean);
+    let minInset = Infinity;
+    for (const p of parts) {
+      const r = p.getBoundingClientRect();
+      minInset = Math.min(minInset, r.top - cr.top, r.left - cr.left, cr.right - r.right, cr.bottom - r.bottom);
+    }
+    return { minInset: Math.round(minInset), sw: card.scrollWidth, cw: card.clientWidth, backdrops: document.querySelectorAll('.modal-backdrop').length };
+  })()`);
+  await api.act("codeStyleWelcome", { dontShowAgain: true, press: "open" });
+  await until(
+    "Open Code Style handoff from welcome popup",
+    async () =>
+      (await api.ask(`!!document.getElementById('codestyle-card') && !document.getElementById('codestyle-welcome-card')`)) === true,
+    6000,
+  );
+  const e10HostAfter = await until(
+    "host persisted codeStyleWelcomeDismissed=true",
+    async () => {
+      const s = await api.settings();
+      return s.codeStyleWelcomeDismissed === true ? s : null;
+    },
+    6000,
+  ).catch(() => api.settings());
+  const e10BackdropsAfter = await api.ask(`document.querySelectorAll('.modal-backdrop').length`);
+  check(
+    "E10 Code Style welcome modal renders 4 highlights with >=14px insets, persists codeStyleWelcomeDismissed on host, and hands off to #codestyle-card cleanly",
+    e10Open?.codeStyleWelcome?.open === true &&
+      e10Open?.codeStyleWelcome?.highlightCount === 4 &&
+      e10Insets?.minInset >= 14 &&
+      e10Insets?.sw <= e10Insets?.cw + 1 &&
+      e10Insets?.backdrops === 1 &&
+      e10HostAfter?.codeStyleWelcomeDismissed === true &&
+      e10BackdropsAfter === 1,
+    JSON.stringify({ welcome: e10Open?.codeStyleWelcome, insets: e10Insets, hostDismissed: e10HostAfter?.codeStyleWelcomeDismissed, backdropsAfter: e10BackdropsAfter }),
+  );
+
   await api.act("closeDialogs");
   await wait(120);
 
@@ -2800,6 +2855,7 @@ try {
       insertOptionExplicit: initialSettings.insertOptionExplicit ?? true,
       declareVariablePosition: initialSettings.declareVariablePosition ?? "top",
       autoAlignAsKeywords: initialSettings.autoAlignAsKeywords ?? false,
+      codeStyleWelcomeDismissed: initialSettings.codeStyleWelcomeDismissed ?? false,
       codeStyle:
         initialSettings.codeStyle !== null && initialSettings.codeStyle !== undefined
           ? JSON.stringify(initialSettings.codeStyle)

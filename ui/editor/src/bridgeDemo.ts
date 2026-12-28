@@ -461,6 +461,9 @@ export function demoTransport(): HostTransport {
         });
         sendModules();
         const demoParams = new URLSearchParams(globalThis.location?.search ?? "");
+        const welcomeParam = demoParams.get("welcome");
+        const showLanguageWelcome = welcomeParam === "1" || welcomeParam === "all";
+        const showCodeStyleWelcome = welcomeParam === "codestyle" || welcomeParam === "all";
         send({
           type: "setSettings",
           blockLayout: "comfy",
@@ -470,8 +473,10 @@ export function demoTransport(): HostTransport {
           treeFollowsEditor: true,
           formatIndentSize: 4,
           language: demoParams.get("uiLang") ?? "",
+          languageWelcomeDismissed: !showLanguageWelcome,
+          codeStyleWelcomeDismissed: !showCodeStyleWelcome,
           detectedLanguage: demoParams.get("lang") ?? "en-US",
-          suppressLanguageWelcome: demoParams.get("welcome") !== "1",
+          suppressLanguageWelcome: !showLanguageWelcome && !showCodeStyleWelcome,
           editorFontFamily: "",
           installedMonospaceFonts: ["Cascadia Mono", "Consolas", "Courier New"],
         });
@@ -924,6 +929,7 @@ export function demoTransport(): HostTransport {
         send({
           ...DEFAULT_SETTINGS,
           languageWelcomeDismissed: currentSettings().languageWelcomeDismissed,
+          codeStyleWelcomeDismissed: currentSettings().codeStyleWelcomeDismissed,
           type: "setSettings",
         });
       }

@@ -526,6 +526,10 @@ public sealed record ProductSettings
     [JsonPropertyName("language.welcomeDismissed")]
     public bool LanguageWelcomeDismissed { get; set; }
 
+    /// <summary>Whether the startup Code Style announcement dialog has been dismissed.</summary>
+    [JsonPropertyName("codeStyle.welcomeDismissed")]
+    public bool CodeStyleWelcomeDismissed { get; set; }
+
     /// <summary>The active language code used by the UI and analyzer ("en" until explicitly set).</summary>
     [JsonIgnore]
     public string EffectiveLanguage =>

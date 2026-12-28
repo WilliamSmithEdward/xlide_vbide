@@ -4251,6 +4251,26 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.choice.allModules": "New modules & Format Document",
   "ui.vbide.codestyle.choice.omit": "Omit variable (Next)",
   "ui.vbide.codestyle.choice.explicit": "Include variable (Next i)",
+  "ui.vbide.welcome.stepOf": "{current} / {total}",
+  "ui.vbide.welcome.stepAria": "Announcement {current} of {total}",
+  "ui.vbide.codestyle.welcome.title": "Code Style for VBA",
+  "ui.vbide.codestyle.welcome.banner":
+    "XLIDE now includes a built-in Code Style formatter and rule engine for VBA. Your existing defaults stay unchanged until you pick a different preset or rule.",
+  "ui.vbide.codestyle.welcome.toolbarTitle": "Toolbar access",
+  "ui.vbide.codestyle.welcome.toolbarDesc":
+    "Open Code Style anytime from the ruler button next to Themes on the toolbar.",
+  "ui.vbide.codestyle.welcome.presetsTitle": "Presets and Custom Presets",
+  "ui.vbide.codestyle.welcome.presetsDesc":
+    "Choose Default (XLIDE's classic behavior), Minimal, or Full (all 27 rules), or save your own custom presets.",
+  "ui.vbide.codestyle.welcome.slidesTitle": "Live preview slides",
+  "ui.vbide.codestyle.welcome.slidesDesc":
+    "Click any rule or global option to jump to its preview slide and see what it changes.",
+  "ui.vbide.codestyle.welcome.autoTitle": "Auto-Style and Import / Export",
+  "ui.vbide.codestyle.welcome.autoDesc":
+    "Optionally format on Save, on Enter, or on Quick Fix, and share settings as JSON.",
+  "ui.vbide.codestyle.welcome.dontShowAgain": "Don't show this again",
+  "ui.vbide.codestyle.welcome.openButton": "Open Code Style",
+  "ui.vbide.codestyle.welcome.closeButton": "Close",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

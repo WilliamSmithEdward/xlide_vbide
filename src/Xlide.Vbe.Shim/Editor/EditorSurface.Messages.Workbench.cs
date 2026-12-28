@@ -675,6 +675,8 @@ internal sealed partial class EditorSurface : IDisposable
                 Language = root.GetOptionalString("language") ?? held.Language,
                 LanguageWelcomeDismissed = root.GetOptionalBoolean("languageWelcomeDismissed")
                     ?? held.LanguageWelcomeDismissed,
+                CodeStyleWelcomeDismissed = root.GetOptionalBoolean("codeStyleWelcomeDismissed")
+                    ?? held.CodeStyleWelcomeDismissed,
                 ToolbarPinnedCommands = toolbarPinnedCommands,
                 EditorKeybindings = editorKeybindings,
                 IndentGuideStyle = root.GetOptionalString("indentGuideStyle") ?? held.IndentGuideStyle,

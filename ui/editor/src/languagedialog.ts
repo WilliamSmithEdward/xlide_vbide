@@ -21,17 +21,20 @@ import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { currentSettings } from "./settings.js";
 import { sf } from "./sf.js";
+import type { WelcomeStepIndicator } from "./welcomequeue.js";
 
 export interface LanguageDialogHandlers {
   apply(language: XlideLanguage, dontShowAgain: boolean): void;
   updateDismissed(dontShowAgain: boolean): void;
   openExternal(url: string): void;
-  closed?: () => void;
+  closed?: (appliedLanguage: XlideLanguage | null) => void;
 }
 
 export interface LanguageDialogOptions {
   /** Whether to show the "Don't show this again" checkbox (shown on startup and by default). */
   showDontShowAgain?: boolean;
+  /** Optional step indicator shown in the header when 2+ startup announcements are queued. */
+  step?: WelcomeStepIndicator;
 }
 
 export interface LanguageDialogSnapshot {
@@ -39,6 +42,7 @@ export interface LanguageDialogSnapshot {
   selectedLanguage: string;
   dir: string;
   title: string;
+  stepText: string | null;
   dontShowAgainVisible: boolean;
   dontShowAgainChecked: boolean;
   disclaimer: string;
@@ -52,12 +56,14 @@ export function languageDialogSnapshot(): LanguageDialogSnapshot | null {
   const select = document.getElementById("language-welcome-select") as HTMLSelectElement | null;
   const checkbox = document.getElementById("language-welcome-dismiss") as HTMLInputElement | null;
   const title = document.getElementById("language-welcome-title");
+  const stepBadge = document.getElementById("language-welcome-step");
   const disclaimer = document.getElementById("language-welcome-disclaimer");
   return {
     open: true,
     selectedLanguage: select?.value ?? "en",
     dir: card.getAttribute("dir") ?? "ltr",
     title: title?.textContent ?? "",
+    stepText: stepBadge?.textContent ?? null,
     dontShowAgainVisible: checkbox !== null,
     dontShowAgainChecked: checkbox?.checked ?? false,
     disclaimer: disclaimer?.textContent ?? "",
@@ -74,11 +80,12 @@ export function openLanguageDialog(
 
   const settings = currentSettings();
   const showDontShowAgain = options?.showDontShowAgain ?? true;
+  const step = options?.step;
   const initialLanguage = resolveInitialPopupLanguage(settings.language, settings.detectedLanguage);
   const initialDismissed = settings.languageWelcomeDismissed;
   const initialCopy = LOCALIZATION_POPUP_COPY[initialLanguage];
 
-  let applied = false;
+  let appliedLanguage: XlideLanguage | null = null;
   let checkboxEl: HTMLInputElement | null = null;
 
   const { card, dismiss } = openModal({
@@ -87,13 +94,13 @@ export function openLanguageDialog(
     label: initialCopy.title,
     closed: () => {
       if (
-        !applied &&
+        appliedLanguage === null &&
         checkboxEl &&
         checkboxEl.checked !== currentSettings().languageWelcomeDismissed
       ) {
         handlers.updateDismissed(checkboxEl.checked);
       }
-      handlers.closed?.();
+      handlers.closed?.(appliedLanguage);
     },
   });
 
@@ -109,7 +116,26 @@ export function openLanguageDialog(
     onClose: () => dismiss(),
   });
 
-  head.append(title, closeX);
+  if (step && step.total > 1) {
+    const headActions = document.createElement("div");
+    headActions.className = "welcome-head-actions";
+
+    const stepBadge = document.createElement("span");
+    stepBadge.id = "language-welcome-step";
+    stepBadge.className = "welcome-step-badge";
+    stepBadge.textContent = uiT("ui.vbide.welcome.stepOf", {
+      current: step.current,
+      total: step.total,
+    });
+    stepBadge.setAttribute(
+      "aria-label",
+      uiT("ui.vbide.welcome.stepAria", { current: step.current, total: step.total }),
+    );
+    headActions.append(stepBadge, closeX);
+    head.append(title, headActions);
+  } else {
+    head.append(title, closeX);
+  }
 
   const banner = document.createElement("div");
   banner.id = "language-welcome-banner";
@@ -238,8 +264,8 @@ export function openLanguageDialog(
   });
 
   applyButton.addEventListener("click", () => {
-    applied = true;
     const chosen = normalizeXlideLanguage(select.value);
+    appliedLanguage = chosen;
     const dismissed = checkboxEl ? checkboxEl.checked : currentSettings().languageWelcomeDismissed;
     handlers.apply(chosen, dismissed);
     dismiss();

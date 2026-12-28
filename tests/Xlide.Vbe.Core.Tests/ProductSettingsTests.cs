@@ -747,5 +747,11 @@ public class ProductSettingsTests
         Assert.False(ovSynced.InsertOptionExplicit);
         Assert.Equal("aboveUsage", ovSynced.DeclareVariablePosition);
         Assert.False(ovSynced.SmartEnterOmitNextVariable);
+
+        Assert.False(ProductSettings.Default.CodeStyleWelcomeDismissed);
+        var dismissedJson = (ProductSettings.Default with { CodeStyleWelcomeDismissed = true }).ToJson();
+        Assert.Contains("\"codeStyle.welcomeDismissed\": true", dismissedJson, StringComparison.Ordinal);
+        var roundTripped = ProductSettings.Parse(dismissedJson);
+        Assert.True(roundTripped.CodeStyleWelcomeDismissed);
     }
 }

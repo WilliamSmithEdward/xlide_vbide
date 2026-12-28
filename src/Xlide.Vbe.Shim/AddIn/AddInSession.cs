@@ -239,7 +239,11 @@ internal sealed partial class AddInSession : IDisposable
     {
         ResetUiLayout();
         OnSettingsChanged(
-            ProductSettings.Default with { LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed }
+            ProductSettings.Default with
+            {
+                LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed,
+                CodeStyleWelcomeDismissed = _settings.CodeStyleWelcomeDismissed
+            }
         );
     }
 

@@ -317,6 +317,10 @@ internal sealed partial class AddInSession
                             LanguageWelcomeDismissed = Flag(
                                 "languageWelcomeDismissed",
                                 settings.LanguageWelcomeDismissed
+                            ),
+                            CodeStyleWelcomeDismissed = Flag(
+                                "codeStyleWelcomeDismissed",
+                                settings.CodeStyleWelcomeDismissed
                             )
                         }).Normalized();
 
@@ -369,7 +373,8 @@ internal sealed partial class AddInSession
                             settings.HiddenPaneBadges?.ToArray() ?? [],
                             settings.ExplorerFolderAutoCollapse ?? "keepOpen",
                             settings.CallStackMode ?? "current",
-                            settings.CodeStyle
+                            settings.CodeStyle,
+                            settings.CodeStyleWelcomeDismissed
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

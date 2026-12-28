@@ -98,6 +98,7 @@ Additional per-user UI preferences (dock layout, custom snippets, `debugInlineVa
 | `projects.ignored` | `List<string>?` | `null` | Projects excluded from linting, Problems, and test discovery/support (#344): full paths for saved workbooks or add-ins (such as FUNCRES.XLAM), or bare file/project names. |
 | `language` | `string` | `""` | Explicit display language chosen by the developer (one of the 24 supported language codes), or empty when no explicit choice has been saved yet. |
 | `language.welcomeDismissed` | `bool` | `false` | Whether the startup localization announcement dialog has been dismissed. |
+| `codeStyle.welcomeDismissed` | `bool` | `false` | Whether the startup Code Style announcement dialog has been dismissed. |
 
 ## Commands, Default Shortcuts & Locale Keys
 

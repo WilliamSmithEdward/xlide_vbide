@@ -1072,7 +1072,8 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.HiddenPaneBadges?.ToArray() ?? [],
                     settings.ExplorerFolderAutoCollapse ?? "keepOpen",
                     settings.CallStackMode ?? "current",
-                    settings.CodeStyle
+                    settings.CodeStyle,
+                    settings.CodeStyleWelcomeDismissed
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )

@@ -132,6 +132,8 @@ export interface EditorSettings {
   language: string;
   /** Whether the startup language welcome modal has been dismissed. */
   languageWelcomeDismissed: boolean;
+  /** Whether the startup Code Style welcome modal has been dismissed. */
+  codeStyleWelcomeDismissed: boolean;
   /** Host-detected Office or OS UI language tag (BCP-47, e.g. `"ja-JP"`). */
   detectedLanguage: string;
   /** True under isolated automated test harnesses unless testing the welcome modal. */
@@ -411,6 +413,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   outlineAutoExpand: true,
   language: "",
   languageWelcomeDismissed: false,
+  codeStyleWelcomeDismissed: false,
   detectedLanguage: "en-US",
   suppressLanguageWelcome: false,
   toolbarPinnedCommands: [],
@@ -616,6 +619,7 @@ export function applySettings(next: IncomingSettings): void {
       : [],
     language: normalizeConfiguredLanguage(next.language),
     languageWelcomeDismissed: next.languageWelcomeDismissed === true,
+    codeStyleWelcomeDismissed: next.codeStyleWelcomeDismissed === true,
     detectedLanguage:
       typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
         ? next.detectedLanguage.trim()

@@ -297,6 +297,7 @@ export function buildUiSnapshot(
     agent: agentDialogProbe()?.state() ?? null,
     extract: extractDialogProbe()?.state() ?? null,
     languageDialog: parts.languageDialogState(),
+    codeStyleWelcome: parts.codeStyleWelcomeState(),
     longTasks: [...longTasks],
     semanticMisfits: readSemanticMisfits(),
     census: bridge.modelCensus(),

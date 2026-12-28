@@ -25,7 +25,10 @@ internal sealed partial class AddInSession
     private static bool SuppressLanguageWelcome()
     {
 #if DEBUG
-        if (Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_LANGUAGE_WELCOME") == "1")
+        if (
+            Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_LANGUAGE_WELCOME") == "1"
+            || Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_WELCOME") == "1"
+        )
             return false;
 
         if (

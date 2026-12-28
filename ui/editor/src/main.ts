@@ -93,6 +93,8 @@ import {
 } from "./i18n.js";
 import "./i18nCatalog.js";
 import { installMonacoChromeLocalization } from "./monacoChromeI18n.js";
+import { hasOpenModal } from "./modal.js";
+import { createStartupWelcomeQueue, type StartupWelcomeStep } from "./welcomequeue.js";
 import { Lenses } from "./lenses.js";
 import {
   installMarginMenu,
@@ -1049,6 +1051,7 @@ function boot(): void {
     providers,
     openLanguagePicker: modals.openLanguagePicker,
     openCodeStyle: modals.openCodeStyle,
+    openCodeStyleWelcome: modals.openCodeStyleWelcome,
   });
 
   installMonacoKeybindingRules();
@@ -1069,11 +1072,46 @@ function boot(): void {
     settingsArrived = true;
     applyToolPaneFontSize(next);
     activeBridge.applyTheme(next.theme);
-    void loadAndApplyUiLanguage(next.language || "en");
+    const langReady = loadAndApplyUiLanguage(next.language || "en");
     if (!welcomeChecked) {
       welcomeChecked = true;
-      if (!next.languageWelcomeDismissed && !next.suppressLanguageWelcome) {
-        modals.openLanguagePicker(true);
+      if (!next.suppressLanguageWelcome) {
+        const steps: StartupWelcomeStep[] = [];
+        if (!next.languageWelcomeDismissed) {
+          steps.push({
+            id: "language",
+            open: (ctx) => {
+              modals.openLanguagePicker(true, {
+                step: ctx.step,
+                closed: (appliedLanguage) => {
+                  ctx.done({
+                    waitBeforeNext: appliedLanguage
+                      ? loadAndApplyUiLanguage(appliedLanguage)
+                      : null,
+                  });
+                },
+              });
+            },
+          });
+        }
+        if (!next.codeStyleWelcomeDismissed) {
+          steps.push({
+            id: "codeStyle",
+            open: (ctx) => {
+              modals.openCodeStyleWelcome(true, {
+                step: ctx.step,
+                closed: () => ctx.done(),
+              });
+            },
+          });
+        }
+        if (steps.length > 0) {
+          createStartupWelcomeQueue(steps, {
+            waitBeforeFirst: langReady,
+            hasBlockingModal: hasOpenModal,
+            onComplete: () => workspace.activeEditor().focus(),
+          }).start();
+        }
       }
     }
   });
