@@ -503,6 +503,16 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.problems.messageOne": "1 Message",
   "ui.vbide.problems.messageMany": "{count} Messages",
   "ui.vbide.problems.emptyNoneFound": "No problems found.",
+  "ui.vbide.problems.reanalyse": "Re-analyze open projects",
+  "ui.vbide.problems.engineStarting": "Starting analysis. Problems will appear in a moment.",
+  "ui.vbide.problems.engineRestarting": "Restarting analysis. Problems will appear in a moment.",
+  "ui.vbide.problems.engineUnavailable":
+    "The analysis engine is not running. Problems, references, and definitions are unavailable.",
+  "ui.vbide.problems.retryAnalysis": "Retry Analysis",
+  "ui.vbide.problems.projectIgnored":
+    "{project} is ignored in analysis. Problems are not reported for ignored projects.",
+  "ui.vbide.problems.allProjectsIgnored":
+    "All open projects are ignored in analysis. Problems are not reported for ignored projects.",
   "ui.vbide.problems.emptyHiddenByTextOne": "1 problem hidden by the active filter.",
   "ui.vbide.problems.emptyHiddenByTextMany": "{count} problems hidden by the active filter.",
   "ui.vbide.problems.emptyHiddenBySeverityOne": "1 problem hidden by the severity filters.",
@@ -753,6 +763,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.references.copied": "Copied",
   "ui.vbide.references.filterPlaceholder": "Filter references by module or line text...",
   "ui.vbide.references.emptyNone": "Nothing in this project uses it.",
+  "ui.vbide.references.engineUnavailable":
+    "The analysis engine is not running. References are unavailable.",
+  "ui.vbide.references.engineStarting": "Analysis is still starting. Try again in a moment.",
   "ui.vbide.references.emptyNoMatch": 'No references matching "{query}".',
   "ui.vbide.references.zoomOut": "Decrease text size",
   "ui.vbide.references.zoomIn": "Increase text size",
@@ -3199,6 +3212,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.pq.queryNotFound": "Query '{name}' was not found.",
   "ui.vbide.host.pq.queryAlreadyExists": "A query named '{name}' already exists in '{workbook}'.",
   "ui.vbide.host.pq.engineNotRunning": "The analysis engine is not running.",
+  "ui.vbide.host.analysis.engineStartFailed":
+    "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.",
   "ui.vbide.host.pq.engineNoAnswer": "The engine did not answer the Power Query analysis request.",
   "ui.vbide.host.pq.previewTimedOut": "Power Query preview timed out.",
   "ui.vbide.host.pq.previewInFlight":

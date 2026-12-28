@@ -1115,4 +1115,11 @@ assert.equal(
   localizeHostMessage("Caption: Type mismatch", t),
   'ui.vbide.host.properties.valueError:{"property":"Caption","error":"ui.vbide.host.vbe.typeMismatch"}',
 );
+assert.equal(
+  localizeHostMessage(
+    "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.",
+    t,
+  ),
+  "ui.vbide.host.analysis.engineStartFailed",
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

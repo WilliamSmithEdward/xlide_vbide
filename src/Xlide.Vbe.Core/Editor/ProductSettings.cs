@@ -765,9 +765,19 @@ public sealed record ProductSettings
         IsProjectIgnored(IgnoredProjects, projectId, displayName, projectName);
 
     /// <summary>
+    /// Whether <paramref name="name"/> is a generic host default VBA project name ("VBAProject"
+    /// in Excel/Word/PowerPoint/Visio/Publisher or "Project" in Access) that nearly every file
+    /// shares unless renamed. Matching such a name against <c>VBProject.Name</c> would silently
+    /// ignore every open workbook (#567).
+    /// </summary>
+    public static bool IsGenericDefaultProjectName(string? name) =>
+        string.Equals(name, "VBAProject", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Project", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Whether the given project matches any entry in <paramref name="ignoredProjects"/>.
     /// Entries with a path separator match the full project path/id case-insensitively; bare
-    /// entries match the file name, display name, or VBA project name case-insensitively.
+    /// entries match the file name, display name, or non-default VBA project name case-insensitively.
     /// </summary>
     public static bool IsProjectIgnored(
         IReadOnlyList<string>? ignoredProjects,
@@ -800,8 +810,9 @@ public sealed record ProductSettings
                 return true;
             }
 
-            // Bare entries (no path separator) also match file name, display name, or project name
-            // so a user can ignore "FUNCRES.XLAM" or an unsaved workbook by name.
+            // Bare entries (no path separator) also match file name, display name, or a custom
+            // VBA project name so a user can ignore "FUNCRES.XLAM", "funcres", or an unsaved
+            // workbook by name without a bare "VBAProject" entry ignoring every workbook (#567).
             if (entry.IndexOf('\\') < 0)
             {
                 if (idFileName is not null && string.Equals(entry, idFileName, StringComparison.OrdinalIgnoreCase))
@@ -818,7 +829,8 @@ public sealed record ProductSettings
                 }
 
                 if (
-                    trimmedProjectName is { Length: > 0 }
+                    !IsGenericDefaultProjectName(entry)
+                    && trimmedProjectName is { Length: > 0 }
                     && string.Equals(entry, trimmedProjectName, StringComparison.OrdinalIgnoreCase)
                 )
                 {

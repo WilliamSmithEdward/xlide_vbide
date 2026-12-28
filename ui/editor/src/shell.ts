@@ -10,6 +10,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import type { AnalysisStatus } from "./bridgeTypes.js";
 import {
   defaultBadgeTypeForPane,
   formatBadgeCount,
@@ -317,6 +318,8 @@ export class Shell {
       canTurnOffRule: (code) => handlers.canTurnOffRule(code),
       turnOffRule: (code) => handlers.turnOffRule(code),
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
+      reanalyse: () => this.hostCommand("reanalyse"),
+      unignoreProject: (project) => this.hostCommand("unignoreProject", project),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
       getProjects: () => this.explorer.snapshot(),
       setTabBadge: (count, badgeType) => this.setProblemsTabBadge(count, badgeType),
@@ -1308,6 +1311,11 @@ export class Shell {
   /** Replaces the VBA host findings, merging with live Power Query M diagnostics. */
   setFindings(findings: ShellFinding[]): void {
     this.problemsPanel.setFindings(findings);
+  }
+
+  /** Reports analysis engine lifecycle state ("starting", "ready", "restarting", "unavailable"). */
+  setAnalysisStatus(status: AnalysisStatus): void {
+    this.problemsPanel.setAnalysisStatus(status);
   }
 
   /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */

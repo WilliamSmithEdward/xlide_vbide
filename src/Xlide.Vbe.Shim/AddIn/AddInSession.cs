@@ -162,6 +162,48 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>When an unknown project last triggered a full pass, so two quick shows cost one.</summary>
     private long _lastUnknownProjectPass;
+    private string? _lastUnknownProjectId;
+
+    private void EnsureProjectKnownForSymbols(string? projectId, string? reasonModule = null)
+    {
+        if (projectId is not { Length: > 0 } || _analysis is not { } analysis)
+        {
+            return;
+        }
+
+        analysis.NoteProjectWantedForSymbols(projectId);
+
+        if (
+            analysis.EngineIsUp
+            && !analysis.KnowsProject(projectId)
+            && (!string.Equals(_lastUnknownProjectId, projectId, StringComparison.OrdinalIgnoreCase)
+                || Environment.TickCount64 - _lastUnknownProjectPass > 2000)
+        )
+        {
+            _lastUnknownProjectId = projectId;
+            _lastUnknownProjectPass = Environment.TickCount64;
+
+            if (reasonModule is { Length: > 0 })
+            {
+                Log.Info($"analysis: {reasonModule}'s project is new, analysing everything");
+            }
+
+            analysis.Reanalyse();
+        }
+    }
+
+    private void PublishAnalysisStatus(AnalysisEngineState? explicitState = null)
+    {
+        var state = explicitState ?? _analysis?.EngineState ?? AnalysisEngineState.Unavailable;
+        var token = state switch
+        {
+            AnalysisEngineState.Starting => "starting",
+            AnalysisEngineState.Ready => "ready",
+            AnalysisEngineState.Restarting => "restarting",
+            _ => "unavailable"
+        };
+        _editorSurface?.ShowAnalysisStatus(token);
+    }
 
     /// <summary>The developer's settings, loaded once per session and written on every change.</summary>
     private ProductSettings _settings = ProductSettings.Default;
@@ -274,7 +316,11 @@ internal sealed partial class AddInSession : IDisposable
         var projectName = project.GetString("Name");
         var effectiveDisplay = string.IsNullOrWhiteSpace(display) ? ownDisplay : display;
         var savedPath = ProjectReader.SavedPathOf(project);
-        var entry = savedPath is { Length: > 0 } ? savedPath : effectiveDisplay;
+        // Never persist a bare generic default VBA project name ("VBAProject" / "Project") for
+        // an unsaved workbook; fall back to its session identity so other workbooks are unaffected (#567).
+        var entry = savedPath is { Length: > 0 }
+            ? savedPath
+            : ProductSettings.IsGenericDefaultProjectName(effectiveDisplay) ? identity : effectiveDisplay;
 
         var current = _settings.IgnoredProjects is { Count: > 0 } list ? new List<string>(list) : [];
 
@@ -283,6 +329,11 @@ internal sealed partial class AddInSession : IDisposable
             if (!ProductSettings.IsProjectIgnored(current, identity, effectiveDisplay, projectName))
             {
                 current.Add(entry);
+            }
+
+            if (!string.Equals(_shownProject, identity, StringComparison.OrdinalIgnoreCase))
+            {
+                _analysis?.ForgetSymbolWantedProject(identity);
             }
         }
 
@@ -1090,11 +1141,21 @@ internal sealed partial class AddInSession : IDisposable
             // before the engine answers anything (lesson 64), and an editor that looks finished
             // and returns no completions reads as broken. Only when it is genuinely not up yet:
             // a reload of the page mid-session finds the engine already running and says nothing.
-            if (_analysis is { EngineIsUp: false })
+            PublishAnalysisStatus();
+
+            if (_analysis is { EngineState: AnalysisEngineState.Starting or AnalysisEngineState.Restarting })
             {
                 _editorSurface?.Hold(
                     "Starting analysis. Problems, completions and hover will " + "arrive in a moment."
                 );
+            }
+
+            else if (_analysis is { EngineIsUp: true, HasCompletedPass: false })
+            {
+                // If VBE initialized before the editor surface existed (for example with another
+                // startup add-in), generation 1 abandoned before it could marshal onto the host
+                // thread; trigger the initial pass now that the surface is ready (#567).
+                _analysis.Reanalyse();
             }
 
             InstallConsoleRing();
@@ -1443,6 +1504,16 @@ internal sealed partial class AddInSession : IDisposable
                 () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(projectId))
             );
 
+            _analysis.EngineStateChanged = state => _editorSurface?.RunOnHostThread(() =>
+            {
+                PublishAnalysisStatus(state);
+
+                if (state == AnalysisEngineState.Ready)
+                {
+                    _editorSurface?.NotifyAnalysisMoved();
+                }
+            });
+
             // The engine dying is not a crash: it is a separate process, and the service starts
             // it again a few times (#257). Said either way, because everything else keeps
             // working - the Problems panel reads "0 Errors" whether analysis is running or not.
@@ -1451,6 +1522,14 @@ internal sealed partial class AddInSession : IDisposable
                     "Analysis stopped and is starting again. The problems listed will catch up " + "in a moment."
                 )
             );
+
+            // And when initial startup fails (antivirus block, missing binary, or cold-start timeout),
+            // clear the "Starting analysis..." hold and inform the user (#567).
+            _analysis.EngineStartFailed = () => _editorSurface?.RunOnHostThread(() =>
+            {
+                _editorSurface?.Hold(string.Empty);
+                _editorSurface?.Notify("The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.");
+            });
 
             // And when the restarts are spent, which is the end of analysis for this session.
             _analysis.EngineStopped = () => _editorSurface?.RunOnHostThread(
@@ -1524,10 +1603,10 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface?.RunOnHostThread(() =>
                 {
                     _findings = findings;
-                    var sentMarkers = PublishMarkersToSurface();
+                    PublishMarkersToSurface();
                     PublishFindingsToSurface();
 
-                    if (!sentMarkers && seedEdition != _lastPublishedSeedEdition)
+                    if (seedEdition != _lastPublishedSeedEdition)
                     {
                         _editorSurface?.NotifyAnalysisMoved();
                     }

@@ -1299,6 +1299,8 @@ internal sealed partial class AddInSession
         }
 
         var namedProjectId = namedModule is null ? null : ProjectIdFromDisplay(namedProject);
+        EnsureProjectKnownForSymbols(namedModule is null ? _shownProject : namedProjectId);
+
         var workbook = namedModule is not null && !string.IsNullOrEmpty(namedProject)
             ? namedProject
             : DisplayFromProjectId(_shownProject);
@@ -1342,6 +1344,7 @@ internal sealed partial class AddInSession
         }
 
         var projectId = ProjectIdFromDisplay(projectDisplay);
+        EnsureProjectKnownForSymbols(projectId);
 
         _ = Task.Run(async () =>
         {

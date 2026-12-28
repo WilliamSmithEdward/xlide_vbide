@@ -54,6 +54,8 @@ export interface HostMarker extends HostRange {
   tag?: string;
 }
 
+export type AnalysisStatus = "starting" | "ready" | "restarting" | "unavailable";
+
 export type HostMessage =
   | {
       type: "openDocument";
@@ -93,6 +95,7 @@ export type HostMessage =
       revision?: number;
     }
   | { type: "setFindings"; findings: ShellFinding[] }
+  | { type: "setAnalysisStatus"; status: AnalysisStatus; detail?: string }
   | { type: "setProjects"; projects: ExplorerProject[]; host?: string }
   | { type: "setDiagnostics"; moduleName: string; project?: string | null; markers: HostMarker[] }
   | { type: "analysisMoved" }

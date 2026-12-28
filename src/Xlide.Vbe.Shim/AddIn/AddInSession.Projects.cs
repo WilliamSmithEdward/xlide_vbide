@@ -39,6 +39,14 @@ internal sealed partial class AddInSession
             return;
         }
 
+        if (string.Equals(name, "reanalyse", StringComparison.Ordinal))
+        {
+            ResyncFromModule();
+            PublishProjects();
+            _analysis?.ForceReanalyse();
+            return;
+        }
+
         if (string.Equals(name, "switchToNativeVbe", StringComparison.Ordinal))
         {
             EnterNativeVbeMode();
@@ -496,6 +504,7 @@ internal sealed partial class AddInSession
         if (_analysis is not null)
         {
             _analysis.PreferredProject = owner;
+            _analysis.NoteProjectWantedForSymbols(owner);
         }
 
         // THE TESTS PANE SPEAKS FOR THE FILE THE DEVELOPER IS IN, so it has to hear when that
@@ -528,17 +537,7 @@ internal sealed partial class AddInSession
         // which is how an externally added workbook stayed unanalysed forever. Gated, because
         // a new workbook shows two panes in quick succession and the first pass has not had
         // time to make the project known before the second show asks.
-        if (
-            owner is not null
-                && _analysis is { } analysisService
-                && !analysisService.KnowsProject(owner)
-                && Environment.TickCount64 - _lastUnknownProjectPass > 2000
-        )
-        {
-            _lastUnknownProjectPass = Environment.TickCount64;
-            Log.Info($"analysis: {component}'s project is new, analysing everything");
-            analysisService.Reanalyse();
-        }
+        EnsureProjectKnownForSymbols(owner, component);
 
         // Opening a module also selects it, the way the editor's own tree behaves.
         _propertiesTarget = component;

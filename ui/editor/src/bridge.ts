@@ -20,6 +20,7 @@ import {
 import type { CommandRef } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 export type {
+  AnalysisStatus,
   BootTimings,
   ClientMessage,
   FormMarkupApplied,
@@ -71,6 +72,7 @@ export type {
 export { demoTransport } from "./bridgeDemo.js";
 export { MARKER_OWNER, webView2Transport } from "./bridgeHelpers.js";
 import type {
+  AnalysisStatus,
   BootTimings,
   FormMarkupApplied,
   FormMarkupDraft,
@@ -227,6 +229,7 @@ export class EditorBridge {
   private testRows: readonly TestRow[] = [];
 
   private engineReadyNotified = false;
+  private analysisStatusState: AnalysisStatus = "ready";
 
   /** Whether the host has been told a theme yet: the first one goes whether or not it moved. */
   private themeReported = false;
@@ -325,6 +328,14 @@ export class EditorBridge {
       setHostActive: (active, revision) => {
         this.hostActive = active;
         this.modulesRevision = revision;
+      },
+      setAnalysisStatus: (status) => {
+        const previous = this.analysisStatusState;
+        this.analysisStatusState = status;
+        this.shell?.setAnalysisStatus(status);
+        if (status === "ready" && previous !== "ready") {
+          this.lang.onAnalysisMoved();
+        }
       },
       setDiagnostics: (moduleName, project, markers) =>
         this.docSync.setDiagnostics(moduleName, project, markers),
@@ -1153,6 +1164,11 @@ export class EditorBridge {
       hostActive: this.hostActive ? { ...this.hostActive } : null,
       stoppedRows: this.debug.stoppedRowCount(),
     };
+  }
+
+  /** Current lifecycle status of the background analysis engine (#567). */
+  analysisStatus(): AnalysisStatus {
+    return this.analysisStatusState;
   }
 
   /** The host-active document's model, which is what engine answers are computed against. */

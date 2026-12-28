@@ -75,6 +75,8 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Workbook project was not found.": "ui.vbide.host.pq.projectNotFound",
   "This version of Excel does not expose Workbook.Queries.": "ui.vbide.host.pq.noWorkbookQueries",
   "The analysis engine is not running.": "ui.vbide.host.pq.engineNotRunning",
+  "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.":
+    "ui.vbide.host.analysis.engineStartFailed",
   "The engine did not answer the Power Query analysis request.": "ui.vbide.host.pq.engineNoAnswer",
   "Power Query preview timed out.": "ui.vbide.host.pq.previewTimedOut",
   "Another Power Query refresh, load, or live preview is already running; wait for it to finish and try again.":

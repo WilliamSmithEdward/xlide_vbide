@@ -580,6 +580,19 @@ public sealed record SetFindingsMessage(
 );
 
 /// <summary>
+/// Current lifecycle status of the background analysis engine ("starting", "ready", "restarting",
+/// or "unavailable"), so Problems, References, and navigation never masquerade an offline engine
+/// as clean code (#567).
+/// </summary>
+public sealed record SetAnalysisStatusMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("detail"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Detail = null
+);
+
+/// <summary>
 /// One component in a project, with the kind the editor reports for it, and the folder its
 /// <c>'@Folder("Parent.Child")</c> annotation names - null for a module that carries none, which
 /// the folder view draws at the workbook's root.
@@ -1471,6 +1484,7 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SearchResultMessage))]
 [JsonSerializable(typeof(SurfaceSearchMatch))]
 [JsonSerializable(typeof(SetFindingsMessage))]
+[JsonSerializable(typeof(SetAnalysisStatusMessage))]
 [JsonSerializable(typeof(SetProjectsMessage))]
 [JsonSerializable(typeof(SetTestsMessage))]
 [JsonSerializable(typeof(SyncDocumentMessage))]

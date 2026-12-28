@@ -22,6 +22,7 @@ import { updateVbaLanguageFacts } from "../vba.js";
 import type { Workspace } from "../workspace.js";
 import { pageSeverity, RequestTable } from "../bridgeHelpers.js";
 import type {
+  AnalysisStatus,
   FormMarkupApplied,
   FormMarkupDraft,
   FormMarkupKind,
@@ -149,6 +150,7 @@ export interface HostMessageContext {
   runEditorCommand(id: string): void;
   runCommand(command: CommandRef): void;
   setHostActive(active: DocumentId | null, revision: number | null): void;
+  setAnalysisStatus(status: AnalysisStatus): void;
   setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): boolean;
   invalidateDocCaches(docKey: string): void;
   scheduleSemanticsMoved(): void;
@@ -290,6 +292,9 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       workspace?.setFindings(mapped);
       return;
     }
+    case "setAnalysisStatus":
+      ctx.setAnalysisStatus(message.status);
+      return;
     case "setProjects":
       shell?.setProjects(message.projects, message.host);
       return;

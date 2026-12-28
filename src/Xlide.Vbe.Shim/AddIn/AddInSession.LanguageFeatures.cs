@@ -461,10 +461,14 @@ internal sealed partial class AddInSession
                 ForgetBreakpoints();
             }
 
-            // A menu item can start a run, and it can open or close native windows the surface
-            // must make room for. Both are watched for rather than assumed.
+            // A menu item can start a run, open or close native windows, or mutate VBA code
+            // through an external add-in (such as Rubberduck Refresh/Refactor). Refresh the
+            // open modules, project tree, and analysis after executing it (#567).
             WatchDebugState();
             RefreshSurfacePlacement();
+            ResyncFromModule();
+            PublishProjects();
+            _analysis?.Reanalyse();
         }
 
         catch (Exception ex)

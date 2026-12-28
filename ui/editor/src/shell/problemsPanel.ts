@@ -5,6 +5,7 @@ import {
   type ProblemBadgeSummary,
   type ProblemBadgeType,
 } from "../badges.js";
+import type { AnalysisStatus } from "../bridgeTypes.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
 import {
@@ -56,6 +57,8 @@ export interface ProblemsPanelHandlers {
   canTurnOffRule(code: string): boolean;
   turnOffRule(code: string): void;
   openAnalysisRules(focusCode?: string): void;
+  reanalyse(): void;
+  unignoreProject(project: string): void;
   focusEditor?: () => void;
   getProjects(): ExplorerProject[];
   setTabBadge(count: number, badgeType: ProblemBadgeType): void;
@@ -87,6 +90,8 @@ export class ProblemsPanel {
   private findings: ShellFinding[] = [];
   private findingsRevision = 0;
   private projectsRevision = 0;
+  private analysisStatus: AnalysisStatus = "ready";
+  private readonly refreshButton: HTMLButtonElement;
   private cachedScopesKey: string | null = null;
   /** What the panel was last built from, so an identical publish does not rebuild it. */
   private lastPanelKey: string | null = null;
@@ -167,7 +172,18 @@ export class ProblemsPanel {
         }
       }
     });
-    this.filtersElement.append(problemsFilter, this.scope.element);
+    const refreshBtn = document.createElement("button");
+    refreshBtn.id = "problems-refresh";
+    refreshBtn.type = "button";
+    refreshBtn.dataset.sf = sf("xl-icon-btn");
+    refreshBtn.title = uiT("ui.vbide.problems.reanalyse");
+    refreshBtn.setAttribute("aria-label", uiT("ui.vbide.problems.reanalyse"));
+    refreshBtn.innerHTML = '<span class="codicon codicon-refresh" aria-hidden="true"></span>';
+    refreshBtn.addEventListener("click", () => {
+      this.handlers.reanalyse();
+    });
+    this.refreshButton = refreshBtn;
+    this.filtersElement.append(problemsFilter, this.scope.element, refreshBtn);
 
     this.listElement.addEventListener("click", (event) => {
       const row = (event.target as HTMLElement).closest("[data-line]") as HTMLElement | null;
@@ -414,6 +430,15 @@ export class ProblemsPanel {
     this.applyMergedFindings();
   }
 
+  /** Updates engine availability status so Problems never mistakes an offline engine for clean code (#567). */
+  setAnalysisStatus(status: AnalysisStatus): void {
+    if (this.analysisStatus === status) {
+      return;
+    }
+    this.analysisStatus = status;
+    this.render();
+  }
+
   refreshLocalization(): void {
     const problemsFilter =
       this.filtersElement.querySelector<HTMLInputElement>("#problems-text-filter");
@@ -421,6 +446,8 @@ export class ProblemsPanel {
       problemsFilter.placeholder = uiT("ui.vbide.problems.textFilterPlaceholder");
       problemsFilter.setAttribute("aria-label", uiT("ui.vbide.problems.textFilterAria"));
     }
+    this.refreshButton.title = uiT("ui.vbide.problems.reanalyse");
+    this.refreshButton.setAttribute("aria-label", uiT("ui.vbide.problems.reanalyse"));
     this.cachedScopesKey = null;
     this.lastPanelKey = null;
     this.render();
@@ -539,6 +566,9 @@ export class ProblemsPanel {
     const key = JSON.stringify([
       lang,
       this.findingsRevision,
+      this.projectsRevision,
+      this.analysisStatus,
+      this.activeModuleProject ?? "",
       this.severityFilters,
       this.filterText,
       this.scope.stateKey(),
@@ -814,10 +844,83 @@ export class ProblemsPanel {
       });
     }
 
-    // Unscoped and nothing in scope means nothing anywhere: the analyzer has read every module
-    // of every open project and found nothing to say.
+    if (this.findings.length === 0) {
+      if (this.analysisStatus === "starting" || this.analysisStatus === "restarting") {
+        return createPanelEmpty(
+          uiT(
+            this.analysisStatus === "restarting"
+              ? "ui.vbide.problems.engineRestarting"
+              : "ui.vbide.problems.engineStarting",
+          ),
+        );
+      }
+      if (this.analysisStatus === "unavailable") {
+        return createPanelEmpty(uiT("ui.vbide.problems.engineUnavailable"), {
+          label: uiT("ui.vbide.problems.retryAnalysis"),
+          onClick: () => this.handlers.reanalyse(),
+        });
+      }
+    }
+
+    const projects = this.handlers.getProjects();
+    const ignoredProjectByName = (name: string | null | undefined): ExplorerProject | undefined => {
+      if (!name) {
+        return undefined;
+      }
+      const lower = name.toLowerCase();
+      return projects.find((project) => project.ignored === true && project.name.toLowerCase() === lower);
+    };
+
+    // Unscoped and nothing in scope: check whether every open unlocked project (or the active
+    // project when nothing else has findings) is ignored before claiming the workspace is clean (#567).
     if (this.scope.showsEverything()) {
+      const unlocked = projects.filter((project) => !project.locked);
+      if (unlocked.length > 0 && unlocked.every((project) => project.ignored === true)) {
+        const activeIgnored = ignoredProjectByName(this.activeModuleProject);
+        if (unlocked.length === 1) {
+          const sole = unlocked[0]!;
+          return createPanelEmpty(
+            uiT("ui.vbide.problems.projectIgnored", { project: sole.name }),
+            {
+              label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+              onClick: () => this.handlers.unignoreProject(sole.name),
+            },
+          );
+        }
+        return createPanelEmpty(
+          uiT("ui.vbide.problems.allProjectsIgnored"),
+          activeIgnored
+            ? {
+                label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+                onClick: () => this.handlers.unignoreProject(activeIgnored.name),
+              }
+            : undefined,
+        );
+      }
+
+      const activeIgnored = ignoredProjectByName(this.activeModuleProject);
+      if (activeIgnored && this.findings.length === 0) {
+        return createPanelEmpty(
+          uiT("ui.vbide.problems.projectIgnored", { project: activeIgnored.name }),
+          {
+            label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+            onClick: () => this.handlers.unignoreProject(activeIgnored.name),
+          },
+        );
+      }
+
       return createPanelEmpty(uiT("ui.vbide.problems.emptyNoneFound"));
+    }
+
+    const scopedIgnored = ignoredProjectByName(this.scope.scopeFile());
+    if (scopedIgnored) {
+      return createPanelEmpty(
+        uiT("ui.vbide.problems.projectIgnored", { project: scopedIgnored.name }),
+        {
+          label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+          onClick: () => this.handlers.unignoreProject(scopedIgnored.name),
+        },
+      );
     }
 
     const where = this.scope.scopeName();

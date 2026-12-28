@@ -982,6 +982,19 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>
+    /// Reports the analysis engine's current lifecycle state ("starting", "ready", "restarting",
+    /// or "unavailable") so Problems and References reflect engine availability honestly (#567).
+    /// </summary>
+    public void ShowAnalysisStatus(string status, string? detail = null) =>
+        SendIfChanged(
+            "setAnalysisStatus",
+            JsonSerializer.Serialize(
+                new SetAnalysisStatusMessage("setAnalysisStatus", status, detail),
+                EditorMessageContext.Default.SetAnalysisStatusMessage
+            )
+        );
+
+    /// <summary>
     /// The settings as last sent to the page, which is the closest thing this side has to the
     /// file's contents. A change message that omits a field means "leave that one alone", and
     /// without somewhere to leave it alone TO, the only available answer was the shipped default -
