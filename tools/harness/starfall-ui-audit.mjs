@@ -668,12 +668,35 @@ const DRIVE = `(async () => {
     const ruleCards = [...csCard.querySelectorAll('.cs-rule-card')];
     const slideSelect = document.getElementById('codestyle-slide-select');
     const slideNext = document.getElementById('codestyle-slide-next');
+    const hasResizeHandle = !!document.getElementById('codestyle-resize-handle');
     const initialSlide = slideSelect ? slideSelect.value : null;
     if (slideNext) {
       slideNext.click();
       await sleep(50);
     }
     const nextSlide = slideSelect ? slideSelect.value : null;
+    // Clicking a rule label pops straight to that rule's slide without toggling its checkbox.
+    const alignCard = csCard.querySelector('.cs-rule-card[data-rule-code="align-declarations"]');
+    const alignCbBefore = alignCard?.querySelector('input[type="checkbox"]')?.checked ?? null;
+    alignCard?.querySelector('.cs-rule-select-btn')?.click();
+    await sleep(50);
+    const alignCbAfter = alignCard?.querySelector('input[type="checkbox"]')?.checked ?? null;
+    const alignSlideSelected =
+      slideSelect && slideSelect.options[slideSelect.selectedIndex]?.textContent?.includes('Align');
+    const hasFocusLabel = !!csCard.querySelector('.cs-focus-label');
+    const hasFocusPills = csCard.querySelectorAll('.cs-focus-chip').length >= 1;
+    const hasPreviewCue = !!csCard.querySelector('.cs-preview-cue');
+    // Verify every visible <select> stays flex/inline-flex (never colliding with Starfall 'inline' utility).
+    const badSelectDisplays = [];
+    if (CSS.supports('appearance', 'base-select')) {
+      for (const sel of [...document.querySelectorAll('select')]) {
+        if (sel.getClientRects().length === 0) continue;
+        const d = getComputedStyle(sel).display;
+        if (d !== 'inline-flex' && d !== 'flex') {
+          badSelectDisplays.push({ id: sel.id || null, cls: sel.className, display: d });
+        }
+      }
+    }
     const authorBtn = presetBtns.find((b) => b.dataset.preset === 'author');
     if (authorBtn) {
       authorBtn.click();
@@ -729,14 +752,21 @@ const DRIVE = `(async () => {
       }
     }
     check(
-      'Code Style modal opens from Settings, exposes 3 presets + master toggle + custom presets + 24 rules + slideshow (#570)',
+      'Code Style modal is resizable, selects render flex, clicking rule labels pops to slide, and controls pass (#570)',
       !!titleRect
         && Math.round(titleRect.left - cardRect.left) >= 12
         && cardRect.left >= 0
         && cardRect.right <= window.innerWidth + 1
+        && hasResizeHandle
         && JSON.stringify(presetIds) === JSON.stringify(['default', 'author', 'minimal'])
         && ruleCards.length === 24
         && initialSlide !== nextSlide
+        && alignCbBefore === alignCbAfter
+        && alignSlideSelected
+        && hasFocusLabel
+        && hasFocusPills
+        && hasPreviewCue
+        && badSelectDisplays.length === 0
         && pausedVisible
         && diffAuthor !== diffPaused
         && hasCustomPill
@@ -748,8 +778,15 @@ const DRIVE = `(async () => {
       JSON.stringify({
         presetIds,
         rules: ruleCards.length,
+        hasResizeHandle,
         initialSlide,
         nextSlide,
+        alignCbUnchanged: alignCbBefore === alignCbAfter,
+        alignSlideSelected,
+        hasFocusLabel,
+        hasFocusPills,
+        hasPreviewCue,
+        badSelectDisplays,
         pausedVisible,
         diffChanged: diffAuthor !== diffPaused,
         hasCustomPill,

@@ -50,7 +50,7 @@ export {
   type LineCommitPatch,
   type Violation,
 } from "./engine.js";
-export { CODE_STYLE_SLIDES, type CodeStyleSlide } from "./examples.js";
+export { CODE_STYLE_SLIDES, slideIndexForRule, type CodeStyleSlide } from "./examples.js";
 export {
   builtinNames,
   ensureCodeStyleNamesLoaded,

@@ -64,6 +64,53 @@ check("doc comments ('''@) and non-comment code lines do not emit comment direct
   assert.deepEqual(computeDirectiveCompletions("Sub Foo()", 10), []);
 });
 
+check("typing '@ suggests all 5 @prettyvba-ignore* directives and rule names after directive", () => {
+  const line = "'@";
+  const items = computeDirectiveCompletions(line, line.length + 1);
+  for (const expected of [
+    "@prettyvba-ignore",
+    "@prettyvba-ignore-next-line",
+    "@prettyvba-ignore-start",
+    "@prettyvba-ignore-end",
+    "@prettyvba-ignore-file",
+  ]) {
+    assert.ok(items.some((i) => i.label === expected), `expected ${expected}`);
+  }
+
+  // Rule codes after colon or space, deduplicating used rules and hiding 'all' after a rule
+  const afterColon = "'@prettyvba-ignore: ";
+  const ruleItems = computeDirectiveCompletions(afterColon, afterColon.length + 1);
+  assert.ok(ruleItems.some((i) => i.label === "all" && i.kind === "enumMember"));
+  assert.ok(ruleItems.some((i) => i.label === "spacing" && i.kind === "enumMember"));
+  assert.ok(ruleItems.some((i) => i.label === "align-declarations"));
+  assert.ok(!ruleItems.some((i) => i.label === "suppression-directive"));
+
+  const afterOne = "'@prettyvba-ignore-next-line: spacing, ";
+  const nextRuleItems = computeDirectiveCompletions(afterOne, afterOne.length + 1);
+  assert.ok(!nextRuleItems.some((i) => i.label === "spacing"), "already-listed rule excluded");
+  assert.ok(!nextRuleItems.some((i) => i.label === "all"), "'all' excluded after a specific rule");
+  assert.ok(nextRuleItems.some((i) => i.label === "indent"));
+
+  // Stops offering rules after '--' reason marker
+  const afterReason = "'@prettyvba-ignore: spacing -- ";
+  assert.deepEqual(computeDirectiveCompletions(afterReason, afterReason.length + 1), []);
+
+  // Trailing inline comment on a code line supports @prettyvba-ignore and rule codes
+  const trailingDir = "x = 1 '@p";
+  const trailingItems = computeDirectiveCompletions(trailingDir, trailingDir.length + 1);
+  assert.equal(trailingItems.length, 1);
+  assert.equal(trailingItems[0].label, "@prettyvba-ignore");
+  assert.equal(trailingItems[0].startColumn, 8);
+
+  const trailingRule = "x = 1 '@prettyvba-ignore: sp";
+  const trailingRuleItems = computeDirectiveCompletions(trailingRule, trailingRule.length + 1);
+  assert.ok(trailingRuleItems.some((i) => i.label === "spacing"));
+
+  // Quotes inside a string literal do not trigger trailing comment completion
+  const inString = 's = "\'@prettyvba-ignore: ';
+  assert.deepEqual(computeDirectiveCompletions(inString, inString.length + 1), []);
+});
+
 check("@Ignore inspection names and @xlide-test metadata completions continue working", () => {
   const ignoreLine = "'@Ignore ";
   const ignores = computeDirectiveCompletions(ignoreLine, ignoreLine.length + 1);

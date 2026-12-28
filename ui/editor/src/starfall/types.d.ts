@@ -56,7 +56,7 @@ export interface SfVariantMap {
   readonly 'xl-scm-split': never;
   readonly 'xl-search-widget': never;
   readonly 'xl-section-head': 'band';
-  readonly 'xl-select': 'compact' | 'inline';
+  readonly 'xl-select': 'compact' | 'dense';
   readonly 'xl-settings-card': 'resizable' | 'tool';
   readonly 'xl-splitter': 'horizontal' | 'thin' | 'thin+horizontal' | 'thin+vertical' | 'vertical';
   readonly 'xl-statusbar': never;

@@ -11,6 +11,7 @@ export type PreferenceKey =
   | "workbookHealthDialog"
   | "moduleTemplateDialog"
   | "refMapDialog"
+  | "codeStyleDialog"
   | "hotkeyPins"
   | "debugInlineValues"
   | "builtinSnippets"
@@ -29,6 +30,7 @@ const legacyKeys: Record<PreferenceKey, string> = {
   workbookHealthDialog: "xlide.workbookHealthDialog.layout",
   moduleTemplateDialog: "xlide.moduleTemplateDialog.layout",
   refMapDialog: "xlide.refMapDialog.layout",
+  codeStyleDialog: "xlide.codeStyleDialog.layout",
   hotkeyPins: "xlide.hotkeyPins.v1",
   debugInlineValues: "xlide.debugInlineValues.v1",
   builtinSnippets: "xlide.builtinSnippets.v1",

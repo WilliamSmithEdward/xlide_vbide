@@ -574,9 +574,9 @@
     font-size: var(--ui-font-size, 12px);
   }
 
-  @variant inline {
+  @variant dense {
     height: 24px;
-    padding: 0 6px;
+    padding: 0 8px;
   }
 }
 

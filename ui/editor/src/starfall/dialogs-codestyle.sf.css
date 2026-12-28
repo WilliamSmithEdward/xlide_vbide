@@ -1,14 +1,21 @@
 // XLIDE Code Style Modal (#570)
 // Interactive pyPrettyVBA rule configurator, selective auto-styling controls,
-// and live VBA slideshow diff preview.
+// and focused single-view live VBA preview (one slide per setting).
+
+@macro cs-clickable-label-hover-rules() {
+  color: $color.accent;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: $color.accent | alpha(60%);
+}
 
 @template xl-codestyle-card extends xl-modal-card {
   @block layout {
     @parent;
-    width: min(1140px, calc(100vw - 28px));
+    width: min(1160px, calc(100vw - 28px));
     height: min(86vh, 800px);
     max-width: calc(100vw - 24px);
-    max-height: min(92vh, 860px);
+    max-height: calc(100vh - 24px);
     display: flex;
     flex-direction: column;
     padding: 0;
@@ -126,7 +133,7 @@
     & .cs-paused-banner {
       @include xl-flex-row(10px);
       justify-content: space-between;
-      padding: 7px 12px;
+      padding: 7px 14px;
       border-bottom: 1px solid $color.border-subtle;
       border-inline-start: 3px solid $color.warning;
       background: $color.warning | alpha(12%);
@@ -152,12 +159,12 @@
       margin: 0;
       color: $color.muted;
       font-size: 12px;
-      line-height: 1.4;
+      line-height: 1.45;
     }
 
     & .cs-subtabs {
       @include xl-flex-row(4px);
-      padding: 8px 12px 0;
+      padding: 6px 14px 0;
       border-bottom: 1px solid $color.border;
       flex: 0 0 auto;
     }
@@ -198,8 +205,8 @@
     & .cs-rules-toolbar {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 8px 12px;
+      gap: 7px;
+      padding: 10px 14px 8px;
       border-bottom: 1px solid $color.border-subtle;
       flex: 0 0 auto;
     }
@@ -216,13 +223,14 @@
 
     & .cs-cat-pills {
       @include xl-wrap-row-rules();
+      gap: 3px;
     }
 
     & .cs-cat-pill {
       @include xl-pill-tab-rules();
-      padding: 2px 8px;
+      padding: 2px 7px;
       font-size: 11px;
-      max-width: 130px;
+      max-width: 120px;
 
       &:hover {
         @include xl-control-hover-rules();
@@ -236,10 +244,10 @@
     & .cs-rules-list,
     & .cs-global-scroll {
       @include xl-scroll-list-rules();
-      padding: 8px 12px 12px;
+      padding: 10px 14px 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
 
       &.paused .cs-rule-title {
         color: $color.muted;
@@ -250,22 +258,27 @@
       flex: 0 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 8px 10px;
+      gap: 7px;
+      padding: 10px 12px;
       border: 1px solid $color.border-subtle;
       border-radius: $radius.md;
       background: $color.surface;
 
       &.enabled {
-        border-color: $color.accent | alpha(38%);
+        border-color: $color.accent | alpha(32%);
       }
 
       &.highlighted {
-        border-color: $color.accent;
+        border-color: $color.accent | alpha(75%);
+        background: $color.accent | alpha(5%);
         box-shadow: inset 2px 0 0 $color.accent;
 
         @rtl {
           box-shadow: inset -2px 0 0 $color.accent;
+        }
+
+        & .cs-preview-cue {
+          color: $color.accent;
         }
       }
     }
@@ -278,7 +291,6 @@
 
     & .cs-rule-toggle-label {
       @include xl-flex-row-fill(8px);
-      cursor: pointer;
     }
 
     & .cs-rule-checkbox {
@@ -288,6 +300,42 @@
       margin: 0;
       accent-color: $color.accent;
       cursor: pointer;
+    }
+
+    & .cs-rule-select-btn {
+      @include xl-flex-row-fill(6px);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: $color.fg;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+
+      &:hover {
+        & .cs-rule-title {
+          @include cs-clickable-label-hover-rules();
+        }
+
+        & .cs-preview-cue {
+          color: $color.accent;
+        }
+      }
+
+      &:focus-visible {
+        @include xl-focus-ring-rules();
+        border-radius: $radius.xs;
+      }
+    }
+
+    & .cs-preview-cue {
+      @include xl-small-badge-meta-rules();
+      line-height: 1;
+      transition: color 120ms ease;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
     }
 
     & .cs-rule-title {
@@ -347,19 +395,20 @@
       margin: 0;
       color: $color.muted;
       font-size: 11px;
-      line-height: 1.4;
+      line-height: 1.42;
+      cursor: pointer;
     }
 
     & .cs-rule-options {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding-top: 6px;
+      gap: 8px;
+      padding-top: 8px;
       border-top: 1px solid $color.border-subtle;
     }
 
     & .cs-opt-row {
-      @include xl-flex-row(8px);
+      @include xl-flex-row(10px);
       justify-content: space-between;
       min-width: 0;
     }
@@ -367,17 +416,23 @@
     & .cs-opt-label {
       @include xl-trunc-label-rules();
       color: $color.fg | alpha(88%);
+      cursor: pointer;
+
+      &:hover {
+        color: $color.accent;
+      }
     }
 
     & .cs-opt-select {
-      flex: 0 0 156px;
-      width: 156px;
+      flex: 0 0 164px;
+      width: 164px;
       max-width: 55%;
     }
 
     & .cs-opt-text {
-      flex: 1 1 160px;
-      max-width: 220px;
+      flex: 0 1 164px;
+      width: 164px;
+      max-width: 55%;
     }
 
     & .cs-opt-chips {
@@ -409,7 +464,7 @@
       flex: 0 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       padding: 10px 12px;
       border: 1px solid $color.border-subtle;
       border-radius: $radius.md;
@@ -420,11 +475,50 @@
       @include xl-flex-row(12px);
       justify-content: space-between;
       min-width: 0;
+      padding: 2px 4px;
+      border-radius: $radius.sm;
+
+      &.previewed {
+        background: $color.accent | alpha(7%);
+
+        & .cs-preview-cue {
+          color: $color.accent;
+        }
+      }
     }
 
     & .cs-global-text {
       @include xl-flex-col-fill-rules;
       gap: 2px;
+    }
+
+    & .cs-global-label-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: $color.fg;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+
+      &:hover {
+        & .cs-global-label {
+          @include cs-clickable-label-hover-rules();
+        }
+
+        & .cs-preview-cue {
+          color: $color.accent;
+        }
+      }
+
+      &:focus-visible {
+        @include xl-focus-ring-rules();
+        border-radius: $radius.xs;
+      }
     }
 
     & .cs-global-label {
@@ -437,13 +531,14 @@
     & .cs-global-desc {
       color: $color.muted;
       font-size: 11px;
-      line-height: 1.38;
+      line-height: 1.4;
+      cursor: pointer;
     }
 
     & .cs-commit-header {
       @include xl-flex-row(8px);
       justify-content: space-between;
-      padding-top: 4px;
+      padding-top: 6px;
       border-top: 1px solid $color.border-subtle;
     }
 
@@ -453,60 +548,46 @@
 
     & .cs-slide-bar {
       @include xl-flex-row(6px);
-      padding: 8px 12px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
       border-bottom: 1px solid $color.border-subtle;
       flex: 0 0 auto;
     }
 
     & .cs-slide-select {
-      flex: 1 1 auto;
+      flex: 1 1 200px;
       min-width: 0;
-    }
-
-    & .cs-slide-dots {
-      @include xl-inline-row(4px);
-      padding-inline-start: 4px;
-    }
-
-    & .cs-slide-dot {
-      width: 8px;
-      height: 8px;
-      padding: 0;
-      border: 1px solid $color.muted | alpha(55%);
-      border-radius: $radius.pill;
-      background: transparent;
-      cursor: pointer;
-
-      &:hover {
-        border-color: $color.accent;
-      }
-
-      &.active {
-        background: $color.accent;
-        border-color: $color.accent;
-      }
     }
 
     & .cs-slide-meta {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      padding: 8px 12px;
+      padding: 9px 14px;
       border-bottom: 1px solid $color.border-subtle;
-      background: $color.surface | alpha(65%);
+      background: $color.surface | alpha(55%);
       flex: 0 0 auto;
     }
 
     & .cs-focus-rules {
       @include xl-wrap-row-rules();
       align-items: center;
-      gap: 4px;
+      gap: 5px;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+
+    & .cs-focus-label {
+      @include xl-small-badge-meta-rules();
+      white-space: nowrap;
     }
 
     & .cs-focus-chip {
       @include xl-truncate-rules();
-      max-width: 180px;
-      padding: 2px 7px;
+      max-width: 190px;
+      padding: 2px 8px;
       border: 1px solid $color.border-subtle;
       border-radius: $radius.pill;
       background: $color.bg;
@@ -525,19 +606,6 @@
         border-color: $color.accent;
         color: $color.fg;
       }
-    }
-
-    & .cs-preview-bar {
-      @include xl-flex-row(8px);
-      flex-wrap: wrap;
-      justify-content: space-between;
-      padding: 6px 12px;
-      border-bottom: 1px solid $color.border-subtle;
-      flex: 0 0 auto;
-    }
-
-    & .cs-view-modes {
-      @include xl-inline-row(4px);
     }
 
     & .cs-mode-btn {
@@ -561,7 +629,7 @@
     }
 
     & .cs-safety-banner {
-      padding: 7px 12px;
+      padding: 7px 14px;
       border-inline-start: 2px solid $color.error-border;
       border-bottom: 1px solid $color.error-border;
       background: $color.error-bg;
@@ -579,7 +647,7 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      padding: 8px 12px;
+      padding: 8px 14px;
       border-bottom: 1px solid $color.border-subtle;
       background: $color.surface;
       flex: 0 0 auto;
@@ -618,86 +686,37 @@
 
     & .cs-diff-surface {
       @include xl-scroll-list-rules();
+      padding: 8px 0;
       background: $color.editor-bg;
       color: $color.editor-fg;
       font-family: $font.code;
       font-size: 12px;
-      line-height: 1.48;
+      line-height: 1.55;
       user-select: text;
-    }
-
-    & .cs-sbs-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      min-width: 100%;
-    }
-
-    & .cs-sbs-col {
-      min-width: 0;
-      overflow-x: auto;
-
-      &:first-child {
-        border-inline-end: 1px solid $color.border;
-      }
-    }
-
-    & .cs-sbs-col-head {
-      position: sticky;
-      top: 0;
-      z-index: $z.sticky;
-      padding: 4px 10px;
-      border-bottom: 1px solid $color.border;
-      background: $color.surface;
-      font-family: $font.ui;
-      font-size: 11px;
-      font-weight: 600;
-      color: $color.muted;
-      @include xl-truncate-rules();
     }
 
     & .cs-code-line {
       display: flex;
       align-items: baseline;
-      min-height: 18px;
-      padding-inline-end: 10px;
+      min-height: 19px;
+      padding-inline: 2px 14px;
+      border-inline-start: 2px solid transparent;
       white-space: pre;
 
-      &.added {
-        background: $color.diff-added;
-      }
-
-      &.removed {
-        background: $color.diff-removed;
-      }
-
-      &.empty {
-        background: $color.tint | alpha(6%);
+      &.changed {
+        border-inline-start-color: $color.accent;
+        background: $color.accent | alpha(9%);
       }
     }
 
     & .cs-line-num {
-      flex: 0 0 34px;
-      padding-inline: 4px 8px;
+      flex: 0 0 36px;
+      padding-inline: 4px 10px;
       color: $color.muted;
       text-align: end;
       user-select: none;
       font-variant-numeric: tabular-nums;
       font-size: 11px;
-    }
-
-    & .cs-line-sign {
-      flex: 0 0 14px;
-      text-align: center;
-      user-select: none;
-      font-weight: 600;
-
-      &.add {
-        color: $color.git-added;
-      }
-
-      &.del {
-        color: $color.git-deleted;
-      }
     }
 
     & .cs-line-text {
@@ -716,7 +735,7 @@
       overflow-y: auto;
       border-top: 1px solid $color.border;
       background: $color.surface;
-      padding: 6px 12px;
+      padding: 8px 14px;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -772,7 +791,7 @@
   @slot body {
     @include xl-flex-fill-rules();
     display: grid;
-    grid-template-columns: minmax(320px, 450px) minmax(0, 1fr);
+    grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
     overflow: hidden;
 
     @media (max-width: 820px) {
@@ -804,7 +823,7 @@
   @slot foot {
     @include xl-flex-row(12px);
     justify-content: space-between;
-    padding: 10px 16px;
+    padding: 10px 24px 10px 16px;
     border-top: 1px solid $color.border;
     flex: 0 0 auto;
   }

@@ -173,6 +173,142 @@ export const DIRECTIVES: readonly DirectiveTemplate[] = [
     insert: "@xlide-analysis-enable-block ${1:code}",
     detailKey: "ui.vbide.directives.enableBlock",
   },
+  {
+    label: "@prettyvba-ignore",
+    insert: "@prettyvba-ignore ${1:rule}",
+    detailKey: "ui.vbide.directives.prettyvbaIgnore",
+  },
+  {
+    label: "@prettyvba-ignore-next-line",
+    insert: "@prettyvba-ignore-next-line ${1:rule}",
+    detailKey: "ui.vbide.directives.prettyvbaIgnoreNextLine",
+  },
+  {
+    label: "@prettyvba-ignore-start",
+    insert: "@prettyvba-ignore-start ${1:rule}",
+    detailKey: "ui.vbide.directives.prettyvbaIgnoreStart",
+  },
+  {
+    label: "@prettyvba-ignore-end",
+    insert: "@prettyvba-ignore-end",
+    detailKey: "ui.vbide.directives.prettyvbaIgnoreEnd",
+  },
+  {
+    label: "@prettyvba-ignore-file",
+    insert: "@prettyvba-ignore-file ${1:rule}",
+    detailKey: "ui.vbide.directives.prettyvbaIgnoreFile",
+  },
+];
+
+export const PRETTYVBA_RULE_COMPLETIONS: readonly DirectiveTemplate[] = [
+  { label: "all", insert: "all", detailKey: "ui.vbide.directives.prettyvbaRuleAll" },
+  {
+    label: "line-endings",
+    insert: "line-endings",
+    detailKey: "ui.vbide.codestyle.rule.lineEndings.title",
+  },
+  {
+    label: "rem-comments",
+    insert: "rem-comments",
+    detailKey: "ui.vbide.codestyle.rule.remComments.title",
+  },
+  {
+    label: "comment-space",
+    insert: "comment-space",
+    detailKey: "ui.vbide.codestyle.rule.commentSpace.title",
+  },
+  {
+    label: "let-keyword",
+    insert: "let-keyword",
+    detailKey: "ui.vbide.codestyle.rule.letKeyword.title",
+  },
+  {
+    label: "keyword-case",
+    insert: "keyword-case",
+    detailKey: "ui.vbide.codestyle.rule.keywordCase.title",
+  },
+  {
+    label: "identifier-case",
+    insert: "identifier-case",
+    detailKey: "ui.vbide.codestyle.rule.identifierCase.title",
+  },
+  {
+    label: "numeric-literals",
+    insert: "numeric-literals",
+    detailKey: "ui.vbide.codestyle.rule.numericLiterals.title",
+  },
+  {
+    label: "date-literals",
+    insert: "date-literals",
+    detailKey: "ui.vbide.codestyle.rule.dateLiterals.title",
+  },
+  {
+    label: "statement-form",
+    insert: "statement-form",
+    detailKey: "ui.vbide.codestyle.rule.statementForm.title",
+  },
+  {
+    label: "call-keyword",
+    insert: "call-keyword",
+    detailKey: "ui.vbide.codestyle.rule.callKeyword.title",
+  },
+  {
+    label: "split-statements",
+    insert: "split-statements",
+    detailKey: "ui.vbide.codestyle.rule.splitStatements.title",
+  },
+  {
+    label: "one-declaration-per-line",
+    insert: "one-declaration-per-line",
+    detailKey: "ui.vbide.codestyle.rule.oneDeclarationPerLine.title",
+  },
+  {
+    label: "collapse-if",
+    insert: "collapse-if",
+    detailKey: "ui.vbide.codestyle.rule.collapseIf.title",
+  },
+  { label: "spacing", insert: "spacing", detailKey: "ui.vbide.codestyle.rule.spacing.title" },
+  { label: "indent", insert: "indent", detailKey: "ui.vbide.codestyle.rule.indent.title" },
+  {
+    label: "wrap-lines",
+    insert: "wrap-lines",
+    detailKey: "ui.vbide.codestyle.rule.wrapLines.title",
+  },
+  {
+    label: "continuation-indent",
+    insert: "continuation-indent",
+    detailKey: "ui.vbide.codestyle.rule.continuationIndent.title",
+  },
+  {
+    label: "align-declarations",
+    insert: "align-declarations",
+    detailKey: "ui.vbide.codestyle.rule.alignDeclarations.title",
+  },
+  {
+    label: "trailing-comments",
+    insert: "trailing-comments",
+    detailKey: "ui.vbide.codestyle.rule.trailingComments.title",
+  },
+  {
+    label: "trailing-whitespace",
+    insert: "trailing-whitespace",
+    detailKey: "ui.vbide.codestyle.rule.trailingWhitespace.title",
+  },
+  {
+    label: "blank-lines",
+    insert: "blank-lines",
+    detailKey: "ui.vbide.codestyle.rule.blankLines.title",
+  },
+  {
+    label: "end-of-file",
+    insert: "end-of-file",
+    detailKey: "ui.vbide.codestyle.rule.endOfFile.title",
+  },
+  {
+    label: "max-line-length",
+    insert: "max-line-length",
+    detailKey: "ui.vbide.codestyle.rule.maxLineLength.title",
+  },
 ];
 
 export const RUBBERDUCK_IGNORES: readonly DirectiveTemplate[] = [
@@ -248,6 +384,61 @@ export const METADATA: readonly DirectiveTemplate[] = [
 ];
 
 const END_REGION_DIRECTIVE = DIRECTIVES.find((d) => d.label === "@End Region")!;
+const INLINE_PRETTYVBA_DIRECTIVE = DIRECTIVES.find((d) => d.label === "@prettyvba-ignore")!;
+
+function findTrailingCommentBody(before: string): string | null {
+  let inString = false;
+  for (let i = 0; i < before.length; i++) {
+    const ch = before[i];
+    if (ch === '"') {
+      if (inString && before[i + 1] === '"') {
+        i++;
+      } else {
+        inString = !inString;
+      }
+      continue;
+    }
+    if (!inString && ch === "'") {
+      if (before.startsWith("'''", i)) return null;
+      return before.slice(i + 1);
+    }
+  }
+  return null;
+}
+
+function prettyvbaRuleSuggestions(
+  afterHead: string,
+  token: string,
+  startColumn: number,
+  endColumn: number,
+): DirectiveSuggestion[] {
+  if (afterHead.includes("--")) {
+    return [];
+  }
+  const beforeToken = afterHead.slice(0, afterHead.length - token.length);
+  const used = new Set(
+    beforeToken
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (used.has("all")) {
+    return [];
+  }
+  return PRETTYVBA_RULE_COMPLETIONS.filter((item) => {
+    const lower = item.label.toLowerCase();
+    if (lower === "all" && used.size > 0) return false;
+    return !used.has(lower);
+  }).map((item) => ({
+    label: item.label,
+    kind: "enumMember",
+    detailKey: item.detailKey,
+    insertText: item.insert,
+    isSnippet: false,
+    startColumn,
+    endColumn,
+  }));
+}
 
 /**
  * Computes comment directive completion items for a 1-based cursor column on `line`.
@@ -256,6 +447,33 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
   const before = line.slice(0, Math.max(0, column - 1));
   const comment = /^\s*'(?!'')(.*)$/.exec(before);
   if (!comment) {
+    // Trailing inline comment on a code line: support `'@prettyvba-ignore` and its rule codes.
+    const trailingBody = findTrailingCommentBody(before);
+    if (trailingBody === null) {
+      return [];
+    }
+    const token = /@?[A-Za-z0-9-]*$/.exec(trailingBody)?.[0] ?? "";
+    const startColumn = column - token.length;
+    if (trailingBody.slice(0, trailingBody.length - token.length).trim().length === 0) {
+      if (/^@p[A-Za-z0-9-]*$/i.test(token)) {
+        return [
+          {
+            label: INLINE_PRETTYVBA_DIRECTIVE.label,
+            kind: "keyword",
+            detailKey: INLINE_PRETTYVBA_DIRECTIVE.detailKey,
+            insertText: INLINE_PRETTYVBA_DIRECTIVE.insert,
+            isSnippet: true,
+            startColumn,
+            endColumn: column,
+          },
+        ];
+      }
+      return [];
+    }
+    const inlineIgnore = /^\s*@prettyvba-ignore(?::\s*|\s+)(.*)$/i.exec(trailingBody);
+    if (inlineIgnore) {
+      return prettyvbaRuleSuggestions(inlineIgnore[1] ?? "", token, startColumn, column);
+    }
     return [];
   }
 
@@ -280,6 +498,13 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
       startColumn,
       endColumn: column,
     }));
+  }
+
+  // After '@prettyvba-ignore / -next-line / -start / -file: Code Style rule names and 'all'.
+  const prettyvba =
+    /^\s*@prettyvba-ignore(?:-(?:next-line|start|file))?(?::\s*|\s+)(.*)$/i.exec(body);
+  if (prettyvba) {
+    return prettyvbaRuleSuggestions(prettyvba[1] ?? "", token, startColumn, column);
   }
 
   // Multi-word `'@End ` / `'@End R...` completion for `'@End Region` (#554).

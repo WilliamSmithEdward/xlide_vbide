@@ -25,7 +25,7 @@ function toMonacoKind(kind: DirectiveSuggestionKind): monaco.languages.Completio
 
 export function registerTestDirectiveCompletion(languageId: string): void {
   monaco.languages.registerCompletionItemProvider(languageId, {
-    triggerCharacters: ["@", "-", " ", ","],
+    triggerCharacters: ["@", "-", " ", ",", ":"],
     provideCompletionItems(model, position) {
       const line = model.getLineContent(position.lineNumber);
       const items = computeDirectiveCompletions(line, position.column);

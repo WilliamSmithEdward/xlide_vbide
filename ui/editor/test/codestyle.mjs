@@ -209,7 +209,19 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
 }
 console.log("ok   all 24 rules produce expected fixes and diagnostics individually");
 
-// 4. All 3 presets x all 10 curated slides: idempotency, safety, master toggle, and forceSpaces.
+// 4. All 3 presets x all 24 per-rule slides: 1-to-1 coverage, idempotency, safety, master toggle, and forceSpaces.
+assert.equal(cs.CODE_STYLE_SLIDES.length, cs.RULES.length);
+for (let idx = 0; idx < cs.RULES.length; idx++) {
+  const rule = cs.RULES[idx];
+  const slide = cs.CODE_STYLE_SLIDES[idx];
+  assert.equal(slide.ruleCode, rule.code, `Slide ${idx} must match RULES[${idx}] (${rule.code})`);
+  assert.equal(cs.slideIndexForRule(rule.code), idx);
+  const solo = cs.formatVbaCodeStyle(slide.source, singleRuleConfig(rule.code));
+  assert.ok(
+    solo.changed || solo.violations.some((v) => v.rule === rule.code),
+    `Per-rule slide '${rule.code}' must visually change or report when that rule is enabled`,
+  );
+}
 let comboCount = 0;
 for (const preset of cs.CODE_STYLE_PRESETS) {
   const cfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, preset);
@@ -225,7 +237,7 @@ for (const preset of cs.CODE_STYLE_PRESETS) {
     comboCount++;
   }
 }
-assert.equal(comboCount, 30);
+assert.equal(comboCount, 72);
 
 // Master enabled=false turns off all formatting & auto-styling without losing preset choices.
 {
@@ -260,7 +272,7 @@ assert.equal(comboCount, 30);
   assert.ok(!forced.output.includes("\t"), "forceSpaces must never emit tab indentation for VBE");
   assert.ok(forced.output.includes("    x = 1"));
 }
-console.log("ok   all 30 preset x slide combos are safe, idempotent, toggleable, and VBE space-safe");
+console.log(`ok   all ${comboCount} preset x slide combos are safe, idempotent, toggleable, and VBE space-safe`);
 
 // 5. Suppression directives: inline, next-line, and start/end block.
 {

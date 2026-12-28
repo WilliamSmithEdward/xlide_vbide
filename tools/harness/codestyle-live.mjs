@@ -239,18 +239,21 @@ try {
     await sleep(120);
     const renamedLabel = card.querySelector('.cs-preset-btn[data-preset="custom:live-qa-style"] span')?.textContent?.trim();
 
-    // Switch preview modes (Unified, Formatted, Whitespace) + sandbox CJK alignment test
-    document.getElementById('codestyle-mode-unified').click();
-    await sleep(50);
-    const hasUnifiedSign = !!card.querySelector('.cs-line-sign');
-    document.getElementById('codestyle-mode-formatted').click();
-    await sleep(50);
+    // Click a setting label -> pops straight to its dedicated slide without toggling checkbox
+    const alignCard = card.querySelector('.cs-rule-card[data-rule-code="align-declarations"]');
+    const alignBefore = alignCard?.querySelector('input[type="checkbox"]')?.checked;
+    alignCard?.querySelector('.cs-rule-select-btn')?.click();
+    await sleep(60);
+    const alignAfter = alignCard?.querySelector('input[type="checkbox"]')?.checked;
+    const alignSelected = slideSel.options[slideSel.selectedIndex]?.textContent?.includes('Align');
+    const hasResizeHandle = !!document.getElementById('codestyle-resize-handle');
+
+    // Toggle Whitespace glyphs + test Japanese CJK alignment live in sandbox under Author preset
     document.getElementById('codestyle-toggle-ws').click();
     await sleep(50);
     const hasWsGlyph = !!card.querySelector('.cs-ws-glyph');
     document.getElementById('codestyle-toggle-ws').click();
 
-    // Test Japanese CJK double-width visual alignment live in sandbox under Author preset
     document.getElementById('codestyle-toggle-sandbox').click();
     await sleep(40);
     const sandbox = document.getElementById('codestyle-sandbox-input');
@@ -259,19 +262,19 @@ try {
     await sleep(220);
     const cjkPreviewText = document.getElementById('codestyle-preview-output').textContent;
     document.getElementById('codestyle-toggle-sandbox').click();
-    document.getElementById('codestyle-mode-sbs').click();
 
     return {
       presetIds,
       ruleCount,
       slideMoved: slide0 !== slide1,
       hasActiveModuleSlide: !!activeOpt,
+      hasResizeHandle,
+      labelJumpedWithoutToggle: alignBefore === alignAfter && alignSelected,
       pausedVisible,
       pausedBadge,
       diffChangedOnToggle: authorText !== pausedText,
       savedPill,
       renamedLabel,
-      hasUnifiedSign,
       hasWsGlyph,
       cjkAligned:
         cjkPreviewText.includes('Dim a        As Long') &&
@@ -280,16 +283,17 @@ try {
   })()`);
 
   check(
-    "#570 Code Style modal exposes 3 presets, 24 rules, slideshow + Active Module, master toggle, CJK sandbox alignment, and Custom Preset Save/Rename",
+    "#570 Code Style modal exposes 3 presets, 24 per-rule slides + Active Module, resize handle, label-click jump, master toggle, CJK sandbox, and Custom Preset Save/Rename",
     JSON.stringify(modalAudit.presetIds) === JSON.stringify(["default", "author", "minimal"]) &&
       modalAudit.ruleCount === 24 &&
       modalAudit.slideMoved &&
       modalAudit.hasActiveModuleSlide &&
+      modalAudit.hasResizeHandle &&
+      modalAudit.labelJumpedWithoutToggle &&
       modalAudit.pausedVisible &&
       modalAudit.diffChangedOnToggle &&
       modalAudit.savedPill &&
       modalAudit.renamedLabel === "Live QA Renamed" &&
-      modalAudit.hasUnifiedSign &&
       modalAudit.hasWsGlyph &&
       modalAudit.cjkAligned,
     JSON.stringify(modalAudit),

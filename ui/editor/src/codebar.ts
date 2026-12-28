@@ -69,10 +69,10 @@ export class CodeBar {
 
     this.objectSelect = document.createElement("select");
     this.objectSelect.className = "code-bar-object";
-    this.objectSelect.dataset.sf = sf("xl-select", "inline");
+    this.objectSelect.dataset.sf = sf("xl-select", "dense");
     this.procedureSelect = document.createElement("select");
     this.procedureSelect.className = "code-bar-procedure";
-    this.procedureSelect.dataset.sf = sf("xl-select", "inline");
+    this.procedureSelect.dataset.sf = sf("xl-select", "dense");
     this.applyAriaLabels();
     this.root.append(this.objectSelect, this.procedureSelect);
 
