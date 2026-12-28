@@ -629,8 +629,12 @@ try {
     await api.ask("window.xlideBridge.surfaceFocused()");
     await until(
       "sheet caption change published via setProjects",
-      async () =>
-        await api.ask(`Boolean([...document.querySelectorAll('.tree-caption')].some((el) => el.textContent.includes(${JSON.stringify(tempSheetTab)})))`),
+      async () => {
+        const captions = await api.ask(
+          "[...document.querySelectorAll('.tree-caption')].map((el) => el.textContent ?? '')",
+        );
+        return Array.isArray(captions) && captions.some((caption) => caption.includes(tempSheetTab));
+      },
       8000,
     );
     await wait(400);
@@ -654,8 +658,12 @@ try {
     await api.ask("window.xlideBridge.surfaceFocused()");
     await until(
       "sheet caption restored via setProjects",
-      async () =>
-        await api.ask(`Boolean([...document.querySelectorAll('.tree-caption')].some((el) => el.textContent.includes(${JSON.stringify(origSheetTab)})))`),
+      async () => {
+        const captions = await api.ask(
+          "[...document.querySelectorAll('.tree-caption')].map((el) => el.textContent ?? '')",
+        );
+        return Array.isArray(captions) && captions.some((caption) => caption.includes(origSheetTab));
+      },
       8000,
     );
     await wait(400);

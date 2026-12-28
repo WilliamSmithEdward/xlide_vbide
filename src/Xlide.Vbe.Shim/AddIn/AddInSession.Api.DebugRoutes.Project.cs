@@ -158,7 +158,11 @@ internal sealed partial class AddInSession
 
                         var derivedRuleSettings = hasExplicitCodeStyle && nextCodeStyle is not null
                             ? ProductSettings.DeriveRuleSyncedSettings(nextCodeStyle)
-                            : ((bool InsertOptionExplicit, string DeclareVariablePosition, bool SmartEnterOmitNextVariable)?)null;
+                            : ((
+                                bool InsertOptionExplicit,
+                                string DeclareVariablePosition,
+                                bool SmartEnterOmitNextVariable
+                            )?)null;
 
                         var nextInsertOptionExplicit = request.Query.ContainsKey("insertOptionExplicit")
                             ? Flag("insertOptionExplicit", settings.InsertOptionExplicit)

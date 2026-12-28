@@ -731,7 +731,9 @@ public class ProductSettingsTests
         Assert.Equal("top", minimalSynced.DeclareVariablePosition);
         Assert.False(minimalSynced.SmartEnterOmitNextVariable);
 
-        var overridden = ProductSettings.Parse("""
+        var overridden =
+            ProductSettings.Parse(
+                """
         {
           "codeStyle": {
             "preset": "full",
@@ -742,7 +744,8 @@ public class ProductSettingsTests
             }
           }
         }
-        """).CodeStyle!;
+        """
+            ).CodeStyle!;
         var ovSynced = ProductSettings.DeriveRuleSyncedSettings(overridden);
         Assert.False(ovSynced.InsertOptionExplicit);
         Assert.Equal("aboveUsage", ovSynced.DeclareVariablePosition);

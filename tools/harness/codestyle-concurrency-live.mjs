@@ -266,7 +266,7 @@ try {
     "align-declarations",
   ];
   const k01Burst = await api.ask(`(() => {
-    const codes = ${JSON.stringify(k01Targets)};
+    const codes = ['rem-comments', 'comment-space', 'let-keyword', 'call-keyword', 'collapse-if', 'align-declarations'];
     const clicked = [];
     for (const code of codes) {
       const cb = document.querySelector('.cs-rule-card[data-rule-code="' + code + '"] input[type="checkbox"]');
@@ -301,7 +301,7 @@ try {
   await wait(350);
   const k01UiAfter = await api.ask(`(() => {
     document.getElementById('codestyle-tab-rules')?.click();
-    const codes = ${JSON.stringify(k01Targets)};
+    const codes = ['rem-comments', 'comment-space', 'let-keyword', 'call-keyword', 'collapse-if', 'align-declarations'];
     const checked = codes.filter((c) => document.querySelector('.cs-rule-card[data-rule-code="' + c + '"] input[type="checkbox"]')?.checked);
     document.getElementById('codestyle-tab-global')?.click();
     const indentVal = document.getElementById('codestyle-indent-width')?.value ?? '';

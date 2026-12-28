@@ -1294,7 +1294,9 @@ console.log("ok   all 9 Global & Auto-Style preview slides respond live to their
     "End Sub",
     "",
   ].join("\r\n");
-  const selFullOut = cs.formatVbaSelectionCodeStyle(selFullSrc, 4, 5, fullCfg, { forceSpaces: true });
+  const selFullOut = cs.formatVbaSelectionCodeStyle(selFullSrc, 4, 5, fullCfg, {
+    forceSpaces: true,
+  });
   assert.equal(
     selFullOut,
     "    Dim formatMe As Long\r\n    formatMe = 3 + 4",
@@ -1309,7 +1311,9 @@ console.log("ok   all 9 Global & Auto-Style preview slides respond live to their
     "End Sub",
     "",
   ].join("\r\n");
-  const selSplitOut = cs.formatVbaSelectionCodeStyle(selSplitSrc, 3, 3, fullCfg, { forceSpaces: true });
+  const selSplitOut = cs.formatVbaSelectionCodeStyle(selSplitSrc, 3, 3, fullCfg, {
+    forceSpaces: true,
+  });
   assert.equal(
     selSplitOut,
     "    a = 1\r\n    b = 2",

@@ -1828,8 +1828,11 @@ public sealed record ProductSettings
     /// (<c>option-explicit</c>, <c>declaration-placement</c>, <c>next-variable</c>) so host
     /// updates stay synchronized with the UI's <c>deriveRuleSyncedSettings</c> (#570).
     /// </summary>
-    public static (bool InsertOptionExplicit, string DeclareVariablePosition, bool SmartEnterOmitNextVariable)
-        DeriveRuleSyncedSettings(CodeStyleSettings codeStyle)
+    public static (
+        bool InsertOptionExplicit,
+        string DeclareVariablePosition,
+        bool SmartEnterOmitNextVariable
+    ) DeriveRuleSyncedSettings(CodeStyleSettings codeStyle)
     {
         ArgumentNullException.ThrowIfNull(codeStyle);
 
