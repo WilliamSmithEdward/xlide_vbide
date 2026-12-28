@@ -676,4 +676,25 @@ public class ProductSettingsTests
         Assert.Equal("default", legacyXlide.CodeStyle!.Preset);
         Assert.True(legacyXlide.CodeStyle.Enabled);
     }
+
+    [Fact]
+    public void CodeStyleLegacyMigrationPreservesIndentAndAutoAlignBidirectionally()
+    {
+        var migrated = ProductSettings.CreateMigratedCodeStyle(2, autoAlignAsKeywords: true);
+        Assert.Equal(2, migrated.IndentWidth);
+        Assert.Equal(2, migrated.TabWidth);
+        Assert.NotNull(migrated.Rules);
+        Assert.True(migrated.Rules!["align-declarations"].Enabled);
+        Assert.Equal("column", migrated.Rules["align-declarations"].Options!["style"].GetString());
+        Assert.NotNull(migrated.AutoStyle);
+        Assert.True(migrated.AutoStyle!.OnQuickFix);
+        Assert.Equal(["align-declarations"], migrated.AutoStyle.LineCommitRules);
+        Assert.True(ProductSettings.IsLegacyAutoAlignActive(migrated));
+
+        var disabled = ProductSettings.ApplyLegacyAutoAlign(migrated, 2, autoAlignAsKeywords: false);
+        Assert.False(disabled.Rules!["align-declarations"].Enabled);
+        Assert.False(disabled.AutoStyle!.OnQuickFix);
+        Assert.Empty(disabled.AutoStyle.LineCommitRules!);
+        Assert.False(ProductSettings.IsLegacyAutoAlignActive(disabled));
+    }
 }

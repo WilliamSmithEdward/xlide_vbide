@@ -40,6 +40,8 @@ internal sealed partial class AddInSession
 
                         var nextCodeStyle = settings.CodeStyle;
 
+                        var hasExplicitCodeStyle = false;
+
                         if (request.Query.TryGetValue("codeStyle", out var codeStyleRaw))
                         {
                             var payload = string.Equals(codeStyleRaw, "body", StringComparison.OrdinalIgnoreCase)
@@ -52,6 +54,7 @@ internal sealed partial class AddInSession
                             )
                             {
                                 nextCodeStyle = null;
+                                hasExplicitCodeStyle = true;
                             }
 
                             else
@@ -62,6 +65,7 @@ internal sealed partial class AddInSession
                                         payload,
                                         ProductSettingsContext.Default.CodeStyleSettings
                                     );
+                                    hasExplicitCodeStyle = true;
 
                                     if (nextCodeStyle is not null && !request.Query.ContainsKey("formatIndentSize"))
                                     {
@@ -78,7 +82,8 @@ internal sealed partial class AddInSession
 
                         else if (request.Query.TryGetValue("codeStylePreset", out var presetName))
                         {
-                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
                             nextCodeStyle = baseCs with
                             {
                                 Preset = presetName,
@@ -94,6 +99,7 @@ internal sealed partial class AddInSession
                                     : ["excel"],
                                 Rules = null
                             };
+                            hasExplicitCodeStyle = true;
                         }
 
                         else if (request.Query.ContainsKey("formatIndentSize") && nextCodeStyle is not null)
@@ -103,8 +109,10 @@ internal sealed partial class AddInSession
 
                         if (request.Query.ContainsKey("codeStyleEnabled"))
                         {
-                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
                             nextCodeStyle = baseCs with { Enabled = Flag("codeStyleEnabled", baseCs.Enabled) };
+                            hasExplicitCodeStyle = true;
                         }
 
                         if (
@@ -113,7 +121,8 @@ internal sealed partial class AddInSession
                             || request.Query.ContainsKey("codeStyleOnQuickFix")
                         )
                         {
-                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
                             var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
                             nextCodeStyle = baseCs with
                             {
@@ -124,6 +133,23 @@ internal sealed partial class AddInSession
                                     OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix)
                                 }
                             };
+                            hasExplicitCodeStyle = true;
+                        }
+
+                        var hasExplicitAutoAlign = request.Query.ContainsKey("autoAlignAsKeywords");
+                        var nextAutoAlign = hasExplicitAutoAlign
+                            ? Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords)
+                            : hasExplicitCodeStyle
+                                ? ProductSettings.IsLegacyAutoAlignActive(nextCodeStyle)
+                                : settings.AutoAlignAsKeywords;
+
+                        if (hasExplicitAutoAlign && !hasExplicitCodeStyle && nextCodeStyle is not null)
+                        {
+                            nextCodeStyle = ProductSettings.ApplyLegacyAutoAlign(
+                                nextCodeStyle,
+                                nextIndentSize,
+                                nextAutoAlign
+                            );
                         }
 
                         // FROM THE CURRENT RECORD, not a fresh one: `new ProductSettings { ... }`
@@ -231,7 +257,7 @@ internal sealed partial class AddInSession
                                 "smartEnterAutoOnErrorGoto0",
                                 settings.SmartEnterAutoOnErrorGoto0
                             ),
-                            AutoAlignAsKeywords = Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords),
+                            AutoAlignAsKeywords = nextAutoAlign,
                             DeclareVariablePosition = request.Query.TryGetValue(
                                 "declareVariablePosition",
                                 out var declareVarPos

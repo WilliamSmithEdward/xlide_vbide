@@ -8,6 +8,7 @@
  */
 
 import {
+  CODE_STYLE_GLOBAL_SLIDES,
   CODE_STYLE_PRESETS,
   CODE_STYLE_SLIDES,
   CUSTOM_PRESET_PREFIX,
@@ -21,7 +22,9 @@ import {
   deleteCustomPreset,
   disableAllRulesInConfig,
   ensureCodeStyleNamesLoaded,
+  evaluateGlobalSlidePreview,
   formatVbaCodeStyle,
+  globalSlideAt,
   isCustomizedFromPreset,
   isFullNamesTableLoaded,
   presetRulesFor,
@@ -30,11 +33,14 @@ import {
   resolveCodeStyleSettings,
   resolveConfiguredRules,
   saveAsCustomPreset,
+  slideIndexForGlobal,
   slideIndexForRule,
   toPyPrettyVbaToml,
   updateActiveCustomPreset,
   type CodeStyleConfig,
   type CodeStylePreset,
+  type GlobalSlideId,
+  type GlobalSlideSection,
   type HostLibrary,
   type LineEndingStyle,
   type OptionSpec,
@@ -344,18 +350,66 @@ function computeChangedAfterLines(before: string, after: string): Set<number> {
   return changed;
 }
 
+function splitLinesWithEol(text: string): { text: string; eol: string }[] {
+  if (text.length === 0) return [{ text: "", eol: "" }];
+  const out: { text: string; eol: string }[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "\r") {
+      const isCrlf = text[i + 1] === "\n";
+      out.push({ text: text.slice(start, i), eol: isCrlf ? "\r\n" : "\r" });
+      if (isCrlf) i++;
+      start = i + 1;
+    } else if (ch === "\n") {
+      out.push({ text: text.slice(start, i), eol: "\n" });
+      start = i + 1;
+    }
+  }
+  if (start <= text.length) {
+    out.push({ text: text.slice(start), eol: "" });
+  }
+  return out;
+}
+
+function eolGlyph(eol: string): string {
+  if (eol === "\r\n") return "\u21B5";
+  if (eol === "\n") return "\u23CE";
+  if (eol === "\r") return "\u240D";
+  return "";
+}
+
 function appendVisibleLineText(
   container: HTMLElement,
   text: string,
   showWhitespace: boolean,
+  tabWidth: number,
   eolMarker?: string,
 ): void {
+  const safeTab = Math.max(1, Math.min(16, Math.round(tabWidth) || 4));
   if (!showWhitespace) {
-    container.textContent = text.length > 0 ? text : " ";
+    if (!text.includes("\t")) {
+      container.textContent = text.length > 0 ? text : " ";
+      return;
+    }
+    let expanded = "";
+    let col = 0;
+    for (const ch of text) {
+      if (ch === "\t") {
+        const step = safeTab - (col % safeTab);
+        expanded += " ".repeat(step);
+        col += step;
+      } else {
+        expanded += ch;
+        col += 1;
+      }
+    }
+    container.textContent = expanded.length > 0 ? expanded : " ";
     return;
   }
   const len = text.length;
   let i = 0;
+  let col = 0;
   while (i < len) {
     const ch = text[i]!;
     if (ch === " " || ch === "\t" || ch === "\u3000") {
@@ -363,10 +417,19 @@ function appendVisibleLineText(
       let glyphs = "";
       while (i < len) {
         const w = text[i]!;
-        if (w === " ") glyphs += "\u00B7";
-        else if (w === "\t") glyphs += "\u2192   ";
-        else if (w === "\u3000") glyphs += "\u25A1";
-        else break;
+        if (w === " ") {
+          glyphs += "\u00B7";
+          col += 1;
+        } else if (w === "\t") {
+          const step = safeTab - (col % safeTab);
+          glyphs += "\u2192" + " ".repeat(Math.max(0, step - 1));
+          col += step;
+        } else if (w === "\u3000") {
+          glyphs += "\u25A1";
+          col += 2;
+        } else {
+          break;
+        }
         i++;
       }
       const ws = document.createElement("span");
@@ -376,8 +439,10 @@ function appendVisibleLineText(
     } else {
       const start = i;
       i++;
+      col++;
       while (i < len && text[i] !== " " && text[i] !== "\t" && text[i] !== "\u3000") {
         i++;
+        col++;
       }
       container.appendChild(document.createTextNode(text.slice(start, i)));
     }
@@ -431,7 +496,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   let activeTab: ConfigTab = "rules";
   let activeCategory: CategoryFilter = "all";
   let searchQuery = "";
-  let highlightedRuleCode: string | null = "indent";
+  let highlightedSlideId: string | null = "indent";
   let slideIndex = slideIndexForRule("indent");
   let showWhitespaceOverride: boolean | null = null;
   let editingSandbox = false;
@@ -505,17 +570,37 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     return cachedActiveModule;
   };
 
+  const staticSlideCount = CODE_STYLE_SLIDES.length + CODE_STYLE_GLOBAL_SLIDES.length;
+
   const totalSlides = (): number =>
-    CODE_STYLE_SLIDES.length + (getActiveModule() !== null ? 1 : 0);
+    staticSlideCount + (getActiveModule() !== null ? 1 : 0);
 
   const isActiveModuleSlide = (): boolean =>
-    slideIndex === CODE_STYLE_SLIDES.length && getActiveModule() !== null;
+    slideIndex === staticSlideCount && getActiveModule() !== null;
+
+  const currentGlobalSlide = () => globalSlideAt(slideIndex);
+
+  const currentSlideIsEditable = (): boolean => {
+    if (isActiveModuleSlide()) return true;
+    const globalSlide = currentGlobalSlide();
+    if (globalSlide) return globalSlide.editable;
+    return true;
+  };
+
+  const slideIdAt = (idx: number): string | null => {
+    if (idx < CODE_STYLE_SLIDES.length) {
+      return CODE_STYLE_SLIDES[idx]?.ruleCode ?? null;
+    }
+    return globalSlideAt(idx)?.id ?? null;
+  };
 
   const currentSlideSource = (): string => {
     if (customSlideSource !== null) return customSlideSource;
     if (isActiveModuleSlide()) {
       return getActiveModule()?.source ?? "";
     }
+    const globalSlide = currentGlobalSlide();
+    if (globalSlide) return globalSlide.source;
     return CODE_STYLE_SLIDES[slideIndex]?.source ?? "";
   };
 
@@ -862,17 +947,18 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   const updateHighlightedCard = (): void => {
     for (const card of rulesList.querySelectorAll<HTMLElement>(".cs-rule-card")) {
-      card.classList.toggle("highlighted", card.dataset.ruleCode === highlightedRuleCode);
+      card.classList.toggle("highlighted", card.dataset.ruleCode === highlightedSlideId);
     }
-    for (const row of globalScroll.querySelectorAll<HTMLElement>(".cs-global-row[data-preview-rule]")) {
-      row.classList.toggle("previewed", row.dataset.previewRule === highlightedRuleCode);
+    for (const row of globalScroll.querySelectorAll<HTMLElement>(".cs-global-row[data-slide-id]")) {
+      row.classList.toggle("previewed", row.dataset.slideId === highlightedSlideId);
     }
   };
 
   const selectSlideForRule = (ruleCode: string): void => {
     const nextIdx = slideIndexForRule(ruleCode);
-    const changed = highlightedRuleCode !== ruleCode || slideIndex !== nextIdx || customSlideSource !== null;
-    highlightedRuleCode = ruleCode;
+    const changed =
+      highlightedSlideId !== ruleCode || slideIndex !== nextIdx || customSlideSource !== null;
+    highlightedSlideId = ruleCode;
     slideIndex = nextIdx;
     customSlideSource = null;
     showWhitespaceOverride = null;
@@ -883,8 +969,26 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     }
   };
 
+  const selectSlideForGlobal = (globalId: GlobalSlideId): void => {
+    const nextIdx = slideIndexForGlobal(globalId);
+    const changed =
+      highlightedSlideId !== globalId || slideIndex !== nextIdx || customSlideSource !== null;
+    highlightedSlideId = globalId;
+    slideIndex = nextIdx;
+    customSlideSource = null;
+    showWhitespaceOverride = null;
+    if (!currentSlideIsEditable()) {
+      editingSandbox = false;
+    }
+    updateHighlightedCard();
+    if (changed) {
+      renderSlideshowControls();
+      renderPreview();
+    }
+  };
+
   const setRuleEnabled = (code: string, enabled: boolean): void => {
-    highlightedRuleCode = code;
+    highlightedSlideId = code;
     slideIndex = slideIndexForRule(code);
     customSlideSource = null;
     showWhitespaceOverride = null;
@@ -900,7 +1004,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   };
 
   const setRuleOption = (code: string, optName: string, value: OptionValue): void => {
-    highlightedRuleCode = code;
+    highlightedSlideId = code;
     slideIndex = slideIndexForRule(code);
     customSlideSource = null;
     showWhitespaceOverride = null;
@@ -912,11 +1016,19 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     commitCodeStyle(next);
   };
 
-  const toggleLineCommitRule = (code: string): void => {
-    highlightedRuleCode = code;
-    slideIndex = slideIndexForRule(code);
+  const toggleLineCommitRule = (code: string, keepGlobalSlide = false): void => {
+    if (keepGlobalSlide) {
+      highlightedSlideId = "auto-on-line-commit";
+      slideIndex = slideIndexForGlobal("auto-on-line-commit");
+    } else {
+      highlightedSlideId = code;
+      slideIndex = slideIndexForRule(code);
+    }
     customSlideSource = null;
     showWhitespaceOverride = null;
+    if (!currentSlideIsEditable()) {
+      editingSandbox = false;
+    }
     const next = cloneCodeStyleConfig(config);
     const cur = new Set(next.autoStyle.lineCommitRules);
     if (cur.has(code)) {
@@ -1337,7 +1449,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
       const activeOpts = configuredRules[rule.code];
       const enabled = activeOpts !== undefined;
-      const isHighlighted = highlightedRuleCode === rule.code;
+      const isHighlighted = highlightedSlideId === rule.code;
 
       const card = document.createElement("div");
       card.className = [
@@ -1458,9 +1570,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   const makeClickableGlobalLabel = (
     labelText: string,
-    previewRuleCode?: string,
+    globalSlideId?: GlobalSlideId,
   ): HTMLElement => {
-    if (!previewRuleCode) {
+    if (!globalSlideId) {
       const span = document.createElement("span");
       span.className = "cs-global-label";
       span.textContent = labelText;
@@ -1477,7 +1589,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     cue.className = "codicon codicon-eye cs-preview-cue";
     cue.setAttribute("aria-hidden", "true");
     btn.append(txt, cue);
-    btn.addEventListener("click", () => selectSlideForRule(previewRuleCode));
+    btn.addEventListener("click", () => selectSlideForGlobal(globalSlideId));
     return btn;
   };
 
@@ -1487,25 +1599,25 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     descText: string,
     checked: boolean,
     onChange: (val: boolean) => void,
-    previewRuleCode?: string,
+    globalSlideId?: GlobalSlideId,
   ): HTMLElement => {
     const row = document.createElement("div");
     row.className =
-      previewRuleCode && highlightedRuleCode === previewRuleCode
+      globalSlideId && highlightedSlideId === globalSlideId
         ? "cs-global-row previewed"
         : "cs-global-row";
-    if (previewRuleCode) row.dataset.previewRule = previewRuleCode;
+    if (globalSlideId) row.dataset.slideId = globalSlideId;
 
     const text = document.createElement("div");
     text.className = "cs-global-text";
 
-    const lbl = makeClickableGlobalLabel(labelText, previewRuleCode);
+    const lbl = makeClickableGlobalLabel(labelText, globalSlideId);
 
     const desc = document.createElement("span");
     desc.className = "cs-global-desc";
     desc.textContent = descText;
-    if (previewRuleCode) {
-      desc.addEventListener("click", () => selectSlideForRule(previewRuleCode));
+    if (globalSlideId) {
+      desc.addEventListener("click", () => selectSlideForGlobal(globalSlideId));
     }
 
     text.append(lbl, desc);
@@ -1517,7 +1629,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     cb.setAttribute("aria-label", labelText);
     cb.checked = checked;
     cb.addEventListener("change", () => {
-      if (previewRuleCode) selectSlideForRule(previewRuleCode);
+      if (globalSlideId) selectSlideForGlobal(globalSlideId);
       onChange(cb.checked);
     });
 
@@ -1532,25 +1644,25 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     value: string,
     choices: readonly { value: string; label: string }[],
     onChange: (val: string) => void,
-    previewRuleCode?: string,
+    globalSlideId?: GlobalSlideId,
   ): HTMLElement => {
     const row = document.createElement("div");
     row.className =
-      previewRuleCode && highlightedRuleCode === previewRuleCode
+      globalSlideId && highlightedSlideId === globalSlideId
         ? "cs-global-row previewed"
         : "cs-global-row";
-    if (previewRuleCode) row.dataset.previewRule = previewRuleCode;
+    if (globalSlideId) row.dataset.slideId = globalSlideId;
 
     const text = document.createElement("div");
     text.className = "cs-global-text";
 
-    const lbl = makeClickableGlobalLabel(labelText, previewRuleCode);
+    const lbl = makeClickableGlobalLabel(labelText, globalSlideId);
 
     const desc = document.createElement("span");
     desc.className = "cs-global-desc";
     desc.textContent = descText;
-    if (previewRuleCode) {
-      desc.addEventListener("click", () => selectSlideForRule(previewRuleCode));
+    if (globalSlideId) {
+      desc.addEventListener("click", () => selectSlideForGlobal(globalSlideId));
     }
 
     text.append(lbl, desc);
@@ -1568,10 +1680,10 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     }
     select.value = value;
     select.addEventListener("focus", () => {
-      if (previewRuleCode) selectSlideForRule(previewRuleCode);
+      if (globalSlideId) selectSlideForGlobal(globalSlideId);
     });
     select.addEventListener("change", () => {
-      if (previewRuleCode) selectSlideForRule(previewRuleCode);
+      if (globalSlideId) selectSlideForGlobal(globalSlideId);
       onChange(select.value);
     });
 
@@ -1587,25 +1699,25 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     min: number,
     max: number,
     onChange: (val: number) => void,
-    previewRuleCode?: string,
+    globalSlideId?: GlobalSlideId,
   ): HTMLElement => {
     const row = document.createElement("div");
     row.className =
-      previewRuleCode && highlightedRuleCode === previewRuleCode
+      globalSlideId && highlightedSlideId === globalSlideId
         ? "cs-global-row previewed"
         : "cs-global-row";
-    if (previewRuleCode) row.dataset.previewRule = previewRuleCode;
+    if (globalSlideId) row.dataset.slideId = globalSlideId;
 
     const text = document.createElement("div");
     text.className = "cs-global-text";
 
-    const lbl = makeClickableGlobalLabel(labelText, previewRuleCode);
+    const lbl = makeClickableGlobalLabel(labelText, globalSlideId);
 
     const desc = document.createElement("span");
     desc.className = "cs-global-desc";
     desc.textContent = descText;
-    if (previewRuleCode) {
-      desc.addEventListener("click", () => selectSlideForRule(previewRuleCode));
+    if (globalSlideId) {
+      desc.addEventListener("click", () => selectSlideForGlobal(globalSlideId));
     }
 
     text.append(lbl, desc);
@@ -1619,7 +1731,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     input.max = String(max);
     input.value = String(value);
     input.addEventListener("focus", () => {
-      if (previewRuleCode) selectSlideForRule(previewRuleCode);
+      if (globalSlideId) selectSlideForGlobal(globalSlideId);
     });
     input.addEventListener("change", () => {
       const parsed = Math.round(Number(input.value));
@@ -1629,7 +1741,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       }
       const clamped = Math.min(max, Math.max(min, parsed));
       input.value = String(clamped);
-      if (previewRuleCode) selectSlideForRule(previewRuleCode);
+      if (globalSlideId) selectSlideForGlobal(globalSlideId);
       if (clamped !== value) onChange(clamped);
     });
 
@@ -1663,7 +1775,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.autoStyle.formatOnSave = val;
           commitCodeStyle(next);
         },
-        "indent",
+        "auto-format-on-save",
       ),
     );
 
@@ -1678,7 +1790,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.autoStyle.onLineCommit = val;
           commitCodeStyle(next);
         },
-        "spacing",
+        "auto-on-line-commit",
       ),
     );
 
@@ -1700,6 +1812,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     allCommitBtn.textContent = uiT("ui.vbide.edit.selectAll");
     allCommitBtn.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
     allCommitBtn.addEventListener("click", () => {
+      selectSlideForGlobal("auto-on-line-commit");
       const next = cloneCodeStyleConfig(config);
       const nextConfigured = resolveConfiguredRules(next);
       next.autoStyle.lineCommitRules = LINE_COMMIT_SAFE_RULES.filter(
@@ -1718,6 +1831,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     noneCommitBtn.disabled =
       !masterEnabled || !config.autoStyle.onLineCommit || config.autoStyle.lineCommitRules.length === 0;
     noneCommitBtn.addEventListener("click", () => {
+      selectSlideForGlobal("auto-on-line-commit");
       const next = cloneCodeStyleConfig(config);
       next.autoStyle.lineCommitRules = [];
       commitCodeStyle(next);
@@ -1741,7 +1855,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         configuredRules[rule.code] !== undefined &&
         activeCommitSet.has(rule.code);
       cb.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
-      cb.addEventListener("change", () => toggleLineCommitRule(rule.code));
+      cb.addEventListener("change", () => toggleLineCommitRule(rule.code, true));
       const span = document.createElement("span");
       span.textContent = rule.code;
       chip.title = ruleTitle(rule.code);
@@ -1772,7 +1886,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           }
           commitCodeStyle(next);
         },
-        "align-declarations",
+        "auto-on-quick-fix",
       ),
     );
 
@@ -1792,15 +1906,15 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         "codestyle-indent-width",
         uiT("ui.vbide.settings.indentSize.label"),
         uiT("ui.vbide.settings.indentSize.description"),
-        config.indentWidth,
+        Math.min(8, Math.max(1, config.indentWidth)),
         1,
-        16,
+        8,
         (val) => {
           const next = cloneCodeStyleConfig(config);
           next.indentWidth = val;
           commitCodeStyle(next, true);
         },
-        "indent",
+        "global-indent-width",
       ),
     );
 
@@ -1817,7 +1931,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.tabWidth = val;
           commitCodeStyle(next);
         },
-        "wrap-lines",
+        "global-tab-width",
       ),
     );
 
@@ -1837,24 +1951,24 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.lineEnding = val as LineEndingStyle;
           commitCodeStyle(next);
         },
-        "line-endings",
+        "global-line-ending",
       ),
     );
 
     const hostsRow = document.createElement("div");
     hostsRow.className =
-      highlightedRuleCode === "identifier-case" ? "cs-global-row previewed" : "cs-global-row";
-    hostsRow.dataset.previewRule = "identifier-case";
+      highlightedSlideId === "global-hosts" ? "cs-global-row previewed" : "cs-global-row";
+    hostsRow.dataset.slideId = "global-hosts";
     const hostsText = document.createElement("div");
     hostsText.className = "cs-global-text";
     const hostsLabel = makeClickableGlobalLabel(
       uiT("ui.vbide.codestyle.global.hosts"),
-      "identifier-case",
+      "global-hosts",
     );
     const hostsDesc = document.createElement("span");
     hostsDesc.className = "cs-global-desc";
     hostsDesc.textContent = uiT("ui.vbide.codestyle.global.hostsDesc");
-    hostsDesc.addEventListener("click", () => selectSlideForRule("identifier-case"));
+    hostsDesc.addEventListener("click", () => selectSlideForGlobal("global-hosts"));
     hostsText.append(hostsLabel, hostsDesc);
 
     const hostChips = document.createElement("div");
@@ -1867,7 +1981,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       cb.type = "checkbox";
       cb.checked = activeHosts.has(host);
       cb.addEventListener("change", () => {
-        selectSlideForRule("identifier-case");
+        selectSlideForGlobal("global-hosts");
         const next = cloneCodeStyleConfig(config);
         const set = new Set(next.hosts);
         if (cb.checked) set.add(host);
@@ -1908,7 +2022,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           options.changeSettings({
             blockLayout: val === "compact" ? "compact" : "comfy",
           }),
-        "blank-lines",
+        "typing-block-layout",
       ),
     );
 
@@ -1919,7 +2033,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         uiT("ui.vbide.settings.smartEnterOmitNextVariable.description"),
         settings.smartEnterOmitNextVariable,
         (val) => options.changeSettings({ smartEnterOmitNextVariable: val }),
-        "keyword-case",
+        "typing-omit-next-var",
       ),
     );
 
@@ -1930,7 +2044,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         uiT("ui.vbide.settings.smartEnterAutoOnErrorGoto0.description"),
         settings.smartEnterAutoOnErrorGoto0,
         (val) => options.changeSettings({ smartEnterAutoOnErrorGoto0: val }),
-        "indent",
+        "typing-auto-onerror-goto0",
       ),
     );
 
@@ -1941,7 +2055,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         uiT("ui.vbide.settings.continueComment.description"),
         settings.continueCommentOnNewline,
         (val) => options.changeSettings({ continueCommentOnNewline: val }),
-        "comment-space",
+        "typing-continue-comment",
       ),
     );
 
@@ -1952,7 +2066,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         uiT("ui.vbide.settings.mirrorComment.description"),
         settings.mirrorCommentSpacing,
         (val) => options.changeSettings({ mirrorCommentSpacing: val }),
-        "comment-space",
+        "typing-mirror-comment",
       ),
     );
 
@@ -1963,7 +2077,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         uiT("ui.vbide.settings.optionExplicit.description"),
         settings.insertOptionExplicit,
         (val) => options.changeSettings({ insertOptionExplicit: val }),
-        "keyword-case",
+        "typing-option-explicit",
       ),
     );
 
@@ -1984,7 +2098,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           options.changeSettings({
             declareVariablePosition: val === "aboveUsage" ? "aboveUsage" : "top",
           }),
-        "align-declarations",
+        "typing-declare-var-pos",
       ),
     );
 
@@ -2030,6 +2144,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   const effectiveShowWhitespace = (): boolean => {
     if (showWhitespaceOverride !== null) return showWhitespaceOverride;
     if (isActiveModuleSlide()) return false;
+    const globalSlide = currentGlobalSlide();
+    if (globalSlide) return globalSlide.autoWhitespace === true;
     return CODE_STYLE_SLIDES[slideIndex]?.autoWhitespace === true;
   };
 
@@ -2044,8 +2160,17 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     nextSlideBtn.title = uiT("ui.vbide.codestyle.nextSlide");
     nextSlideBtn.setAttribute("aria-label", uiT("ui.vbide.codestyle.nextSlide"));
 
+    const resolved = resolveCodeStyleSettings(config);
+    const activeRuleCount = Object.keys(resolved.rules).length;
+
     slideSelect.setAttribute("aria-label", uiT("ui.vbide.codestyle.slideSelectLabel"));
     slideSelect.replaceChildren();
+
+    const rulesGroup = document.createElement("optgroup");
+    rulesGroup.label = uiT("ui.vbide.codestyle.tab.rules", {
+      enabled: activeRuleCount,
+      total: RULES.length,
+    });
     CODE_STYLE_SLIDES.forEach((slide, idx) => {
       const opt = document.createElement("option");
       opt.value = String(idx);
@@ -2054,14 +2179,39 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         total: count,
         title: uiT(slide.titleKey),
       });
-      slideSelect.appendChild(opt);
+      rulesGroup.appendChild(opt);
     });
+    slideSelect.appendChild(rulesGroup);
+
+    const sectionGroups: readonly { section: GlobalSlideSection; labelKey: string }[] = [
+      { section: "autoStyle", labelKey: "ui.vbide.codestyle.section.autoStyle" },
+      { section: "formatting", labelKey: "ui.vbide.codestyle.section.formatting" },
+      { section: "typing", labelKey: "ui.vbide.codestyle.section.typing" },
+    ];
+    for (const grp of sectionGroups) {
+      const og = document.createElement("optgroup");
+      og.label = uiT(grp.labelKey);
+      CODE_STYLE_GLOBAL_SLIDES.forEach((slide, offset) => {
+        if (slide.section !== grp.section) return;
+        const idx = CODE_STYLE_SLIDES.length + offset;
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = uiT("ui.vbide.codestyle.slideOption", {
+          index: idx + 1,
+          total: count,
+          title: uiT(slide.titleKey),
+        });
+        og.appendChild(opt);
+      });
+      slideSelect.appendChild(og);
+    }
+
     const activeMod = getActiveModule();
     if (activeMod) {
       const opt = document.createElement("option");
-      opt.value = String(CODE_STYLE_SLIDES.length);
+      opt.value = String(staticSlideCount);
       opt.textContent = uiT("ui.vbide.codestyle.slideOptionActive", {
-        index: CODE_STYLE_SLIDES.length + 1,
+        index: staticSlideCount + 1,
         total: count,
         module: activeMod.name,
       });
@@ -2069,47 +2219,51 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     }
     slideSelect.value = String(slideIndex);
 
-    const resolved = resolveCodeStyleSettings(config);
     focusRulesRow.replaceChildren();
+    const globalSlide = currentGlobalSlide();
     if (isActiveModuleSlide()) {
       slideDesc.textContent = uiT("ui.vbide.codestyle.slide.activeModule.desc", {
         module: activeMod?.name ?? "",
       });
       focusRulesRow.hidden = true;
     } else {
-      const slide = CODE_STYLE_SLIDES[slideIndex]!;
-      slideDesc.textContent = uiT(slide.descriptionKey);
-      focusRulesRow.hidden = false;
+      const slideMetaSrc = globalSlide ?? CODE_STYLE_SLIDES[slideIndex]!;
+      slideDesc.textContent = uiT(slideMetaSrc.descriptionKey);
+      if (slideMetaSrc.focusRules.length === 0) {
+        focusRulesRow.hidden = true;
+      } else {
+        focusRulesRow.hidden = false;
 
-      const rulesPrefix = document.createElement("span");
-      rulesPrefix.className = "cs-focus-label";
-      rulesPrefix.textContent = uiT("ui.vbide.codestyle.slideRulesLabel");
-      focusRulesRow.appendChild(rulesPrefix);
+        const rulesPrefix = document.createElement("span");
+        rulesPrefix.className = "cs-focus-label";
+        rulesPrefix.textContent = uiT("ui.vbide.codestyle.slideRulesLabel");
+        focusRulesRow.appendChild(rulesPrefix);
 
-      for (const code of slide.focusRules) {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = resolved.rules[code] ? "cs-focus-chip active" : "cs-focus-chip";
-        chip.dir = "ltr";
-        chip.textContent = code;
-        chip.title = uiT("ui.vbide.codestyle.jumpToRule", { rule: ruleTitle(code) });
-        chip.addEventListener("click", () => {
-          activeTab = "rules";
-          activeCategory = "all";
-          searchQuery = "";
-          searchInput.value = "";
-          highlightedRuleCode = code;
-          slideIndex = slideIndexForRule(code);
-          customSlideSource = null;
-          showWhitespaceOverride = null;
-          renderHeaderAndPresets();
-          renderRulesList();
-          renderSlideshowControls();
-          renderPreview();
-          const target = rulesList.querySelector<HTMLElement>(`[data-rule-code="${code}"]`);
-          target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        });
-        focusRulesRow.appendChild(chip);
+        for (const code of slideMetaSrc.focusRules) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = resolved.rules[code] ? "cs-focus-chip active" : "cs-focus-chip";
+          chip.dir = "ltr";
+          chip.textContent = code;
+          chip.title = uiT("ui.vbide.codestyle.jumpToRule", { rule: ruleTitle(code) });
+          chip.addEventListener("click", () => {
+            activeTab = "rules";
+            activeCategory = "all";
+            searchQuery = "";
+            searchInput.value = "";
+            highlightedSlideId = code;
+            slideIndex = slideIndexForRule(code);
+            customSlideSource = null;
+            showWhitespaceOverride = null;
+            renderHeaderAndPresets();
+            renderRulesList();
+            renderSlideshowControls();
+            renderPreview();
+            const target = rulesList.querySelector<HTMLElement>(`[data-rule-code="${code}"]`);
+            target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          });
+          focusRulesRow.appendChild(chip);
+        }
       }
     }
 
@@ -2117,31 +2271,66 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     wsToggleBtn.textContent = uiT("ui.vbide.codestyle.view.whitespace");
     wsToggleBtn.setAttribute("aria-pressed", wsActive ? "true" : "false");
 
+    const editable = currentSlideIsEditable();
+    if (!editable) editingSandbox = false;
     sandboxToggleBtn.textContent = uiT("ui.vbide.codestyle.view.editCode");
+    sandboxToggleBtn.disabled = !editable;
+    sandboxToggleBtn.hidden = !editable;
     sandboxToggleBtn.setAttribute("aria-pressed", editingSandbox ? "true" : "false");
 
     sandboxLabel.textContent = uiT("ui.vbide.codestyle.sandbox.label");
     sandboxResetBtn.textContent = uiT("ui.vbide.codestyle.sandbox.reset");
     sandboxResetBtn.disabled = customSlideSource === null;
-    sandboxWrap.hidden = !editingSandbox;
-    if (editingSandbox && sandboxInput.value !== currentSlideSource()) {
+    sandboxWrap.hidden = !editable || !editingSandbox;
+    if (editable && editingSandbox && sandboxInput.value !== currentSlideSource()) {
       sandboxInput.value = currentSlideSource();
     }
   };
 
   const renderPreview = (): void => {
-    const before = currentSlideSource();
-    const result = formatVbaCodeStyle(before, config, { forceSpaces: true });
-    const after = result.output;
+    const globalSlide = currentGlobalSlide();
+    const settings = currentSettings();
+
+    let before: string;
+    let after: string;
+    let changed: boolean;
+    let appliedRules: readonly string[];
+    let violations: readonly { line: number; column: number; rule: string; message: string; fixable: boolean }[];
+    let safetyRefused: string | undefined;
+
+    if (globalSlide) {
+      const preview = evaluateGlobalSlidePreview(globalSlide, customSlideSource, config, {
+        blockLayout: settings.blockLayout,
+        smartEnterOmitNextVariable: settings.smartEnterOmitNextVariable,
+        smartEnterAutoOnErrorGoto0: settings.smartEnterAutoOnErrorGoto0,
+        continueCommentOnNewline: settings.continueCommentOnNewline,
+        mirrorCommentSpacing: settings.mirrorCommentSpacing,
+        insertOptionExplicit: settings.insertOptionExplicit,
+        declareVariablePosition: settings.declareVariablePosition,
+      });
+      before = preview.before;
+      after = preview.after;
+      changed = preview.changed;
+      appliedRules = preview.appliedRules;
+      violations = preview.violations;
+      safetyRefused = preview.safetyRefused;
+    } else {
+      before = currentSlideSource();
+      const result = formatVbaCodeStyle(before, config, { forceSpaces: true });
+      after = result.output;
+      changed = result.changed;
+      appliedRules = result.appliedRules;
+      violations = result.violations;
+      safetyRefused = result.safetyRefused;
+    }
 
     const showWs = effectiveShowWhitespace();
-    const eolMarker = showWs ? (after.includes("\r\n") ? "\u21B5" : "\u23CE") : undefined;
 
     // Safety banner
-    if (result.safetyRefused) {
+    if (safetyRefused) {
       safetyBanner.hidden = false;
       safetyBanner.textContent = uiT("ui.vbide.codestyle.safetyRefusedNotice", {
-        reason: result.safetyRefused,
+        reason: safetyRefused,
       });
     } else {
       safetyBanner.hidden = true;
@@ -2150,25 +2339,34 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
     // Live changed-line calculation & status badge
     const changedAfterLines = computeChangedAfterLines(before, after);
-    const nonFixable = result.violations.filter((v) => !v.fixable);
+    const nonFixable = violations.filter((v) => !v.fixable);
+    const isTypingSlide = globalSlide?.section === "typing";
 
-    if (config.enabled === false) {
+    if (!isTypingSlide && config.enabled === false) {
       diffStatBadge.dataset.sf = sf("xl-badge", "muted");
       diffStatBadge.textContent = uiT("ui.vbide.codestyle.allRulesOff");
-    } else if (result.changed) {
+    } else if (changed) {
       diffStatBadge.dataset.sf = sf("xl-badge", "info");
-      diffStatBadge.textContent = uiT("ui.vbide.codestyle.diffSummary", {
-        changes: uiTPlural(
+      if (appliedRules.length > 0) {
+        diffStatBadge.textContent = uiT("ui.vbide.codestyle.diffSummary", {
+          changes: uiTPlural(
+            "ui.vbide.codestyle.changeCountOne",
+            "ui.vbide.codestyle.changeCountMany",
+            Math.max(1, changedAfterLines.size),
+          ),
+          rules: uiTPlural(
+            "ui.vbide.codestyle.ruleCountOne",
+            "ui.vbide.codestyle.ruleCountMany",
+            appliedRules.length,
+          ),
+        });
+      } else {
+        diffStatBadge.textContent = uiTPlural(
           "ui.vbide.codestyle.changeCountOne",
           "ui.vbide.codestyle.changeCountMany",
           Math.max(1, changedAfterLines.size),
-        ),
-        rules: uiTPlural(
-          "ui.vbide.codestyle.ruleCountOne",
-          "ui.vbide.codestyle.ruleCountMany",
-          result.appliedRules.length,
-        ),
-      });
+        );
+      }
     } else {
       diffStatBadge.dataset.sf = sf("xl-badge", "muted");
       diffStatBadge.textContent = uiT("ui.vbide.codestyle.noChanges");
@@ -2176,9 +2374,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
     // Single clean formatted VBA view with subtle accent markers on modified lines
     diffSurface.replaceChildren();
-    const afterLines = splitLines(after);
+    const afterLines = splitLinesWithEol(after);
     const frag = document.createDocumentFragment();
-    afterLines.forEach((lineText, idx) => {
+    afterLines.forEach((lineInfo, idx) => {
       const lineNum = idx + 1;
       const row = document.createElement("div");
       row.className = changedAfterLines.has(lineNum) ? "cs-code-line changed" : "cs-code-line";
@@ -2189,7 +2387,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
       const textSpan = document.createElement("span");
       textSpan.className = "cs-line-text";
-      appendVisibleLineText(textSpan, lineText, showWs, eolMarker);
+      const lineEol = showWs ? eolGlyph(lineInfo.eol) : undefined;
+      appendVisibleLineText(textSpan, lineInfo.text, showWs, config.tabWidth, lineEol || undefined);
 
       row.append(num, textSpan);
       frag.appendChild(row);
@@ -2271,6 +2470,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     options.changeSettings({
       codeStyle: config,
       formatIndentSize: Math.min(8, Math.max(1, config.indentWidth)),
+      autoAlignAsKeywords: false,
       blockLayout: "comfy",
       smartEnterOmitNextVariable: false,
       smartEnterAutoOnErrorGoto0: false,
@@ -2364,7 +2564,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   searchInput.addEventListener("input", () => {
     searchQuery = searchInput.value;
-    highlightedRuleCode = null;
+    highlightedSlideId = null;
     renderRulesList();
   });
 
@@ -2382,10 +2582,10 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const count = totalSlides();
     if (count === 0) return;
     slideIndex = (slideIndex + delta + count) % count;
-    highlightedRuleCode =
-      slideIndex < CODE_STYLE_SLIDES.length ? CODE_STYLE_SLIDES[slideIndex]!.ruleCode : null;
+    highlightedSlideId = slideIdAt(slideIndex);
     customSlideSource = null;
     showWhitespaceOverride = null;
+    if (!currentSlideIsEditable()) editingSandbox = false;
     updateHighlightedCard();
     renderSlideshowControls();
     renderPreview();
@@ -2398,10 +2598,10 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const parsed = Number(slideSelect.value);
     if (Number.isFinite(parsed) && parsed >= 0 && parsed < totalSlides()) {
       slideIndex = parsed;
-      highlightedRuleCode =
-        slideIndex < CODE_STYLE_SLIDES.length ? CODE_STYLE_SLIDES[slideIndex]!.ruleCode : null;
+      highlightedSlideId = slideIdAt(slideIndex);
       customSlideSource = null;
       showWhitespaceOverride = null;
+      if (!currentSlideIsEditable()) editingSandbox = false;
       updateHighlightedCard();
       renderSlideshowControls();
       renderPreview();

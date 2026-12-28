@@ -95,12 +95,19 @@ function collectStatementContextual(
   }
   if (kind === StatementKind.FOR) {
     let depth = 0;
-    for (const j of indices) {
+    let seenTo = false;
+    for (let k = 1; k < indices.length; k++) {
+      const j = indices[k]!;
       const tok = tokens[j]!;
       if (tok.kind === TokenKind.PUNCTUATION && (tok.text === "(" || tok.text === ")")) {
         depth += tok.text === "(" ? 1 : -1;
-      } else if (depth === 0 && tok.lower === "step") {
-        mark(j);
+      } else if (depth === 0) {
+        if (!seenTo && tok.kind === TokenKind.KEYWORD && tok.lower === "to") {
+          seenTo = true;
+        } else if (seenTo && tok.lower === "step" && !doc.isMemberName(j)) {
+          mark(j);
+          break;
+        }
       }
     }
     return;

@@ -81,7 +81,7 @@ import {
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
-import { markNotTyped, registerFormatting } from "./format.js";
+import { markNotTyped, registerFormatting, syncModelEolToOutput } from "./format.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -978,12 +978,15 @@ function boot(): void {
             const activeEd = workspace.activeEditor();
             const isActiveModel = activeEd.getModel() === model;
             const selections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
-            markNotTyped(model);
-            model.pushEditOperations(
-              selections,
-              [{ range: model.getFullModelRange(), text: result.output }],
-              () => selections,
-            );
+            syncModelEolToOutput(model, result.output);
+            if (model.getValue() !== result.output) {
+              markNotTyped(model);
+              model.pushEditOperations(
+                selections,
+                [{ range: model.getFullModelRange(), text: result.output }],
+                () => selections,
+              );
+            }
           }
         }
       } finally {

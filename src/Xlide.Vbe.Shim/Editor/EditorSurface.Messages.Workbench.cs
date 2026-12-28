@@ -628,7 +628,16 @@ internal sealed partial class EditorSurface : IDisposable
         }
 
         var explicitAutoAlign = root.GetOptionalBoolean("autoAlignAsKeywords");
-        var autoAlignAsKeywords = explicitAutoAlign ?? held.AutoAlignAsKeywords;
+
+        if (!hasExplicitCodeStyle && explicitAutoAlign.HasValue && codeStyle is not null)
+        {
+            codeStyle = ProductSettings.ApplyLegacyAutoAlign(codeStyle, formatIndentSize, explicitAutoAlign.Value);
+        }
+
+        var autoAlignAsKeywords = explicitAutoAlign
+            ?? (hasExplicitCodeStyle
+                ? ProductSettings.IsLegacyAutoAlignActive(codeStyle)
+                : held.AutoAlignAsKeywords);
 
         // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
         // names eight fields and zeroes the rest, so a page settings change silently

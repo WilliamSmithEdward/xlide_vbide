@@ -180,7 +180,16 @@ class CommentSpaceRuleImpl extends Rule {
       if (!tok.text.startsWith("'")) continue;
       const body = tok.text.slice(1);
       if (body.length === 0 || WSC_CHARS.has(body[0]!)) continue;
-      if (ignore.some((prefix) => prefix.length > 0 && body.startsWith(prefix))) continue;
+      if (
+        ignore.some(
+          (prefix) =>
+            prefix.length > 0 &&
+            (body.startsWith(prefix) ||
+              (prefix.length > 1 && prefix.startsWith("'") && tok.text.startsWith(prefix))),
+        )
+      ) {
+        continue;
+      }
       yield {
         start: tok.start + 1,
         end: tok.start + 1,

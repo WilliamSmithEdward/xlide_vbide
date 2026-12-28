@@ -594,6 +594,29 @@ export function formatVbaLines(
 }
 
 /**
+ * Synchronizes a Monaco model's EOL sequence with formatted output when the `line-endings` rule
+ * converts a module between LF and CRLF (Monaco normalizes TextEdit newlines to `model.getEOL()`).
+ */
+export function syncModelEolToOutput(
+  model: monaco.editor.ITextModel,
+  output: string,
+): boolean {
+  const hasCrlf = output.includes("\r\n");
+  const hasBareLf = output.replace(/\r\n/g, "").includes("\n");
+  if (hasCrlf && !hasBareLf && model.getEOL() !== "\r\n") {
+    markNotTyped(model);
+    model.pushEOL(monaco.editor.EndOfLineSequence.CRLF);
+    return true;
+  }
+  if (!hasCrlf && hasBareLf && model.getEOL() !== "\n") {
+    markNotTyped(model);
+    model.pushEOL(monaco.editor.EndOfLineSequence.LF);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Registers formatting for VBA.
  *
  * Both a whole-document and a range provider, because the editor uses different ones for "format
@@ -605,10 +628,14 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
     async provideDocumentFormattingEdits(model) {
       await ensureCodeStyleNamesLoaded();
       const text = model.getValue();
-      const config = currentSettings().codeStyle;
+      const settings = currentSettings();
+      const config = settings.codeStyle;
       const requestedIndent = getOptions().indentSize;
+      // Respect explicit Code Style indentWidth (> 8) when formatIndentSize was merely clamped to 8.
       const effectiveConfig =
-        requestedIndent && requestedIndent !== config.indentWidth
+        requestedIndent &&
+        requestedIndent !== settings.formatIndentSize &&
+        requestedIndent !== config.indentWidth
           ? { ...config, indentWidth: requestedIndent }
           : config;
       const result = formatVbaCodeStyle(text, effectiveConfig, {
@@ -616,10 +643,50 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
         collectViolations: false,
       });
 
-      return marked(
-        model,
-        !result.changed ? [] : [{ range: model.getFullModelRange(), text: result.output }],
-      );
+      if (!result.changed) {
+        return [];
+      }
+      const sameLines =
+        text.replace(/\r\n|\r/g, "\n") === result.output.replace(/\r\n|\r/g, "\n");
+      if (sameLines) {
+        syncModelEolToOutput(model, result.output);
+        return [];
+      }
+
+      // Apply any EOL conversion right after Monaco commits the returned TextEdit so calling
+      // pushEOL inside provideDocumentFormattingEdits never bumps versionId and cancels the edit.
+      const needsCrlf =
+        result.output.includes("\r\n") &&
+        !result.output.replace(/\r\n/g, "").includes("\n") &&
+        model.getEOL() !== "\r\n";
+      const needsLf =
+        !result.output.includes("\r\n") &&
+        result.output.includes("\n") &&
+        model.getEOL() !== "\n";
+      if (needsCrlf || needsLf) {
+        const target = needsCrlf ? "\r\n" : "\n";
+        const expectedNorm = result.output.replace(/\r\n|\r/g, "\n");
+        let settled = false;
+        const sub = model.onDidChangeContent(() => {
+          if (settled) return;
+          if (model.getValue().replace(/\r\n|\r/g, "\n") !== expectedNorm) return;
+          settled = true;
+          sub.dispose();
+          queueMicrotask(() => {
+            if (!model.isDisposed()) {
+              syncModelEolToOutput(model, target);
+            }
+          });
+        });
+        setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            sub.dispose();
+          }
+        }, 500);
+      }
+
+      return marked(model, [{ range: model.getFullModelRange(), text: result.output }]);
     },
   });
 
@@ -636,10 +703,13 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
       );
 
       const text = model.getValueInRange(whole);
-      const config = currentSettings().codeStyle;
+      const settings = currentSettings();
+      const config = settings.codeStyle;
       const requestedIndent = getOptions().indentSize;
       const effectiveConfig =
-        requestedIndent && requestedIndent !== config.indentWidth
+        requestedIndent &&
+        requestedIndent !== settings.formatIndentSize &&
+        requestedIndent !== config.indentWidth
           ? { ...config, indentWidth: requestedIndent }
           : config;
       const formatted = formatVbaSelectionCodeStyle(

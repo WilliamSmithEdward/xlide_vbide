@@ -219,12 +219,14 @@ assert.equal(settings.currentSettings().codeStyle.customPresets["team-vba"]?.nam
 settings.applySettings({ codeStyle: { preset: "none" } });
 assert.equal(settings.currentSettings().codeStyle.preset, "default");
 assert.equal(settings.currentSettings().codeStyle.enabled, false);
-// Legacy autoAlignAsKeywords migration when codeStyle is omitted.
+// Legacy autoAlignAsKeywords migration when codeStyle is omitted or explicitly null (from host).
 settings.applySettings({
-  codeStyle: undefined,
+  codeStyle: null,
   autoAlignAsKeywords: true,
-  formatIndentSize: 4,
+  formatIndentSize: 2,
 });
+assert.equal(settings.currentSettings().codeStyle.indentWidth, 2);
+assert.equal(settings.currentSettings().codeStyle.tabWidth, 2);
 assert.equal(settings.currentSettings().codeStyle.rules["align-declarations"]?.enabled, true);
 assert.equal(
   settings.currentSettings().codeStyle.rules["align-declarations"]?.options?.style,
@@ -233,6 +235,15 @@ assert.equal(
 assert.equal(settings.currentSettings().codeStyle.autoStyle.onQuickFix, true);
 assert.ok(
   settings.currentSettings().codeStyle.autoStyle.lineCommitRules.includes("align-declarations"),
+);
+// Disabling legacy autoAlignAsKeywords disables align-declarations cleanly too.
+settings.applySettings({
+  autoAlignAsKeywords: false,
+});
+assert.equal(settings.currentSettings().codeStyle.autoStyle.onQuickFix, false);
+assert.equal(settings.currentSettings().codeStyle.rules["align-declarations"]?.enabled, false);
+assert.ok(
+  !settings.currentSettings().codeStyle.autoStyle.lineCommitRules.includes("align-declarations"),
 );
 console.log(
   "ok   applySettings normalizes codeStyle, customPresets, master toggle, and legacy migrations (#570)",

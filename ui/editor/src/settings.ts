@@ -509,6 +509,12 @@ export function applySettings(next: IncomingSettings): void {
         nextCodeStyle.autoStyle.lineCommitRules = nextCodeStyle.autoStyle.lineCommitRules.filter(
           (code) => code !== "align-declarations",
         );
+        if (nextCodeStyle.rules["align-declarations"]) {
+          nextCodeStyle.rules["align-declarations"] = {
+            ...nextCodeStyle.rules["align-declarations"],
+            enabled: false,
+          };
+        }
       }
     }
   }

@@ -1,8 +1,20 @@
 /*
- * One focused VBA preview slide per Code Style rule (all 24 rules, in RULES order).
- * Clicking any setting label or control in the Code Style modal jumps straight to its slide
- * so each rule's effect is visible in one clean formatted code view.
+ * Focused VBA preview slides for all 24 Code Style rules plus all 14 Global & Auto-Style
+ * settings (38 dedicated slides total). Clicking any setting label or control in the Code Style
+ * modal jumps straight to its own dedicated slide and previews its live effect.
  */
+
+import { alignAsInTextEdits, type AlignAsOptions, type OffsetTextEdit } from "../alignas.js";
+import {
+  cloneCodeStyleConfig,
+  resolveCodeStyleSettings,
+  type CodeStyleConfig,
+} from "./config.js";
+import {
+  autoStyleCommittedLine,
+  formatVbaCodeStyle,
+  type Violation,
+} from "./engine.js";
 
 export interface CodeStyleSlide {
   readonly id: string;
@@ -13,6 +25,55 @@ export interface CodeStyleSlide {
   /** Show whitespace / EOL markers automatically so invisible changes are clear. */
   readonly autoWhitespace?: boolean;
   readonly source: string;
+}
+
+export type GlobalSlideSection = "autoStyle" | "formatting" | "typing";
+
+export type GlobalSlideId =
+  | "auto-format-on-save"
+  | "auto-on-line-commit"
+  | "auto-on-quick-fix"
+  | "global-indent-width"
+  | "global-tab-width"
+  | "global-line-ending"
+  | "global-hosts"
+  | "typing-block-layout"
+  | "typing-omit-next-var"
+  | "typing-auto-onerror-goto0"
+  | "typing-continue-comment"
+  | "typing-mirror-comment"
+  | "typing-option-explicit"
+  | "typing-declare-var-pos";
+
+export interface CodeStyleGlobalSlide {
+  readonly id: GlobalSlideId;
+  readonly section: GlobalSlideSection;
+  readonly titleKey: string;
+  readonly descriptionKey: string;
+  readonly focusRules: readonly string[];
+  readonly autoWhitespace?: boolean;
+  /** True when the slide runs on editable VBA source in the sandbox. */
+  readonly editable: boolean;
+  readonly source: string;
+}
+
+export interface GlobalTypingPreviewState {
+  readonly blockLayout: "comfy" | "compact";
+  readonly smartEnterOmitNextVariable: boolean;
+  readonly smartEnterAutoOnErrorGoto0: boolean;
+  readonly continueCommentOnNewline: boolean;
+  readonly mirrorCommentSpacing: boolean;
+  readonly insertOptionExplicit: boolean;
+  readonly declareVariablePosition: "top" | "aboveUsage";
+}
+
+export interface GlobalSlidePreviewResult {
+  readonly before: string;
+  readonly after: string;
+  readonly changed: boolean;
+  readonly appliedRules: readonly string[];
+  readonly violations: readonly Violation[];
+  readonly safetyRefused?: string | undefined;
 }
 
 export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
@@ -472,4 +533,581 @@ const SLIDE_INDEX_BY_RULE = new Map<string, number>(
 /** Returns the slide index matching a rule code, or 0 if not found. */
 export function slideIndexForRule(ruleCode: string): number {
   return SLIDE_INDEX_BY_RULE.get(ruleCode) ?? 0;
+}
+
+export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
+  // Section 1: Auto-Style Triggers (3 slides)
+  {
+    id: "auto-format-on-save",
+    section: "autoStyle",
+    titleKey: "ui.vbide.codestyle.auto.formatOnSave",
+    descriptionKey: "ui.vbide.codestyle.auto.formatOnSaveDesc",
+    focusRules: ["indent", "keyword-case", "spacing"],
+    editable: true,
+    source: [
+      "option explicit",
+      "",
+      "public sub SaveSummary()",
+      "dim total as double",
+      "total=10+25",
+      "if total>0 then",
+      "debug.print total",
+      "end if",
+      "end sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "auto-on-line-commit",
+    section: "autoStyle",
+    titleKey: "ui.vbide.codestyle.auto.onLineCommit",
+    descriptionKey: "ui.vbide.codestyle.auto.onLineCommitDesc",
+    focusRules: ["spacing", "keyword-case", "align-declarations"],
+    editable: false,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub OnEnterDemo()",
+      "    Rem calculate subtotal",
+      "    'apply discount",
+      "    Dim i As Long",
+      "    dim totalAmt as double, taxRate as double",
+      "    let totalamt=100+&h0a'raw total   ",
+      "    Dim stamp As Date",
+      "    stamp = #01/05/2026#",
+      "    If totalAmt => 50 Then",
+      "        Call NotifyDone()",
+      "    End If",
+      "    i = 1: totalAmt = totalAmt + i",
+      "End Sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "auto-on-quick-fix",
+    section: "autoStyle",
+    titleKey: "ui.vbide.codestyle.auto.onQuickFix",
+    descriptionKey: "ui.vbide.codestyle.auto.onQuickFixDesc",
+    focusRules: ["align-declarations"],
+    editable: false,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub CalculateInvoice()",
+      "    Dim i As Long",
+      "    Dim customerName As String",
+      "    grandTotal = 42.5",
+      "    Debug.Print i, customerName, grandTotal",
+      "End Sub",
+    ].join("\r\n"),
+  },
+
+  // Section 2: Global Formatting Options (4 slides)
+  {
+    id: "global-indent-width",
+    section: "formatting",
+    titleKey: "ui.vbide.settings.indentSize.label",
+    descriptionKey: "ui.vbide.settings.indentSize.description",
+    focusRules: ["indent"],
+    autoWhitespace: true,
+    editable: true,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub ProcessBatch(ByVal count As Long)",
+      "Dim i As Long",
+      "If count > 0 Then",
+      "For i = 1 To count",
+      "Debug.Print i",
+      "Next i",
+      "End If",
+      "End Sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "global-tab-width",
+    section: "formatting",
+    titleKey: "ui.vbide.codestyle.global.tabWidth",
+    descriptionKey: "ui.vbide.codestyle.global.tabWidthDesc",
+    focusRules: ["continuation-indent", "trailing-comments", "max-line-length"],
+    autoWhitespace: true,
+    editable: true,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub CheckColumns()",
+      "    Dim itemId As String\t' column stop follows tab width",
+      "    itemId = \"Batch \" & _",
+      "\t\"completed\"\t' trailing note after tab",
+      "    Debug.Print itemId",
+      "End Sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "global-line-ending",
+    section: "formatting",
+    titleKey: "ui.vbide.codestyle.global.lineEnding",
+    descriptionKey: "ui.vbide.codestyle.global.lineEndingDesc",
+    focusRules: ["line-endings", "end-of-file"],
+    autoWhitespace: true,
+    editable: true,
+    source:
+      "Option Explicit\n\nPublic Sub SyncLines()\r\n    Dim total As Long\n    total = 42\r\nEnd Sub\n",
+  },
+  {
+    id: "global-hosts",
+    section: "formatting",
+    titleKey: "ui.vbide.codestyle.global.hosts",
+    descriptionKey: "ui.vbide.codestyle.global.hostsDesc",
+    focusRules: ["identifier-case"],
+    editable: true,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub CrossHostRefs()",
+      "    Dim ws As worksheet",
+      "    Dim doc As document",
+      "    Dim pres As presentation",
+      "    Set ws = activesheet",
+      "    Set doc = activedocument",
+      "    Set pres = activepresentation",
+      "    docmd.Beep",
+      "End Sub",
+    ].join("\r\n"),
+  },
+
+  // Section 3: Typing & Smart Enter Style (7 slides)
+  {
+    id: "typing-block-layout",
+    section: "typing",
+    titleKey: "ui.vbide.settings.blockLayout.label",
+    descriptionKey: "ui.vbide.settings.blockLayout.description",
+    focusRules: [],
+    autoWhitespace: true,
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-omit-next-var",
+    section: "typing",
+    titleKey: "ui.vbide.settings.smartEnterOmitNextVariable.label",
+    descriptionKey: "ui.vbide.settings.smartEnterOmitNextVariable.description",
+    focusRules: [],
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-auto-onerror-goto0",
+    section: "typing",
+    titleKey: "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label",
+    descriptionKey: "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description",
+    focusRules: [],
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-continue-comment",
+    section: "typing",
+    titleKey: "ui.vbide.settings.continueComment.label",
+    descriptionKey: "ui.vbide.settings.continueComment.description",
+    focusRules: [],
+    autoWhitespace: true,
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-mirror-comment",
+    section: "typing",
+    titleKey: "ui.vbide.settings.mirrorComment.label",
+    descriptionKey: "ui.vbide.settings.mirrorComment.description",
+    focusRules: [],
+    autoWhitespace: true,
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-option-explicit",
+    section: "typing",
+    titleKey: "ui.vbide.settings.optionExplicit.label",
+    descriptionKey: "ui.vbide.settings.optionExplicit.description",
+    focusRules: [],
+    editable: false,
+    source: "",
+  },
+  {
+    id: "typing-declare-var-pos",
+    section: "typing",
+    titleKey: "ui.vbide.settings.declareVariablePosition.label",
+    descriptionKey: "ui.vbide.settings.declareVariablePosition.description",
+    focusRules: ["align-declarations"],
+    editable: false,
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub ComputeInvoice(ByVal rate As Double)",
+      "    Dim i As Long",
+      "    Dim customerName As String",
+      "    customerName = \"Contoso\"",
+      "    totalAmt = rate * 100",
+      "    Debug.Print i, customerName, totalAmt",
+      "End Sub",
+    ].join("\r\n"),
+  },
+];
+
+const SLIDE_INDEX_BY_GLOBAL = new Map<GlobalSlideId, number>(
+  CODE_STYLE_GLOBAL_SLIDES.map((slide, idx) => [slide.id, CODE_STYLE_SLIDES.length + idx]),
+);
+
+/** Returns the unified slide index for a Global & Auto-Style setting slide. */
+export function slideIndexForGlobal(id: GlobalSlideId): number {
+  return SLIDE_INDEX_BY_GLOBAL.get(id) ?? CODE_STYLE_SLIDES.length;
+}
+
+/** Returns the Global & Auto-Style slide at unified `index`, or null when `index` is a rule or active-module slide. */
+export function globalSlideAt(index: number): CodeStyleGlobalSlide | null {
+  const offset = index - CODE_STYLE_SLIDES.length;
+  if (offset < 0 || offset >= CODE_STYLE_GLOBAL_SLIDES.length) return null;
+  return CODE_STYLE_GLOBAL_SLIDES[offset] ?? null;
+}
+
+function applyOffsetEdits(source: string, edits: readonly OffsetTextEdit[]): string {
+  const ordered = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
+  let out = "";
+  let cursor = 0;
+  for (const edit of ordered) {
+    out += source.slice(cursor, edit.start);
+    out += edit.text;
+    cursor = edit.end;
+  }
+  out += source.slice(cursor);
+  return out;
+}
+
+function previewQuickFixAlignOpts(
+  config: CodeStyleConfig,
+): Pick<AlignAsOptions, "style" | "minGap" | "maxColumn"> | null {
+  if (!config.enabled || !config.autoStyle.onQuickFix) return null;
+  const resolved = resolveCodeStyleSettings(config);
+  const alignRule = resolved.rules["align-declarations"];
+  if (!alignRule) return null;
+  const style = alignRule["style"] === "column" ? "column" : "compact";
+  const minGap = typeof alignRule["min-gap"] === "number" ? alignRule["min-gap"] : 1;
+  const maxColumn = typeof alignRule["max-column"] === "number" ? alignRule["max-column"] : 0;
+  return { style, minGap, maxColumn };
+}
+
+/** Evaluates a live preview for any of the 14 Global & Auto-Style slides. */
+export function evaluateGlobalSlidePreview(
+  slide: CodeStyleGlobalSlide,
+  sourceOverride: string | null,
+  config: CodeStyleConfig,
+  typing: GlobalTypingPreviewState,
+): GlobalSlidePreviewResult {
+  const source = sourceOverride ?? slide.source;
+  const unit = " ".repeat(Math.min(8, Math.max(1, config.indentWidth)));
+
+  switch (slide.id) {
+    case "auto-format-on-save": {
+      if (!config.enabled || !config.autoStyle.formatOnSave) {
+        return {
+          before: source,
+          after: source,
+          changed: false,
+          appliedRules: [],
+          violations: [],
+        };
+      }
+      const res = formatVbaCodeStyle(source, config, { forceSpaces: true });
+      return {
+        before: source,
+        after: res.output,
+        changed: res.changed,
+        appliedRules: res.appliedRules,
+        violations: res.violations,
+        safetyRefused: res.safetyRefused,
+      };
+    }
+
+    case "auto-on-line-commit": {
+      if (
+        !config.enabled ||
+        !config.autoStyle.onLineCommit ||
+        config.autoStyle.lineCommitRules.length === 0
+      ) {
+        return {
+          before: source,
+          after: source,
+          changed: false,
+          appliedRules: [],
+          violations: [],
+        };
+      }
+      const eol = source.includes("\r\n") ? "\r\n" : "\n";
+      const lines = source.split(/\r?\n/);
+      const resolved = resolveCodeStyleSettings(config);
+      const activeCommit = config.autoStyle.lineCommitRules.filter(
+        (code) => resolved.rules[code] !== undefined,
+      );
+      let lineNum = 4; // Start on the first procedure body line.
+      let guard = 0;
+      while (lineNum < lines.length && guard < lines.length + 32) {
+        guard++;
+        const raw = lines[lineNum - 1] ?? "";
+        if (raw.trim().length === 0 || /^end\s+sub$/i.test(raw.trim())) {
+          lineNum++;
+          continue;
+        }
+        const patch = autoStyleCommittedLine(lines.join(eol), lineNum, config);
+        if (patch) {
+          const replacement = patch.text.split(/\r?\n/);
+          lines.splice(patch.startLine - 1, patch.endLine - patch.startLine + 1, ...replacement);
+          lineNum = Math.max(lineNum + 1, patch.startLine + replacement.length);
+        } else {
+          lineNum++;
+        }
+      }
+      const after = lines.join(eol);
+      return {
+        before: source,
+        after,
+        changed: after !== source,
+        appliedRules: after !== source ? activeCommit : [],
+        violations: [],
+      };
+    }
+
+    case "auto-on-quick-fix": {
+      const marker = "    Dim customerName As String\r\n";
+      const insertAt = source.indexOf(marker) + marker.length;
+      const baseEdit: OffsetTextEdit = {
+        start: insertAt,
+        end: insertAt,
+        text: "    Dim grandTotal As Double\r\n",
+      };
+      const alignOpts = previewQuickFixAlignOpts(config);
+      const edits = alignOpts ? alignAsInTextEdits(source, [baseEdit], alignOpts) : [baseEdit];
+      const after = applyOffsetEdits(source, edits);
+      return {
+        before: source,
+        after,
+        changed: after !== source,
+        appliedRules: alignOpts ? ["align-declarations"] : [],
+        violations: [],
+      };
+    }
+
+    case "global-indent-width":
+    case "global-tab-width":
+    case "global-hosts": {
+      const res = formatVbaCodeStyle(source, config, { forceSpaces: true });
+      return {
+        before: source,
+        after: res.output,
+        changed: res.changed,
+        appliedRules: res.appliedRules,
+        violations: res.violations,
+        safetyRefused: res.safetyRefused,
+      };
+    }
+
+    case "global-line-ending": {
+      if (!config.enabled) {
+        return {
+          before: source,
+          after: source,
+          changed: false,
+          appliedRules: [],
+          violations: [],
+        };
+      }
+      // Show how the configured global lineEnding resolves mixed line endings in the module.
+      const previewCfg = cloneCodeStyleConfig(config);
+      previewCfg.rules["line-endings"] = { enabled: true };
+      const res = formatVbaCodeStyle(source, previewCfg, { forceSpaces: true });
+      return {
+        before: source,
+        after: res.output,
+        changed: res.changed,
+        appliedRules: res.appliedRules,
+        violations: res.violations,
+        safetyRefused: res.safetyRefused,
+      };
+    }
+
+    case "typing-block-layout": {
+      const before = [
+        "Public Sub CalculateTotals()",
+        `${unit}If total > 0 Then`,
+        `${unit}${unit}Debug.Print total`,
+      ].join("\r\n");
+      const after =
+        typing.blockLayout === "comfy"
+          ? [
+              "Public Sub CalculateTotals()",
+              unit,
+              `${unit}If total > 0 Then`,
+              `${unit}${unit}`,
+              `${unit}${unit}Debug.Print total`,
+              `${unit}${unit}`,
+              `${unit}End If`,
+              unit,
+              "End Sub",
+            ].join("\r\n")
+          : [
+              "Public Sub CalculateTotals()",
+              `${unit}If total > 0 Then`,
+              `${unit}${unit}Debug.Print total`,
+              `${unit}End If`,
+              "End Sub",
+            ].join("\r\n");
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-omit-next-var": {
+      const nextIdx = typing.smartEnterOmitNextVariable ? "Next" : "Next rowIdx";
+      const nextItem = typing.smartEnterOmitNextVariable ? "Next" : "Next item";
+      const before = [
+        "Public Sub WalkItems(ByVal items As Collection)",
+        `${unit}For rowIdx = 1 To 10`,
+        `${unit}${unit}Debug.Print rowIdx`,
+        `${unit}For Each item In items`,
+        `${unit}${unit}Debug.Print item`,
+        "End Sub",
+      ].join("\r\n");
+      const after = [
+        "Public Sub WalkItems(ByVal items As Collection)",
+        `${unit}For rowIdx = 1 To 10`,
+        `${unit}${unit}Debug.Print rowIdx`,
+        `${unit}${nextIdx}`,
+        `${unit}For Each item In items`,
+        `${unit}${unit}Debug.Print item`,
+        `${unit}${nextItem}`,
+        "End Sub",
+      ].join("\r\n");
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-auto-onerror-goto0": {
+      const before = [
+        "Public Sub TryLookup()",
+        `${unit}On Error Resume Next`,
+        unit,
+        "End Sub",
+      ].join("\r\n");
+      const after = typing.smartEnterAutoOnErrorGoto0
+        ? [
+            "Public Sub TryLookup()",
+            `${unit}On Error Resume Next`,
+            unit,
+            `${unit}On Error GoTo 0`,
+            "End Sub",
+          ].join("\r\n")
+        : before;
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-continue-comment": {
+      const before = [
+        "Public Sub BuildReport()",
+        `${unit}' Summarize monthly revenue`,
+        unit,
+        "End Sub",
+      ].join("\r\n");
+      const continued = typing.mirrorCommentSpacing ? `${unit}' ` : `${unit}'`;
+      const after = typing.continueCommentOnNewline
+        ? [
+            "Public Sub BuildReport()",
+            `${unit}' Summarize monthly revenue`,
+            continued,
+            "End Sub",
+          ].join("\r\n")
+        : before;
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-mirror-comment": {
+      const before = [
+        "Public Sub BuildReport()",
+        `${unit}'    Step 1: validate input rows`,
+        unit,
+        "End Sub",
+      ].join("\r\n");
+      let continuedLine = unit;
+      if (typing.continueCommentOnNewline) {
+        continuedLine = typing.mirrorCommentSpacing ? `${unit}'    ` : `${unit}'`;
+      }
+      const after = [
+        "Public Sub BuildReport()",
+        `${unit}'    Step 1: validate input rows`,
+        continuedLine,
+        "End Sub",
+      ].join("\r\n");
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-option-explicit": {
+      const before = "";
+      const after = typing.insertOptionExplicit ? "Option Explicit\r\n" : "";
+      return {
+        before,
+        after,
+        changed: after !== before,
+        appliedRules: [],
+        violations: [],
+      };
+    }
+
+    case "typing-declare-var-pos": {
+      const topMarker = "    Dim customerName As String\r\n";
+      const usageMarker = "    totalAmt = rate * 100";
+      const insertAt =
+        typing.declareVariablePosition === "aboveUsage"
+          ? source.indexOf(usageMarker)
+          : source.indexOf(topMarker) + topMarker.length;
+      const baseEdit: OffsetTextEdit = {
+        start: insertAt,
+        end: insertAt,
+        text: "    Dim totalAmt As Double\r\n",
+      };
+      const alignOpts = previewQuickFixAlignOpts(config);
+      const edits = alignOpts ? alignAsInTextEdits(source, [baseEdit], alignOpts) : [baseEdit];
+      const after = applyOffsetEdits(source, edits);
+      return {
+        before: source,
+        after,
+        changed: after !== source,
+        appliedRules: alignOpts ? ["align-declarations"] : [],
+        violations: [],
+      };
+    }
+  }
 }

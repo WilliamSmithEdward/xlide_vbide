@@ -4,7 +4,7 @@ import type { EditorBridge } from "../bridge.js";
 import { openCodeStyleDialog } from "../codestyledialog.js";
 import { formatVbaCodeStyle } from "../codestyle/index.js";
 import { isPowerQueryFace } from "../documents.js";
-import { markNotTyped } from "../format.js";
+import { markNotTyped, syncModelEolToOutput } from "../format.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
@@ -130,6 +130,10 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
           return false;
         }
         const selections = editor.getSelections() ?? [];
+        syncModelEolToOutput(model, result.output);
+        if (model.getValue() === result.output) {
+          return true;
+        }
         markNotTyped(model);
         editor.pushUndoStop();
         model.pushEditOperations(

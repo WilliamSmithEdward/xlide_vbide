@@ -319,7 +319,7 @@ public sealed record ProductSettings
     /// <summary>
     /// Full VBA Code Style configuration (pyPrettyVBA presets, per-rule enablement/options,
     /// and selective auto-styling triggers for Save, Enter line-commit, and Quick Fix) (#570).
-    /// Null until configured; when null, the editor derives defaults from the "xlide" preset
+    /// Null until configured; when null, the editor derives defaults from the "default" preset
     /// plus legacy <see cref="FormatIndentSize"/> and <see cref="AutoAlignAsKeywords"/>.
     /// </summary>
     [JsonPropertyName("codeStyle")]
@@ -1685,6 +1685,134 @@ public sealed record ProductSettings
         }
 
         return trimmed;
+    }
+
+    /// <summary>
+    /// Materializes a baseline <see cref="CodeStyleSettings"/> preserving legacy
+    /// <see cref="FormatIndentSize"/> and <see cref="AutoAlignAsKeywords"/> values when a partial
+    /// update initializes <see cref="CodeStyle"/> from null (#570).
+    /// </summary>
+    public static CodeStyleSettings CreateMigratedCodeStyle(int formatIndentSize, bool autoAlignAsKeywords)
+    {
+        var width = Math.Clamp(formatIndentSize, 1, 16);
+        var baseline = new CodeStyleSettings
+        {
+            IndentWidth = width,
+            TabWidth = width
+        };
+        return autoAlignAsKeywords
+            ? ApplyLegacyAutoAlign(baseline, width, true)
+            : baseline;
+    }
+
+    /// <summary>
+    /// Synchronizes an existing <see cref="CodeStyleSettings"/> instance with a legacy
+    /// <see cref="AutoAlignAsKeywords"/> toggle so API/script updates stay consistent (#570).
+    /// </summary>
+    public static CodeStyleSettings ApplyLegacyAutoAlign(
+        CodeStyleSettings current,
+        int formatIndentSize,
+        bool autoAlignAsKeywords
+    )
+    {
+        var rules = current.Rules is not null
+            ? new Dictionary<string, CodeStyleRuleOverride>(current.Rules, StringComparer.Ordinal)
+            : new Dictionary<string, CodeStyleRuleOverride>(StringComparer.Ordinal);
+        var auto = current.AutoStyle ?? new CodeStyleAutoStyleSettings();
+        List<string> commitRules = auto.LineCommitRules is not null ? [.. auto.LineCommitRules] : [];
+
+        if (autoAlignAsKeywords)
+        {
+            if (!rules.TryGetValue("align-declarations", out var existing))
+            {
+                using var colDoc = JsonDocument.Parse("\"column\"");
+                rules["align-declarations"] = new CodeStyleRuleOverride
+                {
+                    Enabled = true,
+                    Options = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                    {
+                        ["style"] = colDoc.RootElement.Clone()
+                    }
+                };
+            }
+
+            else
+            {
+                rules["align-declarations"] = existing with { Enabled = true };
+            }
+
+            if (!commitRules.Contains("align-declarations", StringComparer.Ordinal))
+            {
+                commitRules.Add("align-declarations");
+                commitRules.Sort(StringComparer.Ordinal);
+            }
+        }
+
+        else
+        {
+            commitRules.RemoveAll(code => string.Equals(code, "align-declarations", StringComparison.Ordinal));
+
+            if (rules.TryGetValue("align-declarations", out var existing))
+            {
+                rules["align-declarations"] = existing with { Enabled = false };
+            }
+
+            else
+            {
+                rules["align-declarations"] = new CodeStyleRuleOverride { Enabled = false };
+            }
+        }
+
+        return current with
+        {
+            IndentWidth = current.IndentWidth > 0 ? current.IndentWidth : Math.Clamp(formatIndentSize, 1, 16),
+            Rules = rules.Count > 0 ? rules : null,
+            AutoStyle = auto with
+            {
+                OnQuickFix = autoAlignAsKeywords,
+                LineCommitRules = commitRules
+            }
+        };
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="codeStyle"/> has declaration alignment active on Quick Fix
+    /// or line commit, keeping the legacy <see cref="AutoAlignAsKeywords"/> flag in sync (#570).
+    /// </summary>
+    public static bool IsLegacyAutoAlignActive(CodeStyleSettings? codeStyle)
+    {
+        if (codeStyle is null || !codeStyle.Enabled)
+        {
+            return false;
+        }
+
+        var basePreset = codeStyle.Preset;
+
+        if (
+            basePreset.StartsWith(CustomCodeStylePresetPrefix, StringComparison.Ordinal)
+            && codeStyle.CustomPresets is not null
+            && codeStyle.CustomPresets.TryGetValue(basePreset[CustomCodeStylePresetPrefix.Length..], out var custom)
+        )
+        {
+            basePreset = custom.Base;
+        }
+
+        var alignEnabled = codeStyle.Rules is not null
+            && codeStyle.Rules.TryGetValue("align-declarations", out var ov)
+            ? ov.Enabled
+            : string.Equals(basePreset, "author", StringComparison.OrdinalIgnoreCase);
+
+        if (!alignEnabled)
+        {
+            return false;
+        }
+
+        var auto = codeStyle.AutoStyle;
+        return auto is not null
+            && (auto.OnQuickFix
+                || (auto.OnLineCommit
+                    && auto.LineCommitRules is not null
+                    && auto.LineCommitRules.Contains("align-declarations", StringComparer.Ordinal)));
     }
 
     private static bool IsAllowedCodeStyleOptionValue(JsonElement value)

@@ -51,7 +51,20 @@ export {
   type LineCommitPatch,
   type Violation,
 } from "./engine.js";
-export { CODE_STYLE_SLIDES, slideIndexForRule, type CodeStyleSlide } from "./examples.js";
+export {
+  CODE_STYLE_GLOBAL_SLIDES,
+  CODE_STYLE_SLIDES,
+  evaluateGlobalSlidePreview,
+  globalSlideAt,
+  slideIndexForGlobal,
+  slideIndexForRule,
+  type CodeStyleGlobalSlide,
+  type CodeStyleSlide,
+  type GlobalSlideId,
+  type GlobalSlidePreviewResult,
+  type GlobalSlideSection,
+  type GlobalTypingPreviewState,
+} from "./examples.js";
 export {
   builtinNames,
   ensureCodeStyleNamesLoaded,

@@ -740,6 +740,21 @@ const DRIVE = `(async () => {
     await sleep(50);
     const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
     const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
+    const globalSlideRows = [...csCard.querySelectorAll('.cs-global-row[data-slide-id]')];
+    const uniqueGlobalSlideIds = new Set(globalSlideRows.map((r) => r.dataset.slideId));
+    const slideOptGroups = slideSelect ? slideSelect.querySelectorAll('optgroup').length : 0;
+    const slideOptionCount = slideSelect ? slideSelect.options.length : 0;
+    // Clicking a Global & Auto-Style label pops straight to its dedicated slide and toggling updates the preview.
+    const omitNextRow = csCard.querySelector('.cs-global-row[data-slide-id="typing-omit-next-var"]');
+    omitNextRow?.querySelector('.cs-global-label-btn')?.click();
+    await sleep(50);
+    const omitSlideSelected =
+      slideSelect && Number(slideSelect.value) >= 24 && omitNextRow?.classList.contains('previewed');
+    const previewBeforeOmit = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    document.getElementById('codestyle-omit-next-var')?.click();
+    await sleep(60);
+    const previewAfterOmit = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const omitPreviewChanged = previewBeforeOmit !== previewAfterOmit;
     const copyBtn = document.getElementById('codestyle-copy-toml');
     const hasTomlCopy = !!copyBtn;
     const copyBtnFits = !!copyBtn && copyBtn.scrollWidth <= copyBtn.clientWidth + 1;
@@ -774,7 +789,7 @@ const DRIVE = `(async () => {
       }
     }
     check(
-      'Code Style modal is resizable, selects render flex, clicking rule labels pops to slide, and controls pass (#570)',
+      'Code Style modal is resizable, selects render flex, clicking rule/global labels pops to dedicated slides, and controls pass (#570)',
       !!titleRect
         && Math.round(titleRect.left - cardRect.left) >= 12
         && cardRect.left >= 0
@@ -782,6 +797,11 @@ const DRIVE = `(async () => {
         && hasResizeHandle
         && JSON.stringify(presetIds) === JSON.stringify(['default', 'author', 'minimal'])
         && ruleCards.length === 24
+        && uniqueGlobalSlideIds.size === 14
+        && slideOptGroups === 4
+        && slideOptionCount >= 38
+        && omitSlideSelected
+        && omitPreviewChanged
         && initialSlide !== nextSlide
         && alignCbBefore === alignCbAfter
         && alignSlideSelected
@@ -807,6 +827,11 @@ const DRIVE = `(async () => {
       JSON.stringify({
         presetIds,
         rules: ruleCards.length,
+        globalSlides: uniqueGlobalSlideIds.size,
+        slideOptGroups,
+        slideOptionCount,
+        omitSlideSelected,
+        omitPreviewChanged,
         hasResizeHandle,
         hasCatSelect,
         initialSlide,

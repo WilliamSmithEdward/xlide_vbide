@@ -154,12 +154,12 @@ export function presetRulesFor(
 ): Record<string, Record<string, OptionValue> | null> {
   if (name === "default") {
     const enabled: Record<string, Record<string, OptionValue>> = {
-      indent: {},
+      indent: { case: false, directives: "column-zero" },
       "continuation-indent": { style: "relative", "closing-paren": "indent" },
       "keyword-case": { "expand-endif": false },
       "identifier-case": { library: "globals", members: "keep" },
       spacing: { collapse: false },
-      "trailing-whitespace": { "blank-lines": "indent" },
+      "trailing-whitespace": { "blank-lines": "remove" },
       "suppression-directive": {},
     };
     const out: Record<string, Record<string, OptionValue> | null> = {};
@@ -822,6 +822,24 @@ export function toPyPrettyVbaToml(config: CodeStyleConfig): string {
   ];
 
   const baseResolved = resolveConfiguredRules(applyPresetToConfig(config, base));
+  // Upstream pyPrettyVBA CLI's `xlide` preset uses `indent.case = true`, `indent.directives = "indent"`,
+  // and `trailing-whitespace.blank-lines = "indent"`. Compare against upstream CLI's baseline so
+  // exported TOML reproduces XLIDE's exact Default behavior in CLI/CI as well.
+  if (base === "default") {
+    if (baseResolved["indent"]) {
+      baseResolved["indent"] = {
+        ...baseResolved["indent"],
+        case: true,
+        directives: "indent",
+      };
+    }
+    if (baseResolved["trailing-whitespace"]) {
+      baseResolved["trailing-whitespace"] = {
+        ...baseResolved["trailing-whitespace"],
+        "blank-lines": "indent",
+      };
+    }
+  }
   const curResolved = config.enabled !== false ? resolveConfiguredRules(config) : {};
   const ruleLines: string[] = [];
 
