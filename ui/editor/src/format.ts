@@ -609,6 +609,16 @@ export function syncModelEolToOutput(model: monaco.editor.ITextModel, output: st
   return false;
 }
 
+const pendingEolCleanup = new WeakMap<monaco.editor.ITextModel, () => void>();
+
+function clearPendingEolSync(model: monaco.editor.ITextModel): void {
+  const cancel = pendingEolCleanup.get(model);
+  if (cancel) {
+    pendingEolCleanup.delete(model);
+    cancel();
+  }
+}
+
 /**
  * Registers formatting for VBA.
  *
@@ -637,16 +647,19 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
       });
 
       if (!result.changed) {
+        clearPendingEolSync(model);
         return [];
       }
       const sameLines = text.replace(/\r\n|\r/g, "\n") === result.output.replace(/\r\n|\r/g, "\n");
       if (sameLines) {
+        clearPendingEolSync(model);
         syncModelEolToOutput(model, result.output);
         return [];
       }
 
       // Apply any EOL conversion right after Monaco commits the returned TextEdit so calling
       // pushEOL inside provideDocumentFormattingEdits never bumps versionId and cancels the edit.
+      clearPendingEolSync(model);
       const needsCrlf =
         result.output.includes("\r\n") &&
         !result.output.replace(/\r\n/g, "").includes("\n") &&
@@ -657,23 +670,34 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
         const target = needsCrlf ? "\r\n" : "\n";
         const expectedNorm = result.output.replace(/\r\n|\r/g, "\n");
         let settled = false;
-        const sub = model.onDidChangeContent(() => {
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        let sub: monaco.IDisposable | null = null;
+        const cancel = (): void => {
+          if (settled) return;
+          settled = true;
+          if (timerId !== null) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          sub?.dispose();
+          sub = null;
+          if (pendingEolCleanup.get(model) === cancel) {
+            pendingEolCleanup.delete(model);
+          }
+        };
+        pendingEolCleanup.set(model, cancel);
+        sub = model.onDidChangeContent(() => {
           if (settled) return;
           if (model.getValue().replace(/\r\n|\r/g, "\n") !== expectedNorm) return;
-          settled = true;
-          sub.dispose();
+          const matchedVersion = model.getVersionId();
+          cancel();
           queueMicrotask(() => {
-            if (!model.isDisposed()) {
+            if (!model.isDisposed() && model.getVersionId() === matchedVersion) {
               syncModelEolToOutput(model, target);
             }
           });
         });
-        setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            sub.dispose();
-          }
-        }, 500);
+        timerId = setTimeout(cancel, 500);
       }
 
       return marked(model, [{ range: model.getFullModelRange(), text: result.output }]);

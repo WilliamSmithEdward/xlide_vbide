@@ -960,14 +960,19 @@ function boot(): void {
     panes?.regionsPane.schedule();
   };
 
+  let formatBeforeSaveInFlight: Promise<void> | null = null;
+
   activeBridge.formatBeforeSaveRequested = (moduleName, project) => {
-    void (async () => {
+    // Coalesce rapid double Ctrl+S presses so overlapping format-on-save tasks never race on
+    // pushEditOperations or emit redundant saveOnly commands.
+    if (formatBeforeSaveInFlight) {
+      return;
+    }
+    const run = (async () => {
       try {
         await ensureCodeStyleNamesLoaded();
-        const model =
-          documents.get(moduleName, project) ??
-          documents.get(moduleName, null) ??
-          activeBridge.hostActiveModel();
+        // Resolve strictly by requested module/project (never fall back to a different active tab).
+        const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
         if (model && !model.isDisposed() && model.getLanguageId() === VBA_LANGUAGE_ID) {
           const text = model.getValue();
           const result = formatVbaCodeStyle(text, currentSettings().codeStyle, {
@@ -980,22 +985,39 @@ function boot(): void {
           } else if (result.changed) {
             const activeEd = workspace.activeEditor();
             const isActiveModel = activeEd.getModel() === model;
-            const selections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+            const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+            const outLines = result.output.split(/\r?\n/);
+            const clampedSelections = beforeSelections.map((sel) => {
+              const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
+              const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
+              const sCol = Math.min(
+                Math.max(1, sel.selectionStartColumn),
+                (outLines[sLine - 1]?.length ?? 0) + 1,
+              );
+              const eCol = Math.min(
+                Math.max(1, sel.positionColumn),
+                (outLines[eLine - 1]?.length ?? 0) + 1,
+              );
+              return new monaco.Selection(sLine, sCol, eLine, eCol);
+            });
             syncModelEolToOutput(model, result.output);
             if (model.getValue() !== result.output) {
               markNotTyped(model);
               model.pushEditOperations(
-                selections,
+                beforeSelections,
                 [{ range: model.getFullModelRange(), text: result.output }],
-                () => selections,
+                () => clampedSelections,
               );
             }
           }
         }
       } finally {
+        formatBeforeSaveInFlight = null;
         activeBridge.runCommand({ id: "saveOnly", target: "host" });
       }
     })();
+    formatBeforeSaveInFlight = run;
+    void run;
   };
 
   installContextMenuBackstop((message) => shell?.notify(message));

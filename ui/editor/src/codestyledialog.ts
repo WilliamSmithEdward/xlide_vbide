@@ -28,6 +28,7 @@ import {
   globalSlideAt,
   isCustomizedFromPreset,
   isFullNamesTableLoaded,
+  normalizeCodeStyleConfig,
   parseXlideCodeStyleJson,
   presetRulesFor,
   renameCustomPreset,
@@ -604,8 +605,31 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   let statusTimer: number | null = null;
   let importDraftText = "";
   let splitWidth = loadSavedSplitWidth();
-  let lastCommittedJson = JSON.stringify(config);
+  let lastHostJson = JSON.stringify(config);
+  let lastCommittedJson = lastHostJson;
+  const inFlightCommits: Array<{ json: string; timer: number }> = [];
   let cachedActiveModule: { name: string; source: string } | null | undefined = undefined;
+
+  const clearInFlightCommits = (): void => {
+    for (const entry of inFlightCommits) {
+      window.clearTimeout(entry.timer);
+    }
+    inFlightCommits.length = 0;
+  };
+
+  const recordInFlightCommit = (json: string): void => {
+    lastCommittedJson = json;
+    const entry = {
+      json,
+      timer: window.setTimeout(() => {
+        const idx = inFlightCommits.indexOf(entry);
+        if (idx >= 0) {
+          inFlightCommits.splice(idx, 1);
+        }
+      }, 2500),
+    };
+    inFlightCommits.push(entry);
+  };
 
   let stopSettings: (() => void) | null = null;
   let stopLang: (() => void) | null = null;
@@ -632,6 +656,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       splitObserver?.disconnect();
       if (keyHandler) document.removeEventListener("keydown", keyHandler);
       if (statusTimer !== null) window.clearTimeout(statusTimer);
+      clearInFlightCommits();
       options.closed?.();
     },
   });
@@ -650,8 +675,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   };
 
   const commitCodeStyle = (next: CodeStyleConfig, syncIndent = false): void => {
-    config = cloneCodeStyleConfig(next);
-    lastCommittedJson = JSON.stringify(config);
+    config = normalizeCodeStyleConfig(next);
+    recordInFlightCommit(JSON.stringify(config));
     const synced = deriveRuleSyncedSettings(config);
     const patch: Partial<EditorSettings> = {
       codeStyle: config,
@@ -2666,8 +2691,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   resetPresetBtn.addEventListener("click", () => {
     const next = resetConfigToPreset(config);
-    config = cloneCodeStyleConfig(next);
-    lastCommittedJson = JSON.stringify(config);
+    config = normalizeCodeStyleConfig(next);
+    recordInFlightCommit(JSON.stringify(config));
     const synced = deriveRuleSyncedSettings(config);
     options.changeSettings({
       codeStyle: config,
@@ -2837,6 +2862,33 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   stopSettings = onSettingsApplied((next) => {
     if (!alive) return;
     const incomingJson = JSON.stringify(next.codeStyle);
+    const ackIdx = inFlightCommits.findIndex((entry) => entry.json === incomingJson);
+    if (ackIdx >= 0) {
+      for (const done of inFlightCommits.splice(0, ackIdx + 1)) {
+        window.clearTimeout(done.timer);
+      }
+      lastHostJson = incomingJson;
+      if (inFlightCommits.length > 0) {
+        // Newer local edits are still in flight; ignore this superseded echo.
+        return;
+      }
+      if (activeTab === "rules") {
+        renderHeaderAndPresets();
+      } else {
+        renderAll();
+      }
+      return;
+    }
+    if (inFlightCommits.length > 0 && incomingJson === lastHostJson) {
+      // Non-codeStyle host echo arrived while our local codeStyle commit is still in flight.
+      if (activeTab === "global") {
+        renderGlobalPanel();
+      }
+      renderHeaderAndPresets();
+      return;
+    }
+    clearInFlightCommits();
+    lastHostJson = incomingJson;
     if (incomingJson === lastCommittedJson && activeTab === "rules") {
       renderHeaderAndPresets();
       return;
