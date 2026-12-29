@@ -88,6 +88,8 @@ internal static class VbeCommands
             or Command.StepOut
             or Command.RunToCursor
             or Command.SetNextStatement
+            or Command.ShowNextStatement
+            or Command.CallStack
             or Command.QuickWatch
             or Command.AddWatch
             or Command.Save;

@@ -255,12 +255,19 @@ internal static unsafe partial class CallStackReader
                 s_cbtHook = 0;
             }
 
+            var showedFrame = s_showSucceeded;
+            var abortedDialog = s_abortedNonCallStack;
             s_dialog = 0;
             s_dialogParent = 0;
             s_selectIndex = null;
+            s_showSucceeded = false;
             s_probing = false;
 
-            if (previousFocus != 0 && Win32.IsWindow(previousFocus))
+            // Only restore the previous focus on read-only or cancelled probes. When Show
+            // succeeded, VBE7 just activated the caller's VbaWindow; calling SetFocus on a
+            // previous VbaWindow would reactivate the old MDI child and revert ActiveCodePane
+            // before OnCallStackFrameSelected reads it (#573).
+            if (!showedFrame && !abortedDialog && previousFocus != 0 && Win32.IsWindow(previousFocus))
             {
                 SetFocus(previousFocus);
             }

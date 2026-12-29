@@ -149,6 +149,7 @@ internal sealed partial class AddInSession
 
         if (_inBreak)
         {
+            _breakStop.NoteReturnedFromNativeVbe();
             _ghostReaders?.RequestRead();
         }
 
