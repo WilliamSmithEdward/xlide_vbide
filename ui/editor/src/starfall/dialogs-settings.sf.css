@@ -561,12 +561,18 @@
   }
 
   /* The break-mode choice and update dialog both append their heading, prose, and buttons directly
-  to the card, so both share the same 560px card geometry and 16px inset padding. */
+  to the card, so both share 16px inset padding. The update card is wider (640px) so all four
+  action buttons stay on one row across all 24 locales (including Russian, Japanese, French, and
+  German) and formatted Markdown release notes have comfortable reading width. */
   #break-edit-card,
   #update-card {
     box-sizing: border-box;
     width: 560px;
     padding: 16px;
+  }
+
+  #update-card {
+    width: min(640px, calc(100vw - 40px));
   }
 
   /* The tab-order card is the same shape of thing: a heading, a line of prose, a list and a button
@@ -654,12 +660,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* Four choices do not fit a narrow window in one row. They wrap as whole buttons, rather than
-  each folding its label in two to stay on the row. */
-  #update-buttons {
-    flex-wrap: wrap;
-  }
-
+  /* Four choices wrap as whole buttons on narrow windows (via .modal-buttons flex-wrap: wrap),
+  rather than folding any button label onto two lines. */
   #update-buttons .modal-button {
     white-space: nowrap;
   }

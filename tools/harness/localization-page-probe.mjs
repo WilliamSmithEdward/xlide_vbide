@@ -720,6 +720,11 @@ await runPageProbe({
       const sawUpdate = await waitFor(() => !!document.getElementById("update-card"));
       const singleBackdropOnUpdate = backdrops() === 1;
       const updateTitle = document.getElementById("update-title")?.textContent ?? "";
+      const updateBtnRows = new Set(
+        [...document.querySelectorAll("#update-buttons button")].map((b) =>
+          Math.round(b.getBoundingClientRect().top),
+        ),
+      ).size;
 
       document.getElementById("update-close")?.click();
       await sleep(80);
@@ -737,6 +742,7 @@ await runPageProbe({
         sawUpdate,
         singleBackdropOnUpdate,
         updateTitle,
+        updateBtnRows,
         cleanAfterClose,
       };
     })()`);
@@ -754,6 +760,7 @@ await runPageProbe({
         && startupUpdateFlow.noStackOnStudio
         && startupUpdateFlow.sawUpdate
         && startupUpdateFlow.singleBackdropOnUpdate
+        && startupUpdateFlow.updateBtnRows === 1
         && startupUpdateFlow.cleanAfterClose,
       ),
       detail: JSON.stringify(startupUpdateFlow),
