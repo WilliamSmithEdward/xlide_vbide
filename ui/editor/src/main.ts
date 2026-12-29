@@ -93,7 +93,7 @@ import {
 } from "./i18n.js";
 import "./i18nCatalog.js";
 import { installMonacoChromeLocalization } from "./monacoChromeI18n.js";
-import { hasOpenModal } from "./modal.js";
+import { hasOpenModal, onAllModalsClosed } from "./modal.js";
 import { createStartupWelcomeQueue, type StartupWelcomeStep } from "./welcomequeue.js";
 import { Lenses } from "./lenses.js";
 import {
@@ -1048,7 +1048,10 @@ function boot(): void {
   activeBridge.openSettings = () => modals.openSettings();
 
   // The update dialog's one way out: its buttons post to the host through here.
-  installUpdateHandlers({ act: (action) => activeBridge.update(action) });
+  installUpdateHandlers({
+    act: (action) => activeBridge.update(action),
+    openExternal: (url) => activeBridge.openExternal(url),
+  });
 
   const providers = registerVbaLanguageProviders({
     bridge: activeBridge,
@@ -1131,6 +1134,7 @@ function boot(): void {
           createStartupWelcomeQueue(steps, {
             waitBeforeFirst: langReady,
             hasBlockingModal: hasOpenModal,
+            waitForModalsClosed: onAllModalsClosed,
             onComplete: () => workspace.activeEditor().focus(),
           }).start();
         }

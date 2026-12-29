@@ -505,19 +505,15 @@
     cursor: default;
   }
 
-  /* Dedicated Keyboard Shortcuts modal (#477, #474) */
+  /* Dedicated Keyboard Shortcuts modal (#477, #474, #583) */
   #hotkeys-card {
-    width: 620px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  #hotkeys-card.is-quickref {
-    width: min(860px, 94vw);
+    width: min(820px, calc(100vw - 40px));
+    height: min(82vh, 660px);
+    @include xl-fixed-modal-shell-rules();
   }
 
   #hotkeys-head {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -540,11 +536,7 @@
   }
 
   .hotkeys-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 14px 8px;
-    border-bottom: 1px solid $color.widget-border;
+    @include xl-modal-controls-bar-rules();
   }
 
   .hotkeys-tabs {
@@ -576,9 +568,8 @@
   }
 
   .hotkeys-list {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    min-height: 180px;
+    @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
   }
 
   .hotkeys-row {
@@ -802,6 +793,7 @@
   }
 
   .hotkeys-foot {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;

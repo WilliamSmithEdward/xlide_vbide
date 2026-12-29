@@ -1269,5 +1269,561 @@ await runPageProbe({
       codeBarSelectOk(codeBarSelects.ltr) && codeBarSelectOk(codeBarSelects.rtl),
       JSON.stringify(codeBarSelects),
     );
+
+    // 11. Verify Update Available modal renders formatted Markdown notes safely in Dark, Light, narrow, and RTL (#581).
+    const updateNotesAudit = await inPage(`(async () => {
+      const sampleNotes = [
+        "Version 1.10.5. Patch release upgrading to StarfallCSS \`1.8.4\`.",
+        "",
+        "## Highlights",
+        "- **StarfallCSS 1.8.4 Upgrade & CI Gates.** Upgraded \`starfallcss\` to \`1.8.4\` with [Issues](https://github.com/WilliamSmithEdward/xlide_vbide/issues) and [bad](javascript:alert(1)).",
+        "  - Nested bullet with *emphasis* and xlide_vbide identifier.",
+        "- Raw HTML <script>alert(1)</script> stays escaped.",
+        "",
+        "\`\`\`vba",
+        "Sub Check()",
+        "    Debug.Print 1",
+        "End Sub",
+        "\`\`\`",
+        "",
+        "Download **xlide-setup.exe** for the Windows installer.",
+      ].join("\\n");
+      const openState = (phase) => {
+        window.xlideBridge.handle({
+          type: "setUpdate",
+          open: true,
+          state: {
+            phase,
+            installed: "1.10.4",
+            developmentBuild: false,
+            loadedFrom: null,
+            host: "Excel",
+            feed: "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
+            checkedAt: "2026-12-28T12:00:00Z",
+            manual: true,
+            version: "1.10.5",
+            tag: "v1.10.5",
+            publishedAt: "2026-12-28T12:00:00Z",
+            notes: sampleNotes,
+            page: "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v1.10.5",
+            size: 1024,
+            received: 0,
+            path: null,
+            pid: 0,
+            exitCode: null,
+            failure: null,
+            skippedVersion: phase === "skipped" ? "1.10.5" : null,
+          },
+        });
+      };
+      const inspect = () => {
+        const card = document.getElementById("update-card");
+        const notes = document.getElementById("update-notes");
+        if (!card || !notes) return null;
+        const cardRect = card.getBoundingClientRect();
+        const notesRect = notes.getBoundingClientRect();
+        const pre = notes.querySelector("pre.update-notes-pre");
+        const firstCode = notes.querySelector("code");
+        return {
+          tag: notes.tagName,
+          sf: notes.dataset.sf || "",
+          notesDir: notes.getAttribute("dir"),
+          h4: notes.querySelectorAll("h4").length,
+          ul: notes.querySelectorAll("ul").length,
+          li: notes.querySelectorAll("li").length,
+          strong: notes.querySelectorAll("strong").length,
+          code: notes.querySelectorAll("code").length,
+          pre: notes.querySelectorAll("pre.update-notes-pre").length,
+          linkButtons: notes.querySelectorAll("button.update-notes-link").length,
+          forbidden: notes.querySelectorAll("a, script, img, iframe").length,
+          hasRawBold: (notes.textContent || "").includes("**"),
+          hasRawTick: (notes.textContent || "").includes("\`"),
+          hasEscapedScript: (notes.textContent || "").includes("<script>alert(1)</script>"),
+          codeDir: firstCode ? firstCode.getAttribute("dir") : null,
+          preDir: pre ? pre.getAttribute("dir") : null,
+          cardOverflowX: Math.round(card.scrollWidth - card.clientWidth),
+          notesFitsCard: notesRect.right <= cardRect.right + 1 && notesRect.left >= cardRect.left - 1,
+          notesBg: getComputedStyle(notes).backgroundColor,
+        };
+      };
+
+      openState("available");
+      const darkLtr = inspect();
+      const prevDir = document.documentElement.getAttribute("dir");
+      document.documentElement.setAttribute("dir", "rtl");
+      const darkRtl = inspect();
+      if (prevDir === null) document.documentElement.removeAttribute("dir");
+      else document.documentElement.setAttribute("dir", prevDir);
+
+      window.xlideUi.act("settings", { key: "theme", value: "light" });
+      await new Promise((r) => setTimeout(r, 80));
+      openState("skipped");
+      const lightSkipped = inspect();
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      await new Promise((r) => setTimeout(r, 80));
+      window.xlideUi.act("closeDialogs");
+      return { darkLtr, darkRtl, lightSkipped };
+    })()`);
+    const notesOk = (r) =>
+      r &&
+      r.tag === "DIV" &&
+      r.sf === "xl-update-notes" &&
+      r.notesDir === "auto" &&
+      r.h4 === 1 &&
+      r.ul === 2 &&
+      r.li === 3 &&
+      r.strong >= 2 &&
+      r.code >= 3 &&
+      r.pre === 1 &&
+      r.linkButtons === 1 &&
+      r.forbidden === 0 &&
+      !r.hasRawBold &&
+      !r.hasRawTick &&
+      r.hasEscapedScript &&
+      r.codeDir === "ltr" &&
+      r.preDir === "ltr" &&
+      r.cardOverflowX <= 0 &&
+      r.notesFitsCard;
+    check(
+      "Update Available modal formats Markdown safely in available & skipped phases across Dark, Light, and RTL (#581)",
+      notesOk(updateNotesAudit.darkLtr) &&
+        notesOk(updateNotesAudit.darkRtl) &&
+        notesOk(updateNotesAudit.lightSkipped) &&
+        updateNotesAudit.darkLtr.notesBg === "rgb(30, 30, 30)" &&
+        updateNotesAudit.lightSkipped.notesBg === "rgb(255, 255, 255)",
+      JSON.stringify(updateNotesAudit),
+    );
+
+    // 12. Verify zero card/tab geometry jump across tabs and filters in Dark, Light, RTL, and narrow viewports (#583).
+    const measureStableModals = async (envLabel) =>
+      await inPage(`(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const rectOf = (el) => {
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 };
+        };
+        const maxDelta = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+
+        const auditTabbedModal = async ({ openCmd, cardId, tabSel, filterId }) => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          window.xlideUi.act("toolbar", { command: openCmd });
+          await sleep(80);
+          const card = document.getElementById(cardId);
+          if (!card) return { ok: false, reason: "missing #" + cardId };
+          const tabs = [...card.querySelectorAll(tabSel)];
+          if (tabs.length < 2) return { ok: false, reason: "fewer than 2 tabs in #" + cardId };
+
+          const baseCard = rectOf(card);
+          const baseTabs = tabs.map(rectOf);
+          let worstCardDelta = 0;
+          let worstTabDelta = 0;
+
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            const curTabs = [...card.querySelectorAll(tabSel)];
+            for (let i = 0; i < Math.min(baseTabs.length, curTabs.length); i += 1) {
+              worstTabDelta = Math.max(worstTabDelta, maxDelta(baseTabs[i], rectOf(curTabs[i])));
+            }
+          };
+
+          for (const tab of tabs) {
+            tab.click();
+            await sleep(25);
+            checkNow();
+          }
+          tabs[0].click();
+          await sleep(25);
+          checkNow();
+
+          if (filterId) {
+            const input = document.getElementById(filterId);
+            if (input) {
+              input.value = "zzzz-no-match-583";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              await sleep(25);
+              checkNow();
+              input.value = "";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              await sleep(25);
+              checkNow();
+            }
+          }
+
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return {
+            ok: worstCardDelta === 0 && worstTabDelta === 0 && fitsViewport,
+            tabs: tabs.length,
+            worstCardDelta,
+            worstTabDelta,
+            fitsViewport,
+            card: baseCard,
+          };
+        };
+
+        const hotkeys = await auditTabbedModal({
+          openCmd: "openHotkeys",
+          cardId: "hotkeys-card",
+          tabSel: ".hotkeys-tab",
+          filterId: "hotkeys-filter",
+        });
+        const themes = await auditTabbedModal({
+          openCmd: "openThemes",
+          cardId: "theme-card",
+          tabSel: ".theme-tab",
+          filterId: null,
+        });
+        const settings = await auditTabbedModal({
+          openCmd: "openSettings",
+          cardId: "settings-card",
+          tabSel: ".settings-tab",
+          filterId: "settings-filter",
+        });
+        const codestyle = await auditTabbedModal({
+          openCmd: "openCodeStyle",
+          cardId: "codestyle-card",
+          tabSel: ".cs-subtab",
+          filterId: null,
+        });
+
+        // Also audit filterable tool modals (Analysis Rules & Snippets) on desktop.
+        const auditFilterModal = async ({ openCmd, cardId, filterId, extraToggleId }) => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          window.xlideUi.act("toolbar", { command: openCmd });
+          await sleep(80);
+          const card = document.getElementById(cardId);
+          const input = document.getElementById(filterId);
+          if (!card || !input) return { ok: false, reason: "missing #" + cardId };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstCardDelta = 0;
+          let worstInputDelta = 0;
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          if (extraToggleId) {
+            const toggle = document.getElementById(extraToggleId);
+            if (toggle) {
+              toggle.click();
+              await sleep(25);
+              checkNow();
+              toggle.click();
+              await sleep(25);
+              checkNow();
+            }
+          }
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstCardDelta === 0 && worstInputDelta === 0 && fitsViewport, worstCardDelta, worstInputDelta, fitsViewport };
+        };
+
+        const analysisRules = await auditFilterModal({
+          openCmd: "openAnalysisRules",
+          cardId: "analysis-rules-card",
+          filterId: "analysis-rules-search",
+          extraToggleId: null,
+        });
+        const snippets = await auditFilterModal({
+          openCmd: "openSnippets",
+          cardId: "snippets-card",
+          filterId: "snippets-filter",
+          extraToggleId: "snippet-builtins-toggle",
+        });
+
+        // Quick Open (Ctrl+P): top-anchored so typing/clearing never moves the search input or top edge.
+        const auditQuickOpen = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", ctrlKey: true, bubbles: true, cancelable: true }));
+          await sleep(60);
+          const card = document.getElementById("quickopen-card");
+          const input = document.getElementById("quickopen-input");
+          if (!card || !input) return { ok: false, reason: "missing #quickopen-card" };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstTopDelta = 0;
+          let worstInputDelta = 0;
+          const checkTop = () => {
+            const cur = rectOf(card);
+            worstTopDelta = Math.max(worstTopDelta, Math.abs(baseCard.x - cur.x), Math.abs(baseCard.y - cur.y), Math.abs(baseCard.w - cur.w));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkTop();
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkTop();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstTopDelta === 0 && worstInputDelta === 0 && fitsViewport, worstTopDelta, worstInputDelta, fitsViewport, card: baseCard };
+        };
+
+        // Find All References: fixed default height so filtering and zoom never jump the card or filter bar.
+        const auditReferences = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          await window.xlideUi.act("references", { word: "Dim", open: "1" });
+          await sleep(80);
+          const card = document.getElementById("references-card");
+          const input = document.getElementById("references-filter");
+          if (!card || !input || input.hidden) return { ok: false, reason: "missing #references-card or hidden filter" };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstCardDelta = 0;
+          let worstInputDelta = 0;
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          document.getElementById("references-zoom-in")?.click();
+          await sleep(25);
+          checkNow();
+          document.getElementById("references-zoom-reset")?.click();
+          await sleep(25);
+          checkNow();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstCardDelta === 0 && worstInputDelta === 0 && fitsViewport, worstCardDelta, worstInputDelta, fitsViewport, card: baseCard };
+        };
+
+        // Power Query Database Wizard: fixed height so switching connector kinds never jumps the card, dropdown, or footer buttons.
+        const auditPqDbWizard = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          const prevHref = window.location.pathname + window.location.search + window.location.hash;
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set("pq", "1");
+            history.replaceState(null, "", url.pathname + url.search + url.hash);
+            await window.xlideUi.act("powerQuery", { press: "refreshList" });
+            window.xlideUi.act("powerQuery", { press: "openModal" });
+            let pqModal = null;
+            for (let waited = 0; waited < 2000 && !pqModal; waited += 50) {
+              pqModal = document.getElementById("pq-modal");
+              if (!pqModal) await sleep(50);
+            }
+            const dbBtn = pqModal?.querySelectorAll(".pq-modal-head-actions button")[1];
+            if (!dbBtn) return { ok: false, reason: "missing Add Database button in #pq-modal" };
+            dbBtn.click();
+            let card = null;
+            for (let waited = 0; waited < 1000 && !card; waited += 40) {
+              card = document.getElementById("pq-db-wizard-card");
+              if (!card) await sleep(40);
+            }
+            const select = document.getElementById("pq-db-kind");
+            const buttons = card?.querySelector(".modal-buttons");
+            const head = card?.querySelector(".modal-head");
+            const body = card?.querySelector(".pq-db-wizard-body");
+            if (!card || !select || !buttons || !head || !body) return { ok: false, reason: "missing #pq-db-wizard-card controls" };
+            const baseCard = rectOf(card);
+            const baseSelect = rectOf(select);
+            const baseButtons = rectOf(buttons);
+            const headRect = rectOf(head);
+            const bodyRect = rectOf(body);
+            const headAligned = Math.abs(headRect.y - baseCard.y) <= 2 && bodyRect.y >= headRect.y + headRect.h + 6;
+            let worstCardDelta = 0;
+            let worstSelectDelta = 0;
+            let worstButtonsDelta = 0;
+            for (const opt of [...select.options]) {
+              select.value = opt.value;
+              select.dispatchEvent(new Event("change", { bubbles: true }));
+              await sleep(20);
+              worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+              worstSelectDelta = Math.max(worstSelectDelta, maxDelta(baseSelect, rectOf(select)));
+              worstButtonsDelta = Math.max(worstButtonsDelta, maxDelta(baseButtons, rectOf(buttons)));
+            }
+            const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+            card.querySelector(".modal-close")?.click();
+            await sleep(25);
+            window.xlideUi.act("powerQuery", { press: "closeModal" });
+            await sleep(25);
+            return {
+              ok: worstCardDelta === 0 && worstSelectDelta === 0 && worstButtonsDelta === 0 && headAligned && fitsViewport,
+              connectors: select.options.length,
+              worstCardDelta,
+              worstSelectDelta,
+              worstButtonsDelta,
+              headAligned,
+              fitsViewport,
+              card: baseCard,
+            };
+          } finally {
+            history.replaceState(null, "", prevHref);
+            window.xlideUi.act("closeDialogs");
+            await sleep(20);
+          }
+        };
+
+        const quickOpen = await auditQuickOpen();
+        const references = await auditReferences();
+        const pqDbWizard = await auditPqDbWizard();
+
+        return { env: ${JSON.stringify(envLabel)}, hotkeys, themes, settings, codestyle, analysisRules, snippets, quickOpen, references, pqDbWizard };
+      })()`);
+
+    const envDarkLtr = await measureStableModals("dark-ltr-desktop");
+
+    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "light" }); await new Promise((r) => setTimeout(r, 80)); })()`);
+    const envLightLtr = await measureStableModals("light-ltr-desktop");
+
+    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "dark" }); document.documentElement.setAttribute("dir", "rtl"); await new Promise((r) => setTimeout(r, 80)); })()`);
+    const envDarkRtl = await measureStableModals("dark-rtl-desktop");
+    await inPage(`document.documentElement.removeAttribute("dir")`);
+
+    await send("Emulation.setDeviceMetricsOverride", { width: 480, height: 720, deviceScaleFactor: 1, mobile: false }, sessionId);
+    const envNarrow = await measureStableModals("dark-ltr-narrow-480x720");
+    await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+
+    const allStable = (r) =>
+      r &&
+      r.hotkeys.ok &&
+      r.themes.ok &&
+      r.settings.ok &&
+      r.codestyle.ok &&
+      r.analysisRules.ok &&
+      r.snippets.ok &&
+      r.quickOpen.ok &&
+      r.references.ok &&
+      r.pqDbWizard.ok;
+    check(
+      "Tabbed and filterable modals keep 0px card/tab/filter jump across Dark, Light, RTL, and narrow 480x720 viewports (#583)",
+      allStable(envDarkLtr) && allStable(envLightLtr) && allStable(envDarkRtl) && allStable(envNarrow),
+      JSON.stringify({ envDarkLtr, envLightLtr, envDarkRtl, envNarrow }),
+    );
+
+    // 13. Verify delayed automatic startup Update Available popups coordinate cleanly with standing modals,
+    //     synchronous modal handoffs, stale transitions, manual checks, and closeDialogs cancellation (#584).
+    const updateCoordAudit = await inPage(`(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const backdrops = () => document.querySelectorAll(".modal-backdrop").length;
+      const sendUpdate = (phase, open, manual) => {
+        window.xlideBridge.handle({
+          type: "setUpdate",
+          open,
+          state: {
+            phase,
+            installed: "1.10.5",
+            developmentBuild: false,
+            loadedFrom: null,
+            host: "Excel",
+            feed: "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
+            checkedAt: "2026-12-28T12:00:00Z",
+            manual,
+            version: "1.10.6",
+            tag: "v1.10.6",
+            publishedAt: "2026-12-28T12:00:00Z",
+            notes: "## Update\\n- Coordinated startup update.",
+            page: "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v1.10.6",
+            size: 1024,
+            received: 0,
+            path: null,
+            pid: 0,
+            exitCode: null,
+            failure: null,
+            skippedVersion: null,
+          },
+        });
+      };
+
+      // A. Deferred behind Settings, survives synchronous Settings -> Code Style handoff, opens once Code Style closes.
+      window.xlideUi.act("closeDialogs");
+      await sleep(30);
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("available", true, false); // duplicate auto-update
+      await sleep(40);
+      const noStackOnSettings = !document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("setting-open-codeStyle")?.click();
+      await sleep(70);
+      const survivedHandoff = !!document.getElementById("codestyle-card") && !document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("codestyle-close")?.click();
+      await sleep(80);
+      const openedAfterDrain = !!document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("update-close")?.click();
+      await sleep(60);
+      const stayedClosedAfterDismiss = !document.getElementById("update-card") && backdrops() === 0;
+
+      // B. Stale transition (available -> skipped) clears deferred open so closing Settings opens nothing.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("skipped", false, false);
+      document.getElementById("settings-close")?.click();
+      await sleep(60);
+      const staleSkippedCleared = !document.getElementById("update-card") && backdrops() === 0;
+
+      // C. closeDialogs cancels pending deferred auto-update so harness is never interrupted afterward.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      window.xlideUi.act("closeDialogs");
+      await sleep(60);
+      const cancelClearedDeferred = !document.getElementById("update-card") && backdrops() === 0;
+
+      // D. Manual check (manual: true) opens immediately even when another modal is open.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("available", true, true);
+      await sleep(50);
+      const manualOpenedImmediately = !!document.getElementById("update-card");
+      window.xlideUi.act("closeDialogs");
+      await sleep(40);
+      const cleanAfterAll = !document.getElementById("update-card") && backdrops() === 0;
+
+      return {
+        noStackOnSettings,
+        survivedHandoff,
+        openedAfterDrain,
+        stayedClosedAfterDismiss,
+        staleSkippedCleared,
+        cancelClearedDeferred,
+        manualOpenedImmediately,
+        cleanAfterAll,
+      };
+    })()`);
+    check(
+      "Delayed automatic Update Available popups defer behind standing modals/handoffs, clear on skip/closeDialogs, and open immediately when manual (#584)",
+      updateCoordAudit &&
+        updateCoordAudit.noStackOnSettings &&
+        updateCoordAudit.survivedHandoff &&
+        updateCoordAudit.openedAfterDrain &&
+        updateCoordAudit.stayedClosedAfterDismiss &&
+        updateCoordAudit.staleSkippedCleared &&
+        updateCoordAudit.cancelClearedDeferred &&
+        updateCoordAudit.manualOpenedImmediately &&
+        updateCoordAudit.cleanAfterAll,
+      JSON.stringify(updateCoordAudit),
+    );
   },
 });

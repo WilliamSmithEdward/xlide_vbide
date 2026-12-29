@@ -320,10 +320,9 @@
     position: relative;
     width: 720px;
     min-width: min(360px, 100%);
+    height: min(520px, 70vh);
     min-height: 220px;
-    display: flex;
-    flex-direction: column;
-    max-height: 70vh;
+    @include xl-fixed-modal-shell-rules();
   }
 
   #references-head {
@@ -349,6 +348,7 @@
   /* The list scrolls; the header and the card's edges do not. */
   #references-body {
     @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     padding: 6px 0 8px;
   }
 

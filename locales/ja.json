@@ -1906,7 +1906,7 @@
   "vba.phrase.hostArgumentsLimits.runsBreakType": "0 から 11 の wdBreakType 定数",
   "vba.phrase.hostArgumentsLimits.runsCollapseDirection": "wdCollapseEnd (0) または wdCollapseStart (1)",
   "vba.phrase.hostArgumentsLimits.runsMinToMax": "{min} から {max}",
-  "vba.phrase.hostArgumentsLimits.runsMoveRightUnit": "1 から 3 または 16: wdCharacter、wdWord、wdSentence、または wdCell",
+  "vba.phrase.hostArgumentsLimits.runsMoveRightUnit": "1 から 3、12、または 16: wdCharacter、wdWord、wdSentence、wdCell、または wdItem",
   "vba.phrase.hostArgumentsLimits.runsOneOrMore": "1 以上",
   "vba.phrase.hostArgumentsLimits.runsRangeAnConstant": "{min} から {max} ({constant} 定数)",
   "vba.phrase.hostArgumentsLimits.runsRangeOrConstant": "{min} から {max}、または {constant} 定数",

@@ -1502,8 +1502,6 @@ export function openHotkeysDialog(
       return pinBtn;
     };
 
-    card.classList.toggle("is-quickref", activeCategory === "quick");
-
     if (activeCategory === "quick") {
       const groups = buildQuickReferenceGroups(pinnedIds);
       const fragment = document.createDocumentFragment();

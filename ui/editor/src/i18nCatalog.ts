@@ -3707,6 +3707,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.folderAutoCollapse.keepOpen": "Keep other folders open",
   "ui.vbide.settings.folderAutoCollapse.onEditorFollow": "Collapse when following editor",
   "ui.vbide.settings.folderAutoCollapse.always": "Collapse on any module expansion",
+  "ui.vbide.settings.moduleAutoCollapse.label": "Module auto-collapse",
+  "ui.vbide.settings.moduleAutoCollapse.description":
+    "Choose whether expanding or following a module in Explorer collapses other expanded modules.",
+  "ui.vbide.settings.moduleAutoCollapse.always": "Collapse on any module expansion",
+  "ui.vbide.settings.moduleAutoCollapse.onEditorFollow": "Collapse when following editor",
+  "ui.vbide.settings.moduleAutoCollapse.keepOpen": "Keep other modules open",
   "ui.vbide.settings.callStackMode.label": "Call Stack display",
   "ui.vbide.settings.callStackMode.description":
     "Choose whether the Call Stack pane shows only the stopped procedure or the full native VBE call chain in Break Mode.",

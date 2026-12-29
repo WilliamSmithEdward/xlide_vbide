@@ -289,6 +289,12 @@ internal sealed partial class AddInSession
                             )
                                 ? folderCollapse
                                 : settings.ExplorerFolderAutoCollapse,
+                            ExplorerModuleAutoCollapse = request.Query.TryGetValue(
+                                "explorerModuleAutoCollapse",
+                                out var moduleCollapse
+                            )
+                                ? moduleCollapse
+                                : settings.ExplorerModuleAutoCollapse,
                             CallStackMode = request.Query.TryGetValue("callStackMode", out var callStackMode)
                                 ? callStackMode
                                 : settings.CallStackMode,
@@ -376,6 +382,7 @@ internal sealed partial class AddInSession
                             settings.CustomThemes ?? new(StringComparer.Ordinal),
                             settings.HiddenPaneBadges?.ToArray() ?? [],
                             settings.ExplorerFolderAutoCollapse ?? "keepOpen",
+                            settings.ExplorerModuleAutoCollapse ?? "always",
                             settings.CallStackMode ?? "current",
                             settings.CodeStyle,
                             settings.CodeStyleWelcomeDismissed

@@ -41,6 +41,9 @@ export type DeclareVariablePosition = "top" | "aboveUsage";
 /** How Explorer handles sibling folders when expanding or following a module (#562). */
 export type ExplorerFolderAutoCollapse = "keepOpen" | "onEditorFollow" | "always";
 
+/** How Explorer handles other expanded modules when expanding or following a module (#579). */
+export type ExplorerModuleAutoCollapse = "keepOpen" | "onEditorFollow" | "always";
+
 /** What the docked Call Stack pane displays in Break Mode (#560). */
 export type CallStackMode = "current" | "fullChain";
 
@@ -156,6 +159,8 @@ export interface EditorSettings {
   explorerPersonalWorkbookMode: PersonalWorkbookMode;
   /** How Explorer collapses sibling folders when expanding or following a module (#562). */
   explorerFolderAutoCollapse: ExplorerFolderAutoCollapse;
+  /** How Explorer collapses other expanded modules when expanding or following a module (#579). */
+  explorerModuleAutoCollapse: ExplorerModuleAutoCollapse;
   /** What the docked Call Stack pane shows in Break Mode: "current" or "fullChain" (#560). */
   callStackMode: CallStackMode;
   /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
@@ -425,6 +430,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   explorerPinPersonalToBottom: true,
   explorerPersonalWorkbookMode: "pinToBottom",
   explorerFolderAutoCollapse: "keepOpen",
+  explorerModuleAutoCollapse: "always",
   callStackMode: "current",
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
@@ -693,6 +699,18 @@ export function applySettings(next: IncomingSettings): void {
       if (lower === "oneditorfollow") return "onEditorFollow";
       if (lower === "always") return "always";
       return "keepOpen";
+    })(),
+    explorerModuleAutoCollapse: (() => {
+      if (next.explorerModuleAutoCollapse === undefined) {
+        return current.explorerModuleAutoCollapse;
+      }
+      const lower =
+        typeof next.explorerModuleAutoCollapse === "string"
+          ? next.explorerModuleAutoCollapse.trim().toLowerCase()
+          : "";
+      if (lower === "keepopen") return "keepOpen";
+      if (lower === "oneditorfollow") return "onEditorFollow";
+      return "always";
     })(),
     callStackMode:
       next.callStackMode !== undefined

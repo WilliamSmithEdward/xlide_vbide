@@ -380,6 +380,8 @@ public sealed record SetSettingsMessage(
     [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null,
     /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
     [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
+    /// <summary>Explorer module auto-collapse mode: "always", "onEditorFollow", or "keepOpen" (#579).</summary>
+    [property: JsonPropertyName("explorerModuleAutoCollapse")] string ExplorerModuleAutoCollapse = "always",
     /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
     [property: JsonPropertyName("callStackMode")] string CallStackMode = "current",
     /// <summary>VBA Code Style configuration (presets, rule overrides, auto-style triggers) (#570).</summary>

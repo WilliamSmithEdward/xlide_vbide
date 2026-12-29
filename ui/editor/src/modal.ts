@@ -128,6 +128,41 @@ export function hasOpenModal(): boolean {
   return standingCards.length > 0;
 }
 
+let modalIdleCallbacks: Set<() => void> | undefined;
+let modalIdleScheduled = false;
+
+/**
+ * Registers a listener invoked on a microtask after the last standing modal closes
+ * (`standingCards.length === 0`). Deferring by one microtask ensures synchronous modal
+ * handoffs (`dismiss(); openNextModal();`) never fire a spurious idle notification.
+ */
+export function onAllModalsClosed(callback: () => void): () => void {
+  const listeners = (modalIdleCallbacks ??= new Set());
+  listeners.add(callback);
+  return () => {
+    listeners.delete(callback);
+  };
+}
+
+function scheduleModalIdleCheck(): void {
+  if (modalIdleScheduled || !modalIdleCallbacks || modalIdleCallbacks.size === 0) {
+    return;
+  }
+  modalIdleScheduled = true;
+  queueMicrotask(() => {
+    modalIdleScheduled = false;
+    if (standingCards.length > 0 || !modalIdleCallbacks || modalIdleCallbacks.size === 0) {
+      return;
+    }
+    for (const callback of [...modalIdleCallbacks]) {
+      if (standingCards.length > 0) {
+        break;
+      }
+      callback();
+    }
+  });
+}
+
 /**
  * Everything in the card the keyboard can land on, in DOM order. Queried live on every Tab
  * rather than snapshotted at open, because dialog content changes while it stands - the sync
@@ -216,6 +251,10 @@ export function openModal(options: ModalOptions): OpenModal {
 
     // After the restore, so a closed() that chooses its own focus target wins.
     options.closed?.();
+
+    if (standingCards.length === 0) {
+      scheduleModalIdleCheck();
+    }
   };
 
   const dismiss = (): void => {

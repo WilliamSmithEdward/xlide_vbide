@@ -284,6 +284,15 @@ public sealed record ProductSettings
     public string ExplorerFolderAutoCollapse { get; set; } = "keepOpen";
 
     /// <summary>
+    /// Controls how Explorer collapses other expanded modules when a module is expanded or followed (#579):
+    /// "always" (default, single-module accordion), "onEditorFollow" (collapse other modules only
+    /// when automatically following editor tab switches, keeping them open on manual Explorer clicks),
+    /// or "keepOpen" (keep previously expanded modules open across both manual clicks and editor follow).
+    /// </summary>
+    [JsonPropertyName("explorer.moduleAutoCollapse")]
+    public string ExplorerModuleAutoCollapse { get; set; } = "always";
+
+    /// <summary>
     /// Controls what the docked Call Stack pane displays in Break Mode (#560):
     /// "current" (default, active stopped procedure only) or "fullChain" (full native VBE
     /// caller chain probed invisibly on break, with click-to-jump to caller lines).
@@ -721,6 +730,14 @@ public sealed record ProductSettings
                 "oneditorfollow" => "onEditorFollow",
                 "always" => "always",
                 _ => "keepOpen"
+            },
+            ExplorerModuleAutoCollapse = ExplorerModuleAutoCollapse
+                ?.Trim()
+                .ToLowerInvariant() switch
+            {
+                "keepopen" => "keepOpen",
+                "oneditorfollow" => "onEditorFollow",
+                _ => "always"
             },
             CallStackMode = string.Equals(CallStackMode?.Trim(), "fullChain", StringComparison.OrdinalIgnoreCase)
                 ? "fullChain"

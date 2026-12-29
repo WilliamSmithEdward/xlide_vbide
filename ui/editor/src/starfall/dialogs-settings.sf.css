@@ -4,11 +4,9 @@
   @block layout {
     @parent;
     width: 640px;
+    height: min(82vh, 680px);
     max-width: calc(100vw - 24px);
-    max-height: 82vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    @include xl-fixed-modal-shell-rules();
 
     & .settings-controls .settings-filter-row {
       padding: 0;
@@ -217,23 +215,164 @@
     }
 
     & .settings-row select {
-      flex: 0 0 196px;
-      width: 196px;
+      flex: 0 0 236px;
+      width: 236px;
       max-width: 48%;
     }
   }
 
   @slot controls {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 14px 8px;
-    border-bottom: 1px solid $color.widget-border;
+    @include xl-modal-controls-bar-rules();
   }
 
   @slot rows {
     @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
+  }
+}
+
+@template xl-update-notes {
+  @block layout {
+    margin-block-start: 10px;
+    padding-block: 10px;
+    padding-inline: 12px;
+    max-height: min(260px, 42vh);
+    overflow-y: auto;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.55;
+    /* Release changelog prose wraps intentionally across lines. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    & > :first-child {
+      margin-block-start: 0;
+    }
+
+    & > :last-child {
+      margin-block-end: 0;
+    }
+
+    & p {
+      margin-block: 0 8px;
+    }
+
+    & h3,
+    & h4,
+    & h5 {
+      margin-block: 10px 4px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: $color.fg;
+    }
+
+    & h3 {
+      font-size: 13.5px;
+    }
+
+    & h4 {
+      font-size: 12.5px;
+    }
+
+    & h5 {
+      font-size: 12px;
+      color: $color.muted;
+    }
+
+    & ul,
+    & ol {
+      margin-block: 0 8px;
+      padding-inline-start: 18px;
+    }
+
+    & li {
+      margin-block: 0 4px;
+    }
+
+    & li > ul,
+    & li > ol {
+      margin-block: 4px 2px;
+    }
+
+    & strong {
+      font-weight: 600;
+      color: $color.fg;
+    }
+
+    & code {
+      padding-block: 1px;
+      padding-inline: 4px;
+      border-radius: $radius.xs;
+      background: $color.code-block;
+      font-family: $font.code;
+      font-size: 11.5px;
+      unicode-bidi: isolate;
+    }
+
+    & .update-notes-pre {
+      margin-block: 6px 8px;
+      padding-block: 6px;
+      padding-inline: 8px;
+      border: 1px solid $color.border-subtle;
+      border-radius: $radius.sm;
+      background: $color.surface;
+      overflow-x: auto;
+      line-height: 1.45;
+      /* Fenced code blocks preserve indentation and scroll horizontally when wide. */
+      white-space: pre;
+
+      & code {
+        padding: 0;
+        background: transparent;
+        font-size: 11.5px;
+      }
+    }
+
+    & .update-notes-quote {
+      margin-block: 6px 8px;
+      margin-inline: 0;
+      padding-block: 4px;
+      padding-inline: 10px 8px;
+      border-inline-start: 2px solid $color.accent;
+      border-radius: $radius.xs;
+      background: $color.quote-bg;
+      color: $color.fg | alpha(90%);
+    }
+
+    & .update-notes-hr {
+      margin-block: 10px;
+      border: 0;
+      border-block-start: 1px solid $color.widget-border;
+    }
+
+    & .update-notes-link {
+      display: inline;
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: $color.link;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+
+      &:focus-visible {
+        @include xl-focus-ring-rules();
+        border-radius: $radius.xs;
+      }
+    }
+
+    & .update-notes-link-ref {
+      color: $color.link;
+      text-decoration: underline dotted;
+      text-underline-offset: 2px;
+    }
+  }
+
+  @block surface {
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.bg;
   }
 }
 
@@ -421,11 +560,19 @@
     padding: 16px;
   }
 
-  /* The break-mode choice appends its heading, explanation and buttons directly to the card. */
-  #break-edit-card {
+  /* The break-mode choice and update dialog both append their heading, prose, and buttons directly
+  to the card, so both share 16px inset padding. The update card is wider (640px) so all four
+  action buttons stay on one row across all 24 locales (including Russian, Japanese, French, and
+  German) and formatted Markdown release notes have comfortable reading width. */
+  #break-edit-card,
+  #update-card {
     box-sizing: border-box;
     width: 560px;
     padding: 16px;
+  }
+
+  #update-card {
+    width: min(640px, calc(100vw - 40px));
   }
 
   /* The tab-order card is the same shape of thing: a heading, a line of prose, a list and a button
@@ -481,14 +628,8 @@
 
   /* The update dialog: a heading with its X, a few lines of prose, the release notes in a box that
   scrolls rather than grows, a progress bar while the installer downloads, and the shared button
-  row. Its parts are appended straight to the card, so the card pads them, like the other
-  question cards. Wide enough for a sentence about closing Excel to read as one. */
-
-  #update-card {
-    box-sizing: border-box;
-    width: 520px;
-    padding: 16px;
-  }
+  row. Its parts are appended straight to the card, so the card pads them (shared with
+  #break-edit-card above). Wide enough for formatted release notes and the close-Excel sentence. */
 
   #update-head {
     display: flex;
@@ -519,12 +660,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* Four choices do not fit a narrow window in one row. They wrap as whole buttons, rather than
-  each folding its label in two to stay on the row. */
-  #update-buttons {
-    flex-wrap: wrap;
-  }
-
+  /* Four choices wrap as whole buttons on narrow windows (via .modal-buttons flex-wrap: wrap),
+  rather than folding any button label onto two lines. */
   #update-buttons .modal-button {
     white-space: nowrap;
   }
@@ -532,21 +669,6 @@
   .update-muted {
     color: $color.muted;
     font-size: 12px;
-  }
-
-  .update-notes {
-    margin: 10px 0 0;
-    padding: 8px 10px;
-    max-height: 200px;
-    overflow-y: auto;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.sm;
-    background: $color.bg;
-    font: inherit;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   .update-progress {

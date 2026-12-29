@@ -69,7 +69,7 @@ const release = (origin, { tag = "v99.0.0", digest = `sha256:${installerDigest}`
   draft: false,
   prerelease: false,
   published_at: "2026-11-25T12:00:00Z",
-  body: "A release of the harness's own.\r\n\r\n- Proves the updater end to end.\r\n- Installs nothing.",
+  body: "A release of the harness's own.\r\n\r\n- **End-to-end check:** Proves the updater end to end with `xlide-setup.exe`.\r\n- Installs nothing and escapes <script>alert(1)</script>.",
   assets: [
     { name: "security-report.md", size: 12, digest: "sha256:" + "0".repeat(64), browser_download_url: `${origin}/security-report.md` },
     { name: asset, size, digest, content_type: "application/x-msdos-program", browser_download_url: `${origin}/xlide-setup.exe` },
@@ -134,6 +134,34 @@ try {
   check("it carries the notes", /Proves the updater end to end/.test(state.notes ?? ""), (state.notes ?? "").slice(0, 40));
   check("it records when it checked", /^\d{4}-\d{2}-\d{2}T/.test(state.checkedAt ?? ""), state.checkedAt);
   check("the update dialog opened for the news", await untilDialog(true), (await dialogs()).join(", "));
+  const notesDom = await api.ask(`(() => {
+    const notes = document.getElementById('update-notes');
+    if (!notes) return null;
+    return {
+      tag: notes.tagName,
+      sf: notes.dataset.sf || '',
+      li: notes.querySelectorAll('li').length,
+      strong: notes.querySelectorAll('strong').length,
+      code: notes.querySelectorAll('code').length,
+      forbidden: notes.querySelectorAll('a, script, img, iframe').length,
+      hasRawStars: (notes.textContent || '').includes('**'),
+      hasRawTicks: (notes.textContent || '').includes('\`'),
+      hasEscapedTag: (notes.textContent || '').includes('<script>alert(1)</script>'),
+    };
+  })()`);
+  check(
+    "the update dialog formats Markdown notes into safe DOM without raw markers (#581)",
+    notesDom?.tag === "DIV" &&
+      notesDom?.sf === "xl-update-notes" &&
+      notesDom?.li === 2 &&
+      notesDom?.strong === 1 &&
+      notesDom?.code === 1 &&
+      notesDom?.forbidden === 0 &&
+      notesDom?.hasRawStars === false &&
+      notesDom?.hasRawTicks === false &&
+      notesDom?.hasEscapedTag === true,
+    JSON.stringify(notesDom),
+  );
 
   // Release notes are not opened from a loopback feed: a browser is not where a suite belongs.
   let refused = null;
