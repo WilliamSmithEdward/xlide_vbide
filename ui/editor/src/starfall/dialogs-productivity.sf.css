@@ -434,7 +434,8 @@
 
   #projreplace-card {
     width: min(680px, calc(100vw - 32px));
-    max-height: min(640px, calc(100vh - 32px));
+    height: min(580px, calc(100vh - 32px));
+    max-height: calc(100vh - 32px);
   }
 
   .projreplace-inputs {
@@ -451,9 +452,8 @@
   }
 
   .projreplace-list {
-    flex: 1 1 auto;
-    min-height: 180px;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     display: flex;
     flex-direction: column;
     gap: 4px;

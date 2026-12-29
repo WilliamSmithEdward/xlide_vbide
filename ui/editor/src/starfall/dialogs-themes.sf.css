@@ -102,11 +102,9 @@
 @layer sf.utilities {
   #theme-card {
     width: min(760px, calc(100vw - 32px));
-    max-height: min(92vh, 800px);
-    display: flex;
-    flex-direction: column;
+    height: min(88vh, 760px);
     padding: 0;
-    overflow: hidden;
+    @include xl-fixed-modal-shell-rules();
   }
 
   #theme-head,
@@ -387,6 +385,7 @@
     background: transparent;
     color: $color.muted;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
     min-width: 0;
     max-width: 100%;
@@ -403,6 +402,7 @@
 
   .theme-controls {
     @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     padding: 10px 18px 14px;
     display: flex;
     flex-direction: column;
@@ -529,14 +529,12 @@
     border-color: $color.accent;
   }
 
-  /* Reference Map modal (#494) */
+  /* Reference Map modal (#494, #583) */
   #refmap-card {
     width: min(760px, calc(100vw - 32px));
-    max-height: min(88vh, 720px);
-    display: flex;
-    flex-direction: column;
+    height: min(84vh, 680px);
     padding: 0;
-    overflow: hidden;
+    @include xl-fixed-modal-shell-rules();
   }
 
   .refmap-controls {

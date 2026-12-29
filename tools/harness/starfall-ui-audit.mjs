@@ -1393,5 +1393,178 @@ await runPageProbe({
         updateNotesAudit.lightSkipped.notesBg === "rgb(255, 255, 255)",
       JSON.stringify(updateNotesAudit),
     );
+
+    // 12. Verify zero card/tab geometry jump across tabs and filters in Dark, Light, RTL, and narrow viewports (#583).
+    const measureStableModals = async (envLabel) =>
+      await inPage(`(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const rectOf = (el) => {
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 };
+        };
+        const maxDelta = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+
+        const auditTabbedModal = async ({ openCmd, cardId, tabSel, filterId }) => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          window.xlideUi.act("toolbar", { command: openCmd });
+          await sleep(80);
+          const card = document.getElementById(cardId);
+          if (!card) return { ok: false, reason: "missing #" + cardId };
+          const tabs = [...card.querySelectorAll(tabSel)];
+          if (tabs.length < 2) return { ok: false, reason: "fewer than 2 tabs in #" + cardId };
+
+          const baseCard = rectOf(card);
+          const baseTabs = tabs.map(rectOf);
+          let worstCardDelta = 0;
+          let worstTabDelta = 0;
+
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            const curTabs = [...card.querySelectorAll(tabSel)];
+            for (let i = 0; i < Math.min(baseTabs.length, curTabs.length); i += 1) {
+              worstTabDelta = Math.max(worstTabDelta, maxDelta(baseTabs[i], rectOf(curTabs[i])));
+            }
+          };
+
+          for (const tab of tabs) {
+            tab.click();
+            await sleep(25);
+            checkNow();
+          }
+          tabs[0].click();
+          await sleep(25);
+          checkNow();
+
+          if (filterId) {
+            const input = document.getElementById(filterId);
+            if (input) {
+              input.value = "zzzz-no-match-583";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              await sleep(25);
+              checkNow();
+              input.value = "";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              await sleep(25);
+              checkNow();
+            }
+          }
+
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return {
+            ok: worstCardDelta === 0 && worstTabDelta === 0 && fitsViewport,
+            tabs: tabs.length,
+            worstCardDelta,
+            worstTabDelta,
+            fitsViewport,
+            card: baseCard,
+          };
+        };
+
+        const hotkeys = await auditTabbedModal({
+          openCmd: "openHotkeys",
+          cardId: "hotkeys-card",
+          tabSel: ".hotkeys-tab",
+          filterId: "hotkeys-filter",
+        });
+        const themes = await auditTabbedModal({
+          openCmd: "openThemes",
+          cardId: "theme-card",
+          tabSel: ".theme-tab",
+          filterId: null,
+        });
+        const settings = await auditTabbedModal({
+          openCmd: "openSettings",
+          cardId: "settings-card",
+          tabSel: ".settings-tab",
+          filterId: "settings-filter",
+        });
+        const codestyle = await auditTabbedModal({
+          openCmd: "openCodeStyle",
+          cardId: "codestyle-card",
+          tabSel: ".cs-subtab",
+          filterId: null,
+        });
+
+        // Also audit filterable tool modals (Analysis Rules & Snippets) on desktop.
+        const auditFilterModal = async ({ openCmd, cardId, filterId, extraToggleId }) => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          window.xlideUi.act("toolbar", { command: openCmd });
+          await sleep(80);
+          const card = document.getElementById(cardId);
+          const input = document.getElementById(filterId);
+          if (!card || !input) return { ok: false, reason: "missing #" + cardId };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstCardDelta = 0;
+          let worstInputDelta = 0;
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          if (extraToggleId) {
+            const toggle = document.getElementById(extraToggleId);
+            if (toggle) {
+              toggle.click();
+              await sleep(25);
+              checkNow();
+              toggle.click();
+              await sleep(25);
+              checkNow();
+            }
+          }
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstCardDelta === 0 && worstInputDelta === 0 && fitsViewport, worstCardDelta, worstInputDelta, fitsViewport };
+        };
+
+        const analysisRules = await auditFilterModal({
+          openCmd: "openAnalysisRules",
+          cardId: "analysis-rules-card",
+          filterId: "analysis-rules-search",
+          extraToggleId: null,
+        });
+        const snippets = await auditFilterModal({
+          openCmd: "openSnippets",
+          cardId: "snippets-card",
+          filterId: "snippets-filter",
+          extraToggleId: "snippet-builtins-toggle",
+        });
+
+        return { env: ${JSON.stringify(envLabel)}, hotkeys, themes, settings, codestyle, analysisRules, snippets };
+      })()`);
+
+    const envDarkLtr = await measureStableModals("dark-ltr-desktop");
+
+    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "light" }); await new Promise((r) => setTimeout(r, 80)); })()`);
+    const envLightLtr = await measureStableModals("light-ltr-desktop");
+
+    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "dark" }); document.documentElement.setAttribute("dir", "rtl"); await new Promise((r) => setTimeout(r, 80)); })()`);
+    const envDarkRtl = await measureStableModals("dark-rtl-desktop");
+    await inPage(`document.documentElement.removeAttribute("dir")`);
+
+    await send("Emulation.setDeviceMetricsOverride", { width: 480, height: 720, deviceScaleFactor: 1, mobile: false }, sessionId);
+    const envNarrow = await measureStableModals("dark-ltr-narrow-480x720");
+    await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+
+    const allStable = (r) =>
+      r && r.hotkeys.ok && r.themes.ok && r.settings.ok && r.codestyle.ok && r.analysisRules.ok && r.snippets.ok;
+    check(
+      "Tabbed and filterable modals keep 0px card/tab/filter jump across Dark, Light, RTL, and narrow 480x720 viewports (#583)",
+      allStable(envDarkLtr) && allStable(envLightLtr) && allStable(envDarkRtl) && allStable(envNarrow),
+      JSON.stringify({ envDarkLtr, envLightLtr, envDarkRtl, envNarrow }),
+    );
   },
 });

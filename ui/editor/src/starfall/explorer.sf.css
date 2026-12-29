@@ -98,8 +98,7 @@
 
   /* The showing layout: full strength and underlined, so it reads without the colour. */
   .explorer-view.selected {
-    color: $color.fg;
-    border-bottom-color: $color.accent;
+    @include xl-underline-tab-active-rules();
   }
 
   .explorer-view:focus-visible {
