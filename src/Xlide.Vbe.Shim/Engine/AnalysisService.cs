@@ -904,12 +904,14 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             // timer would not have fired at all.
             if (_engineHasBeenUp)
             {
+                _lastStartFailureDetail ??= _engine?.LastFailureDetail;
                 SetEngineState(AnalysisEngineState.Unavailable);
                 NotifyEngineStopped();
             }
 
             else
             {
+                _lastStartFailureDetail ??= _engine?.LastFailureDetail;
                 SetEngineState(AnalysisEngineState.Unavailable);
                 NotifyEngineStartFailed();
             }
@@ -1120,6 +1122,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 {
                     if (!TryRestartEngine())
                     {
+                        _lastStartFailureDetail ??= _engine?.LastFailureDetail;
                         SetEngineState(AnalysisEngineState.Unavailable);
                         NotifyEngineStopped();
                     }

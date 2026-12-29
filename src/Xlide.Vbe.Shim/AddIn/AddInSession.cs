@@ -1964,6 +1964,44 @@ internal sealed partial class AddInSession : IDisposable
         {
             Log.Error("could not read the main window", ex);
         }
+
+        try
+        {
+            using var addins = _editor.GetObject("Addins");
+
+            if (addins is not null)
+            {
+                var count = addins.GetInt32("Count");
+                var connected = new List<string>();
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var item = addins.GetItem(i);
+
+                    if (item is null || !item.GetBool("Connect"))
+                    {
+                        continue;
+                    }
+
+                    var progId = item.GetString("ProgId");
+                    var desc = item.GetString("Description");
+                    connected.Add(
+                        string.IsNullOrWhiteSpace(desc) ? (progId ?? $"#{i}") : $"{progId ?? $"#{i}"} ({desc})"
+                    );
+                }
+
+                Log.Info(
+                    connected.Count > 0
+                        ? $"vbe add-ins connected ({connected.Count}/{count}): {string.Join(", ", connected)}"
+                        : $"vbe add-ins connected (0/{count})"
+                );
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"could not enumerate VBE add-ins ({ex.GetType().Name})");
+        }
     }
 
     private void ReportOpenProjects()

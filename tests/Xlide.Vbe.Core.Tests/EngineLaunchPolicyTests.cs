@@ -16,19 +16,29 @@ public class EngineLaunchPolicyTests
             ["node_path"] = @"C:\custom\node_modules",
             ["NODE_EXTRA_CA_CERTS"] = @"C:\certs\corp.pem",
             ["NODE_V8_COVERAGE"] = @"C:\cov",
+            ["NODE_COMPILE_CACHE"] = @"C:\locked-cache",
             ["TEMP"] = @"C:\Temp"
         };
 
         var removed = EngineLaunchPolicy.SanitizeEnvironment(env);
 
-        Assert.Equal(4, removed);
+        Assert.Equal(5, removed);
         Assert.Equal(@"C:\Windows\System32", env["PATH"]);
         Assert.Equal(@"C:\Temp", env["TEMP"]);
         Assert.False(env.ContainsKey("NODE_OPTIONS"));
         Assert.False(env.ContainsKey("node_path"));
         Assert.False(env.ContainsKey("NODE_EXTRA_CA_CERTS"));
         Assert.False(env.ContainsKey("NODE_V8_COVERAGE"));
+        Assert.False(env.ContainsKey("NODE_COMPILE_CACHE"));
     }
+
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, true)]
+    [InlineData(5, false)]
+    [InlineData(4551, false)]
+    public void IsTransientLaunchWin32ErrorMatchesSharingAndLockViolations(int nativeError, bool expected) =>
+        Assert.Equal(expected, EngineLaunchPolicy.IsTransientLaunchWin32Error(nativeError));
 
     [Fact]
     public void SanitizeEnvironmentReturnsZeroWhenClean()

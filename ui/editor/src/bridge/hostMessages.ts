@@ -8,7 +8,7 @@ import {
   type DocumentId,
   type DocumentStore,
 } from "../documents.js";
-import { setInstallPath } from "../helpdialog.js";
+import { setHelpAnalysisStatus, setInstallPath } from "../helpdialog.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import { restoreUiPreferences } from "../preferences.js";
@@ -294,6 +294,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     }
     case "setAnalysisStatus":
+      setHelpAnalysisStatus(message.status, message.detail);
       ctx.setAnalysisStatus(message.status, message.detail);
       return;
     case "setProjects":

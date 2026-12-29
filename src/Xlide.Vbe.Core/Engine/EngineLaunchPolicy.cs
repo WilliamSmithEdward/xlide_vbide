@@ -131,7 +131,7 @@ public static class EngineLaunchPolicy
     /// </summary>
     public static IReadOnlyList<string> StrippedEnvironmentVariables { get; } = [
         "NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE", "NODE_REDIRECT_WARNINGS", "NODE_EXTRA_CA_CERTS",
-        "NODE_ICU_DATA", "NODE_V8_COVERAGE"
+        "NODE_ICU_DATA", "NODE_V8_COVERAGE", "NODE_COMPILE_CACHE", "NODE_COMPILE_CACHE_PORTABLE"
     ];
 
     /// <summary>
@@ -191,6 +191,14 @@ public static class EngineLaunchPolicy
         var exists = directoryExists ?? Directory.Exists;
         return exists(directory) ? directory : null;
     }
+
+    /// <summary>
+    /// Returns true for Windows Win32 error codes that indicate a transient file lock (for
+    /// example an antivirus scanner holding the executable briefly while scanning it).
+    /// </summary>
+    public static bool IsTransientLaunchWin32Error(int nativeErrorCode) =>
+        nativeErrorCode is 32 // ERROR_SHARING_VIOLATION
+            or 33; // ERROR_LOCK_VIOLATION
 
     /// <summary>
     /// Returns true for Windows Win32 error codes that indicate antivirus, Smart App Control,

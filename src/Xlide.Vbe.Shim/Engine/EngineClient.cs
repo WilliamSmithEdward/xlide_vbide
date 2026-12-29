@@ -79,6 +79,47 @@ internal sealed class EngineClient : IAsyncDisposable
     private readonly object _sameOrder = new();
     private volatile bool _disposed;
     private volatile bool _broken;
+    private volatile string? _runtimeFailureDetail;
+    private readonly List<string> _stderrCapture = [];
+    private readonly List<string> _stdoutCapture = [];
+    private readonly object _outputCaptureLock = new();
+
+    /// <summary>Most recent runtime disconnect or exit detail if this engine stopped after connecting (#576).</summary>
+    public string? LastFailureDetail => _runtimeFailureDetail ?? BuildRuntimeExitDetail();
+
+    private string? BuildRuntimeExitDetail()
+    {
+        var process = _process;
+
+        if (process is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (process.HasExited)
+            {
+                return EngineStartFailure.ExitedEarly(process.ExitCode, SnapshotOutputSnippet()).Detail;
+            }
+        }
+
+        catch (Exception)
+        {
+            // Process handle already disposed.
+        }
+
+        return null;
+    }
+
+    private string? SnapshotOutputSnippet()
+    {
+        lock (_outputCaptureLock)
+        {
+            return EngineLaunchPolicy.ExtractStderrSnippet(_stderrCapture)
+                ?? EngineLaunchPolicy.ExtractStderrSnippet(_stdoutCapture);
+        }
+    }
 
     private EngineClient(string executablePath, bool isQuickLane = false)
     {
@@ -148,7 +189,11 @@ internal sealed class EngineClient : IAsyncDisposable
         if (!File.Exists(executablePath))
         {
             var missing = EngineStartFailure.MissingExecutable(executablePath);
-            Log.Warn($"engine: {missing.Detail}, continuing without analysis");
+            var parent = Path.GetDirectoryName(executablePath);
+            var parentExists = parent is { Length: > 0 } && Directory.Exists(parent);
+            Log.Warn(
+                $"engine: {missing.Detail} (dirExists={parentExists}, shimDir={ShimModule.Directory ?? "null"}, sharedDir={ShimModule.SharedDirectory ?? "null"}), continuing without analysis"
+            );
             return new EngineStartResult(null, missing);
         }
 
@@ -255,6 +300,22 @@ internal sealed class EngineClient : IAsyncDisposable
             startInfo.WorkingDirectory = workingDir;
         }
 
+        if (!_isQuickLane)
+        {
+            try
+            {
+                var info = new FileInfo(_executablePath);
+                Log.Info(
+                    $"engine: launching {_executablePath} ({info.Length:N0} bytes, {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ssZ}, cwd {startInfo.WorkingDirectory ?? "(inherited)"})"
+                );
+            }
+
+            catch (Exception)
+            {
+                // Best-effort diagnostic metadata only.
+            }
+        }
+
         // Prevent inherited machine/host Node flags (for example NODE_OPTIONS) from breaking the
         // embedded Node single-executable engine (#576).
         var strippedVars = EngineLaunchPolicy.SanitizeEnvironment(startInfo.Environment);
@@ -267,15 +328,33 @@ internal sealed class EngineClient : IAsyncDisposable
         startInfo.ArgumentList.Add("--pipe");
         startInfo.ArgumentList.Add(_pipeName);
 
-        try
+        for (var launchAttempt = 0; ; launchAttempt++)
         {
-            _process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("The engine process handle was null.");
-        }
+            try
+            {
+                _process = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException("The engine process handle was null.");
+                break;
+            }
 
-        catch (Exception ex)
-        {
-            throw new EngineStartException(EngineStartFailure.FromLaunchException(ex, _executablePath), ex);
+            catch (Win32Exception ex) when (
+                launchAttempt == 0
+                && EngineLaunchPolicy.IsTransientLaunchWin32Error(ex.NativeErrorCode)
+                && !cancellation.IsCancellationRequested
+            )
+            {
+                Log.Warn(
+                    $"engine: transient file lock starting {_executablePath} (Win32 error {ex.NativeErrorCode}); retrying in 1.5s"
+                );
+                await Task
+                    .Delay(1500, cancellation)
+                    .ConfigureAwait(false);
+            }
+
+            catch (Exception ex)
+            {
+                throw new EngineStartException(EngineStartFailure.FromLaunchException(ex, _executablePath), ex);
+            }
         }
 
         // Tie the engine to this process at the operating system level. If the host is terminated
@@ -298,20 +377,10 @@ internal sealed class EngineClient : IAsyncDisposable
             Log.Verbose($"engine: kill-on-close job assignment skipped ({ex.GetType().Name})");
         }
 
-        var stderrCapture = new List<string>();
-        var stderrLock = new object();
-        var stderrDrain = DrainAsync(_process.StandardError, "engine stderr", stderrCapture, stderrLock);
-        _ = DrainAsync(_process.StandardOutput, "engine");
+        var stderrDrain = DrainAsync(_process.StandardError, "engine stderr", _stderrCapture, _outputCaptureLock);
+        _ = DrainAsync(_process.StandardOutput, "engine", _stdoutCapture, _outputCaptureLock, skipPrefix: "listening ");
 
-        string? SnapshotStderr()
-        {
-            lock (stderrLock)
-            {
-                return EngineLaunchPolicy.ExtractStderrSnippet(stderrCapture);
-            }
-        }
-
-        async Task<string?> CaptureStderrOnExitAsync()
+        async Task<string?> CaptureOutputOnExitAsync()
         {
             try
             {
@@ -325,7 +394,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 // Bounded wait only; use whatever lines have already arrived.
             }
 
-            return SnapshotStderr();
+            return SnapshotOutputSnippet();
         }
 
         int? TryReadExitCode()
@@ -371,7 +440,7 @@ internal sealed class EngineClient : IAsyncDisposable
             if (_process.HasExited)
             {
                 processExitedEarly = true;
-                var stderr = await CaptureStderrOnExitAsync().ConfigureAwait(false);
+                var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
                 throw new EngineStartException(EngineStartFailure.ExitedEarly(TryReadExitCode(), stderr));
             }
 
@@ -387,13 +456,13 @@ internal sealed class EngineClient : IAsyncDisposable
 
         catch (OperationCanceledException) when (processExitedEarly && !cancellation.IsCancellationRequested)
         {
-            var stderr = await CaptureStderrOnExitAsync().ConfigureAwait(false);
+            var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
             throw new EngineStartException(EngineStartFailure.ExitedEarly(TryReadExitCode(), stderr));
         }
 
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            throw new EngineStartException(EngineStartFailure.PipeTimeout(connectWindow, SnapshotStderr()));
+            throw new EngineStartException(EngineStartFailure.PipeTimeout(connectWindow, SnapshotOutputSnippet()));
         }
 
         finally
@@ -442,7 +511,7 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             if (TryReadExitCode() is { } exitCode)
             {
-                var stderr = await CaptureStderrOnExitAsync().ConfigureAwait(false);
+                var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
                 throw new EngineStartException(EngineStartFailure.ExitedEarly(exitCode, stderr), ex);
             }
 
@@ -485,7 +554,8 @@ internal sealed class EngineClient : IAsyncDisposable
         StreamReader stream,
         string label,
         List<string>? capture = null,
-        object? captureLock = null
+        object? captureLock = null,
+        string? skipPrefix = null
     ) =>
         Task.Run(
             async () =>
@@ -500,7 +570,11 @@ internal sealed class EngineClient : IAsyncDisposable
                     {
                         if (line.Length > 0)
                         {
-                            if (capture is not null && captureLock is not null)
+                            if (
+                                capture is not null
+                                && captureLock is not null
+                                && (skipPrefix is null || !line.StartsWith(skipPrefix, StringComparison.Ordinal))
+                            )
                             {
                                 lock (captureLock)
                                 {
@@ -1940,6 +2014,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 // A timed-out, closed, or malformed read leaves the pipe framing unknown (or the
                 // child process wedged), so flip IsRunning to false and let AnalysisService restart it.
                 _broken = true;
+                _runtimeFailureDetail ??= BuildRuntimeExitDetail() ?? EngineStartFailure.FromException(ex).Detail;
                 throw;
             }
 
