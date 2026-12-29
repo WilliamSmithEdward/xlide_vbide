@@ -43,7 +43,17 @@ internal sealed partial class AddInSession
         {
             ResyncFromModule();
             PublishProjects();
-            _analysis?.ForceReanalyse();
+
+            if (_analysis is null)
+            {
+                StartAnalysis();
+            }
+
+            else
+            {
+                _analysis.ForceReanalyse();
+            }
+
             return;
         }
 

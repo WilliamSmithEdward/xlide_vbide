@@ -1319,8 +1319,8 @@ export class Shell {
   }
 
   /** Reports analysis engine lifecycle state ("starting", "ready", "restarting", "unavailable"). */
-  setAnalysisStatus(status: AnalysisStatus): void {
-    this.problemsPanel.setAnalysisStatus(status);
+  setAnalysisStatus(status: AnalysisStatus, detail?: string): void {
+    this.problemsPanel.setAnalysisStatus(status, detail);
   }
 
   /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */

@@ -233,6 +233,7 @@ export class EditorBridge {
 
   private engineReadyNotified = false;
   private analysisStatusState: AnalysisStatus = "ready";
+  private analysisStatusDetailState: string | null = null;
 
   /** Whether the host has been told a theme yet: the first one goes whether or not it moved. */
   private themeReported = false;
@@ -332,10 +333,12 @@ export class EditorBridge {
         this.hostActive = active;
         this.modulesRevision = revision;
       },
-      setAnalysisStatus: (status) => {
+      setAnalysisStatus: (status, detail) => {
         const previous = this.analysisStatusState;
+        const normalizedDetail = detail?.trim() ? detail.trim() : null;
         this.analysisStatusState = status;
-        this.shell?.setAnalysisStatus(status);
+        this.analysisStatusDetailState = status === "unavailable" ? normalizedDetail : null;
+        this.shell?.setAnalysisStatus(status, this.analysisStatusDetailState ?? undefined);
         if (status === "ready" && previous !== "ready") {
           this.lang.onAnalysisMoved();
           this.shell?.refreshExplorerOutline(undefined, undefined, true);
@@ -1176,6 +1179,11 @@ export class EditorBridge {
   /** Current lifecycle status of the background analysis engine (#567). */
   analysisStatus(): AnalysisStatus {
     return this.analysisStatusState;
+  }
+
+  /** Technical diagnostic detail when the analysis engine failed to start (#576). */
+  analysisStatusDetail(): string | null {
+    return this.analysisStatusDetailState;
   }
 
   /** The host-active document's model, which is what engine answers are computed against. */

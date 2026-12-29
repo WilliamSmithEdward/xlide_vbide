@@ -150,7 +150,7 @@ export interface HostMessageContext {
   runEditorCommand(id: string): void;
   runCommand(command: CommandRef): void;
   setHostActive(active: DocumentId | null, revision: number | null): void;
-  setAnalysisStatus(status: AnalysisStatus): void;
+  setAnalysisStatus(status: AnalysisStatus, detail?: string): void;
   setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): boolean;
   invalidateDocCaches(docKey: string): void;
   scheduleSemanticsMoved(): void;
@@ -294,7 +294,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     }
     case "setAnalysisStatus":
-      ctx.setAnalysisStatus(message.status);
+      ctx.setAnalysisStatus(message.status, message.detail);
       return;
     case "setProjects":
       shell?.setProjects(message.projects, message.host);

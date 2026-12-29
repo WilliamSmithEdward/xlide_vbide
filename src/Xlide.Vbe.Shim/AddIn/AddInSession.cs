@@ -202,7 +202,8 @@ internal sealed partial class AddInSession : IDisposable
             AnalysisEngineState.Restarting => "restarting",
             _ => "unavailable"
         };
-        _editorSurface?.ShowAnalysisStatus(token);
+        var detail = state == AnalysisEngineState.Unavailable ? _analysis?.LastStartFailureDetail : null;
+        _editorSurface?.ShowAnalysisStatus(token, detail);
     }
 
     /// <summary>The developer's settings, loaded once per session and written on every change.</summary>
@@ -1536,11 +1537,12 @@ internal sealed partial class AddInSession : IDisposable
             );
 
             // And when initial startup fails (antivirus block, missing binary, or cold-start timeout),
-            // clear the "Starting analysis..." hold and inform the user (#567).
-            _analysis.EngineStartFailed = () => _editorSurface?.RunOnHostThread(() =>
+            // clear the "Starting analysis..." hold and inform the user (#567, #576).
+            _analysis.EngineStartFailed = detail => _editorSurface?.RunOnHostThread(() =>
             {
                 _editorSurface?.Hold(string.Empty);
-                _editorSurface?.Notify("The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.");
+                var message = detail is { Length: > 0 } ? $"The analysis engine could not start. Problems, references, and definitions are unavailable until it starts. ({detail})" : "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.";
+                _editorSurface?.Notify(message);
             });
 
             // And when the restarts are spent, which is the end of analysis for this session.
