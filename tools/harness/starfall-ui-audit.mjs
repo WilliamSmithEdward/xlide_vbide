@@ -1269,5 +1269,129 @@ await runPageProbe({
       codeBarSelectOk(codeBarSelects.ltr) && codeBarSelectOk(codeBarSelects.rtl),
       JSON.stringify(codeBarSelects),
     );
+
+    // 11. Verify Update Available modal renders formatted Markdown notes safely in Dark, Light, narrow, and RTL (#581).
+    const updateNotesAudit = await inPage(`(async () => {
+      const sampleNotes = [
+        "Version 1.10.5. Patch release upgrading to StarfallCSS \`1.8.4\`.",
+        "",
+        "## Highlights",
+        "- **StarfallCSS 1.8.4 Upgrade & CI Gates.** Upgraded \`starfallcss\` to \`1.8.4\` with [Issues](https://github.com/WilliamSmithEdward/xlide_vbide/issues) and [bad](javascript:alert(1)).",
+        "  - Nested bullet with *emphasis* and xlide_vbide identifier.",
+        "- Raw HTML <script>alert(1)</script> stays escaped.",
+        "",
+        "\`\`\`vba",
+        "Sub Check()",
+        "    Debug.Print 1",
+        "End Sub",
+        "\`\`\`",
+        "",
+        "Download **xlide-setup.exe** for the Windows installer.",
+      ].join("\\n");
+      const openState = (phase) => {
+        window.xlideBridge.handle({
+          type: "setUpdate",
+          open: true,
+          state: {
+            phase,
+            installed: "1.10.4",
+            developmentBuild: false,
+            loadedFrom: null,
+            host: "Excel",
+            feed: "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
+            checkedAt: "2026-12-28T12:00:00Z",
+            manual: true,
+            version: "1.10.5",
+            tag: "v1.10.5",
+            publishedAt: "2026-12-28T12:00:00Z",
+            notes: sampleNotes,
+            page: "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v1.10.5",
+            size: 1024,
+            received: 0,
+            path: null,
+            pid: 0,
+            exitCode: null,
+            failure: null,
+            skippedVersion: phase === "skipped" ? "1.10.5" : null,
+          },
+        });
+      };
+      const inspect = () => {
+        const card = document.getElementById("update-card");
+        const notes = document.getElementById("update-notes");
+        if (!card || !notes) return null;
+        const cardRect = card.getBoundingClientRect();
+        const notesRect = notes.getBoundingClientRect();
+        const pre = notes.querySelector("pre.update-notes-pre");
+        const firstCode = notes.querySelector("code");
+        return {
+          tag: notes.tagName,
+          sf: notes.dataset.sf || "",
+          notesDir: notes.getAttribute("dir"),
+          h4: notes.querySelectorAll("h4").length,
+          ul: notes.querySelectorAll("ul").length,
+          li: notes.querySelectorAll("li").length,
+          strong: notes.querySelectorAll("strong").length,
+          code: notes.querySelectorAll("code").length,
+          pre: notes.querySelectorAll("pre.update-notes-pre").length,
+          linkButtons: notes.querySelectorAll("button.update-notes-link").length,
+          forbidden: notes.querySelectorAll("a, script, img, iframe").length,
+          hasRawBold: (notes.textContent || "").includes("**"),
+          hasRawTick: (notes.textContent || "").includes("\`"),
+          hasEscapedScript: (notes.textContent || "").includes("<script>alert(1)</script>"),
+          codeDir: firstCode ? firstCode.getAttribute("dir") : null,
+          preDir: pre ? pre.getAttribute("dir") : null,
+          cardOverflowX: Math.round(card.scrollWidth - card.clientWidth),
+          notesFitsCard: notesRect.right <= cardRect.right + 1 && notesRect.left >= cardRect.left - 1,
+          notesBg: getComputedStyle(notes).backgroundColor,
+        };
+      };
+
+      openState("available");
+      const darkLtr = inspect();
+      const prevDir = document.documentElement.getAttribute("dir");
+      document.documentElement.setAttribute("dir", "rtl");
+      const darkRtl = inspect();
+      if (prevDir === null) document.documentElement.removeAttribute("dir");
+      else document.documentElement.setAttribute("dir", prevDir);
+
+      window.xlideUi.act("settings", { key: "theme", value: "light" });
+      await new Promise((r) => setTimeout(r, 80));
+      openState("skipped");
+      const lightSkipped = inspect();
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      await new Promise((r) => setTimeout(r, 80));
+      window.xlideUi.act("closeDialogs");
+      return { darkLtr, darkRtl, lightSkipped };
+    })()`);
+    const notesOk = (r) =>
+      r &&
+      r.tag === "DIV" &&
+      r.sf === "xl-update-notes" &&
+      r.notesDir === "auto" &&
+      r.h4 === 1 &&
+      r.ul === 2 &&
+      r.li === 3 &&
+      r.strong >= 2 &&
+      r.code >= 3 &&
+      r.pre === 1 &&
+      r.linkButtons === 1 &&
+      r.forbidden === 0 &&
+      !r.hasRawBold &&
+      !r.hasRawTick &&
+      r.hasEscapedScript &&
+      r.codeDir === "ltr" &&
+      r.preDir === "ltr" &&
+      r.cardOverflowX <= 0 &&
+      r.notesFitsCard;
+    check(
+      "Update Available modal formats Markdown safely in available & skipped phases across Dark, Light, and RTL (#581)",
+      notesOk(updateNotesAudit.darkLtr) &&
+        notesOk(updateNotesAudit.darkRtl) &&
+        notesOk(updateNotesAudit.lightSkipped) &&
+        updateNotesAudit.darkLtr.notesBg === "rgb(30, 30, 30)" &&
+        updateNotesAudit.lightSkipped.notesBg === "rgb(255, 255, 255)",
+      JSON.stringify(updateNotesAudit),
+    );
   },
 });

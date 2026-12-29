@@ -1048,7 +1048,10 @@ function boot(): void {
   activeBridge.openSettings = () => modals.openSettings();
 
   // The update dialog's one way out: its buttons post to the host through here.
-  installUpdateHandlers({ act: (action) => activeBridge.update(action) });
+  installUpdateHandlers({
+    act: (action) => activeBridge.update(action),
+    openExternal: (url) => activeBridge.openExternal(url),
+  });
 
   const providers = registerVbaLanguageProviders({
     bridge: activeBridge,

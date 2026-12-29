@@ -134,10 +134,10 @@
     "timeoutMs": 30000
   },
   "budget": {
-    "maxKb": 350,
+    "maxKb": 355,
     "maxGzipKb": 43,
-    "maxRules": 2180,
-    "maxSelectors": 2650,
+    "maxRules": 2205,
+    "maxSelectors": 2675,
     "maxUtilityPct": 65,
     "maxUtilityKb": 215
   },
