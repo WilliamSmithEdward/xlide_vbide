@@ -2447,6 +2447,13 @@ export function localizeHostMessage(
       failed: syncApplySummary[4]!,
     });
   }
+  const engineStartFailedDetail =
+    /^The analysis engine could not start\. Problems, references, and definitions are unavailable until it starts\. \((.+)\)$/.exec(
+      trimmed,
+    );
+  if (engineStartFailedDetail) {
+    return `${translate("ui.vbide.host.analysis.engineStartFailed")} (${engineStartFailedDetail[1]!})`;
+  }
   const syncFailedDetail = /^sync failed:\s*(.+)$/i.exec(trimmed);
   if (syncFailedDetail) {
     return translate("ui.vbide.host.sync.failedDetail", {

@@ -1098,6 +1098,36 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         if (snapshots is null)
         {
             Log.Info($"engine: generation {generation} could not read the projects, pass abandoned");
+
+            // Under heavy startup load from another VBE add-in (such as Rubberduck parsing on the
+            // host STA thread), the initial host-thread snapshot can time out before any pass has
+            // ever succeeded. Schedule a bounded retry so References and Definitions recover (#576).
+            if (
+                !HasCompletedPass
+                && !_stoppingToken.IsCancellationRequested
+                && Interlocked.Increment(ref _abandonedInitialPasses) <= 3
+            )
+            {
+                var retryAttempt = Volatile.Read(ref _abandonedInitialPasses);
+                Log.Info($"engine: scheduling delayed initial pass retry {retryAttempt} of 3");
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task
+                            .Delay(3000, _stoppingToken)
+                            .ConfigureAwait(false);
+
+                        if (!HasCompletedPass && !_stoppingToken.IsCancellationRequested)
+                        {
+                            Reanalyse();
+                        }
+                    }
+
+                    catch (OperationCanceledException) { }
+                });
+            }
+
             return;
         }
 
@@ -1558,6 +1588,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         }
 
         Volatile.Write(ref _hasCompletedPass, 1);
+        Volatile.Write(ref _abandonedInitialPasses, 0);
 
         // After every project has been seeded, so the tokenizer's word lists describe them all.
         LanguageFactsReady?.Invoke([.. factTypes], [.. factProcedures]);

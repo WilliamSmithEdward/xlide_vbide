@@ -1122,4 +1122,11 @@ assert.equal(
   ),
   "ui.vbide.host.analysis.engineStartFailed",
 );
+assert.equal(
+  localizeHostMessage(
+    "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts. (Windows security or antivirus blocked xlide-engine.exe (Win32 error 4551: Policy blocked))",
+    t,
+  ),
+  "ui.vbide.host.analysis.engineStartFailed (Windows security or antivirus blocked xlide-engine.exe (Win32 error 4551: Policy blocked))",
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

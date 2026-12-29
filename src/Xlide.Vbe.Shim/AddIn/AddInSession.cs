@@ -202,7 +202,8 @@ internal sealed partial class AddInSession : IDisposable
             AnalysisEngineState.Restarting => "restarting",
             _ => "unavailable"
         };
-        _editorSurface?.ShowAnalysisStatus(token);
+        var detail = state == AnalysisEngineState.Unavailable ? _analysis?.LastStartFailureDetail : null;
+        _editorSurface?.ShowAnalysisStatus(token, detail);
     }
 
     /// <summary>The developer's settings, loaded once per session and written on every change.</summary>
@@ -1536,11 +1537,12 @@ internal sealed partial class AddInSession : IDisposable
             );
 
             // And when initial startup fails (antivirus block, missing binary, or cold-start timeout),
-            // clear the "Starting analysis..." hold and inform the user (#567).
-            _analysis.EngineStartFailed = () => _editorSurface?.RunOnHostThread(() =>
+            // clear the "Starting analysis..." hold and inform the user (#567, #576).
+            _analysis.EngineStartFailed = detail => _editorSurface?.RunOnHostThread(() =>
             {
                 _editorSurface?.Hold(string.Empty);
-                _editorSurface?.Notify("The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.");
+                var message = detail is { Length: > 0 } ? $"The analysis engine could not start. Problems, references, and definitions are unavailable until it starts. ({detail})" : "The analysis engine could not start. Problems, references, and definitions are unavailable until it starts.";
+                _editorSurface?.Notify(message);
             });
 
             // And when the restarts are spent, which is the end of analysis for this session.
@@ -1961,6 +1963,44 @@ internal sealed partial class AddInSession : IDisposable
         catch (Exception ex)
         {
             Log.Error("could not read the main window", ex);
+        }
+
+        try
+        {
+            using var addins = _editor.GetObject("Addins");
+
+            if (addins is not null)
+            {
+                var count = addins.GetInt32("Count");
+                var connected = new List<string>();
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var item = addins.GetItem(i);
+
+                    if (item is null || !item.GetBool("Connect"))
+                    {
+                        continue;
+                    }
+
+                    var progId = item.GetString("ProgId");
+                    var desc = item.GetString("Description");
+                    connected.Add(
+                        string.IsNullOrWhiteSpace(desc) ? (progId ?? $"#{i}") : $"{progId ?? $"#{i}"} ({desc})"
+                    );
+                }
+
+                Log.Info(
+                    connected.Count > 0
+                        ? $"vbe add-ins connected ({connected.Count}/{count}): {string.Join(", ", connected)}"
+                        : $"vbe add-ins connected (0/{count})"
+                );
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"could not enumerate VBE add-ins ({ex.GetType().Name})");
         }
     }
 

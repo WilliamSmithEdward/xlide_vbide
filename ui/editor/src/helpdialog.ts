@@ -7,6 +7,7 @@
  */
 
 import { buildAiHelpContext } from "./aihelp.js";
+import type { AnalysisStatus } from "./bridgeTypes.js";
 import { copyWithButtonFeedback } from "./clipboard.js";
 import { getActiveUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
@@ -26,6 +27,8 @@ const REPOSITORY = "https://github.com/WilliamSmithEdward/xlide_vbide";
  * every caller, because it is one fact about the session and not an argument to anything.
  */
 let installPath: string | null = null;
+let analysisStatusState: AnalysisStatus = "ready";
+let analysisStatusDetail: string | null = null;
 
 export function setInstallPath(path: string | null): void {
   installPath = path;
@@ -33,6 +36,11 @@ export function setInstallPath(path: string | null): void {
   if (shown) {
     describeInstall(shown);
   }
+}
+
+export function setHelpAnalysisStatus(status: AnalysisStatus, detail?: string | null): void {
+  analysisStatusState = status;
+  analysisStatusDetail = status === "unavailable" && detail?.trim() ? detail.trim() : null;
 }
 
 /**
@@ -221,10 +229,14 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
   copyDiag.className = "help-copy";
   copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics");
   copyDiag.addEventListener("click", () => {
+    const engineLine = analysisStatusDetail
+      ? `Engine: ${analysisStatusState} (${analysisStatusDetail})`
+      : `Engine: ${analysisStatusState}`;
     const lines = [
       `xlide ${__XLIDE_VERSION__} (build ${__XLIDE_BUILD_NUMBER__})`,
       `Built: ${__XLIDE_BUILD__}`,
       ...(installPath ? [`Loaded from: ${installPath}`] : []),
+      engineLine,
       `Updates: ${updateStatus.textContent ?? "unknown"}`,
     ];
     copyWithButtonFeedback(copyDiag, lines.join("\n"), {

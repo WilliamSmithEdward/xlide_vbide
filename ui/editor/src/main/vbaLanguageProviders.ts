@@ -323,7 +323,9 @@ export function registerVbaLanguageProviders(
       if (found.length === 0) {
         const status = bridge.analysisStatus();
         if (status === "unavailable") {
-          bridge.shell?.notify(uiT("ui.vbide.host.pq.engineNotRunning"));
+          const base = uiT("ui.vbide.host.pq.engineNotRunning");
+          const detail = bridge.analysisStatusDetail();
+          bridge.shell?.notify(detail ? `${base} (${detail})` : base);
         } else if (status === "starting" || status === "restarting") {
           bridge.shell?.notify(uiT("ui.vbide.problems.engineStarting"));
         }

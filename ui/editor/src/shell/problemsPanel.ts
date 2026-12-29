@@ -91,6 +91,7 @@ export class ProblemsPanel {
   private findingsRevision = 0;
   private projectsRevision = 0;
   private analysisStatus: AnalysisStatus = "ready";
+  private analysisStatusDetail: string | null = null;
   private readonly refreshButton: HTMLButtonElement;
   private cachedScopesKey: string | null = null;
   /** What the panel was last built from, so an identical publish does not rebuild it. */
@@ -430,12 +431,14 @@ export class ProblemsPanel {
     this.applyMergedFindings();
   }
 
-  /** Updates engine availability status so Problems never mistakes an offline engine for clean code (#567). */
-  setAnalysisStatus(status: AnalysisStatus): void {
-    if (this.analysisStatus === status) {
+  /** Updates engine availability status so Problems never mistakes an offline engine for clean code (#567, #576). */
+  setAnalysisStatus(status: AnalysisStatus, detail?: string): void {
+    const normalizedDetail = status === "unavailable" && detail?.trim() ? detail.trim() : null;
+    if (this.analysisStatus === status && this.analysisStatusDetail === normalizedDetail) {
       return;
     }
     this.analysisStatus = status;
+    this.analysisStatusDetail = normalizedDetail;
     this.render();
   }
 
@@ -568,6 +571,7 @@ export class ProblemsPanel {
       this.findingsRevision,
       this.projectsRevision,
       this.analysisStatus,
+      this.analysisStatusDetail ?? "",
       this.activeModuleProject ?? "",
       this.severityFilters,
       this.filterText,
@@ -855,7 +859,9 @@ export class ProblemsPanel {
         );
       }
       if (this.analysisStatus === "unavailable") {
-        return createPanelEmpty(uiT("ui.vbide.problems.engineUnavailable"), {
+        const base = uiT("ui.vbide.problems.engineUnavailable");
+        const message = this.analysisStatusDetail ? `${base} (${this.analysisStatusDetail})` : base;
+        return createPanelEmpty(message, {
           label: uiT("ui.vbide.problems.retryAnalysis"),
           onClick: () => this.handlers.reanalyse(),
         });

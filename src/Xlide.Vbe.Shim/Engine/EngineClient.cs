@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Xlide.Vbe.Core;
@@ -9,6 +11,9 @@ using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Interop;
 
 namespace Xlide.Vbe.Shim.Engine;
+
+/// <summary>Outcome of starting the background analysis engine, carrying structured diagnostics on failure (#576).</summary>
+internal sealed record EngineStartResult(EngineClient? Client, EngineStartFailure? Failure);
 
 /// <summary>
 /// Owns the analysis engine: starts it, talks to it, and makes sure it dies with us.
@@ -74,6 +79,47 @@ internal sealed class EngineClient : IAsyncDisposable
     private readonly object _sameOrder = new();
     private volatile bool _disposed;
     private volatile bool _broken;
+    private volatile string? _runtimeFailureDetail;
+    private readonly List<string> _stderrCapture = [];
+    private readonly List<string> _stdoutCapture = [];
+    private readonly object _outputCaptureLock = new();
+
+    /// <summary>Most recent runtime disconnect or exit detail if this engine stopped after connecting (#576).</summary>
+    public string? LastFailureDetail => _runtimeFailureDetail ?? BuildRuntimeExitDetail();
+
+    private string? BuildRuntimeExitDetail()
+    {
+        var process = _process;
+
+        if (process is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (process.HasExited)
+            {
+                return EngineStartFailure.ExitedEarly(process.ExitCode, SnapshotOutputSnippet()).Detail;
+            }
+        }
+
+        catch (Exception)
+        {
+            // Process handle already disposed.
+        }
+
+        return null;
+    }
+
+    private string? SnapshotOutputSnippet()
+    {
+        lock (_outputCaptureLock)
+        {
+            return EngineLaunchPolicy.ExtractStderrSnippet(_stderrCapture)
+                ?? EngineLaunchPolicy.ExtractStderrSnippet(_stdoutCapture);
+        }
+    }
 
     private EngineClient(string executablePath, bool isQuickLane = false)
     {
@@ -113,16 +159,42 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    private sealed class EngineStartException(EngineStartFailure failure, Exception? inner = null) : Exception(
+        failure.Detail,
+        inner
+    )
+    {
+        public EngineStartFailure Failure { get; } = failure;
+    }
+
     /// <summary>
     /// Starts the engine and connects to it, or returns null when it cannot be started. A null
     /// result is an ordinary outcome and is logged, not thrown.
     /// </summary>
     public static async Task<EngineClient?> StartAsync(string executablePath, CancellationToken cancellation)
     {
+        var result = await StartWithDiagnosticsAsync(executablePath, cancellation).ConfigureAwait(false);
+        return result.Client;
+    }
+
+    /// <summary>
+    /// Starts the engine and returns either the connected client or a structured failure summary
+    /// explaining why the launch or pipe handshake failed (#576).
+    /// </summary>
+    public static async Task<EngineStartResult> StartWithDiagnosticsAsync(
+        string executablePath,
+        CancellationToken cancellation
+    )
+    {
         if (!File.Exists(executablePath))
         {
-            Log.Warn($"engine: not present at {executablePath}, continuing without analysis");
-            return null;
+            var missing = EngineStartFailure.MissingExecutable(executablePath);
+            var parent = Path.GetDirectoryName(executablePath);
+            var parentExists = parent is { Length: > 0 } && Directory.Exists(parent);
+            Log.Warn(
+                $"engine: {missing.Detail} (dirExists={parentExists}, shimDir={ShimModule.Directory ?? "null"}, sharedDir={ShimModule.SharedDirectory ?? "null"}), continuing without analysis"
+            );
+            return new EngineStartResult(null, missing);
         }
 
         var client = new EngineClient(executablePath);
@@ -139,13 +211,31 @@ internal sealed class EngineClient : IAsyncDisposable
             Log.Info($"engine: connected on {client._pipeName}");
         }
 
-        catch (Exception ex)
+        catch (EngineStartException ex)
         {
-            Log.Error("engine: could not be started", ex);
+            Log.Error($"engine: could not be started ({ex.Failure.Detail})", ex.InnerException ?? ex);
             await client
                 .DisposeAsync()
                 .ConfigureAwait(false);
-            return null;
+            return new EngineStartResult(null, ex.Failure);
+        }
+
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            await client
+                .DisposeAsync()
+                .ConfigureAwait(false);
+            return new EngineStartResult(null, null);
+        }
+
+        catch (Exception ex)
+        {
+            var failure = EngineStartFailure.FromException(ex);
+            Log.Error($"engine: could not be started ({failure.Detail})", ex);
+            await client
+                .DisposeAsync()
+                .ConfigureAwait(false);
+            return new EngineStartResult(null, failure);
         }
 
         var quick = new EngineClient(executablePath, isQuickLane: true);
@@ -166,7 +256,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 .ConfigureAwait(false);
         }
 
-        return client;
+        return new EngineStartResult(client, null);
     }
 
     /// <summary>
@@ -205,19 +295,120 @@ internal sealed class EngineClient : IAsyncDisposable
             RedirectStandardError = true
         };
 
+        if (EngineLaunchPolicy.ResolveWorkingDirectory(_executablePath) is { } workingDir)
+        {
+            startInfo.WorkingDirectory = workingDir;
+        }
+
+        if (!_isQuickLane)
+        {
+            try
+            {
+                var info = new FileInfo(_executablePath);
+                Log.Info(
+                    $"engine: launching {_executablePath} ({info.Length:N0} bytes, {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ssZ}, cwd {startInfo.WorkingDirectory ?? "(inherited)"})"
+                );
+            }
+
+            catch (Exception)
+            {
+                // Best-effort diagnostic metadata only.
+            }
+        }
+
+        // Prevent inherited machine/host Node flags (for example NODE_OPTIONS) from breaking the
+        // embedded Node single-executable engine (#576).
+        var strippedVars = EngineLaunchPolicy.SanitizeEnvironment(startInfo.Environment);
+
+        if (strippedVars > 0 && !_isQuickLane)
+        {
+            Log.Info($"engine: stripped {strippedVars} inherited Node environment variable(s) before launch");
+        }
+
         startInfo.ArgumentList.Add("--pipe");
         startInfo.ArgumentList.Add(_pipeName);
 
-        _process = Process.Start(startInfo) ?? throw new InvalidOperationException("The engine did not start.");
+        for (var launchAttempt = 0; ; launchAttempt++)
+        {
+            try
+            {
+                _process = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException("The engine process handle was null.");
+                break;
+            }
+
+            catch (Win32Exception ex) when (
+                launchAttempt == 0
+                && EngineLaunchPolicy.IsTransientLaunchWin32Error(ex.NativeErrorCode)
+                && !cancellation.IsCancellationRequested
+            )
+            {
+                Log.Warn(
+                    $"engine: transient file lock starting {_executablePath} (Win32 error {ex.NativeErrorCode}); retrying in 1.5s"
+                );
+                await Task
+                    .Delay(1500, cancellation)
+                    .ConfigureAwait(false);
+            }
+
+            catch (Exception ex)
+            {
+                throw new EngineStartException(EngineStartFailure.FromLaunchException(ex, _executablePath), ex);
+            }
+        }
 
         // Tie the engine to this process at the operating system level. If the host is terminated
         // rather than closed, and nothing here gets to run, the engine still goes with it: a
         // background process outliving its only client is a process nobody will ever clean up.
-        _job = KillOnCloseJob.Create();
-        _job?.Assign(_process);
+        try
+        {
+            _job = KillOnCloseJob.Create();
 
-        DrainAsync(_process.StandardError, "engine stderr");
-        DrainAsync(_process.StandardOutput, "engine");
+            if (_job is not null && !_job.Assign(_process))
+            {
+                Log.Verbose(
+                    $"engine: could not assign child process to kill-on-close job (Win32 error {Marshal.GetLastWin32Error()})"
+                );
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"engine: kill-on-close job assignment skipped ({ex.GetType().Name})");
+        }
+
+        var stderrDrain = DrainAsync(_process.StandardError, "engine stderr", _stderrCapture, _outputCaptureLock);
+        _ = DrainAsync(_process.StandardOutput, "engine", _stdoutCapture, _outputCaptureLock, skipPrefix: "listening ");
+
+        async Task<string?> CaptureOutputOnExitAsync()
+        {
+            try
+            {
+                await stderrDrain
+                    .WaitAsync(TimeSpan.FromMilliseconds(250), cancellation)
+                    .ConfigureAwait(false);
+            }
+
+            catch (Exception)
+            {
+                // Bounded wait only; use whatever lines have already arrived.
+            }
+
+            return SnapshotOutputSnippet();
+        }
+
+        int? TryReadExitCode()
+        {
+            try
+            {
+                return _process.HasExited ? _process.ExitCode : null;
+            }
+
+            catch (Exception)
+            {
+                return null;
+            }
+        }
 
         _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 
@@ -249,7 +440,8 @@ internal sealed class EngineClient : IAsyncDisposable
             if (_process.HasExited)
             {
                 processExitedEarly = true;
-                throw new InvalidOperationException($"The engine exited before connecting (code {_process.ExitCode}).");
+                var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
+                throw new EngineStartException(EngineStartFailure.ExitedEarly(TryReadExitCode(), stderr));
             }
 
             await _pipe
@@ -257,15 +449,20 @@ internal sealed class EngineClient : IAsyncDisposable
                 .ConfigureAwait(false);
         }
 
+        catch (EngineStartException)
+        {
+            throw;
+        }
+
         catch (OperationCanceledException) when (processExitedEarly && !cancellation.IsCancellationRequested)
         {
-            var code = _process.HasExited ? _process.ExitCode.ToString() : "unknown";
-            throw new InvalidOperationException($"The engine exited before connecting (code {code}).");
+            var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
+            throw new EngineStartException(EngineStartFailure.ExitedEarly(TryReadExitCode(), stderr));
         }
 
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            throw new TimeoutException($"The engine did not open its pipe within {(int)connectWindow.TotalSeconds}s.");
+            throw new EngineStartException(EngineStartFailure.PipeTimeout(connectWindow, SnapshotOutputSnippet()));
         }
 
         finally
@@ -303,7 +500,23 @@ internal sealed class EngineClient : IAsyncDisposable
             greetingParameters["lane"] = "quick";
         }
 
-        var hello = await CallAsync("initialize", greetingParameters, cancellation).ConfigureAwait(false);
+        JsonElement? hello;
+
+        try
+        {
+            hello = await CallAsync("initialize", greetingParameters, cancellation).ConfigureAwait(false);
+        }
+
+        catch (Exception ex) when (!cancellation.IsCancellationRequested)
+        {
+            if (TryReadExitCode() is { } exitCode)
+            {
+                var stderr = await CaptureOutputOnExitAsync().ConfigureAwait(false);
+                throw new EngineStartException(EngineStartFailure.ExitedEarly(exitCode, stderr), ex);
+            }
+
+            throw new EngineStartException(EngineStartFailure.HandshakeFailed(ex), ex);
+        }
 
         var spoken = hello is { } greeting
             && greeting.TryGetProperty("protocol", out var protocol)
@@ -337,8 +550,14 @@ internal sealed class EngineClient : IAsyncDisposable
     private const int SlowAnswerMs = 5000;
 
     /// <summary>Reads a child stream to the log so it cannot fill its buffer and block the child.</summary>
-    private static void DrainAsync(StreamReader stream, string label) =>
-        _ = Task.Run(
+    private static Task DrainAsync(
+        StreamReader stream,
+        string label,
+        List<string>? capture = null,
+        object? captureLock = null,
+        string? skipPrefix = null
+    ) =>
+        Task.Run(
             async () =>
             {
                 try
@@ -351,14 +570,29 @@ internal sealed class EngineClient : IAsyncDisposable
                     {
                         if (line.Length > 0)
                         {
+                            if (
+                                capture is not null
+                                && captureLock is not null
+                                && (skipPrefix is null || !line.StartsWith(skipPrefix, StringComparison.Ordinal))
+                            )
+                            {
+                                lock (captureLock)
+                                {
+                                    if (capture.Count < 8)
+                                    {
+                                        capture.Add(line);
+                                    }
+                                }
+                            }
+
                             Log.Info($"{label}: {line}");
                         }
                     }
                 }
 
-                catch (IOException)
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
                 {
-                    // The child exited. Nothing to report.
+                    // The child exited or the stream was disposed. Nothing to report.
                 }
             }
         );
@@ -1780,6 +2014,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 // A timed-out, closed, or malformed read leaves the pipe framing unknown (or the
                 // child process wedged), so flip IsRunning to false and let AnalysisService restart it.
                 _broken = true;
+                _runtimeFailureDetail ??= BuildRuntimeExitDetail() ?? EngineStartFailure.FromException(ex).Detail;
                 throw;
             }
 

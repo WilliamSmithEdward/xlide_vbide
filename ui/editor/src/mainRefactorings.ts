@@ -485,7 +485,9 @@ export async function showReferencesAt(
   if (answer.found.length === 0) {
     const status = bridge.analysisStatus();
     if (status === "unavailable") {
-      emptyReason = uiT("ui.vbide.references.engineUnavailable");
+      const base = uiT("ui.vbide.references.engineUnavailable");
+      const detail = bridge.analysisStatusDetail();
+      emptyReason = detail ? `${base} (${detail})` : base;
     } else if (status === "starting" || status === "restarting") {
       emptyReason = uiT("ui.vbide.references.engineStarting");
     }
