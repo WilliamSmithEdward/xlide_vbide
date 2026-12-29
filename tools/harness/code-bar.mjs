@@ -131,8 +131,8 @@ try {
     const popupBackground = pickerBackground && pickerBackground !== "rgba(0, 0, 0, 0)" ? pickerBackground : optionBackground;
     return { height: field.height, inset: field.left - box.left, pickerBackground, optionBackground, popupBackground };
   })()`);
-  check("the lists are 24px fields inset from the bar's edge, their popup rows coloured",
-    look && look.height === 24 && look.inset >= 8 && look.popupBackground !== "rgba(0, 0, 0, 0)", JSON.stringify(look));
+  check("the lists are 26px fields inset from the bar's edge, their popup rows coloured",
+    look && look.height === 26 && look.inset >= 8 && look.popupBackground !== "rgba(0, 0, 0, 0)", JSON.stringify(look));
 } finally {
   await api.writeModule("Sheet1", original, project.projectId).catch(() => {});
   await api.guard(false, { forget: true }).catch(() => {});

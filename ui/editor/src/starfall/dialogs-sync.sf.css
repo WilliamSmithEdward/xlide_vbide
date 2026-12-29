@@ -37,11 +37,13 @@
       &.active {
         border-color: $color.accent;
         background: $color.selection-subtle;
+        color: $color.on-selection;
+        --xl-sync-dir-muted: $color.on-selection;
       }
 
       & .codicon {
         font-size: 18px;
-        color: $color.muted;
+        color: var(--xl-sync-dir-muted, $color.muted);
       }
     }
 
@@ -58,7 +60,7 @@
 
     & .sync-direction-hint {
       font-size: 11px;
-      color: $color.muted;
+      color: var(--xl-sync-dir-muted, $color.muted);
     }
 
     & .sync-row {

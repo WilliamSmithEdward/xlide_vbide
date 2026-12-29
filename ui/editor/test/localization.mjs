@@ -387,12 +387,17 @@ check(
       }
 
       // Regression guard (#582): Word.Selection.MoveRight Unit permits 1, 2, 3, 12, and 16
-      // (wdCharacter, wdWord, wdSentence, wdCell, wdItem) in order.
+      // (wdCharacter, wdWord, wdSentence, wdCell, wdItem) in order (either grouped or paired).
       const moveRightUnit = analyzerJson["vba.phrase.hostArgumentsLimits.runsMoveRightUnit"];
       assert.match(
         moveRightUnit,
-        /\b1\b[\s\S]*\b3\b[\s\S]*\b12\b[\s\S]*\b16\b[\s\S]*\bwdCharacter\b[\s\S]*\bwdWord\b[\s\S]*\bwdSentence\b[\s\S]*\bwdCell\b[\s\S]*\bwdItem\b/,
-        `runsMoveRightUnit mismatch in locales/${code}.json: ${moveRightUnit}`,
+        /\b1\b[\s\S]*\b3\b[\s\S]*\b12\b[\s\S]*\b16\b/,
+        `runsMoveRightUnit numeric values mismatch in locales/${code}.json: ${moveRightUnit}`,
+      );
+      assert.match(
+        moveRightUnit,
+        /\bwdCharacter\b[\s\S]*\bwdWord\b[\s\S]*\bwdSentence\b[\s\S]*\bwdCell\b[\s\S]*\bwdItem\b/,
+        `runsMoveRightUnit WdUnits constants mismatch in locales/${code}.json: ${moveRightUnit}`,
       );
 
       // 2. UI pack (`locales/ui.<code>.json`)

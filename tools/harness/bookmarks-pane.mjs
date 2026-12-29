@@ -165,8 +165,16 @@ try {
 
   await api.caret(3, { module: "Helper", project: DEBUG }); await wait(300);
   await away(); await wait(500);
-  await move(at.x, at.y); await wait(400);
-  const toggle = await centre('.toolbar-flyout [data-command="xlide.bookmark.toggle"]');
+  at = await centre('#toolbar [data-group="bookmarks"]');
+  let toggle = null;
+  for (let attempt = 0; attempt < 3 && !toggle; attempt++) {
+    await rest();
+    toggle = await centre('.toolbar-flyout [data-command="xlide.bookmark.toggle"]');
+    if (!toggle) {
+      await away(); await wait(500);
+      at = await centre('#toolbar [data-group="bookmarks"]');
+    }
+  }
   await move(at.x, at.y + 14); await move(toggle.x, toggle.y); await wait(100);
   await click(toggle.x, toggle.y); await wait(500);
   let ui = await api.ui();
@@ -279,10 +287,16 @@ try {
     JSON.stringify(state.files));
   check("the filter is on screen", await js(`!document.querySelector('#bookmarks-scope-file').hidden`));
 
-  // Picked with the keyboard on the select itself: Down moves a closed select to the next option.
+  // Picked with the keyboard on the select itself: native <select> steps on ArrowDown directly,
+  // while customizable base-select opens its picker on ArrowDown and commits on ArrowDown + Enter.
   await js(`document.querySelector('#bookmarks-scope-file').focus()`);
   await key("ArrowDown", "ArrowDown", 40); await wait(300);
   state = await paneState();
+  if (state.file === null) {
+    await key("ArrowDown", "ArrowDown", 40); await wait(100);
+    await key("Enter", "Enter", 13, "\r"); await wait(300);
+    state = await paneState();
+  }
   const first = state.files[0];
   check("choosing a file in the select narrows the rows to it",
     state.file === first && state.rows.every((row) => row.project === first),

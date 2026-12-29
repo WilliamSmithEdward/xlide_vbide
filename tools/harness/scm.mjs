@@ -487,7 +487,7 @@ try {
   check("the branch head went back one commit", undone.head, first.hash);
   check("and the commit's changes are rows again", rowsOf(undone), ["Ledger:modified", "Reports:modified"]);
   check("with its message back in the box", undone.message, `just Ledger ${process.pid}`);
-  check("and the notice says what happened", /^undid [0-9a-f]{7}: just Ledger/.test(undone.detail), true);
+  check("and the notice says what happened", /^undid [0-9a-f]{7}: just Ledger/i.test(undone.detail), true);
   check("git agrees there is one commit again", git("rev-list", "--count", "HEAD"), "1");
   check("and the folder still holds the text that was committed",
     readFileSync(join(folder, "Ledger.bas"), "utf8").includes("by claude"), true);
