@@ -24,6 +24,9 @@
 //   node test/language.mjs --exe
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { reporter, startEngine } from './harness.mjs';
 
 const { call, stop } = await startEngine('language');
@@ -375,33 +378,34 @@ function syncModule(sample) {
     ].join('\r\n');
 }
 
-const planFor = (source, onDisk) =>
+const syncFolder = mkdtempSync(join(tmpdir(), 'xlide-language-sync-'));
+const planFor = (source) =>
     call('sync/plan', {
         direction: 'export',
         workbookPath: 'Book.xlsm',
-        folder: 'C:\\repo',
+        folder: syncFolder,
         modules: [{ name: 'Probe', type: 'standard', source }],
-        // The folder is answered from what the shim would have read, so a plan can be asked for
-        // without one existing. `readFolder` is the shim's job either way.
-        repoFiles:
-            onDisk === undefined ? undefined : [{ relativeName: 'Probe.bas', source: onDisk }],
     });
 
 console.log(`\n== import and export, ${LANGUAGES.length + NORMALISATION.length} samples ==\n`);
 
-for (const [label, sample] of [...LANGUAGES, ...NORMALISATION]) {
-    const source = syncModule(sample);
+try {
+    for (const [label, sample] of [...LANGUAGES, ...NORMALISATION]) {
+        const source = syncModule(sample);
 
-    const plan = await planFor(source);
-    check(`${label}: a module the folder does not have is offered`, () => {
-        assert.ok(Array.isArray(plan.items) && plan.items.length > 0, 'the plan has no rows');
-        assert.equal(plan.items[0].relativeName, 'Probe.bas');
-        assert.equal(plan.items[0].status, 'will-create');
-    });
+        const plan = await planFor(source);
+        check(`${label}: a module the folder does not have is offered`, () => {
+            assert.ok(Array.isArray(plan.items) && plan.items.length > 0, 'the plan has no rows');
+            assert.equal(plan.items[0].relativeName, 'Probe.bas');
+            assert.equal(plan.items[0].status, 'will-create');
+        });
 
-    check(`${label}: the payload is the module's text, character for character`, () => {
-        assert.equal(plan.items[0].leftRawCode, source);
-    });
+        check(`${label}: the payload is the module's text, character for character`, () => {
+            assert.equal(plan.items[0].leftRawCode, source);
+        });
+    }
+} finally {
+    rmSync(syncFolder, { recursive: true, force: true });
 }
 
 check('precomposed and decomposed are not the same text', () => {
