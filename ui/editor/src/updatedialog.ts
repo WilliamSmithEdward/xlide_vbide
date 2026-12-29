@@ -14,9 +14,22 @@
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
+import {
+  createModalCloseButton,
+  focusExistingModal,
+  hasOpenModal,
+  onAllModalsClosed,
+  openModal,
+} from "./modal.js";
 import { renderReleaseNotesMarkdown } from "./releasenotes.js";
 import { sf } from "./sf.js";
+import {
+  enqueueActiveWelcomeStep,
+  isStartupWelcomeQueueActive,
+  registerWelcomeQueueCancelListener,
+  type StartupWelcomeStep,
+  type WelcomeStepContext,
+} from "./welcomequeue.js";
 
 /** The updater's state, as the host sends it with every change. */
 export interface UpdateState {
@@ -85,6 +98,155 @@ let state: UpdateState = IDLE;
 /** Redraws the open card, when one is open. */
 let redraw: (() => void) | null = null;
 
+/** Host/UI dependencies for coordinating delayed automatic update opens without DOM coupling. */
+export interface UpdateCoordinationDeps {
+  getPhase(): string;
+  isCardOpen(): boolean;
+  isQueueActive(): boolean;
+  enqueueStep(step: StartupWelcomeStep): boolean;
+  hasOpenModal(): boolean;
+  onAllModalsClosed(callback: () => void): () => void;
+  openDialog(closed?: () => void): void;
+}
+
+export interface UpdateNotificationCoordinator {
+  /** Handles an incoming `setUpdate` open request, deferring automatic startup notices cleanly. */
+  onHostUpdate(
+    next: Pick<UpdateState, "phase" | "manual">,
+    open: boolean,
+    onRedraw: () => void,
+  ): void;
+  /** Clears any pending deferred automatic update open and unsubscribes from modal-idle events. */
+  clearDeferred(): void;
+  /** True while an automatic startup update open is queued or waiting for standing modals to close. */
+  hasDeferred(): boolean;
+}
+
+/**
+ * Coordinates automatic startup Update Available popups with the startup welcome queue and
+ * standing modals so delayed network checks never stack backdrops or drop welcome steps.
+ */
+export function createUpdateNotificationCoordinator(
+  deps: UpdateCoordinationDeps,
+): UpdateNotificationCoordinator {
+  let deferredAutoOpen = false;
+  let modalIdleDispose: (() => void) | null = null;
+
+  const clearDeferred = (): void => {
+    deferredAutoOpen = false;
+    modalIdleDispose?.();
+    modalIdleDispose = null;
+  };
+
+  const openDeferredStep = (ctx: WelcomeStepContext): void => {
+    if (!deferredAutoOpen || deps.getPhase() !== "available" || deps.isCardOpen()) {
+      clearDeferred();
+      ctx.done();
+      return;
+    }
+    clearDeferred();
+    deps.openDialog(() => ctx.done());
+  };
+
+  const scheduleDeferredAutoOpen = (): void => {
+    deferredAutoOpen = true;
+
+    if (deps.isQueueActive()) {
+      modalIdleDispose?.();
+      modalIdleDispose = null;
+      if (
+        deps.enqueueStep({
+          id: "update-available",
+          counted: false,
+          open: openDeferredStep,
+        })
+      ) {
+        return;
+      }
+    }
+
+    if (deps.hasOpenModal()) {
+      if (!modalIdleDispose) {
+        modalIdleDispose = deps.onAllModalsClosed(() => {
+          if (!deferredAutoOpen) {
+            clearDeferred();
+            return;
+          }
+          if (deps.getPhase() !== "available" || deps.isCardOpen()) {
+            clearDeferred();
+            return;
+          }
+          if (deps.isQueueActive()) {
+            scheduleDeferredAutoOpen();
+            return;
+          }
+          if (deps.hasOpenModal()) {
+            return;
+          }
+          clearDeferred();
+          deps.openDialog();
+        });
+      }
+      return;
+    }
+
+    if (deps.getPhase() === "available" && !deps.isCardOpen()) {
+      clearDeferred();
+      deps.openDialog();
+    } else {
+      clearDeferred();
+    }
+  };
+
+  return {
+    onHostUpdate(next, open, onRedraw): void {
+      if (next.phase !== "available") {
+        clearDeferred();
+      }
+      if (open && !deps.isCardOpen()) {
+        const isAutoAvailable = !next.manual && next.phase === "available";
+        if (!isAutoAvailable) {
+          clearDeferred();
+          deps.openDialog();
+          return;
+        }
+        scheduleDeferredAutoOpen();
+        return;
+      }
+      if (open && deps.isCardOpen()) {
+        clearDeferred();
+      }
+      onRedraw();
+    },
+    clearDeferred,
+    hasDeferred(): boolean {
+      return deferredAutoOpen;
+    },
+  };
+}
+
+const updateCoordinator = createUpdateNotificationCoordinator({
+  getPhase: () => state.phase,
+  isCardOpen: () => document.getElementById("update-card") !== null,
+  isQueueActive: isStartupWelcomeQueueActive,
+  enqueueStep: enqueueActiveWelcomeStep,
+  hasOpenModal,
+  onAllModalsClosed,
+  openDialog: (closed) => openUpdateDialog({}, closed),
+});
+
+registerWelcomeQueueCancelListener(() => updateCoordinator.clearDeferred());
+
+/** Clears any pending deferred automatic startup update open (for cancellation or tests). */
+export function clearDeferredAutoOpen(): void {
+  updateCoordinator.clearDeferred();
+}
+
+/** True while an automatic startup update popup is waiting behind a welcome queue or modal. */
+export function hasDeferredAutoOpen(): boolean {
+  return updateCoordinator.hasDeferred();
+}
+
 /** Wires the one way out of this module, once, when the bridge exists. */
 export function installUpdateHandlers(next: UpdateHandlers): void {
   handlers = next;
@@ -93,7 +255,8 @@ export function installUpdateHandlers(next: UpdateHandlers): void {
 /**
  * Adopts the host's state. `open` is the host asking for the card: an automatic check with
  * news, any outcome of a check asked for by hand, or a failed step. A card already standing
- * redraws either way.
+ * redraws either way; delayed automatic startup notifications coordinate with the welcome
+ * queue and any open modal instead of stacking a second backdrop.
  */
 export function applyUpdateState(next: UpdateState, open: boolean): void {
   state = next;
@@ -101,12 +264,7 @@ export function applyUpdateState(next: UpdateState, open: boolean): void {
   if (helpStatus) {
     helpStatus.textContent = describeUpdateState();
   }
-  if (open && !document.getElementById("update-card")) {
-    openUpdateDialog();
-    return;
-  }
-
-  redraw?.();
+  updateCoordinator.onHostUpdate(next, open, () => redraw?.());
 }
 
 /** One line of what the updater knows, for the About dialog's row. */
@@ -142,6 +300,7 @@ export function describeUpdateState(): string {
  * host to say so, which it does a moment later.
  */
 export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () => void): void {
+  updateCoordinator.clearDeferred();
   if (focusExistingModal("update-card", "#update-close")) {
     if (options.check) {
       askFor("check");
@@ -221,6 +380,9 @@ export function pressUpdateButton(action: string): { did: boolean; detail: strin
 
 /** Asks the host, and draws the asking at once where the host will say the same a moment later. */
 function askFor(action: UpdateAction): void {
+  if (action === "check" || action === "install" || action === "skip") {
+    updateCoordinator.clearDeferred();
+  }
   if (action === "check") {
     state = { ...state, phase: "checking", failure: null, manual: true };
   } else if (action === "install") {

@@ -1716,5 +1716,114 @@ await runPageProbe({
       allStable(envDarkLtr) && allStable(envLightLtr) && allStable(envDarkRtl) && allStable(envNarrow),
       JSON.stringify({ envDarkLtr, envLightLtr, envDarkRtl, envNarrow }),
     );
+
+    // 13. Verify delayed automatic startup Update Available popups coordinate cleanly with standing modals,
+    //     synchronous modal handoffs, stale transitions, manual checks, and closeDialogs cancellation (#584).
+    const updateCoordAudit = await inPage(`(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const backdrops = () => document.querySelectorAll(".modal-backdrop").length;
+      const sendUpdate = (phase, open, manual) => {
+        window.xlideBridge.handle({
+          type: "setUpdate",
+          open,
+          state: {
+            phase,
+            installed: "1.10.5",
+            developmentBuild: false,
+            loadedFrom: null,
+            host: "Excel",
+            feed: "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
+            checkedAt: "2026-12-28T12:00:00Z",
+            manual,
+            version: "1.10.6",
+            tag: "v1.10.6",
+            publishedAt: "2026-12-28T12:00:00Z",
+            notes: "## Update\\n- Coordinated startup update.",
+            page: "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v1.10.6",
+            size: 1024,
+            received: 0,
+            path: null,
+            pid: 0,
+            exitCode: null,
+            failure: null,
+            skippedVersion: null,
+          },
+        });
+      };
+
+      // A. Deferred behind Settings, survives synchronous Settings -> Code Style handoff, opens once Code Style closes.
+      window.xlideUi.act("closeDialogs");
+      await sleep(30);
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("available", true, false); // duplicate auto-update
+      await sleep(40);
+      const noStackOnSettings = !document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("setting-open-codeStyle")?.click();
+      await sleep(70);
+      const survivedHandoff = !!document.getElementById("codestyle-card") && !document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("codestyle-close")?.click();
+      await sleep(80);
+      const openedAfterDrain = !!document.getElementById("update-card") && backdrops() === 1;
+
+      document.getElementById("update-close")?.click();
+      await sleep(60);
+      const stayedClosedAfterDismiss = !document.getElementById("update-card") && backdrops() === 0;
+
+      // B. Stale transition (available -> skipped) clears deferred open so closing Settings opens nothing.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("skipped", false, false);
+      document.getElementById("settings-close")?.click();
+      await sleep(60);
+      const staleSkippedCleared = !document.getElementById("update-card") && backdrops() === 0;
+
+      // C. closeDialogs cancels pending deferred auto-update so harness is never interrupted afterward.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      window.xlideUi.act("closeDialogs");
+      await sleep(60);
+      const cancelClearedDeferred = !document.getElementById("update-card") && backdrops() === 0;
+
+      // D. Manual check (manual: true) opens immediately even when another modal is open.
+      window.xlideUi.act("toolbar", { command: "openSettings" });
+      await sleep(60);
+      sendUpdate("available", true, false);
+      sendUpdate("available", true, true);
+      await sleep(50);
+      const manualOpenedImmediately = !!document.getElementById("update-card");
+      window.xlideUi.act("closeDialogs");
+      await sleep(40);
+      const cleanAfterAll = !document.getElementById("update-card") && backdrops() === 0;
+
+      return {
+        noStackOnSettings,
+        survivedHandoff,
+        openedAfterDrain,
+        stayedClosedAfterDismiss,
+        staleSkippedCleared,
+        cancelClearedDeferred,
+        manualOpenedImmediately,
+        cleanAfterAll,
+      };
+    })()`);
+    check(
+      "Delayed automatic Update Available popups defer behind standing modals/handoffs, clear on skip/closeDialogs, and open immediately when manual (#584)",
+      updateCoordAudit &&
+        updateCoordAudit.noStackOnSettings &&
+        updateCoordAudit.survivedHandoff &&
+        updateCoordAudit.openedAfterDrain &&
+        updateCoordAudit.stayedClosedAfterDismiss &&
+        updateCoordAudit.staleSkippedCleared &&
+        updateCoordAudit.cancelClearedDeferred &&
+        updateCoordAudit.manualOpenedImmediately &&
+        updateCoordAudit.cleanAfterAll,
+      JSON.stringify(updateCoordAudit),
+    );
   },
 });
