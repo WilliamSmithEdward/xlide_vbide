@@ -458,6 +458,17 @@ internal sealed partial class AddInSession
             _returnAfterDeferredRestore = null;
         }
 
+        var isExecutionStep = command is VbeCommands.Command.Run
+            or VbeCommands.Command.StepInto
+            or VbeCommands.Command.StepOver
+            or VbeCommands.Command.StepOut
+            or VbeCommands.Command.RunToCursor
+            or VbeCommands.Command.SetNextStatement;
+
+        // Capture the observed pane BEFORE SyncCaretToPane runs so SetNextStatement and caller-frame
+        // stepping baseline against the pre-command selection (#573).
+        var preStepObservedPane = isExecutionStep ? (_breakStop.LastObservedPane ?? _breakStop.TrueStop) : null;
+
         var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
         var needsCaret = needsSelection
             || command is VbeCommands.Command.RunToCursor
@@ -683,13 +694,6 @@ internal sealed partial class AddInSession
             _designModeBefore = VbeCommands.HostIsInDesignMode(_editor);
         }
 
-        var isExecutionStep = command is VbeCommands.Command.Run
-            or VbeCommands.Command.StepInto
-            or VbeCommands.Command.StepOver
-            or VbeCommands.Command.StepOut
-            or VbeCommands.Command.RunToCursor
-            or VbeCommands.Command.SetNextStatement;
-
         if (isExecutionStep && CallStackReader.IsProbing)
         {
             _deferredDebugCommand = (command, skipDesignerApply);
@@ -713,8 +717,16 @@ internal sealed partial class AddInSession
 
         if (ran && isExecutionStep)
         {
-            _pendingDebugStep = true;
-            _pendingDebugStepAt = Environment.TickCount64;
+            _breakStop.NoteExecutionStep(
+                Environment.TickCount64,
+                isSetNextStatement: command == VbeCommands.Command.SetNextStatement,
+                preStepObservedPane: preStepObservedPane
+            );
+        }
+
+        if (ran && command == VbeCommands.Command.ShowNextStatement && _inBreak)
+        {
+            RevealTrueBreakStop();
         }
 
         // A COMPILE ERROR IS FOLLOWED TO ITS LINE. The editor answers Compile with a modal and,

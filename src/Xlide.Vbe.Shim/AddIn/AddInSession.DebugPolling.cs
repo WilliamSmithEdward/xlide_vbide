@@ -154,6 +154,20 @@ internal sealed partial class AddInSession
         {
             var mode = EffectiveProjectMode();
 
+            // VBE7 briefly reports RunMode (~10-20ms) while closing its native Call Stack dialog
+            // and activating a caller pane in another module (#573). Hold Break Mode state across
+            // the transient blip so TrueStop and Call Stack frame 0 are not wiped mid-transition.
+            if (
+                mode == RunMode
+                && _inBreak
+                && !_breakStop.ShouldLeaveBreakOnRunMode(Environment.TickCount64, _nativeVbeMode)
+            )
+            {
+                SyncCurrentLineForShownModule();
+                Log.Verbose("debug: holding break state across transient RunMode read");
+                return;
+            }
+
             // Collapses to one line per state in the development log.
             Log.Verbose(
                 $"debug: mode {mode} ({(mode == BreakMode ? "break" : mode == DesignMode ? "design" : "run")})"
@@ -288,9 +302,12 @@ internal sealed partial class AddInSession
                 if (_inBreak)
                 {
                     _inBreak = false;
+                    _breakStop.OnLeaveBreak();
                     _editorSurface?.ShowCurrentLine(null);
                     _lastStopFollowed = null;
                     _markerJudgedFor = null;
+                    _markerCarries = false;
+                    _debugStopUnplaced = false;
 
                     // The project is running again, however it got there - a developer pressing
                     // Reset, the code finishing, anything. Whatever refused the last recovery is
@@ -377,37 +394,80 @@ internal sealed partial class AddInSession
                 // The workbook simply stays unnamed, and the checks below take the safer branch.
             }
 
-            var leavingNonCodeTab = name is not null
-                && (_activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null);
+            var observedPane = name is null ? (BreakLocation?)null : new BreakLocation(stoppedIn, name, line);
+            var paneMoved = observedPane is { } currentPane && !currentPane.Matches(_breakStop.LastObservedPane);
+            string? observedProcedure = null;
 
-            if (leavingNonCodeTab)
+            if (module is not null && observedPane is not null && (!_inBreak || _breakStop.PendingStep || paneMoved))
             {
-                _activeDesignerTab = null;
-                _activeHistoryTab = null;
-                _activePqTab = null;
+                try
+                {
+                    observedProcedure = module
+                        .CallToString("ProcOfLine", line, 0)
+                        ?.Trim();
+                }
+
+                catch
+                {
+                    // ProcOfLine is best-effort; BreakStopTracker handles null cleanly.
+                }
             }
+
+            var observedLineCanCarryStatement = true;
 
             if (
-                name is not null
-                    && (!string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
-                        || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase))
+                _breakStop.PendingStep
+                && _breakStop.PendingStepIsSetNextStatement
+                && observedPane is { } snsPane
+                && string.Equals(snsPane.Module, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                && (snsPane.ProjectId is null
+                    || string.Equals(snsPane.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
             )
             {
-                ShowModuleInSurface(name, stoppedIn);
+                observedLineCanCarryStatement = Core.Editor.Breakpoints.CanCarryCurrentLine(SurfaceLines(), line);
             }
 
-            if (leavingNonCodeTab)
+            var poll = _breakStop.OnBreakPoll(
+                observedPane,
+                Environment.TickCount64,
+                inNativeVbeMode: _nativeVbeMode,
+                observedProcedure: observedProcedure,
+                observedLineCanCarryStatement: observedLineCanCarryStatement
+            );
+
+            // Switch surface to VBE7's ActiveCodePane when entering Break Mode, when a step lands,
+            // or when VBE7 itself navigated to another pane (for example clicking Show on a caller
+            // in the native VBE Call Stack dialog or running Show Next Statement) (#573).
+            if (name is not null && (!_inBreak || poll.StopChanged || poll.PaneNavigationChanged))
             {
-                PublishModules();
+                var leavingNonCodeTab = _activeDesignerTab is not null
+                    || _activeHistoryTab is not null
+                    || _activePqTab is not null;
+
+                if (leavingNonCodeTab)
+                {
+                    _activeDesignerTab = null;
+                    _activeHistoryTab = null;
+                    _activePqTab = null;
+                }
+
+                var switchedModule = !string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase);
+
+                if (switchedModule)
+                {
+                    ShowModuleInSurface(name, stoppedIn);
+                }
+
+                if (leavingNonCodeTab || switchedModule)
+                {
+                    PublishModules();
+                }
             }
 
-            // Nothing to point at when the stop could not be placed - the surface keeps whatever
-            // it was showing, with no marker claiming to be the current statement. The rest of
-            // the tick still runs: the recovery below is about the SESSION, not about what is on
-            // screen, and skipping it here is how a break that clears itself stopped clearing.
-            var placed = name is not null
-                && string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
-                && (stoppedIn is null || string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase));
+            var trueStop = _breakStop.TrueStop;
+            var trueStopPlaced = trueStop is { } activeStop
+                && activeStop.MatchesModule(_shownProject, _editorSurface?.Module);
 
             /*
              * AND A LINE THAT CANNOT CARRY A STATEMENT CANNOT BE THE CURRENT ONE.
@@ -421,120 +481,100 @@ internal sealed partial class AddInSession
              * could, so a current-statement marker on it is the same false claim the breakpoint
              * margin used to make on those lines, and the rule that stopped that one answers this.
              *
-             * Judged once per stop. The rule needs the WHOLE module - whether a line sits inside
-             * a Type or an Enum is not something the line can say - and this runs on every poll.
+             * Judged strictly against TrueStop (never against a caller frame or GoTo target) once
+             * per stop, because whether a line sits inside a Type or an Enum needs the whole module.
              */
-            var stopKey = name is null ? ((string? ProjectId, string Module, int Line)?)null : (stoppedIn, name, line);
-            var preStepBaseline = _viewingCallStackFrame > 0
-                ? (_lastCallStackJumpTarget ?? _topBreakStop)
-                : _topBreakStop;
-            var stepLanded = _pendingDebugStep
-                && (!SameStop(stopKey, preStepBaseline) || Environment.TickCount64 - _pendingDebugStepAt >= 120);
-
-            if (!_inBreak || stepLanded)
+            if (trueStopPlaced && trueStop is { } stopToJudge && !stopToJudge.Matches(_markerJudgedFor))
             {
-                _pendingDebugStep = false;
-                _topBreakStop = stopKey;
-                _viewingCallStackFrame = 0;
-                _lastCallStackJumpTarget = null;
-                _lastCallStackStopKey = null;
+                _markerJudgedFor = stopToJudge;
+                _markerCarries = Core.Editor.Breakpoints.CanCarryCurrentLine(SurfaceLines(), stopToJudge.Line);
             }
 
-            var viewingCallerFrame = _viewingCallStackFrame > 0;
+            var drawnLine = _breakStop.CurrentLineForShownModule(_shownProject, _editorSurface?.Module, _markerCarries);
 
-            if (!viewingCallerFrame && !_pendingDebugStep)
-            {
-                _topBreakStop = stopKey;
-            }
-
-            if (placed && !SameStop(stopKey, _markerJudgedFor))
-            {
-                _markerJudgedFor = stopKey;
-                _markerCarries = Core.Editor.Breakpoints.CanCarryCurrentLine(SurfaceLines(), line);
-            }
-
-            if (viewingCallerFrame)
-            {
-                // Preserve the yellow current-statement arrow on the true stopped statement while
-                // inspecting a caller frame selected from the Call Stack pane (#560).
-                if (
-                    _topBreakStop is { } topStop
-                    && string.Equals(topStop.Module, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
-                    && (topStop.ProjectId is null
-                        || string.Equals(topStop.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
-                )
-                {
-                    _editorSurface?.ShowCurrentLine(topStop.Line);
-                }
-
-                else
-                {
-                    _editorSurface?.ShowCurrentLine(null);
-                }
-            }
-
-            else if (!placed || !_markerCarries)
+            if (trueStop is { } loggedStop && trueStopPlaced && !_markerCarries)
             {
                 if (!_debugStopUnplaced)
                 {
                     _debugStopUnplaced = true;
                     Log.Info(
-                        $"debug: stopped at line {line} of "
-                            + $"{name ?? "a module that would not name itself"}, "
-                            + (placed
-                                ? "which is not an executable statement - the editor stops on the line "
-                                    + "a compile error names, and nothing is running there"
-                                : "which is not what the surface is showing")
+                        $"debug: stopped at line {loggedStop.Line} of {loggedStop.Module}, "
+                            + "which is not an executable statement - the editor stops on the line "
+                            + "a compile error names, and nothing is running there"
                             + " - no current-line marker was drawn"
                     );
                 }
-
-                _editorSurface?.ShowCurrentLine(null);
             }
 
-            else
+            else if (trueStopPlaced)
             {
                 _debugStopUnplaced = false;
-                _editorSurface?.ShowCurrentLine(line);
+            }
 
-                // THE CARET FOLLOWS THE STOP, once per stop. The host put its own caret on the
-                // stopped statement - the native pane reads line 18 while stopped there - and the
-                // native editor, like every reference debugger, moves the caret to each stop. The
-                // surface only scrolled, so its caret (and the status bar reading it) stayed
-                // wherever the developer last clicked: a bar saying "Ln 9" over a stop at 18 is
-                // misdirection about where a Step acts, found by the first suite that asked the
-                // bar (2026-08-12). Once per stop and not per tick, so the developer's mid-break
-                // clicks are not fought; a step to a NEW line is a new stop and follows again.
-                //
-                // AND ONLY ONCE: the stopped line used to be revealed again on every tick in
-                // between, as a safety net for a caret sent before the page had switched to the
-                // stopped module. That net fought the developer's scrolling - a few lines up to
-                // read the code around the stop, and the view jumped back to it on the next tick
-                // (#88). The caret is named with its module now, so the page lands it once the
-                // module shows, and nothing is sent on the ticks after.
-                if (!SameStop(stopKey, _lastStopFollowed))
+            _editorSurface?.ShowCurrentLine(drawnLine);
+
+            if (poll.StopChanged && trueStop is { } newTrueStop)
+            {
+                _lastStopFollowed = (newTrueStop.ProjectId, newTrueStop.Module, newTrueStop.Line);
+                _lastCallStackStopKey = null;
+                ClearBreakHoverCache();
+            }
+
+            // THE CARET FOLLOWS THE STOP (or an explicit native VBE jump such as Call Stack -> Show),
+            // once per move. Never re-sent on steady polls, so mid-break clicks and scrolling in
+            // Monaco are never fought (#88, #573).
+            if (
+                poll.ShouldFollowCaret
+                && name is not null
+                    && string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                    && (stoppedIn is null
+                        || string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase))
+            )
+            {
+                var (charCol, _) = FromVbeByteSelection(module, line, selection[1], line, selection[1]);
+                var column = Math.Max(1, charCol);
+                _editorSurface?.Select(name, DisplayFromProjectId(stoppedIn), line, column, line, column);
+            }
+
+            if (
+                poll.ShouldRepublishCallStack
+                && trueStop is { } callStackStop
+                && (!_markerJudgedFor.HasValue || _markerCarries)
+                && !callStackStop.Matches(_lastCallStackStopKey)
+            )
+            {
+                _lastCallStackStopKey = callStackStop;
+
+                if (string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase))
                 {
-                    _lastStopFollowed = stopKey;
-                    ClearBreakHoverCache();
-                    var (charCol, _) = FromVbeByteSelection(module, line, selection[1], line, selection[1]);
-                    var column = Math.Max(1, charCol);
-                    _editorSurface?.Select(name!, DisplayFromProjectId(stoppedIn), line, column, line, column);
+                    PublishFullCallStack(callStackStop.ProjectId, callStackStop.Module, callStackStop.Line);
                 }
 
-                if (!_pendingDebugStep && !SameStop(stopKey, _lastCallStackStopKey))
+                else
                 {
-                    _lastCallStackStopKey = stopKey;
-
-                    if (string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase))
-                    {
-                        PublishFullCallStack(stoppedIn, name!, line);
-                    }
-
-                    else
-                    {
-                        PublishCurrentCallStackFrame(stoppedIn, name!, line, module);
-                    }
+                    var stopModule = trueStopPlaced ? module : null;
+                    PublishCurrentCallStackFrame(
+                        callStackStop.ProjectId,
+                        callStackStop.Module,
+                        callStackStop.Line,
+                        stopModule
+                    );
                 }
+            }
+
+            else if (poll.IsNonExecutionJump && name is not null)
+            {
+                SyncFullCallStackActiveFrameForNativeJump(stoppedIn, name, observedProcedure, line);
+            }
+
+            else if (poll.ReturnedToTrueStop && _callStackFrames.Count > 0)
+            {
+                _editorSurface?.ShowCallStack(
+                    stopped: true,
+                    [.. _callStackFrames],
+                    activeIndex: 0,
+                    fullChain: string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase)
+                );
             }
 
             if (!_inBreak)
@@ -666,7 +706,7 @@ internal sealed partial class AddInSession
     private bool _debugStopUnplaced;
 
     /// <summary>The stop whose line was last judged executable, so the whole module is split once.</summary>
-    private (string? ProjectId, string Module, int Line)? _markerJudgedFor;
+    private BreakLocation? _markerJudgedFor;
 
     /// <summary>Whether that line can carry a statement at all - see Core.Editor.Breakpoints.</summary>
     private bool _markerCarries;
@@ -1493,31 +1533,149 @@ internal sealed partial class AddInSession
     /// </summary>
     private (string? Module, string? Project) _lastNativeActive;
 
-    // ---- Break-Mode full Call Stack state (#560) ----
+    // ---- Break-Mode full Call Stack state (#560, #573) ----
 
+    private readonly BreakStopTracker _breakStop = new();
     private readonly List<SurfaceCallStackFrame> _callStackFrames = [];
-    private (string? ProjectId, string Module, int Line)? _topBreakStop;
-    private (string? ProjectId, string Module, int Line)? _lastCallStackStopKey;
-    private (string? ProjectId, string Module, int Line)? _lastCallStackJumpTarget;
-    private int _viewingCallStackFrame;
+    private BreakLocation? _lastCallStackStopKey;
     private bool _selectingCallStackFrame;
-    private bool _pendingDebugStep;
-    private long _pendingDebugStepAt;
 
-    private void ResetCallStackStopTracking()
+    private void SyncCurrentLineForShownModule()
     {
-        _lastCallStackStopKey = null;
-        _lastCallStackJumpTarget = null;
-        _viewingCallStackFrame = 0;
-        _pendingDebugStep = false;
+        if (!_inBreak)
+        {
+            return;
+        }
+
+        _editorSurface?.ShowCurrentLine(
+            _breakStop.CurrentLineForShownModule(_shownProject, _editorSurface?.Module, _markerCarries)
+        );
+    }
+
+    private void NoteBreakSurfaceNavigation(string? projectId, string component, int line)
+    {
+        if (!_inBreak)
+        {
+            return;
+        }
+
+        _breakStop.NoteSurfaceNavigation(new BreakLocation(projectId ?? _shownProject, component, Math.Max(1, line)));
+        SyncCurrentLineForShownModule();
+    }
+
+    private void RevealTrueBreakStop()
+    {
+        if (!_inBreak || _breakStop.TrueStop is not { } stop || _editorSurface is not { } surface)
+        {
+            return;
+        }
+
+        var leavingNonCodeTab = _activeDesignerTab is not null
+            || _activeHistoryTab is not null
+            || _activePqTab is not null;
+
+        if (leavingNonCodeTab)
+        {
+            _activeDesignerTab = null;
+            _activeHistoryTab = null;
+            _activePqTab = null;
+        }
+
+        var switchedModule = !string.Equals(stop.Module, surface.Module, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(stop.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase);
+
+        if (switchedModule)
+        {
+            ShowModuleInSurface(stop.Module, stop.ProjectId);
+        }
+
+        if (switchedModule || leavingNonCodeTab)
+        {
+            PublishModules();
+        }
+
+        _breakStop.NoteCallStackFrameJump(0, stop);
+        surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), stop.Line, 1, stop.Line, 1);
+        SyncCurrentLineForShownModule();
+
+        if (_callStackFrames.Count > 0)
+        {
+            surface.ShowCallStack(
+                stopped: true,
+                [.. _callStackFrames],
+                activeIndex: 0,
+                fullChain: string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase)
+            );
+        }
+    }
+
+    private void SyncFullCallStackActiveFrameForNativeJump(
+        string? projectId,
+        string moduleName,
+        string? procedureName,
+        int line
+    )
+    {
+        if (
+            _editorSurface is not { } surface
+            || _callStackFrames.Count <= 1
+            || string.IsNullOrWhiteSpace(procedureName)
+            || !string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return;
+        }
+
+        var matchedIndex = -1;
+
+        for (var i = 0; i < _callStackFrames.Count; i++)
+        {
+            var candidate = _callStackFrames[i];
+
+            if (
+                !candidate.IsNavigable
+                || !string.Equals(candidate.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(candidate.Procedure, procedureName, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                continue;
+            }
+
+            if (matchedIndex >= 0)
+            {
+                // Recursive call chain has multiple frames with the same Module.Procedure; avoid
+                // guessing the wrong recursion depth while still keeping frame 0 untouched.
+                return;
+            }
+
+            matchedIndex = i;
+        }
+
+        if (matchedIndex < 0)
+        {
+            return;
+        }
+
+        _breakStop.SetViewingFrameIndex(matchedIndex);
+
+        if (matchedIndex > 0)
+        {
+            var existing = _callStackFrames[matchedIndex];
+            _callStackFrames[matchedIndex] = existing with
+            {
+                Line = line,
+                Project = DisplayFromProjectId(projectId) ?? existing.Project
+            };
+        }
+
+        surface.ShowCallStack(stopped: true, [.. _callStackFrames], activeIndex: matchedIndex, fullChain: true);
     }
 
     private void ClearCallStackState(bool notifySurface)
     {
         var hadFrames = _callStackFrames.Count > 0;
         _callStackFrames.Clear();
-        _topBreakStop = null;
-        ResetCallStackStopTracking();
+        _lastCallStackStopKey = null;
 
         if (notifySurface && hadFrames)
         {
@@ -1532,10 +1690,10 @@ internal sealed partial class AddInSession
             return;
         }
 
-        if (_topBreakStop is not { } stop)
+        if (_breakStop.TrueStop is not { } stop)
         {
             _callStackFrames.Clear();
-            ResetCallStackStopTracking();
+            _lastCallStackStopKey = null;
             _editorSurface?.ShowCallStack(stopped: true, [], activeIndex: 0, fullChain: false);
             return;
         }
@@ -1549,9 +1707,8 @@ internal sealed partial class AddInSession
         else
         {
             // When leaving fullChain while inspecting a caller frame, move VBE7's ActiveCodePane
-            // back to frame 0 first and sync XLIDE's surface immediately so subsequent polls do
-            // not mistake the caller line for a new stop.
-            var wasViewingCaller = _viewingCallStackFrame > 0;
+            // back to frame 0 first and sync XLIDE's surface immediately.
+            var wasViewingCaller = _breakStop.ViewingFrameIndex > 0;
 
             if (wasViewingCaller)
             {
@@ -1572,8 +1729,7 @@ internal sealed partial class AddInSession
             }
 
             _callStackFrames.Clear();
-            _lastCallStackJumpTarget = null;
-            _viewingCallStackFrame = 0;
+            _breakStop.NoteCallStackFrameJump(0, stop);
             _lastCallStackStopKey = stop;
             PublishCurrentCallStackFrame(stop.ProjectId, stop.Module, stop.Line, null);
 
@@ -1587,8 +1743,9 @@ internal sealed partial class AddInSession
                     ShowModuleInSurface(stop.Module, stop.ProjectId);
                 }
 
-                surface.ShowCurrentLine(stop.Line);
+                SyncCurrentLineForShownModule();
                 surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), stop.Line, 1, stop.Line, 1);
+                surface.Focus();
             }
         }
     }
@@ -1729,7 +1886,7 @@ internal sealed partial class AddInSession
         surface.ShowCallStack(
             stopped: true,
             [.. _callStackFrames],
-            activeIndex: Math.Clamp(_viewingCallStackFrame, 0, _callStackFrames.Count - 1),
+            activeIndex: Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1),
             fullChain: true
         );
     }
@@ -1790,7 +1947,7 @@ internal sealed partial class AddInSession
 
                 if (!jumped)
                 {
-                    if (latestFrames is { Length: > 0 } && _topBreakStop is { } currentStop)
+                    if (latestFrames is { Length: > 0 } && _breakStop.TrueStop is { } currentStop)
                     {
                         var topDisplay = DisplayFromProjectId(currentStop.ProjectId);
                         _callStackFrames.Clear();
@@ -1830,7 +1987,7 @@ internal sealed partial class AddInSession
                             surface.ShowCallStack(
                                 stopped: true,
                                 [.. _callStackFrames],
-                                activeIndex: Math.Clamp(_viewingCallStackFrame, 0, _callStackFrames.Count - 1),
+                                activeIndex: Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1),
                                 fullChain: true
                             );
                         }
@@ -1884,14 +2041,27 @@ internal sealed partial class AddInSession
                         // Keep targetProject null when project identity is unavailable.
                     }
 
-                    _viewingCallStackFrame = listIndex;
-                    _lastCallStackJumpTarget = listIndex > 0 ? (targetProject, targetModule, targetLine) : null;
                     var targetDisplay = DisplayFromProjectId(targetProject);
-                    _callStackFrames[listIndex] = chosen with
+                    var matchesChosenModule = string.IsNullOrEmpty(chosen.Module)
+                        || string.Equals(chosen.Module, targetModule, StringComparison.OrdinalIgnoreCase);
+
+                    if (matchesChosenModule)
                     {
-                        Line = targetLine,
-                        Project = targetDisplay ?? chosen.Project
-                    };
+                        _breakStop.NoteCallStackFrameJump(
+                            listIndex,
+                            new BreakLocation(targetProject, targetModule, targetLine)
+                        );
+                        _callStackFrames[listIndex] = chosen with
+                        {
+                            Line = targetLine,
+                            Project = targetDisplay ?? chosen.Project
+                        };
+                    }
+
+                    else
+                    {
+                        _breakStop.NoteSurfaceNavigation(new BreakLocation(targetProject, targetModule, targetLine));
+                    }
 
                     var leavingNonCodeTab = _activeDesignerTab is not null
                         || _activeHistoryTab is not null
@@ -1922,26 +2092,14 @@ internal sealed partial class AddInSession
                     }
 
                     surface.Select(targetModule, targetDisplay, targetLine, targetCol, targetLine, targetCol);
-
-                    if (
-                        _topBreakStop is { } topStop
-                        && string.Equals(topStop.Module, targetModule, StringComparison.OrdinalIgnoreCase)
-                        && (topStop.ProjectId is null
-                            || string.Equals(topStop.ProjectId, targetProject, StringComparison.OrdinalIgnoreCase))
-                    )
-                    {
-                        surface.ShowCurrentLine(topStop.Line);
-                    }
-
-                    else
-                    {
-                        surface.ShowCurrentLine(null);
-                    }
+                    SyncCurrentLineForShownModule();
 
                     surface.ShowCallStack(
                         stopped: true,
                         [.. _callStackFrames],
-                        activeIndex: listIndex,
+                        activeIndex: matchesChosenModule
+                            ? listIndex
+                            : Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1),
                         fullChain: true
                     );
                     surface.Focus();

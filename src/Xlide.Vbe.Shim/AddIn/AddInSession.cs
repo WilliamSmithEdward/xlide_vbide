@@ -1462,6 +1462,14 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface.Reveal(line);
             }
 
+            // In Break Mode, explicit navigation (Explorer, Search, Go to Definition, Problems)
+            // moves VBE's caret without moving the executing statement; record it after any module
+            // switch so the yellow marker stays strictly on TrueStop and polls do not fight the caret (#573).
+            if (_inBreak)
+            {
+                NoteBreakSurfaceNavigation(projectId, component, line);
+            }
+
             // Activating the native pane moved keyboard focus onto it, and the developer is not
             // looking at it. Without this, every key after a navigation went to the covered
             // pane: Ctrl+W closed nothing, typing typed nowhere visible.

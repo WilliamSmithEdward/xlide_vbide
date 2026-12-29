@@ -1363,6 +1363,29 @@ internal sealed partial class AddInSession
                 ShowModuleInSurface(component, projectId);
             }
 
+            if (_inBreak)
+            {
+                var paneLine = 1;
+
+                try
+                {
+                    Span<int> sel = stackalloc int[4];
+                    pane.InvokeInt32s("GetSelection", sel);
+
+                    if (sel[0] >= 1)
+                    {
+                        paneLine = sel[0];
+                    }
+                }
+
+                catch
+                {
+                    // Fall back to line 1 when selection cannot be read.
+                }
+
+                NoteBreakSurfaceNavigation(projectId, component, paneLine);
+            }
+
             /*
              * AN ASKED-FOR MODULE ALWAYS REACHES THE PAGE AS A LIST, even when nothing moved here.
              *

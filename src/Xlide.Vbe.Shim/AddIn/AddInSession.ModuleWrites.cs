@@ -1165,16 +1165,6 @@ internal sealed partial class AddInSession
     /// </summary>
     private (string? ProjectId, string Module, int Line)? _lastStopFollowed;
 
-    private static bool SameStop(
-        (string? ProjectId, string Module, int Line)? a,
-        (string? ProjectId, string Module, int Line)? b
-    ) =>
-        a is { } left
-            && b is { } right
-            && left.Line == right.Line
-            && string.Equals(left.ProjectId, right.ProjectId, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(left.Module, right.Module, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Project modes, as the editor numbers them.</summary>
     private const int RunMode = 0;
     private const int BreakMode = 1;
