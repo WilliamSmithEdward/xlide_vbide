@@ -21,9 +21,11 @@
 import { open, reporter, scratchModule, wait, waitFor } from "./xlide-api.mjs";
 
 const api = await open();
-const project = await api.project();
+const projects = (await api.ui()).explorer?.projects ?? [];
+const debugProject = projects.find((one) => one.modules?.some((m) => m.name === "Helper"));
+const project = debugProject ?? await api.project();
 const { check, done } = reporter();
-const id = project.projectId;
+const id = project.projectId ?? project.name;
 
 const minimapNow = async () => (await api.ui()).minimap;
 const groupCount = async () => ((await api.ui()).workspace?.groups ?? []).length;

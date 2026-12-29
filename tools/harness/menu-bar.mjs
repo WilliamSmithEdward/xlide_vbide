@@ -172,7 +172,7 @@ check("the faces stand in reading order", faces === "stopped,find,lines,bookmark
 
 for (const command of ["save", "undo", "redo", "compile", "run", "break", "reset", "designMode",
   "stepInto", "stepOver", "stepOut", "runToCursor", "toggleBreakpoint", "clearAllBreakpoints", "objectBrowser",
-  "openSync", "openPowerQuery", "openAgent", "openPanes"]) {
+  "openSync", "openPowerQuery", "openAgent", "openPanes", "openCodeStyle"]) {
   check(`${command} keeps its own button`, toolbar.includes(command) && groupOf(command) === null
     && await api.ask(`document.querySelector('#toolbar [data-command="${command}"]') !== null`));
 }
@@ -196,7 +196,7 @@ for (const [group, ids] of Object.entries({
 }
 
 const buttons = await api.ask(`document.querySelectorAll('#toolbar button[data-command], #toolbar button[data-group]').length`);
-check("the strip is 27 buttons, down from 40", buttons === 27, String(buttons));
+check("the strip is 28 buttons, down from 40", buttons === 28, String(buttons));
 
 // The face of the commands that only exist while stopped is greyed with them: a face that
 // opened onto four dead rows would be the click into silence the greying is there to prevent.

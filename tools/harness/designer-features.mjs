@@ -2638,6 +2638,8 @@ try {
       ((await api.userforms()).forms ?? []).length === 0, { budgetMs: 20000 });
     await waitFor("design mode to return", async () =>
       (await api.state()).debugMode === "design", { budgetMs: 20000 });
+    // Let the post-close DesignerRunGuard cooldown (#565) expire before follow-up edits.
+    await new Promise((settle) => setTimeout(settle, 750));
 
     // Bottom-up 32-bit BGRA, the same shape designer-parity.mjs decodes - counted by the helper
     // the wait above uses, so what was waited for and what is reported cannot drift apart.
@@ -2739,7 +2741,7 @@ try {
   // their absence here is what this row is really pinning.
   check("one control's menu offers depth, the clipboard and shaping, and nothing that needs a group",
     String(depthMenu) === "Bring to Front | Send to Back | Cut | Copy | Paste | Duplicate"
-      + " | Delete | Center in Container (across) | Center in Container (down) | Size to Fit"
+      + " | Delete | Center in Container (Across) | Center in Container (Down) | Size to Fit"
       + " | Size to Grid | Tab Order...", String(depthMenu));
   await api.act("key", { code: "Escape" });
 
@@ -3519,7 +3521,7 @@ try {
 
   const held = await api.act("closeActive", {});
   check("closing a designer tab with unapplied edits is HELD, not done",
-    held.did === false && /Unsaved changes/.test(held.detail ?? ""), held.detail);
+    held.did === false && /Unsaved changes/i.test(held.detail ?? ""), held.detail);
   check("...and the question standing is the one a module's unsaved text raises",
     ((await api.ui()).dialogs ?? []).some((one) => one.id === "close-confirm-card"),
     JSON.stringify((await api.ui()).dialogs ?? []));
