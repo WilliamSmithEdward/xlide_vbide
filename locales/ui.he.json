@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "העתק שם = ערך",
   "ui.vbide.props.copyValue": "העתק ערך",
   "ui.vbide.props.kind.activeXDesigner": "מעצב ActiveX",
+  "ui.vbide.props.kind.chart": "תרשים",
   "ui.vbide.props.kind.classModule": "מודול מחלקה",
   "ui.vbide.props.kind.component": "רכיב",
   "ui.vbide.props.kind.document": "מסמך",

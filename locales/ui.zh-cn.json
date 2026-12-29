@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "复制 名称 = 值",
   "ui.vbide.props.copyValue": "复制值",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX 设计器",
+  "ui.vbide.props.kind.chart": "图表",
   "ui.vbide.props.kind.classModule": "类模块",
   "ui.vbide.props.kind.component": "组件",
   "ui.vbide.props.kind.document": "文档",

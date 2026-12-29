@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "नाव = मूल्य कॉपी करा",
   "ui.vbide.props.copyValue": "मूल्य कॉपी करा",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX डिझायनर",
+  "ui.vbide.props.kind.chart": "चार्ट",
   "ui.vbide.props.kind.classModule": "क्लास मॉड्यूल",
   "ui.vbide.props.kind.component": "घटक",
   "ui.vbide.props.kind.document": "डॉक्युमेंट",

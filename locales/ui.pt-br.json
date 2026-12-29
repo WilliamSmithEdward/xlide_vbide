@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "Copiar Nome = Valor",
   "ui.vbide.props.copyValue": "Copiar valor",
   "ui.vbide.props.kind.activeXDesigner": "Designer ActiveX",
+  "ui.vbide.props.kind.chart": "Gráfico",
   "ui.vbide.props.kind.classModule": "Módulo de classe",
   "ui.vbide.props.kind.component": "Componente",
   "ui.vbide.props.kind.document": "Documento",

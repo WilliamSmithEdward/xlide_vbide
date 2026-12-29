@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "이름 = 값 복사",
   "ui.vbide.props.copyValue": "값 복사",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX 디자이너",
+  "ui.vbide.props.kind.chart": "차트",
   "ui.vbide.props.kind.classModule": "클래스 모듈",
   "ui.vbide.props.kind.component": "구성 요소",
   "ui.vbide.props.kind.document": "문서",

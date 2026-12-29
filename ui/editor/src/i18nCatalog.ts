@@ -3597,6 +3597,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.props.kind.document": "Document",
   "ui.vbide.props.kind.worksheet": "Worksheet",
   "ui.vbide.props.kind.workbook": "Workbook",
+  "ui.vbide.props.kind.chart": "Chart",
   "ui.vbide.pq.dbWizard.connector": "Connector",
   "ui.vbide.pq.dbWizard.queryName": "Query Name",
   "ui.vbide.pq.dbWizard.serverHost": "Server / Host",

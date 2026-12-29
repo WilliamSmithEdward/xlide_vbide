@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "Nakili Jina = Thamani",
   "ui.vbide.props.copyValue": "Nakili Thamani",
   "ui.vbide.props.kind.activeXDesigner": "Kiundaji cha ActiveX",
+  "ui.vbide.props.kind.chart": "Chati",
   "ui.vbide.props.kind.classModule": "Moduli ya Darasa",
   "ui.vbide.props.kind.component": "Kijenzi",
   "ui.vbide.props.kind.document": "Hati",

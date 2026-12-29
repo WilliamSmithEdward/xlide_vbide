@@ -20,6 +20,7 @@ const PROPERTY_KIND_KEYS: Readonly<Record<string, string>> = {
   Document: "ui.vbide.props.kind.document",
   Worksheet: "ui.vbide.props.kind.worksheet",
   Workbook: "ui.vbide.props.kind.workbook",
+  Chart: "ui.vbide.props.kind.chart",
 };
 
 function localizePropertyKind(kind: string): string {

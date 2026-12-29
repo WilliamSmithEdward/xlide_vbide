@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "নাম = মান কপি করুন",
   "ui.vbide.props.copyValue": "মান কপি করুন",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX ডিজাইনার",
+  "ui.vbide.props.kind.chart": "চার্ট",
   "ui.vbide.props.kind.classModule": "ক্লাস মডিউল",
   "ui.vbide.props.kind.component": "কম্পোনেন্ট",
   "ui.vbide.props.kind.document": "ডকুমেন্ট",
