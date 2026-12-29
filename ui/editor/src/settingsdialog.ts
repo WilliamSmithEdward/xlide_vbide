@@ -65,6 +65,7 @@ type SettingRowDefinition =
         | "indentGuideStyle"
         | "explorerPersonalWorkbookMode"
         | "explorerFolderAutoCollapse"
+        | "explorerModuleAutoCollapse"
         | "callStackMode";
       category: SettingsCategory;
       kind: "choice";
@@ -271,6 +272,21 @@ function buildOptions(): SettingRowDefinition[] {
           label: uiT("ui.vbide.settings.folderAutoCollapse.onEditorFollow"),
         },
         { value: "always", label: uiT("ui.vbide.settings.folderAutoCollapse.always") },
+      ],
+    },
+    {
+      key: "explorerModuleAutoCollapse",
+      category: "explorer",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.moduleAutoCollapse.label"),
+      description: uiT("ui.vbide.settings.moduleAutoCollapse.description"),
+      choices: [
+        { value: "always", label: uiT("ui.vbide.settings.moduleAutoCollapse.always") },
+        {
+          value: "onEditorFollow",
+          label: uiT("ui.vbide.settings.moduleAutoCollapse.onEditorFollow"),
+        },
+        { value: "keepOpen", label: uiT("ui.vbide.settings.moduleAutoCollapse.keepOpen") },
       ],
     },
     {
@@ -754,6 +770,8 @@ export function openSettingsDialog(
       parts.push("xlstart", "personal", "personal.xlsb", "personal.xlsm", "normal.dotm", "startup");
     } else if (option.key === "explorerFolderAutoCollapse") {
       parts.push("explorer.folderAutoCollapse", "folders");
+    } else if (option.key === "explorerModuleAutoCollapse") {
+      parts.push("explorer.moduleAutoCollapse", "modules", "procedures", "accordion");
     }
     return parts.join(" ").toLowerCase();
   };

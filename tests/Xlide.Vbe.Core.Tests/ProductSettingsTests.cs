@@ -525,6 +525,22 @@ public class ProductSettingsTests
     }
 
     [Theory]
+    [InlineData("always", "always")]
+    [InlineData("ALWAYS", "always")]
+    [InlineData("onEditorFollow", "onEditorFollow")]
+    [InlineData("ONEDITORFOLLOW", "onEditorFollow")]
+    [InlineData("keepOpen", "keepOpen")]
+    [InlineData("KEEPOPEN", "keepOpen")]
+    [InlineData("bogus", "always")]
+    [InlineData("", "always")]
+    public void ExplorerModuleAutoCollapseRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("always", ProductSettings.Default.ExplorerModuleAutoCollapse);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { ExplorerModuleAutoCollapse = input }.ToJson());
+        Assert.Equal(expected, roundTripped.ExplorerModuleAutoCollapse);
+    }
+
+    [Theory]
     [InlineData("current", "current")]
     [InlineData("CURRENT", "current")]
     [InlineData("fullChain", "fullChain")]

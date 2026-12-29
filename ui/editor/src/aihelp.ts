@@ -40,6 +40,7 @@ const SAFE_SCALAR_KEYS: ReadonlyArray<readonly [keyof EditorSettings, string]> =
   ["editorHideTabProblemBadges", "editor.hideTabProblemBadges"],
   ["explorerPersonalWorkbookMode", "explorer.personalWorkbookMode"],
   ["explorerFolderAutoCollapse", "explorer.folderAutoCollapse"],
+  ["explorerModuleAutoCollapse", "explorer.moduleAutoCollapse"],
   ["callStackMode", "debug.callStackMode"],
   ["immediateFreeEditMode", "immediate.freeEditMode"],
   ["smartEnterOmitNextVariable", "smartEnter.omitNextVariable"],

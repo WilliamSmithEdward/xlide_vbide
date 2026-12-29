@@ -35,7 +35,12 @@
  */
 
 import type { ProblemBadgeSummary } from "./badges.js";
-import { currentSettings, onSettingsApplied, type PersonalWorkbookMode } from "./settings.js";
+import {
+  currentSettings,
+  onSettingsApplied,
+  type ExplorerModuleAutoCollapse,
+  type PersonalWorkbookMode,
+} from "./settings.js";
 import { compareLocaleStrings, onDidChangeUiLanguage } from "./i18n.js";
 import "./i18nCatalog.js";
 import {
@@ -123,11 +128,11 @@ export class Explorer {
   /** Which projects are open. They start closed; the first one is opened on arrival. */
   private readonly expandedProjects = new Map<string, boolean>();
 
-  /** The one module whose procedures are unfolded: the accordion. */
-  private expandedModule: string | null = null;
+  /** Unfolded modules keyed by `problemCountKey(project, module)` in expansion order (#579). */
+  private readonly expandedModules = new Map<string, { module: string; project: string | null }>();
 
-  /** The project that module belongs to, so a shared name unfolds the right project's list. */
-  private expandedModuleProject: string | null = null;
+  /** Most recently expanded module key, preserved for backward-compatible `treeState().unfolded`. */
+  private lastExpandedKey: string | null = null;
 
   /** The project the attention is in, so collapsing others happens only when it moves. */
   private attentionProject: string | null = null;
@@ -161,6 +166,8 @@ export class Explorer {
   /** The member order last drawn, for the same reason. */
   private drawnSort: ExplorerSort = currentSettings().explorerSort;
   private drawnPersonalMode: PersonalWorkbookMode = currentSettings().explorerPersonalWorkbookMode;
+  private drawnModuleAutoCollapse: ExplorerModuleAutoCollapse =
+    currentSettings().explorerModuleAutoCollapse;
 
   private filterText = "";
   private dropTargetRow: HTMLElement | null = null;
@@ -190,8 +197,12 @@ export class Explorer {
    */
   private manualModuleOverride = false;
 
-  /** Debounces outline refetches when live document text edits arrive for the unfolded module. */
-  private outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Debounces outline refetches per unfolded module when live document text edits arrive (#562, #579). */
+  private readonly outlineRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Coalesces bursts of concurrent outline arrivals into a single tree render (#579). */
+  private outlineRenderPending = false;
+  private outlineRenderDirty = false;
 
   /** Modules with an outline request in flight (keyed by project + module), so pushes queue one trailing refresh at most. */
   private readonly outlineFetching = new Set<string>();
@@ -223,6 +234,25 @@ export class Explorer {
       : null;
 
     onSettingsApplied((settings) => {
+      const moduleCollapseChanged =
+        settings.explorerModuleAutoCollapse !== this.drawnModuleAutoCollapse;
+      if (moduleCollapseChanged) {
+        this.drawnModuleAutoCollapse = settings.explorerModuleAutoCollapse;
+        if (settings.explorerModuleAutoCollapse === "always" && this.expandedModules.size > 1) {
+          const kept = this.primaryUnfolded();
+          this.expandedModules.clear();
+          this.clearOutlineRefreshTimers();
+          if (kept) {
+            const keptKey = problemCountKey(kept.project, kept.module);
+            this.expandedModules.set(keptKey, kept);
+            this.lastExpandedKey = keptKey;
+          } else {
+            this.lastExpandedKey = null;
+          }
+          this.render();
+        }
+      }
+
       if (
         settings.explorerView !== this.drawnView ||
         settings.explorerSort !== this.drawnSort ||
@@ -503,35 +533,45 @@ export class Explorer {
       }
     }
 
-    if (this.expandedModule !== null) {
-      const owner = this.unfoldedProject();
-      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
-        this.expandedModule = null;
-        this.expandedModuleProject = null;
+    if (this.expandedModules.size > 0) {
+      const nextExpanded = new Map<string, { module: string; project: string | null }>();
+      let nextLastKey: string | null = null;
+      for (const [oldKey, entry] of this.expandedModules) {
+        const owner = this.ownerOf(entry.module, entry.project ?? undefined);
+        const ownerName = owner?.name ?? null;
+        if (!ownerName || !names.has(problemCountKey(ownerName, entry.module))) {
+          this.clearOutlineRefreshTimer(oldKey);
+          continue;
+        }
+        const canonicalKey = problemCountKey(ownerName, entry.module);
+        nextExpanded.set(canonicalKey, { module: entry.module, project: ownerName });
+        if (oldKey === this.lastExpandedKey) {
+          nextLastKey = canonicalKey;
+        }
+      }
+      this.expandedModules.clear();
+      for (const [k, v] of nextExpanded) {
+        this.expandedModules.set(k, v);
+      }
+      this.lastExpandedKey = nextLastKey ?? this.lastKeyOf(this.expandedModules);
+      if (this.expandedModules.size === 0) {
         this.manualModuleOverride = false;
-      } else {
-        this.expandedModuleProject = owner;
       }
     }
 
     // Only auto-expand the active module on a projects push when no module is unfolded and the
     // developer has not manually toggled a module caret (for example, startup when setActive
     // landed before the first setProjects, or after the previously expanded module was removed).
-    if (this.expandedModule === null && !this.manualModuleOverride && this.active !== null) {
+    if (this.expandedModules.size === 0 && !this.manualModuleOverride && this.active !== null) {
       const activeOwner = this.ownerOf(this.active, this.activeProject ?? undefined);
       if (activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
         this.setExpandedModule(this.active, this.activeProject ?? undefined, false, true);
       }
     }
 
-    if (this.expandedModule) {
-      const owner = this.unfoldedProject();
-      if (
-        owner &&
-        names.has(problemCountKey(owner, this.expandedModule)) &&
-        !this.outlineFetching.has(problemCountKey(owner, this.expandedModule))
-      ) {
-        void this.fetchOutline(this.expandedModule, owner);
+    for (const [key, entry] of this.expandedModules) {
+      if (entry.project && names.has(key) && !this.outlineFetching.has(key)) {
+        void this.fetchOutline(entry.module, entry.project);
       }
     }
 
@@ -615,45 +655,54 @@ export class Explorer {
   }
 
   /**
-   * Refreshes the currently unfolded module's procedures when the engine comes online, analysis
-   * finishes seeding, or live document text changes (#562).
+   * Refreshes matching unfolded module procedures when the engine comes online, analysis
+   * finishes seeding, or live document text changes (#562, #579).
    */
   refreshExpandedOutline(module?: string, project?: string | null, immediate = false): void {
-    if (this.expandedModule === null) {
-      return;
-    }
-    const expanded = this.expandedModule;
-    const owner = this.unfoldedProject();
-    if (module !== undefined) {
-      if (expanded.toLowerCase() !== module.toLowerCase()) {
-        return;
-      }
-      if (project && owner && project.toLowerCase() !== owner.toLowerCase()) {
-        return;
-      }
-    }
-
-    if (immediate) {
-      if (this.outlineRefreshTimer !== undefined) {
-        clearTimeout(this.outlineRefreshTimer);
-        this.outlineRefreshTimer = undefined;
-      }
-      void this.fetchOutline(expanded, owner);
+    if (this.expandedModules.size === 0) {
       return;
     }
 
-    if (this.outlineRefreshTimer !== undefined) {
-      clearTimeout(this.outlineRefreshTimer);
-    }
-    this.outlineRefreshTimer = setTimeout(() => {
-      this.outlineRefreshTimer = undefined;
-      if (
-        this.expandedModule !== null &&
-        this.expandedModule.toLowerCase() === expanded.toLowerCase()
-      ) {
-        void this.fetchOutline(this.expandedModule, this.unfoldedProject());
+    const targets: [string, { module: string; project: string | null }][] = [];
+    if (module === undefined) {
+      for (const pair of this.expandedModules) {
+        targets.push(pair);
       }
-    }, 250);
+    } else {
+      const modLower = module.toLowerCase();
+      const projLower = project ? project.toLowerCase() : null;
+      for (const [key, entry] of this.expandedModules) {
+        if (entry.module.toLowerCase() !== modLower) {
+          continue;
+        }
+        if (projLower && entry.project && entry.project.toLowerCase() !== projLower) {
+          continue;
+        }
+        targets.push([key, entry]);
+      }
+    }
+
+    if (targets.length === 0) {
+      return;
+    }
+
+    for (const [key, entry] of targets) {
+      if (immediate) {
+        this.clearOutlineRefreshTimer(key);
+        void this.fetchOutline(entry.module, entry.project);
+        continue;
+      }
+
+      this.clearOutlineRefreshTimer(key);
+      const timer = setTimeout(() => {
+        this.outlineRefreshTimers.delete(key);
+        const current = this.expandedModules.get(key);
+        if (current) {
+          void this.fetchOutline(current.module, current.project);
+        }
+      }, 250);
+      this.outlineRefreshTimers.set(key, timer);
+    }
   }
 
   /** Puts the selection back on the module that is actually open. */
@@ -684,19 +733,25 @@ export class Explorer {
     }
 
     this.handlers.trace?.(`tree: counts push changed, ${countsDelta(this.problemCounts, counts)}`);
+    const previousCounts = this.problemCounts;
     this.problemCounts = counts;
 
-    if (this.expandedModule) {
-      void this.fetchOutline(this.expandedModule, this.unfoldedProject());
+    for (const [key, entry] of this.expandedModules) {
+      const prev = previousCounts.get(key);
+      const next = counts.get(key);
+      const changed = prev?.count !== next?.count || prev?.badgeType !== next?.badgeType;
+      if (changed || !this.outlines.has(key)) {
+        void this.fetchOutline(entry.module, entry.project);
+      }
     }
 
     this.render();
   }
 
   /**
-   * The accordion: this module's procedures unfold and every other module folds. Its project
-   * opens; sibling folders and other projects collapse only when configured by
-   * `explorerFolderAutoCollapse` (#562).
+   * Unfolds a module's procedures and opens its project and ancestor folders. Collapsing other
+   * expanded modules is governed by `explorerModuleAutoCollapse` (#579); collapsing sibling
+   * folders and other projects is governed by `explorerFolderAutoCollapse` (#562).
    */
   private setExpandedModule(
     name: string,
@@ -711,20 +766,29 @@ export class Explorer {
     const owner = this.ownerOf(name, project);
     const ownerName = owner?.name ?? null;
     const outlineKey = problemCountKey(ownerName, name);
-    const sameExpanded =
-      this.expandedModule !== null &&
-      this.expandedModule.toLowerCase() === name.toLowerCase() &&
-      (this.expandedModuleProject ?? "").toLowerCase() === (ownerName ?? "").toLowerCase();
-    if (!sameExpanded) {
-      this.expandedModule = name;
-      this.expandedModuleProject = ownerName;
-      void this.fetchOutline(name, ownerName);
-    } else if (
+
+    const moduleCollapseMode = currentSettings().explorerModuleAutoCollapse;
+    const shouldCollapseOtherModules =
+      moduleCollapseMode === "always" || (moduleCollapseMode === "onEditorFollow" && !manual);
+    if (shouldCollapseOtherModules) {
+      for (const existingKey of [...this.expandedModules.keys()]) {
+        if (existingKey !== outlineKey) {
+          this.expandedModules.delete(existingKey);
+          this.clearOutlineRefreshTimer(existingKey);
+        }
+      }
+    }
+
+    const alreadyExpanded = this.expandedModules.has(outlineKey);
+    this.expandedModules.set(outlineKey, { module: name, project: ownerName });
+    this.lastExpandedKey = outlineKey;
+    if (
+      !alreadyExpanded ||
       !this.outlines.has(outlineKey) ||
       (this.outlines.get(outlineKey)?.length ?? 0) === 0
     ) {
-      // Recover when an initial pre-open outline request failed or returned empty before the
-      // module finished opening (#562).
+      // Fetch on first unfold, or recover when an initial pre-open outline request failed or
+      // returned empty before the module finished opening (#562).
       void this.fetchOutline(name, ownerName);
     }
 
@@ -800,9 +864,11 @@ export class Explorer {
     const inFoldersView = currentSettings().explorerView === "folders";
     const shouldCollapseFolders =
       inFoldersView && (force || currentSettings().explorerFolderAutoCollapse !== "keepOpen");
+    const shouldCollapseModules =
+      force || currentSettings().explorerModuleAutoCollapse !== "keepOpen";
 
     const wasUnfolded =
-      this.expandedModule !== null ||
+      (shouldCollapseModules && this.expandedModules.size > 0) ||
       hasOpenPq ||
       (!soleProject && [...this.expandedProjects.values()].some((open) => open)) ||
       (shouldCollapseFolders &&
@@ -816,9 +882,12 @@ export class Explorer {
       return;
     }
 
-    this.expandedModule = null;
-    this.expandedModuleProject = null;
-    this.manualModuleOverride = false;
+    if (shouldCollapseModules) {
+      this.expandedModules.clear();
+      this.lastExpandedKey = null;
+      this.manualModuleOverride = false;
+      this.clearOutlineRefreshTimers();
+    }
     this.pq.collapseAll(this.projects);
 
     if (shouldCollapseFolders) {
@@ -845,13 +914,11 @@ export class Explorer {
       selected: this.selected,
       active: this.active,
       attentionProject: this.attentionProject,
-      unfolded:
-        this.expandedModule === null
-          ? null
-          : {
-              module: this.expandedModule,
-              project: this.unfoldedProject(),
-            },
+      unfolded: this.primaryUnfolded(),
+      unfoldedModules: [...this.expandedModules.values()].map((entry) => ({
+        module: entry.module,
+        project: entry.project,
+      })),
       follows: currentSettings().treeFollowsEditor,
       view: currentSettings().explorerView,
       sort: currentSettings().explorerSort,
@@ -932,7 +999,12 @@ export class Explorer {
     next: { module: string; project: string | null; name: string; line: number } | null,
   ): boolean {
     const line = next === null ? null : this.markedRow(next);
-    return moveProcedureMarkInDom(this.root, this.expandedModule, next, line);
+    return moveProcedureMarkInDom(
+      this.root,
+      (module, project) => this.isModuleUnfolded(module, project),
+      next,
+      line,
+    );
   }
 
   /** The line of the outline row the mark sits on, resolved the same way the render resolves it. */
@@ -942,11 +1014,14 @@ export class Explorer {
     name: string;
     line: number;
   }): number | null {
-    const rows = (
-      this.outlines.get(
-        problemCountKey(current.project ?? this.unfoldedProject(), current.module),
-      ) ?? []
-    ).filter((one) => one.name === current.name);
+    const resolvedProject =
+      current.project ??
+      this.ownerOf(current.module)?.name ??
+      this.primaryUnfolded()?.project ??
+      null;
+    const rows = (this.outlines.get(problemCountKey(resolvedProject, current.module)) ?? []).filter(
+      (one) => one.name === current.name,
+    );
     if (rows.length === 0) {
       return null;
     }
@@ -1040,52 +1115,98 @@ export class Explorer {
     this.toggleModule(module, project);
   }
 
-  private unfoldedProject(): string | null {
-    if (this.expandedModule === null) {
-      return null;
+  private clearOutlineRefreshTimer(key: string): void {
+    const timer = this.outlineRefreshTimers.get(key);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.outlineRefreshTimers.delete(key);
     }
-
-    if (this.expandedModuleProject !== null) {
-      return this.expandedModuleProject;
-    }
-
-    const name = this.expandedModule;
-    const visible = orderExplorerProjects(
-      this.projects,
-      currentSettings().explorerPersonalWorkbookMode,
-    );
-    return (
-      visible.find((project) =>
-        project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()),
-      )?.name ??
-      this.projects.find((project) =>
-        project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()),
-      )?.name ??
-      null
-    );
   }
 
-  /** Whether this project's copy of the module is the one unfolded. */
-  private isUnfolded(module: string, project: string): boolean {
-    if (
-      this.expandedModule === null ||
-      this.expandedModule.toLowerCase() !== module.toLowerCase()
-    ) {
+  private clearOutlineRefreshTimers(): void {
+    for (const timer of this.outlineRefreshTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.outlineRefreshTimers.clear();
+  }
+
+  private lastKeyOf(map: Map<string, { module: string; project: string | null }>): string | null {
+    let last: string | null = null;
+    for (const key of map.keys()) {
+      last = key;
+    }
+    return last;
+  }
+
+  /** Primary unfolded module for backward-compatible `treeState().unfolded` callers. */
+  private primaryUnfolded(): { module: string; project: string | null } | null {
+    if (this.expandedModules.size === 0) {
+      return null;
+    }
+    if (this.active !== null) {
+      const activeOwner =
+        this.ownerOf(this.active, this.activeProject ?? undefined)?.name ?? this.activeProject;
+      const activeHit = this.expandedModules.get(problemCountKey(activeOwner, this.active));
+      if (activeHit) {
+        return { module: activeHit.module, project: activeHit.project };
+      }
+    }
+    if (this.lastExpandedKey !== null) {
+      const lastHit = this.expandedModules.get(this.lastExpandedKey);
+      if (lastHit) {
+        return { module: lastHit.module, project: lastHit.project };
+      }
+    }
+    const lastKey = this.lastKeyOf(this.expandedModules);
+    const fallback = lastKey !== null ? this.expandedModules.get(lastKey) : undefined;
+    return fallback ? { module: fallback.module, project: fallback.project } : null;
+  }
+
+  /** Whether any unfolded entry matches `(module, project)` (null project matches any owner). */
+  private isModuleUnfolded(module: string, project: string | null): boolean {
+    if (this.expandedModules.size === 0) {
       return false;
     }
-    const unfolded = this.unfoldedProject();
-    return unfolded !== null && unfolded.toLowerCase() === project.toLowerCase();
+    if (project !== null) {
+      return this.expandedModules.has(problemCountKey(project, module));
+    }
+    const lower = module.toLowerCase();
+    for (const entry of this.expandedModules.values()) {
+      if (entry.module.toLowerCase() === lower) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether this project's copy of the module is unfolded. */
+  private isUnfolded(module: string, project: string): boolean {
+    return this.expandedModules.has(problemCountKey(project, module));
   }
 
   private toggleModule(name: string, project?: string): void {
     this.manualModuleOverride = true;
-    if (
-      this.expandedModule !== null &&
-      this.expandedModule.toLowerCase() === name.toLowerCase() &&
-      (!project || (this.unfoldedProject() ?? "").toLowerCase() === project.toLowerCase())
-    ) {
-      this.expandedModule = null;
-      this.expandedModuleProject = null;
+    const ownerName = this.ownerOf(name, project)?.name ?? project ?? null;
+    let existingKey: string | null = problemCountKey(ownerName, name);
+    if (!this.expandedModules.has(existingKey)) {
+      existingKey = null;
+      if (!project) {
+        const lower = name.toLowerCase();
+        for (const [key, entry] of this.expandedModules) {
+          if (entry.module.toLowerCase() === lower) {
+            existingKey = key;
+            break;
+          }
+        }
+      }
+    }
+
+    if (existingKey !== null) {
+      this.expandedModules.delete(existingKey);
+      this.clearOutlineRefreshTimer(existingKey);
+      if (this.lastExpandedKey === existingKey) {
+        this.lastExpandedKey = this.lastKeyOf(this.expandedModules);
+      }
     } else {
       this.unfoldingByHand = true;
       try {
@@ -1097,9 +1218,22 @@ export class Explorer {
     this.render();
   }
 
+  private scheduleOutlineRender(): void {
+    this.outlineRenderDirty = true;
+    if (this.outlineRenderPending) {
+      return;
+    }
+    this.outlineRenderPending = true;
+    queueMicrotask(() => {
+      this.outlineRenderPending = false;
+      if (this.outlineRenderDirty) {
+        this.render();
+      }
+    });
+  }
+
   private async fetchOutline(module: string, project?: string | null): Promise<void> {
-    const asked = project !== undefined ? project : this.expandedModuleProject;
-    const owner = asked ?? this.unfoldedProject();
+    const owner = project !== undefined ? project : (this.ownerOf(module)?.name ?? null);
     const fetchKey = problemCountKey(owner, module);
 
     if (this.outlineFetching.has(fetchKey)) {
@@ -1109,24 +1243,15 @@ export class Explorer {
 
     this.outlineFetching.add(fetchKey);
     try {
-      const procedures = await this.handlers.outline(module, asked ?? owner ?? undefined);
-      if (
-        this.expandedModule !== null &&
-        this.expandedModule.toLowerCase() === module.toLowerCase() &&
-        (this.unfoldedProject() ?? "").toLowerCase() === (owner ?? "").toLowerCase()
-      ) {
+      const procedures = await this.handlers.outline(module, owner ?? undefined);
+      if (this.expandedModules.has(fetchKey)) {
         this.applyOutline(module, owner, procedures);
       }
     } catch {
       // Keep existing outline state on transient bridge/host errors.
     } finally {
       this.outlineFetching.delete(fetchKey);
-      if (
-        this.outlineRefetch.delete(fetchKey) &&
-        this.expandedModule !== null &&
-        this.expandedModule.toLowerCase() === module.toLowerCase() &&
-        (this.unfoldedProject() ?? "").toLowerCase() === (owner ?? "").toLowerCase()
-      ) {
+      if (this.outlineRefetch.delete(fetchKey) && this.expandedModules.has(fetchKey)) {
         void this.fetchOutline(module, owner);
       }
     }
@@ -1137,15 +1262,11 @@ export class Explorer {
     project: string | null,
     procedures: ExplorerProcedure[] | null,
   ): void {
-    if (
-      procedures === null ||
-      this.expandedModule === null ||
-      this.expandedModule.toLowerCase() !== module.toLowerCase()
-    ) {
+    const key = problemCountKey(project, module);
+    if (procedures === null || !this.expandedModules.has(key)) {
       return;
     }
 
-    const key = problemCountKey(project, module);
     const known = this.outlines.get(key);
     if (
       known &&
@@ -1163,7 +1284,7 @@ export class Explorer {
     }
 
     this.outlines.set(key, procedures);
-    this.render();
+    this.scheduleOutlineRender();
   }
 
   private render(force = false): void {
@@ -1172,6 +1293,7 @@ export class Explorer {
       return;
     }
     this.renderDeferred = false;
+    this.outlineRenderDirty = false;
 
     this.drawnView = renderExplorerTree({
       root: this.root,

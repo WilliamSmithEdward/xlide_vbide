@@ -78,6 +78,8 @@ export interface ExplorerSnapshot {
   active: string | null;
   attentionProject: string | null;
   unfolded: { module: string; project: string | null } | null;
+  /** All currently unfolded modules in expansion order (#579). */
+  unfoldedModules: { module: string; project: string | null }[];
   /** Whether the "Explorer follows the editor" setting is on, since it gates every automatic move. */
   follows: boolean;
   /** Which layout is showing. */
