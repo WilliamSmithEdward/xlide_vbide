@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { importTsModule, stubMonacoPlugin, xlideSpecAlias } from "./_bundle.mjs";
 
-const mod = await importTsModule("src/smartenteroptions.ts");
+const mod = await importTsModule("src/smartenteroptions.ts", {
+  alias: xlideSpecAlias,
+});
 
 // 1. Omit loop variable name on Next
 assert.deepEqual(mod.applyNextVariableOption({ endKeyword: "Next i" }, false), {
@@ -180,3 +182,92 @@ assert.equal(
   "CleanExit:\n    Exit Sub\n\nErrHandler:\n    Resume CleanExit",
 );
 console.log("ok   indentSnippetBlankLines indents interior blank padding lines in snippets (#537)");
+
+// 8. One-way For -> Next loop iterator sync (#574)
+assert.equal(mod.isForLoopOpenerLine("    For Each ctrl In fields"), true);
+assert.equal(mod.isForLoopOpenerLine("    For i = 1 To 10"), true);
+assert.equal(mod.isForLoopOpenerLine("\u3000For Each item In items"), true);
+assert.equal(mod.isForLoopOpenerLine("    Next ctrl"), false);
+assert.equal(mod.isForLoopOpenerLine("    Next"), false);
+assert.equal(mod.isForLoopOpenerLine("    FormatValue = 1"), false);
+assert.equal(mod.isForLoopOpenerLine("    ForEachItem = 2"), false);
+
+// Deleting `ctrl` from `Next ctrl` (from end or start) or typing onto bare `Next` never rewrites `For Each`.
+for (const nextText of [
+  "Next ctr",
+  "Next ct",
+  "Next c",
+  "Next trl",
+  "Next rl",
+  "Next l",
+  "Next x",
+]) {
+  const src = `For Each ctrl In fields\r\n${nextText}`;
+  const endOffset = src.length;
+  const startOfIdentOffset = src.indexOf(nextText) + "Next ".length;
+  assert.equal(
+    mod.resolveForLoopIteratorSyncEdit(src, endOffset),
+    undefined,
+    `editing '${nextText}' at end must not rewrite For Each`,
+  );
+  assert.equal(
+    mod.resolveForLoopIteratorSyncEdit(src, startOfIdentOffset),
+    undefined,
+    `editing '${nextText}' at start must not rewrite For Each`,
+  );
+}
+
+// Editing the iterator on `For Each` or numeric `For` still syncs an explicit matching `Next <var>`.
+const forEachSrc = "Sub Demo()\r\n    For Each item In fields\r\n    Next ctrl\r\nEnd Sub";
+const forEachOffset = forEachSrc.indexOf("item") + "item".length;
+const forEachEdit = mod.resolveForLoopIteratorSyncEdit(forEachSrc, forEachOffset);
+assert.ok(forEachEdit, "For Each edit should sync explicit Next ctrl");
+assert.equal(
+  forEachSrc.slice(0, forEachEdit.span.start) +
+    forEachEdit.newText +
+    forEachSrc.slice(forEachEdit.span.end),
+  "Sub Demo()\r\n    For Each item In fields\r\n    Next item\r\nEnd Sub",
+);
+
+const numForSrc = "Sub Demo()\n    For idx = 1 To 5\n    Next i ' tail\nEnd Sub";
+const numForOffset = numForSrc.indexOf("idx") + "idx".length;
+const numForEdit = mod.resolveForLoopIteratorSyncEdit(numForSrc, numForOffset);
+assert.ok(numForEdit, "Numeric For edit should sync explicit Next i and preserve comment");
+assert.equal(
+  numForSrc.slice(0, numForEdit.span.start) +
+    numForEdit.newText +
+    numForSrc.slice(numForEdit.span.end),
+  "Sub Demo()\n    For idx = 1 To 5\n    Next idx ' tail\nEnd Sub",
+);
+
+// Editing `For Each` leaves bare `Next` and multi-variable `Next j, i` untouched.
+const bareNextSrc = "For Each item In fields\r\nNext";
+assert.equal(
+  mod.resolveForLoopIteratorSyncEdit(bareNextSrc, bareNextSrc.indexOf("item") + 4),
+  undefined,
+);
+const multiNextSrc = "For outer = 1 To 2\n    For inner = 1 To 3\n    Next inner, outer";
+assert.equal(
+  mod.resolveForLoopIteratorSyncEdit(multiNextSrc, multiNextSrc.indexOf("inner") + 5),
+  undefined,
+);
+
+// Nested loops and non-ASCII identifiers stay one-way and accurately paired.
+const unicodeSrc = "For Each 項目2 In 一覧\n    Next 項目";
+const uniEdit = mod.resolveForLoopIteratorSyncEdit(
+  unicodeSrc,
+  unicodeSrc.indexOf("項目2") + "項目2".length,
+);
+assert.ok(uniEdit, "Non-ASCII For Each edit should sync explicit Next");
+assert.equal(
+  unicodeSrc.slice(0, uniEdit.span.start) + uniEdit.newText + unicodeSrc.slice(uniEdit.span.end),
+  "For Each 項目2 In 一覧\n    Next 項目2",
+);
+const unicodeNextEdited = "For Each 項目 In 一覧\n    Next 項";
+assert.equal(
+  mod.resolveForLoopIteratorSyncEdit(unicodeNextEdited, unicodeNextEdited.length),
+  undefined,
+);
+console.log(
+  "ok   resolveForLoopIteratorSyncEdit syncs For -> Next only and never rewrites For when editing Next (#574)",
+);

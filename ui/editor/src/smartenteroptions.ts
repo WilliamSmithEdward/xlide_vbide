@@ -1,4 +1,53 @@
-import type { VbaSmartBlockInsertion, VbaSmartBlockOpener } from "xlide-spec/vbaSmartEnter";
+import {
+  resolveLoopIteratorSyncEdit,
+  type VbaLoopIteratorSyncEdit,
+  type VbaSmartBlockInsertion,
+  type VbaSmartBlockOpener,
+} from "xlide-spec/vbaSmartEnter";
+
+/** Lines that open a `For` / `For Each` loop, checked before scanning the whole document (#574). */
+const FOR_LOOP_OPENER_LINE = /^[ \t\u3000]*For(?![\p{L}\p{M}\p{N}_])/iu;
+
+/**
+ * Returns true when `line` starts with a `For` / `For Each` loop opener (never a `Next` closer or
+ * an identifier that merely starts with `For`, such as `FormatValue`).
+ */
+export function isForLoopOpenerLine(line: string): boolean {
+  return FOR_LOOP_OPENER_LINE.test(line);
+}
+
+/**
+ * One-way `For` -> `Next` loop iterator sync (#574).
+ *
+ * Editing the iterator on a `For` / `For Each` header keeps a matching explicit `Next <var>`
+ * closer in sync (and leaves a bare `Next` untouched). Editing or deleting the variable name on
+ * `Next <var>` never rewrites the `For` / `For Each` opener.
+ */
+export function resolveForLoopIteratorSyncEdit(
+  source: string,
+  offset: number,
+): VbaLoopIteratorSyncEdit | undefined {
+  const safeOffset = Math.max(0, Math.min(offset, source.length));
+  const prevNl = safeOffset > 0 ? source.lastIndexOf("\n", safeOffset - 1) : -1;
+  const lineStart = prevNl === -1 ? 0 : prevNl + 1;
+  const nextNl = source.indexOf("\n", safeOffset);
+  const lineEnd =
+    nextNl === -1
+      ? source.length
+      : nextNl > lineStart && source[nextNl - 1] === "\r"
+        ? nextNl - 1
+        : nextNl;
+  const lineText = source.slice(lineStart, lineEnd);
+  if (!isForLoopOpenerLine(lineText)) {
+    return undefined;
+  }
+
+  const edit = resolveLoopIteratorSyncEdit(source, safeOffset);
+  if (!edit || edit.span.start <= lineEnd) {
+    return undefined;
+  }
+  return edit;
+}
 
 /**
  * Optionally strips the loop iterator variable from an auto-inserted `Next <var>` closer (#472).

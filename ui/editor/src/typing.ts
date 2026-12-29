@@ -18,7 +18,6 @@ import {
   detectSmartBlockOpener,
   isSmartBlockClosedAhead,
   procedureHeaderParensEdit,
-  resolveLoopIteratorSyncEdit,
   smartBlockInsertion,
   withMemberContinuationText,
 } from "xlide-spec/vbaSmartEnter";
@@ -32,8 +31,10 @@ import {
   applyNextVariableOption,
   buildOnErrorGoto0Insertion,
   indentComfyPaddingLines,
+  isForLoopOpenerLine,
   isOnErrorGoto0Ahead,
   isOnErrorResumeNextLine,
+  resolveForLoopIteratorSyncEdit,
 } from "./smartenteroptions.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
@@ -71,9 +72,6 @@ function indentUnitOf(): string {
 
 /** The change a plain Enter makes: a newline plus whatever indent the editor added. */
 const PLAIN_ENTER = /^\r?\n[ \t]*$/;
-
-/** Lines that could be half of a For/Next pair, checked before scanning the document at all. */
-const LOOP_LINE = /^[ \t\u3000]*(?:For|Next)(?![\p{L}\p{M}\p{N}_])/iu;
 
 /** Distinguishes each editor's key rules from every other editor's. See the scope key below. */
 let nextEditorScope = 1;
@@ -1004,7 +1002,10 @@ class TypingAutomation {
     return true;
   }
 
-  /** The paired rename when an edit touches a simple For/Next iterator: local, deferred out of the content event. */
+  /**
+   * One-way paired rename when an edit touches a `For` / `For Each` loop iterator (#574):
+   * syncs a matching explicit `Next <var>` closer, never mutating the `For` line when editing `Next`.
+   */
   private maybeLoopSync(
     model: monaco.editor.ITextModel,
     change: monaco.editor.IModelContentChange,
@@ -1019,7 +1020,7 @@ class TypingAutomation {
     }
 
     const line = Math.min(change.range.startLineNumber, model.getLineCount());
-    if (!LOOP_LINE.test(model.getLineContent(line))) {
+    if (!isForLoopOpenerLine(model.getLineContent(line))) {
       return;
     }
 
@@ -1029,7 +1030,7 @@ class TypingAutomation {
     );
     const offset = model.getOffsetAt({ lineNumber: line, column });
 
-    const edit = resolveLoopIteratorSyncEdit(model.getValue(), offset);
+    const edit = resolveForLoopIteratorSyncEdit(model.getValue(), offset);
     if (!edit) {
       return;
     }

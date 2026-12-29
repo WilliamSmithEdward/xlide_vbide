@@ -968,6 +968,7 @@ if ($Live) {
                                      'debug-productivity-live.mjs',
                                      'issue-528-immediate-live.mjs',
                                      'issue-573-callstack-marker-live.mjs',
+                                     'issue-574-loop-iterator-sync-live.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
                                      # menu-keys reads the editor's context menu off the page and
                                      # holds every key it shows to one the page actually gets (#90).
