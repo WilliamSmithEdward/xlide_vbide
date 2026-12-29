@@ -1644,8 +1644,10 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.update.verifiedInstallerPath":
     "The verified installer is at {path}; running it by hand installs the same build.",
   "ui.vbide.designer.dragControlTitle": "Drag a {kind} onto the form",
+  "ui.vbide.designer.duplicateControlName": "'{name}' is already in use on {form}.",
   "ui.vbide.designer.hideDocument": "Hide the document",
   "ui.vbide.designer.hideForm": "Hide the form",
+  "ui.vbide.designer.invalidControlName": "'{name}' is not a valid control name.",
   "ui.vbide.designer.loadFailed": "This form could not be loaded.",
   "ui.vbide.designer.newControlNameLabel": "New control name",
   "ui.vbide.designer.pageTitle": "{name} (Page)",

@@ -27,6 +27,12 @@ internal sealed partial class AddInSession
     /// </summary>
     private void FollowActivePane(IReadOnlyList<CodePane> panes)
     {
+        if (_nativeVbeMode)
+        {
+            _nativeReturnBanner?.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
+            return;
+        }
+
         using var activityScope = HostActivity.Enter("followActivePane");
 
         try

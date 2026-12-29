@@ -176,7 +176,15 @@ internal sealed partial class AddInSession
     {
         var stale = new List<string>();
 
-        if (_designerTabs.Count == 0 || _stopped || IsDesignerAccessBlocked(ignoreRecentLaunch: now))
+        if (
+            _designerTabs.Count == 0
+            || _stopped
+            || !DesignerRunGuard.ShouldRunOutsideEditCheck(
+                _nativeVbeMode,
+                forceNow: now,
+                IsDesignerAccessBlocked(ignoreRecentLaunch: now)
+            )
+        )
         {
             return stale;
         }
