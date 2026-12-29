@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "分析引擎无法启动。在其启动之前，问题、引用和定义不可用。",
   "ui.vbide.host.analysis.restarting": "分析已停止，正在重新启动。问题列表将在片刻后更新。",
   "ui.vbide.host.analysis.starting": "正在启动分析。问题、补全和悬停提示将在片刻后显示。",
-  "ui.vbide.host.analysis.stopped": "分析已停止。列出的问题来自上一次扫描，不会再更新。请关闭并重新打开编辑器以再次启动。",
+  "ui.vbide.host.analysis.stopped": "分析已停止。列出的问题来自上一次扫描，不会再更新。请在“问题”窗格中点击“重试分析”以再次启动。",
   "ui.vbide.host.ansi.cannotStore": "{component}: 此计算机上的 VBA 无法存储第 {line} 行的 {character}。{host} 会在导入时对其转换，因此模块无法保留写入的内容。",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: 此计算机上的 VBA 无法存储第 {line} 行的 {character}。{host} 会在导入时对其转换，因此模块无法保留写入的内容。未执行任何写入，且无法将模块还原。",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: 此计算机上的 VBA 无法存储第 {line} 行的 {character}。{host} 会在导入时对其转换，因此模块无法保留写入的内容。未执行任何写入，磁盘上的文件也未被改动。",

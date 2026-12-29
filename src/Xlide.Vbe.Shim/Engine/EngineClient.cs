@@ -1906,9 +1906,17 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         try
         {
-            return await quick
+            var result = await quick
                 .SendAsync(method, parameters, cancellation, kind)
                 .ConfigureAwait(false);
+
+            if (result is null && !quick.IsRunning && !cancellation.IsCancellationRequested)
+            {
+                Retire(quick, $"{method} found its process gone");
+                return await SendAsync(method, parameters, cancellation, kind).ConfigureAwait(false);
+            }
+
+            return result;
         }
 
         catch (Exception ex) when (

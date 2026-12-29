@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "解析エンジンを起動できませんでした。起動するまで、問題、参照、定義は利用できません。",
   "ui.vbide.host.analysis.restarting": "解析が停止したため再起動しています。一覧表示されている問題はまもなく更新されます。",
   "ui.vbide.host.analysis.starting": "解析を開始しています。問題、補完、ホバー情報はまもなく表示されます。",
-  "ui.vbide.host.analysis.stopped": "解析が停止しました。表示されている問題は前回の解析結果であり、今後は更新されません。再開するにはエディターを一度閉じて開き直してください。",
+  "ui.vbide.host.analysis.stopped": "解析が停止しました。表示されている問題は前回の解析結果であり、今後は更新されません。再開するには「問題」ペインの「解析を再試行」を使用してください。",
   "ui.vbide.host.ansi.cannotStore": "{component}: このPCの VBA では {line} 行目の {character} を格納できません。読み込み時に {host} が変換するため、記述した内容がモジュールに保持されません。",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: このPCの VBA では {line} 行目の {character} を格納できません。読み込み時に {host} が変換するため、記述した内容がモジュールに保持されません。書き込みは行われませんでしたが、モジュールを元の状態に戻せませんでした。",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: このPCの VBA では {line} 行目の {character} を格納できません。読み込み時に {host} が変換するため、記述した内容がモジュールに保持されません。書き込みは行われず、ディスク上のファイルも変更されていません。",

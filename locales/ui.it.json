@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Impossibile avviare il motore di analisi. Problemi, riferimenti e definizioni non sono disponibili finché non viene avviato.",
   "ui.vbide.host.analysis.restarting": "L'analisi si è arrestata e si sta riavviando. I problemi elencati si aggiorneranno tra un momento.",
   "ui.vbide.host.analysis.starting": "Avvio dell'analisi in corso. Problemi, completamenti e informazioni al passaggio del mouse arriveranno tra un momento.",
-  "ui.vbide.host.analysis.stopped": "L'analisi si è arrestata. I problemi elencati provengono dall'ultimo passaggio e non cambieranno. Chiudi e riapri l'editor per riavviarla.",
+  "ui.vbide.host.analysis.stopped": "L'analisi si è arrestata. I problemi elencati provengono dall'ultimo passaggio e non cambieranno. Usa «Riprova analisi» nel riquadro Problemi per riavviarla.",
   "ui.vbide.host.ansi.cannotStore": "{component}: il VBA di questo computer non può memorizzare {character}, alla riga {line}. {host} lo converte durante l'importazione, quindi il modulo non manterrebbe ciò che è stato scritto.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: il VBA di questo computer non può memorizzare {character}, alla riga {line}. {host} lo converte durante l'importazione, quindi il modulo non manterrebbe ciò che è stato scritto. Non è stato scritto nulla e NON è stato possibile ripristinare il modulo.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: il VBA di questo computer non può memorizzare {character}, alla riga {line}. {host} lo converte durante l'importazione, quindi il modulo non manterrebbe ciò che è stato scritto. Non è stato scritto nulla e il file su disco è rimasto intatto.",

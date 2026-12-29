@@ -2987,7 +2987,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.analysis.restarting":
     "Analysis stopped and is starting again. The problems listed will catch up in a moment.",
   "ui.vbide.host.analysis.stopped":
-    "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.",
+    "Analysis has stopped. The problems listed are from the last pass and will not change. Use Retry Analysis in the Problems pane to start it again.",
   "ui.vbide.host.openUrlFailed":
     "That address could not be opened. You can copy the repository address from the About dialog.",
   "ui.vbide.host.preferences.snippetsSaveFailed":

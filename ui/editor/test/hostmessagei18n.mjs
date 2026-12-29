@@ -1131,10 +1131,17 @@ assert.equal(
 );
 assert.equal(
   localizeHostMessage(
-    "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.",
+    "Analysis has stopped. The problems listed are from the last pass and will not change. Use Retry Analysis in the Problems pane to start it again.",
     t,
   ),
   "ui.vbide.host.analysis.stopped",
+);
+assert.equal(
+  localizeHostMessage(
+    "Analysis has stopped. The problems listed are from the last pass and will not change. Use Retry Analysis in the Problems pane to start it again. (xlide-engine.exe exited unexpectedly (code 134: FATAL ERROR))",
+    t,
+  ),
+  "ui.vbide.host.analysis.stopped (xlide-engine.exe exited unexpectedly (code 134: FATAL ERROR))",
 );
 assert.equal(
   localizeHostMessage(

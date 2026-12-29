@@ -1548,7 +1548,7 @@ internal sealed partial class AddInSession : IDisposable
             // And when the restarts are spent, which is the end of analysis until retried (#576).
             _analysis.EngineStopped = detail => _editorSurface?.RunOnHostThread(() =>
             {
-                var baseMessage = "Analysis has stopped. The problems listed are from the last pass and will not " + "change. Close and reopen the editor to start it again.";
+                var baseMessage = "Analysis has stopped. The problems listed are from the last pass and will not " + "change. Use Retry Analysis in the Problems pane to start it again.";
                 var message = detail is { Length: > 0 } ? $"{baseMessage} ({detail})" : baseMessage;
                 _editorSurface?.Notify(message);
             });
