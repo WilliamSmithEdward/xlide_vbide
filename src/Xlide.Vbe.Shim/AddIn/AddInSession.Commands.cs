@@ -27,6 +27,8 @@ internal sealed partial class AddInSession
     /// </summary>
     private void FollowActivePane(IReadOnlyList<CodePane> panes)
     {
+        using var activityScope = HostActivity.Enter("followActivePane");
+
         try
         {
             var pane = panes.FirstOrDefault(p => p.IsVisible && !IsEphemeralComponent(p.Component));
@@ -245,18 +247,28 @@ internal sealed partial class AddInSession
                 + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
         );
 
-        var outcome = ExecuteEditorCommand(command);
+        // Claim the accelerator synchronously so WebView2 suppresses browser defaults (such as F5
+        // reload), then run the host command on the next message-loop turn outside WebView2's
+        // AcceleratorKeyPressed COM callback so modal dialogs or nested pumps cannot deadlock
+        // WebView2 (#580).
+        var capturedCommand = command;
+        _editorSurface?.RunOnHostThread(
+            () =>
+            {
+                var outcome = ExecuteEditorCommand(capturedCommand);
 
-        // Compile's key says what its button says. The other claimed keys keep the native
-        // editor's manners, where a key that does not apply is simply not answered.
-        if (
-            !outcome.Ran
-            && command == VbeCommands.Command.Compile
-            && RefusalWords("compile", command, outcome.Detail) is { } words
-        )
-        {
-            _editorSurface?.Notify(words);
-        }
+                // Compile's key says what its button says. The other claimed keys keep the native
+                // editor's manners, where a key that does not apply is simply not answered.
+                if (
+                    !outcome.Ran
+                    && capturedCommand == VbeCommands.Command.Compile
+                    && RefusalWords("compile", capturedCommand, outcome.Detail) is { } words
+                )
+                {
+                    _editorSurface?.Notify(words);
+                }
+            }
+        );
 
         return true;
     }
@@ -400,6 +412,8 @@ internal sealed partial class AddInSession
         {
             return VbeCommands.CommandRun.No("no such command");
         }
+
+        using var activityScope = HostActivity.Enter("command", CommandPhaseName(command));
 
         // The Object Browser is ours (developer, 2026-08-05): a floating themed window of our
         // own over the typelib catalog, outside the canvas. The native window - which cannot
@@ -914,6 +928,28 @@ internal sealed partial class AddInSession
 
         return outcome;
     }
+
+    private static string CommandPhaseName(int command) => command switch
+    {
+        VbeCommands.Command.Run => "run",
+        VbeCommands.Command.Break => "break",
+        VbeCommands.Command.Reset => "reset",
+        VbeCommands.Command.StepInto => "stepInto",
+        VbeCommands.Command.StepOver => "stepOver",
+        VbeCommands.Command.StepOut => "stepOut",
+        VbeCommands.Command.RunToCursor => "runToCursor",
+        VbeCommands.Command.SetNextStatement => "setNextStatement",
+        VbeCommands.Command.ShowNextStatement => "showNextStatement",
+        VbeCommands.Command.ToggleBreakpoint => "toggleBreakpoint",
+        VbeCommands.Command.ClearAllBreakpoints => "clearAllBreakpoints",
+        VbeCommands.Command.Compile => "compile",
+        VbeCommands.Command.Save => "save",
+        VbeCommands.Command.CallStack => "callStack",
+        VbeCommands.Command.References => "references",
+        VbeCommands.Command.ObjectBrowser => "objectBrowser",
+        VbeCommands.Command.DesignMode => "designMode",
+        _ => command.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    };
 
     /// <summary>The editor's own caret: the active code pane's module, project and selection.</summary>
     private sealed record PaneSelection(

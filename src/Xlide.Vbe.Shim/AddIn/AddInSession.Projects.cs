@@ -1656,6 +1656,8 @@ internal sealed partial class AddInSession
             return;
         }
 
+        using var activityScope = HostActivity.Enter("publishProjects");
+
         try
         {
             using var projects = _editor.GetObject("VBProjects");

@@ -435,6 +435,8 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnMenuExecuteRequested(int[] path)
     {
+        using var activityScope = HostActivity.Enter("menuExecute");
+
         try
         {
             using var control = VbeMenus.ControlAt(_editor, path);
