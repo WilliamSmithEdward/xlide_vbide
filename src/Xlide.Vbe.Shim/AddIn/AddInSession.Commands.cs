@@ -199,6 +199,17 @@ internal sealed partial class AddInSession
             return false;
         }
 
+        // If the user explicitly assigned this exact chord to any custom keybinding (including
+        // chords like Shift+F9, Ctrl+F2, Ctrl+Shift+S, or Ctrl+PageDown that default host rules
+        // would otherwise claim), forward it directly to the editor page (#588).
+        var pressedChord = KeybindingChord.Format(virtualKey, shift, control, alt: false);
+
+        if (KeybindingChord.IsChordClaimed(pressedChord, _settings.EditorKeybindings))
+        {
+            Log.Verbose($"key: {pressedChord} claimed by user custom keybinding; forwarding to page");
+            return false;
+        }
+
         // Keys the surface owns are claimed here, before the host is asked about them. F1 opens the
         // host's help, and a key that reaches the host is gone: the browser's hook is the only place
         // it can be taken, and taking it means the command has to be asked for rather than left to
@@ -329,9 +340,11 @@ internal sealed partial class AddInSession
             return false;
         }
 
+        var canonicalDefault = KeybindingChord.Normalize(defaultKeys);
+
         if (
             keybindings.TryGetValue(hotkeyId, out var custom)
-            && !string.Equals(custom.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(KeybindingChord.Normalize(custom), canonicalDefault, StringComparison.OrdinalIgnoreCase)
         )
         {
             return true;
@@ -341,7 +354,11 @@ internal sealed partial class AddInSession
         {
             if (
                 !string.Equals(pair.Key, hotkeyId, StringComparison.Ordinal)
-                && string.Equals(pair.Value.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(
+                    KeybindingChord.Normalize(pair.Value),
+                    canonicalDefault,
+                    StringComparison.OrdinalIgnoreCase
+                )
             )
             {
                 return true;

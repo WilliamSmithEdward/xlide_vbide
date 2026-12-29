@@ -824,7 +824,10 @@ function boot(): void {
         const model = editor.getModel();
         const wanted = resolveWanted();
         if (model && wanted && model === wanted && editor.getPosition()?.lineNumber === line) {
-          void editor.getAction("editor.action.quickFix")?.run();
+          if (!editor.hasTextFocus()) {
+            editor.focus();
+          }
+          editor.trigger("xlide", "editor.action.quickFix", null);
           return;
         }
         if (Date.now() < until) {

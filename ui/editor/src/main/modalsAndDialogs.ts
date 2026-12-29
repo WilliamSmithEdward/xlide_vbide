@@ -1,3 +1,4 @@
+import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
 import { openAgentDialog } from "../agentdialog.js";
 import { openAnalysisRulesDialog } from "../analysisrulesdialog.js";
 import type { EditorBridge } from "../bridge.js";
@@ -483,7 +484,8 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     command.id === "openWorkbookHealth" ||
     command.id === "openDepGraph" ||
     command.id === "openModuleTemplates" ||
-    getWorkspace()?.activeEditor().getAction(command.id) !== null;
+    getWorkspace()?.activeEditor().getAction(command.id) !== null ||
+    Boolean(CommandsRegistry.getCommand(command.id));
 
   return {
     openSettings,

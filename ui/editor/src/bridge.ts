@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
 import type { CodeTagItem } from "./codetags.js";
 import { DocumentStore, docKeyOf, isPowerQueryFace, type DocumentId } from "./documents.js";
 import { uiT } from "./i18n.js";
@@ -1157,7 +1158,15 @@ export class EditorBridge {
       return;
     }
 
-    editor.getAction(id)?.run();
+    const action = editor.getAction(id);
+    if (action) {
+      void action.run();
+      return;
+    }
+
+    if (CommandsRegistry.getCommand(id)) {
+      editor.trigger("xlide", id, null);
+    }
   }
 
   modelCensus(): { models: number; documents: number } {

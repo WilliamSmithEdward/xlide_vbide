@@ -742,6 +742,7 @@ export function demoTransport(): HostTransport {
               if (column >= 0) {
                 locations.push({
                   module,
+                  project: DEMO_PROJECT,
                   line: index + 1,
                   column: column + 1,
                   length: word.length,
