@@ -8,6 +8,34 @@ cards receive 16px padding through `.modal-card[role="alertdialog"]`. Do not ass
 new dialog ID inherits another dialog's padding. Check computed spacing and the actual live
 appearance, including narrow windows and light/dark themes when relevant.
 
+Modals with tabs, live filters, zoom controls, or dynamic option fields must keep their frame,
+filter inputs, tab strips, and footer buttons completely stationary (`0px` movement) while the
+user interacts with them:
+
+- **Fixed clamped shells (or top-anchored palettes):** Give tabbed, filterable, or multi-view
+  centered modals fixed clamped `width` and `height` with `@include xl-fixed-modal-shell-rules()`
+  instead of auto-sizing to content or toggling modal widths per tab. For palette-style search
+  pickers whose list should shrink cleanly underneath a stationary input (such as Quick Open),
+  top-anchor the backdrop (`align-items: flex-start; padding-block-start: ...`) rather than
+  vertically centering.
+- **Scroll only the body with a reserved gutter:** Keep header, filter/tab controls, and footer
+  bars `flex: 0 0 auto`, scroll the inner list/body with `@include xl-scroll-list-rules()` and
+  `scrollbar-gutter: stable` so scrollbars appearing or disappearing never shift content widths,
+  and give direct form rows inside a scrolling flex-column body `flex: 0 0 auto` so they do not
+  compress on short viewports.
+- **Constant tab font weight:** Do not raise `font-weight` on active tabs or toggles (for
+  example from `400`/`500` to `600`); the wider active glyph run shifts sibling buttons under
+  the pointer. Distinguish active tabs with color, border/underline, or background instead.
+- **Sticky header interaction on fixed-shell cards:** Base `.modal-head` in `modals.sf.css` sets
+  `position: sticky; top: 0` for cards that scroll themselves. When a padded card uses
+  `@include xl-fixed-modal-shell-rules()` (`overflow: hidden`) with a negative-margin header,
+  set `position: static` on that card's `.modal-head` so sticky positioning does not push the
+  header down over the top of the body.
+- **Regression and visual verification:** Assert `0px` card, tab, filter, and footer movement
+  across Dark/Light themes, RTL (`dir="rtl"`), and narrow viewports (`480x720`) in
+  `tools\harness\starfall-ui-audit.mjs`, and inspect live screenshots to catch spacing or
+  header-offset issues that geometry deltas alone can miss.
+
 ## Text that runs out of room
 
 A row, a label, a tab or a button keeps to one line and ends in an ellipsis when it runs out

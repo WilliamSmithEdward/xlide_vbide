@@ -77,7 +77,6 @@
 @macro xl-underline-tab-active-rules() {
   color: $color.fg;
   border-bottom-color: $color.accent;
-  font-weight: 600;
 }
 
 @macro xl-scroll-pane-rules() {
@@ -274,6 +273,22 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+
+@macro xl-fixed-modal-shell-rules() {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100vh - 24px);
+}
+
+@macro xl-modal-controls-bar-rules() {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid $color.widget-border;
 }
 
 @macro xl-row-btn-reset-rules() {

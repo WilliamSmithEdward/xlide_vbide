@@ -242,23 +242,27 @@
 
   #analysis-rules-card {
     width: min(560px, calc(100vw - 48px));
+    height: min(76vh, 580px);
+    @include xl-fixed-modal-shell-rules();
   }
 
-  /* The snippets dialog (#256): the list on the left, the snippet being edited on the right.
+  /* The snippets dialog (#256, #583): the list on the left, the snippet being edited on the right.
   Under about 620px the two stack, list first. */
   #snippets-card {
     width: min(760px, calc(100vw - 48px));
+    height: min(78vh, 560px);
+    @include xl-fixed-modal-shell-rules();
   }
 
   /* Explanations that wrap: cut off, they would not say how a snippet or rule scope works. */
   .snippets-about,
   .analysis-rules-scope {
+    @include xl-subtle-icon-rules();
     padding: 8px 16px 4px;
-    font-size: 12px;
-    color: $color.muted;
   }
 
   .snippets-builtins-toggle {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -273,6 +277,7 @@
   }
 
   .snippets-body {
+    @include xl-scroll-list-rules();
     display: flex;
     flex-wrap: wrap;
     gap: 16px;
@@ -280,18 +285,15 @@
   }
 
   .snippets-side {
-    display: flex;
-    flex-direction: column;
+    @include xl-flex-cell-rules();
     gap: 8px;
     flex: 1 1 200px;
-    min-width: 0;
   }
 
   #snippets-list {
-    flex: 1 1 auto;
+    @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     min-height: 96px;
-    max-height: min(320px, calc(100vh - 320px));
-    overflow-y: auto;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
   }
@@ -410,8 +412,8 @@
   }
 
   #analysis-rules-body {
-    max-height: min(420px, calc(100vh - 260px));
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     padding: 0 16px 12px;
   }
 
@@ -476,7 +478,8 @@
 
   #health-card {
     width: min(560px, calc(100vw - 32px));
-    max-height: min(540px, calc(100vh - 48px));
+    height: min(540px, calc(100vh - 48px));
+    max-height: calc(100vh - 32px);
     gap: 12px;
   }
 
@@ -543,6 +546,7 @@
 
   .health-hotspots {
     @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     display: flex;
     flex-direction: column;
     gap: 2px;

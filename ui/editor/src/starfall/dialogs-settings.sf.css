@@ -4,11 +4,9 @@
   @block layout {
     @parent;
     width: 640px;
+    height: min(82vh, 680px);
     max-width: calc(100vw - 24px);
-    max-height: 82vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    @include xl-fixed-modal-shell-rules();
 
     & .settings-controls .settings-filter-row {
       padding: 0;
@@ -224,16 +222,12 @@
   }
 
   @slot controls {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 14px 8px;
-    border-bottom: 1px solid $color.widget-border;
+    @include xl-modal-controls-bar-rules();
   }
 
   @slot rows {
     @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
   }
 }
 
