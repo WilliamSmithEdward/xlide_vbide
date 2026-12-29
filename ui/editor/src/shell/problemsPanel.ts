@@ -707,7 +707,16 @@ export class ProblemsPanel {
     );
 
     if (sorted.length === 0) {
-      this.listElement.replaceChildren(this.emptyPanel(inScope.length));
+      if (inScope.length > 0) {
+        const banner = this.analysisStatusBanner(true);
+        if (banner) {
+          this.listElement.replaceChildren(banner, this.emptyPanel(inScope.length));
+        } else {
+          this.listElement.replaceChildren(this.emptyPanel(inScope.length));
+        }
+      } else {
+        this.listElement.replaceChildren(this.emptyPanel(inScope.length));
+      }
       this.publishProblemCounts();
       return;
     }
@@ -733,6 +742,13 @@ export class ProblemsPanel {
     // the worst of them and says plainly how many it is not drawing.
     const drawn = sorted.slice(0, PROBLEMS_DRAWN_AT_MOST);
     const fragment = document.createDocumentFragment();
+
+    // Keep the offline/restarting notice and Retry Analysis action visible even when stale rows
+    // from an earlier pass are still on screen (#576).
+    const statusBanner = this.analysisStatusBanner(true);
+    if (statusBanner) {
+      fragment.appendChild(statusBanner);
+    }
 
     for (const finding of drawn) {
       const collides = (findingHomes.get(finding.module.toLowerCase())?.size ?? 0) > 1;
@@ -813,6 +829,37 @@ export class ProblemsPanel {
   }
 
   /**
+   * Builds the engine lifecycle notice (and Retry Analysis button when unavailable) for both the
+   * empty state and the top of a stale findings list (#567, #576).
+   */
+  private analysisStatusBanner(banner: boolean): HTMLElement | null {
+    if (this.analysisStatus === "starting" || this.analysisStatus === "restarting") {
+      return createPanelEmpty(
+        uiT(
+          this.analysisStatus === "restarting"
+            ? "ui.vbide.problems.engineRestarting"
+            : "ui.vbide.problems.engineStarting",
+        ),
+        undefined,
+        { banner },
+      );
+    }
+    if (this.analysisStatus === "unavailable") {
+      const base = uiT("ui.vbide.problems.engineUnavailable");
+      const message = this.analysisStatusDetail ? `${base} (${this.analysisStatusDetail})` : base;
+      return createPanelEmpty(
+        message,
+        {
+          label: uiT("ui.vbide.problems.retryAnalysis"),
+          onClick: () => this.handlers.reanalyse(),
+        },
+        { banner },
+      );
+    }
+    return null;
+  }
+
+  /**
    * What the list says when it has no rows to show. An empty pane with no cause reads as a
    * broken pane, and each of the three ways to arrive here has a different answer: nothing is
    * wrong anywhere, nothing is wrong HERE while something is wrong elsewhere, or the severity
@@ -848,24 +895,9 @@ export class ProblemsPanel {
       });
     }
 
-    if (this.findings.length === 0) {
-      if (this.analysisStatus === "starting" || this.analysisStatus === "restarting") {
-        return createPanelEmpty(
-          uiT(
-            this.analysisStatus === "restarting"
-              ? "ui.vbide.problems.engineRestarting"
-              : "ui.vbide.problems.engineStarting",
-          ),
-        );
-      }
-      if (this.analysisStatus === "unavailable") {
-        const base = uiT("ui.vbide.problems.engineUnavailable");
-        const message = this.analysisStatusDetail ? `${base} (${this.analysisStatusDetail})` : base;
-        return createPanelEmpty(message, {
-          label: uiT("ui.vbide.problems.retryAnalysis"),
-          onClick: () => this.handlers.reanalyse(),
-        });
-      }
+    const statusNotice = this.analysisStatusBanner(false);
+    if (statusNotice) {
+      return statusNotice;
     }
 
     const projects = this.handlers.getProjects();

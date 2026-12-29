@@ -10,10 +10,19 @@ export interface PanelEmptyAction {
   onClick: () => void;
 }
 
-export function createPanelEmpty(message: string, action?: PanelEmptyAction): HTMLDivElement {
+export interface PanelEmptyOptions {
+  /** Renders as a status banner above stale list rows rather than a sole empty state. */
+  banner?: boolean;
+}
+
+export function createPanelEmpty(
+  message: string,
+  action?: PanelEmptyAction,
+  options?: PanelEmptyOptions,
+): HTMLDivElement {
   const empty = document.createElement("div");
-  empty.className = "panel-empty";
-  empty.dataset.sf = sf("xl-panel-empty");
+  empty.className = options?.banner ? "panel-empty panel-status-banner" : "panel-empty";
+  empty.dataset.sf = options?.banner ? sf("xl-panel-empty", "banner") : sf("xl-panel-empty");
   const said = document.createElement("span");
   said.textContent = message;
   empty.appendChild(said);

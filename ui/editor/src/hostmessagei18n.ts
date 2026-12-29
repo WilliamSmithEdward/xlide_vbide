@@ -2454,6 +2454,13 @@ export function localizeHostMessage(
   if (engineStartFailedDetail) {
     return `${translate("ui.vbide.host.analysis.engineStartFailed")} (${engineStartFailedDetail[1]!})`;
   }
+  const engineStoppedDetail =
+    /^Analysis has stopped\. The problems listed are from the last pass and will not change\. Close and reopen the editor to start it again\. \((.+)\)$/.exec(
+      trimmed,
+    );
+  if (engineStoppedDetail) {
+    return `${translate("ui.vbide.host.analysis.stopped")} (${engineStoppedDetail[1]!})`;
+  }
   const syncFailedDetail = /^sync failed:\s*(.+)$/i.exec(trimmed);
   if (syncFailedDetail) {
     return translate("ui.vbide.host.sync.failedDetail", {

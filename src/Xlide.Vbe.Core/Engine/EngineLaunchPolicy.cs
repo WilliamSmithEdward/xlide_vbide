@@ -11,6 +11,7 @@ public enum EngineStartFailureKind
     BlockedBySecurity,
     LaunchFailed,
     ExitedEarly,
+    ExitedUnexpectedly,
     PipeTimeout,
     HandshakeFailed,
     UnexpectedError
@@ -78,6 +79,22 @@ public sealed record EngineStartFailure(
 
         return new(
             EngineStartFailureKind.ExitedEarly,
+            detail,
+            ExitCode: exitCode,
+            StderrSnippet: normalizedStderr.Length > 0 ? normalizedStderr : null
+        );
+    }
+
+    public static EngineStartFailure ExitedUnexpectedly(int? exitCode, string? stderrSnippet = null)
+    {
+        var codeText = exitCode.HasValue ? exitCode.Value.ToString(CultureInfo.InvariantCulture) : "unknown";
+        var normalizedStderr = EngineLaunchPolicy.NormalizeSingleLine(stderrSnippet, 140);
+        var detail = normalizedStderr.Length > 0
+            ? $"xlide-engine.exe exited unexpectedly (code {codeText}: {normalizedStderr})"
+            : $"xlide-engine.exe exited unexpectedly (code {codeText})";
+
+        return new(
+            EngineStartFailureKind.ExitedUnexpectedly,
             detail,
             ExitCode: exitCode,
             StderrSnippet: normalizedStderr.Length > 0 ? normalizedStderr : null

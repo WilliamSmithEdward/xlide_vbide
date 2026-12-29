@@ -78,14 +78,54 @@ internal sealed class EngineClient : IAsyncDisposable
     /// </summary>
     private readonly object _sameOrder = new();
     private volatile bool _disposed;
+    private volatile bool _shuttingDown;
     private volatile bool _broken;
+    private int _exitNotified;
+    private EventHandler? _runtimeExitedHandler;
     private volatile string? _runtimeFailureDetail;
     private readonly List<string> _stderrCapture = [];
     private readonly List<string> _stdoutCapture = [];
     private readonly object _outputCaptureLock = new();
 
+    /// <summary>
+    /// Raised once (off the host thread) when the main engine process exits or breaks unexpectedly
+    /// after connecting, so <see cref="AnalysisService"/> can recover even while the editor is idle (#576).
+    /// </summary>
+    public Action<string?>? UnexpectedExit { get; set; }
+
     /// <summary>Most recent runtime disconnect or exit detail if this engine stopped after connecting (#576).</summary>
     public string? LastFailureDetail => _runtimeFailureDetail ?? BuildRuntimeExitDetail();
+
+    private void NotifyUnexpectedExit(string? detail)
+    {
+        if (_isQuickLane || _disposed || _shuttingDown)
+        {
+            return;
+        }
+
+        if (UnexpectedExit is not { } handler)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _exitNotified, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                handler(detail);
+            }
+
+            catch (Exception ex)
+            {
+                Log.Verbose($"engine: unexpected-exit notification failed ({ex.GetType().Name})");
+            }
+        });
+    }
 
     private string? BuildRuntimeExitDetail()
     {
@@ -100,7 +140,7 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             if (process.HasExited)
             {
-                return EngineStartFailure.ExitedEarly(process.ExitCode, SnapshotOutputSnippet()).Detail;
+                return EngineStartFailure.ExitedUnexpectedly(process.ExitCode, SnapshotOutputSnippet()).Detail;
             }
         }
 
@@ -532,6 +572,47 @@ internal sealed class EngineClient : IAsyncDisposable
                     + $" {_executablePath} may be older than the shim; repackage it with"
                     + " `npm run package --prefix engine`."
             );
+        }
+
+        // Watch the main lane after connecting so an idle crash or external kill flips IsRunning
+        // and notifies AnalysisService immediately instead of leaving the surface believing analysis
+        // is still ready (#576).
+        if (!_isQuickLane && _process is { } liveProcess)
+        {
+            EventHandler onRuntimeExited = (_, _) =>
+            {
+                if (_disposed || _shuttingDown)
+                {
+                    return;
+                }
+
+                _broken = true;
+                var detail = BuildRuntimeExitDetail();
+
+                if (detail is { Length: > 0 })
+                {
+                    _runtimeFailureDetail ??= detail;
+                }
+
+                NotifyUnexpectedExit(_runtimeFailureDetail ?? detail);
+            };
+            _runtimeExitedHandler = onRuntimeExited;
+
+            try
+            {
+                liveProcess.EnableRaisingEvents = true;
+                liveProcess.Exited += onRuntimeExited;
+
+                if (liveProcess.HasExited && !_disposed && !_shuttingDown)
+                {
+                    onRuntimeExited(liveProcess, EventArgs.Empty);
+                }
+            }
+
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Process already gone before the watcher attached.
+            }
         }
     }
 
@@ -1784,7 +1865,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 && kind == CallKind.Background)
         )
         {
-            return quick.SendAsync(method, parameters, cancellation, kind);
+            return CallQuickOrFallbackAsync(quick, method, parameters, kind, cancellation);
         }
 
         if (!ChangesWhatBothLanesHold(method))
@@ -1809,6 +1890,36 @@ internal sealed class EngineClient : IAsyncDisposable
 
         _ = RetireIfTheLanesPartAsync(quick, method, answer, mirrored);
         return answer;
+    }
+
+    /// <summary>
+    /// Routes a read-only interactive query to the quick lane and transparently retries once on the
+    /// main lane if the quick lane's pipe broke mid-call (#576).
+    /// </summary>
+    private async Task<JsonElement?> CallQuickOrFallbackAsync(
+        EngineClient quick,
+        string method,
+        Dictionary<string, object> parameters,
+        CallKind? kind,
+        CancellationToken cancellation
+    )
+    {
+        try
+        {
+            return await quick
+                .SendAsync(method, parameters, cancellation, kind)
+                .ConfigureAwait(false);
+        }
+
+        catch (Exception ex) when (
+            !cancellation.IsCancellationRequested
+            && !quick.IsRunning
+            && ex is IOException or JsonException or InvalidOperationException or OperationCanceledException
+        )
+        {
+            Retire(quick, $"{method} failed because its process is gone");
+            return await SendAsync(method, parameters, cancellation, kind).ConfigureAwait(false);
+        }
     }
 
     private async Task<JsonElement?> SendAsync(
@@ -1911,11 +2022,13 @@ internal sealed class EngineClient : IAsyncDisposable
                 wrote = true;
             }
 
-            catch
+            catch (Exception ex)
             {
                 if (!wrote)
                 {
                     _broken = true;
+                    _runtimeFailureDetail ??= BuildRuntimeExitDetail() ?? EngineStartFailure.FromException(ex).Detail;
+                    NotifyUnexpectedExit(_runtimeFailureDetail);
                 }
 
                 throw;
@@ -2015,6 +2128,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 // child process wedged), so flip IsRunning to false and let AnalysisService restart it.
                 _broken = true;
                 _runtimeFailureDetail ??= BuildRuntimeExitDetail() ?? EngineStartFailure.FromException(ex).Detail;
+                NotifyUnexpectedExit(_runtimeFailureDetail);
                 throw;
             }
 
@@ -2063,6 +2177,20 @@ internal sealed class EngineClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _shuttingDown = true;
+
+        var exitedHandler = Interlocked.Exchange(ref _runtimeExitedHandler, null);
+
+        if (exitedHandler is not null && _process is { } watchedProcess)
+        {
+            try
+            {
+                watchedProcess.Exited -= exitedHandler;
+            }
+
+            catch (Exception) { }
+        }
+
         var quickTask = Interlocked.Exchange(ref _quick, null) is { } quickLane
             ? quickLane
                 .DisposeAsync()

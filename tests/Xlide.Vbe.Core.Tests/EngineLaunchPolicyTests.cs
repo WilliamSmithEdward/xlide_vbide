@@ -143,6 +143,28 @@ public class EngineLaunchPolicyTests
     }
 
     [Fact]
+    public void ExitedUnexpectedlyIncludesExitCodeAndSanitizedStderrSnippet()
+    {
+        var failure = EngineStartFailure.ExitedUnexpectedly(134, "FATAL:\r\n  heap\tlimit\x07 reached");
+
+        Assert.Equal(EngineStartFailureKind.ExitedUnexpectedly, failure.Kind);
+        Assert.Equal(134, failure.ExitCode);
+        Assert.Equal("FATAL: heap limit reached", failure.StderrSnippet);
+        Assert.Equal("xlide-engine.exe exited unexpectedly (code 134: FATAL: heap limit reached)", failure.Detail);
+    }
+
+    [Fact]
+    public void ExitedUnexpectedlyHandlesMissingExitCodeAndEmptyStderr()
+    {
+        var failure = EngineStartFailure.ExitedUnexpectedly(null, "   \r\n ");
+
+        Assert.Equal(EngineStartFailureKind.ExitedUnexpectedly, failure.Kind);
+        Assert.Null(failure.ExitCode);
+        Assert.Null(failure.StderrSnippet);
+        Assert.Equal("xlide-engine.exe exited unexpectedly (code unknown)", failure.Detail);
+    }
+
+    [Fact]
     public void PipeTimeoutFormatsSecondsAndOptionalStderr()
     {
         var bare = EngineStartFailure.PipeTimeout(TimeSpan.FromSeconds(45));
