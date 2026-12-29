@@ -26,6 +26,7 @@ import {
     withMemberContinuationText,
     type VbaSmartBlockOpener,
 } from '../../../xlide_vscode/src/vbaSmartEnter';
+import { applyImplicitMemberCanonicalCase } from './implicitMemberCompletion';
 import { assembleContext } from './moduleContext';
 import type {
     CanonicalCaseParams,
@@ -210,13 +211,21 @@ export function canonicalCaseFor(
         );
     }
 
+    const withControls = applyImplicitMemberCanonicalCase(
+        params.source,
+        { start: params.start, end: params.end },
+        Boolean(params.single),
+        ctx,
+        edits,
+    );
+
     // Leaving a bare `Sub Test` line also completes its parentheses, the way the editor's own
     // rewrite would. Only meaningful when the span is the whole line, which is how it is asked.
     if (params.completeHeader) {
         const line = params.source.slice(params.start, params.end);
         const headerEdit = procedureHeaderParensEdit(line);
         if (headerEdit) {
-            edits.push({
+            withControls.push({
                 start: params.start + headerEdit.startCol,
                 end: params.start + headerEdit.endCol,
                 text: headerEdit.newText,
@@ -224,7 +233,7 @@ export function canonicalCaseFor(
         }
     }
 
-    return edits;
+    return withControls;
 }
 
 /**

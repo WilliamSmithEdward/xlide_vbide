@@ -165,6 +165,11 @@ check('a bare control name binds too: Qty. offers the same', () =>
     assert.ok(bare.includes('Width'), bare.slice(0, 20).join(', ')),
 );
 
+const barePrefix = await offered('Read', FORM, 'Qt');
+check('typing a bare Access control prefix offers the control (#578)', () =>
+    assert.ok(barePrefix.includes('Qty'), barePrefix.slice(0, 20).join(', ')),
+);
+
 const hover = await call('textDocument/hover', {
     projectId: 'Read',
     moduleName: FORM,
@@ -295,6 +300,21 @@ const spacedItems = (
 const firstNameItem = spacedItems.find((item) => item.label === 'First Name');
 check('member completion wraps non-identifier control names in brackets for insertText', () =>
     assert.equal(firstNameItem?.insertText, '[First Name]', JSON.stringify(firstNameItem)),
+);
+
+const bareSpacedCode = 'Option Explicit\r\nPublic Sub Probe()\r\n    Fir\r\nEnd Sub\r\n';
+const bareSpacedItems = (
+    await call('textDocument/completion', {
+        projectId: 'AccessSpaced',
+        moduleName: 'Form_Spaced',
+        source: bareSpacedCode,
+        offset: bareSpacedCode.indexOf('Fir') + 3,
+        moduleType: 'document',
+    })
+).items;
+const bareFirstNameItem = bareSpacedItems.find((item) => item.label === 'First Name');
+check('bare control completion wraps non-identifier control names in brackets for insertText', () =>
+    assert.equal(bareFirstNameItem?.insertText, '[First Name]', JSON.stringify(bareFirstNameItem)),
 );
 
 // ---- a bound form: the record source's fields are members too ---------------------------------

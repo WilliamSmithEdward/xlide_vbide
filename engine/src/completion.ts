@@ -17,7 +17,6 @@ import {
     type ArgumentValueCompletion,
     type CompletionCursorContext,
     type HostConstant,
-    type IdentifierCompletion,
     type KeywordCompletion,
     type MemberCompletion,
     type TypeCompletion,
@@ -26,6 +25,10 @@ import {
 import { engineUiT } from './engineI18n';
 import { resolveAssignmentValueCompletion } from '../../../xlide_vscode/src/analyzer/completion/assignmentValueCompletion';
 import { completionLineCursorContext } from '../../../xlide_vscode/src/analyzer/completion/cursorContext';
+import {
+    mergeImplicitMemberCompletions,
+    type CompletionIdentifier,
+} from './implicitMemberCompletion';
 import { assembleContext } from './moduleContext';
 import type { CompletionItemPayload, CompletionParams, ModulePayload } from './protocol';
 
@@ -121,30 +124,37 @@ export function completionsFor(
             projectProcedures: ctx.projectProcedures,
         });
 
-    const resolveIdentifiers = (): IdentifierCompletion[] =>
-        resolveIdentifierCompletions(params.source, params.offset, {
-            codeNames: ctx.codeNameList,
-            codeNameTypes: ctx.codeNames,
-            moduleName: ctx.current.name,
-            moduleKind: ctx.moduleKind,
-            projectMemberSurfaces: ctx.projectClassMembers,
-            projectProcedures: ctx.projectProcedures,
-            projectSymbols: ctx.projectSymbols,
-            model: ctx.hostModel,
-        });
+    const resolveIdentifiers = (): CompletionIdentifier[] =>
+        mergeImplicitMemberCompletions(
+            params.source,
+            params.offset,
+            cursor,
+            ctx,
+            resolveIdentifierCompletions(params.source, params.offset, {
+                codeNames: ctx.codeNameList,
+                codeNameTypes: ctx.codeNames,
+                moduleName: ctx.current.name,
+                moduleKind: ctx.moduleKind,
+                projectMemberSurfaces: ctx.projectClassMembers,
+                projectProcedures: ctx.projectProcedures,
+                projectSymbols: ctx.projectSymbols,
+                model: ctx.hostModel,
+            }),
+        );
 
     const buildValueItemsWithShadowing = (
         accepted: ArgumentValueCompletion,
-        identifiers: readonly IdentifierCompletion[],
+        identifiers: readonly CompletionIdentifier[],
     ): {
         valueItems: CompletionItemPayload[];
-        isSameEnumBinding: (id: IdentifierCompletion) => boolean;
+        isSameEnumBinding: (id: CompletionIdentifier) => boolean;
     } => {
         const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
-        const isSameEnumBinding = (id: IdentifierCompletion): boolean =>
+        const isSameEnumBinding = (id: CompletionIdentifier): boolean =>
             (accepted.origin !== 'host' &&
                 accepted.origin !== 'runtime' &&
                 id.detail === `${accepted.enumName} member` &&
+                'enumOwner' in id &&
                 id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase()) ||
             (id.kind === 'constant' &&
                 /^(VBA|.+\/Office) constant As /.test(id.detail) &&
@@ -301,8 +311,8 @@ function spaceOpensValueSlot(cursor: CompletionCursorContext): boolean {
 
 function valueCompletionItems(
     accepted: ArgumentValueCompletion,
-    identifiersByName?: ReadonlyMap<string, IdentifierCompletion>,
-    isSameEnumBinding?: (id: IdentifierCompletion) => boolean,
+    identifiersByName?: ReadonlyMap<string, CompletionIdentifier>,
+    isSameEnumBinding?: (id: CompletionIdentifier) => boolean,
 ): CompletionItemPayload[] {
     const items: CompletionItemPayload[] = [];
     if (accepted.enumName === 'ColorConstants') {
@@ -379,12 +389,15 @@ function memberItem(member: MemberCompletion): CompletionItemPayload {
     };
 }
 
-function identifierItem(identifier: IdentifierCompletion): CompletionItemPayload {
+function identifierItem(identifier: CompletionIdentifier): CompletionItemPayload {
     return {
         label: identifier.name,
         kind: identifier.kind,
         detail: identifier.detail,
         documentation: identifier.documentation,
+        ...('insertText' in identifier && identifier.insertText
+            ? { insertText: identifier.insertText }
+            : {}),
     };
 }
 

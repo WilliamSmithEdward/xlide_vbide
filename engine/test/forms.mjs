@@ -174,6 +174,299 @@ check('the dispatch internals stay hidden, the way the VBE hides them', () => {
 });
 
 /*
+ * BARE CONTROL COMPLETIONS AND CANONICAL CASING (#578): typing a control's name directly in a
+ * form's code-behind (without `Me.`) must offer the control alongside any matching event handler
+ * procedures, respect VBA shadowing (locals/params > controls > host globals), honor grammar
+ * boundaries (never after `.`, `!`, `As`, `New`, declaration introducers, labels, or in strings
+ * and comments), and canonically case bare control references on typing.
+ */
+const BARE_FORM_CODE = [
+    'Option Explicit',
+    '',
+    'Private Sub spProductNumber_Change()',
+    '    Dim NameBox As String',
+    '    NameBox = "local"',
+    'End Sub',
+    '',
+    'Private Sub Helper(ByVal Taxable As Boolean)',
+    '    Debug.Print Taxable',
+    'End Sub',
+    '',
+].join('\r\n');
+
+const BARE_CONTROLS = [
+    { name: 'spProductNumber', type: 'MSForms.SpinButton' },
+    { name: 'RegionPick', type: 'MSForms.ComboBox' },
+    { name: 'NameBox', type: 'MSForms.TextBox' },
+    { name: 'Taxable', type: 'MSForms.CheckBox' },
+    { name: 'ボタン1', type: 'MSForms.CommandButton' },
+];
+
+await call('project/open', {
+    projectId: 'BareControls',
+    generation: 1,
+    modules: [
+        {
+            moduleName: 'ProductForm',
+            source: BARE_FORM_CODE,
+            type: 'userform',
+            implicitMembers: BARE_CONTROLS,
+        },
+        {
+            moduleName: 'PlainMod',
+            source: BARE_FORM_CODE,
+            type: 'standard',
+        },
+    ],
+});
+
+const bareCompleteInSub = async (line, triggerCharacter) => {
+    const marker = '    NameBox = "local"';
+    const source = BARE_FORM_CODE.replace(marker, `${marker}\r\n    ${line}`);
+    const offset = source.indexOf(`\r\n    ${line}`) + `\r\n    ${line}`.length;
+    return (
+        await call('textDocument/completion', {
+            projectId: 'BareControls',
+            moduleName: 'ProductForm',
+            source,
+            offset,
+            moduleType: 'userform',
+            ...(triggerCharacter ? { triggerCharacter } : {}),
+        })
+    ).items;
+};
+
+const sppItems = await bareCompleteInSub('spp');
+check('typing a bare control prefix offers the control beside its event handler (#578)', () => {
+    const ctrl = sppItems.find((item) => item.label === 'spProductNumber');
+    const handler = sppItems.find((item) => item.label === 'spProductNumber_Change');
+    assert.ok(ctrl, `expected spProductNumber in ${JSON.stringify(sppItems.map((i) => i.label))}`);
+    assert.ok(handler, 'expected spProductNumber_Change alongside the control');
+    assert.equal(ctrl.kind, 'property');
+    assert.equal(ctrl.detail, 'Control on the form As SpinButton');
+    assert.ok(
+        ctrl.documentation?.includes('spProductNumber As MSForms.SpinButton'),
+        ctrl.documentation,
+    );
+    assert.ok(ctrl.documentation?.includes('Control on the ProductForm form'), ctrl.documentation);
+});
+
+const moduleLevelSrc = `Option Explicit\r\nspp\r\n${BARE_FORM_CODE.slice('Option Explicit\r\n'.length)}`;
+const moduleLevelItems = (
+    await call('textDocument/completion', {
+        projectId: 'BareControls',
+        moduleName: 'ProductForm',
+        source: moduleLevelSrc,
+        offset: 'Option Explicit\r\nspp'.length,
+        moduleType: 'userform',
+    })
+).items;
+check('module-level bare prefix also offers the control beside its event handler (#578)', () => {
+    const labels = moduleLevelItems.map((item) => item.label);
+    assert.ok(labels.includes('spProductNumber'), JSON.stringify(labels));
+    assert.ok(labels.includes('spProductNumber_Change'), JSON.stringify(labels));
+});
+
+const regItems = await bareCompleteInSub('Reg');
+check('a control with no event handler still appears in bare completions', () => {
+    const ctrl = regItems.find((item) => item.label === 'RegionPick');
+    assert.ok(ctrl, JSON.stringify(regItems.map((i) => i.label)));
+    assert.equal(ctrl.detail, 'Control on the form As ComboBox');
+});
+
+const emptyPrefixItems = await bareCompleteInSub('');
+check('Ctrl+Space with an empty prefix lists all unshadowed controls', () => {
+    const labels = emptyPrefixItems.map((item) => item.label);
+    for (const wanted of ['spProductNumber', 'RegionPick', 'Taxable', 'ボタン1']) {
+        assert.ok(labels.includes(wanted), `expected ${wanted} in empty-prefix completions`);
+    }
+});
+
+const unicodeItems = await bareCompleteInSub('ボタ');
+check('non-ASCII control names match bare identifier prefixes', () => {
+    assert.ok(
+        unicodeItems.some((item) => item.label === 'ボタン1'),
+        JSON.stringify(unicodeItems.map((i) => i.label)),
+    );
+});
+
+const shadowedLocalItems = await bareCompleteInSub('Name');
+check('a local variable shadows a control of the same name without duplicating it', () => {
+    const matches = shadowedLocalItems.filter((item) => item.label === 'NameBox');
+    assert.equal(matches.length, 1, JSON.stringify(matches));
+    assert.equal(matches[0].kind, 'variable');
+    assert.equal(matches[0].detail, 'local variable As String');
+});
+
+const paramShadowSource = BARE_FORM_CODE.replace(
+    '    Debug.Print Taxable',
+    '    Debug.Print Taxable\r\n    Tax',
+);
+const shadowedParamItems = (
+    await call('textDocument/completion', {
+        projectId: 'BareControls',
+        moduleName: 'ProductForm',
+        source: paramShadowSource,
+        offset: paramShadowSource.indexOf('\r\n    Tax') + '\r\n    Tax'.length,
+        moduleType: 'userform',
+    })
+).items;
+check('a parameter shadows a control of the same name without duplicating it', () => {
+    const matches = shadowedParamItems.filter((item) => item.label === 'Taxable');
+    assert.equal(matches.length, 1, JSON.stringify(matches));
+    assert.equal(matches[0].kind, 'parameter');
+});
+
+for (const [label, snippet] of [
+    ['after dot on unknown receiver', 'UnknownObj.Reg'],
+    ['after bang dictionary operator', 'rs!Reg'],
+    ['after As in type clause', 'Dim x As Reg'],
+    ['after New in object creation', 'Dim x As New Reg'],
+    ['after Dim declaration introducer', 'Dim Reg'],
+    ['after second declarator comma', 'Dim a As Long, Reg'],
+    ['after Const declaration introducer', 'Const Reg'],
+    ['after GoTo label keyword', 'GoTo Reg'],
+    ['after On Error GoTo label keyword', 'On Error GoTo Reg'],
+    ['after Resume label keyword', 'Resume Reg'],
+    ['after Implements keyword', 'Implements Reg'],
+    ['after TypeOf ... Is operand', 'If TypeOf x Is Reg'],
+    ['inside a string literal', 'Dim s As String: s = "Reg'],
+    ['inside a comment', "' Reg"],
+]) {
+    const blocked = await bareCompleteInSub(snippet);
+    check(`bare controls stay out of non-expression slots: ${label}`, () => {
+        assert.ok(
+            !blocked.some((item) => item.label === 'RegionPick'),
+            `RegionPick should not appear for ${JSON.stringify(snippet)}`,
+        );
+    });
+}
+
+const paramDeclSrc = BARE_FORM_CODE.replace(
+    'Private Sub Helper(ByVal Taxable As Boolean)',
+    'Private Sub Helper(ByVal Reg',
+);
+const paramDeclItems = (
+    await call('textDocument/completion', {
+        projectId: 'BareControls',
+        moduleName: 'ProductForm',
+        source: paramDeclSrc,
+        offset: paramDeclSrc.indexOf('ByVal Reg') + 'ByVal Reg'.length,
+        moduleType: 'userform',
+    })
+).items;
+check('bare controls stay out of procedure parameter declarations', () => {
+    assert.ok(!paramDeclItems.some((item) => item.label === 'RegionPick'));
+});
+
+for (const [label, snippet] of [
+    ['after Call', 'Call Reg'],
+    ['after With', 'With Reg'],
+    ['after Set assignment =', 'Set x = Reg'],
+    ['inside array bound expression', 'Dim arr(Reg'],
+    ['inside Boolean assignment prefix', 'Taxable.Value = Tax'],
+]) {
+    const allowed = await bareCompleteInSub(snippet);
+    check(`bare controls appear in expression slots: ${label}`, () => {
+        const expected = snippet.endsWith('Tax') ? 'Taxable' : 'RegionPick';
+        assert.ok(
+            allowed.some((item) => item.label === expected),
+            `expected ${expected} for ${JSON.stringify(snippet)}`,
+        );
+    });
+}
+
+const plainBareSrc = BARE_FORM_CODE.replace(
+    '    NameBox = "local"',
+    '    NameBox = "local"\r\n    Reg',
+);
+const plainBareItems = (
+    await call('textDocument/completion', {
+        projectId: 'BareControls',
+        moduleName: 'PlainMod',
+        source: plainBareSrc,
+        offset: plainBareSrc.indexOf('\r\n    Reg') + '\r\n    Reg'.length,
+        moduleType: 'standard',
+    })
+).items;
+check('a standard module without implicitMembers offers no form controls', () => {
+    assert.ok(!plainBareItems.some((item) => item.label === 'RegionPick'));
+});
+
+const autoEqualNonEnum = await bareCompleteInSub('x =', '=');
+check('auto-trigger = in a non-enum slot stays quiet even when controls exist', () => {
+    assert.deepEqual(autoEqualNonEnum, []);
+});
+
+// Bare control canonical casing (single token and full line), honoring local shadowing.
+const CASE_LINE = '    spproductnumber.BackColor = 0';
+const caseSrc = BARE_FORM_CODE.replace(
+    '    NameBox = "local"',
+    `    NameBox = "local"\r\n${CASE_LINE}`,
+);
+const caseLineStart = caseSrc.indexOf(CASE_LINE);
+const caseWordStart = caseSrc.indexOf('spproductnumber');
+const caseWordEnd = caseWordStart + 'spproductnumber'.length;
+
+const singleCase = await call('textDocument/canonicalCase', {
+    projectId: 'BareControls',
+    moduleName: 'ProductForm',
+    source: caseSrc,
+    start: caseWordStart,
+    end: caseWordEnd,
+    single: true,
+    moduleType: 'userform',
+});
+check('canonicalCase (single) recases a bare control name to its designer spelling', () => {
+    assert.deepEqual(singleCase.edits, [
+        { start: caseWordStart, end: caseWordEnd, text: 'spProductNumber' },
+    ]);
+});
+
+const lineCase = await call('textDocument/canonicalCase', {
+    projectId: 'BareControls',
+    moduleName: 'ProductForm',
+    source: caseSrc,
+    start: caseLineStart,
+    end: caseLineStart + CASE_LINE.length,
+    single: false,
+    moduleType: 'userform',
+});
+check('canonicalCase (line) recases a bare control name to its designer spelling', () => {
+    assert.ok(
+        lineCase.edits.some(
+            (edit) =>
+                edit.start === caseWordStart &&
+                edit.end === caseWordEnd &&
+                edit.text === 'spProductNumber',
+        ),
+        JSON.stringify(lineCase.edits),
+    );
+});
+
+const SHADOW_CASE_SRC = [
+    'Option Explicit',
+    'Private Sub Probe()',
+    '    Dim regionpick As String',
+    '    regionpick = "local"',
+    'End Sub',
+    '',
+].join('\r\n');
+const shadowUseStart = SHADOW_CASE_SRC.lastIndexOf('regionpick');
+const shadowCase = await call('textDocument/canonicalCase', {
+    projectId: 'BareControls',
+    moduleName: 'ProductForm',
+    source: SHADOW_CASE_SRC,
+    start: shadowUseStart,
+    end: shadowUseStart + 'regionpick'.length,
+    single: true,
+    moduleType: 'userform',
+});
+check('canonicalCase lets a local variable keep its own casing over a shadowed control', () => {
+    assert.deepEqual(shadowCase.edits, []);
+});
+
+/*
  * AN EMPTY CONTROL LIST IS AN ANSWER. Upstream proves a member ABSENT on a form only when the
  * host vouched for the control list - an EMPTY array included (xlide_vscode#26) - and the shim
  * folded "walked the designer, found nothing" into null until 2026-08-19, which silenced every
@@ -330,6 +623,60 @@ check(
         assert.equal(clear[0].type, 'function');
     },
 );
+
+const shadowBareSrc = 'Public Sub T()\r\n    ActiveS\r\nEnd Sub\r\n';
+const shadowBareItems = (
+    await call('textDocument/completion', {
+        projectId: 'ShadowTint',
+        moduleName: 'F',
+        source: shadowBareSrc,
+        offset: shadowBareSrc.indexOf('ActiveS') + 'ActiveS'.length,
+        moduleType: 'userform',
+    })
+).items;
+check(
+    'a control named like a host global wins bare completion without duplicating the global',
+    () => {
+        const matches = shadowBareItems.filter((item) => item.label === 'ActiveSheet');
+        assert.equal(matches.length, 1, JSON.stringify(matches));
+        assert.equal(matches[0].kind, 'property');
+        assert.equal(matches[0].detail, 'Control on the form As ListBox');
+    },
+);
+
+await call('project/open', {
+    projectId: 'ShadowCase',
+    generation: 1,
+    modules: [
+        {
+            moduleName: 'F',
+            source: 'Option Explicit\r\nPublic Sub T()\r\n    activesheet.Clear\r\nEnd Sub\r\n',
+            type: 'userform',
+            implicitMembers: [{ name: 'activeSheet', type: 'MSForms.ListBox' }],
+        },
+    ],
+});
+const shadowGlobalCaseSrc =
+    'Option Explicit\r\nPublic Sub T()\r\n    activesheet.Clear\r\nEnd Sub\r\n';
+const shadowGlobalStart = shadowGlobalCaseSrc.indexOf('activesheet');
+const shadowGlobalCase = await call('textDocument/canonicalCase', {
+    projectId: 'ShadowCase',
+    moduleName: 'F',
+    source: shadowGlobalCaseSrc,
+    start: shadowGlobalStart,
+    end: shadowGlobalStart + 'activesheet'.length,
+    single: true,
+    moduleType: 'userform',
+});
+check('canonicalCase uses a shadowing control casing instead of the host global spelling', () => {
+    assert.deepEqual(shadowGlobalCase.edits, [
+        {
+            start: shadowGlobalStart,
+            end: shadowGlobalStart + 'activesheet'.length,
+            text: 'activeSheet',
+        },
+    ]);
+});
 
 const ME_DOC = 'Public Sub T()\r\n    Me.Calculate\r\n    Sheet1.Calculate\r\nEnd Sub\r\n';
 await call('project/open', {
