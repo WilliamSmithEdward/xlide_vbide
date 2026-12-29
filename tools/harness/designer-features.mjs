@@ -416,6 +416,38 @@ try {
   check("Me. offers the controls and the form surface",
     meItems.includes("RegionPick") && meItems.includes("Show"), `${meItems.length} member(s)`);
 
+  // Bare control completions without Me. (#578): typing a control prefix in code-behind must
+  // offer the control itself (including beside an event handler of the same prefix, like Views
+  // beside Views_Change), as well as nested Frame/MultiPage controls when listing at empty prefix.
+  const insideWord = (needle, prefixLen) => {
+    const lines = FORM_CODE.split(/\r?\n/);
+    const at = lines.findIndex((line) => line.includes(needle));
+    return {
+      line: at + 1,
+      column: (lines[at] ?? "").indexOf(needle) + prefixLen + 1,
+    };
+  };
+
+  const bareRegionItems = (await api.act("completions", insideWord("RegionPick.AddItem", 4))).data ?? [];
+  const bareRegion = bareRegionItems.find((item) => (item.label ?? item.insertText) === "RegionPick");
+  check("bare control prefix offers the control itself without Me. (#578)",
+    Boolean(bareRegion) && /ComboBox/i.test(bareRegion?.detail ?? ""),
+    JSON.stringify(bareRegion ?? bareRegionItems.slice(0, 5)));
+
+  const bareViewsLabels = ((await api.act("completions", insideWord("Views.SelectedItem", 3))).data ?? [])
+    .map((item) => item.label ?? item.insertText);
+  check("bare control prefix offers the control beside its event handler (#578)",
+    bareViewsLabels.includes("Views") && bareViewsLabels.includes("Views_Change"),
+    JSON.stringify(bareViewsLabels.slice(0, 8)));
+
+  const emptySubSpot = insideWord("RegionPick.AddItem", 0);
+  const bareAllLabels = ((await api.act("completions", emptySubSpot)).data ?? [])
+    .map((item) => item.label ?? item.insertText);
+  check("bare completions in a form include controls nested in Frame and MultiPage (#578)",
+    bareAllLabels.includes("OkButton") && bareAllLabels.includes("Steps")
+    && bareAllLabels.includes("PickGround") && bareAllLabels.includes("Agree"),
+    `matched ${["OkButton", "Steps", "PickGround", "Agree"].filter((n) => bareAllLabels.includes(n)).join(", ")}`);
+
   // ---- the form as text ----
 
   const markup = await api.designerMarkup(form, project);
