@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "పేరు = విలువ కాపీ చేయి",
   "ui.vbide.props.copyValue": "విలువను కాపీ చేయండి",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX డిజైనర్",
+  "ui.vbide.props.kind.chart": "చార్ట్",
   "ui.vbide.props.kind.classModule": "క్లాస్ మాడ్యూల్",
   "ui.vbide.props.kind.component": "భాగం",
   "ui.vbide.props.kind.document": "డాక్యుమెంట్",

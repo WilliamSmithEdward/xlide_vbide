@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "نام = قدر کاپی کریں",
   "ui.vbide.props.copyValue": "قدر کاپی کریں",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX ڈیزائنر",
+  "ui.vbide.props.kind.chart": "چارٹ",
   "ui.vbide.props.kind.classModule": "کلاس ماڈیول",
   "ui.vbide.props.kind.component": "جزو",
   "ui.vbide.props.kind.document": "دستاویز",

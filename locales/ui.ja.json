@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "名前 = 値をコピー",
   "ui.vbide.props.copyValue": "値をコピー",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX デザイナー",
+  "ui.vbide.props.kind.chart": "グラフ",
   "ui.vbide.props.kind.classModule": "クラス モジュール",
   "ui.vbide.props.kind.component": "コンポーネント",
   "ui.vbide.props.kind.document": "ドキュメント",

@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "Sao chép Tên = Giá trị",
   "ui.vbide.props.copyValue": "Sao chép giá trị",
   "ui.vbide.props.kind.activeXDesigner": "Trình thiết kế ActiveX",
+  "ui.vbide.props.kind.chart": "Biểu đồ",
   "ui.vbide.props.kind.classModule": "Mô-đun lớp",
   "ui.vbide.props.kind.component": "Thành phần",
   "ui.vbide.props.kind.document": "Tài liệu",

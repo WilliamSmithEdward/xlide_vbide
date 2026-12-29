@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "Salin Nama = Nilai",
   "ui.vbide.props.copyValue": "Salin Nilai",
   "ui.vbide.props.kind.activeXDesigner": "Desainer ActiveX",
+  "ui.vbide.props.kind.chart": "Bagan",
   "ui.vbide.props.kind.classModule": "Modul Kelas",
   "ui.vbide.props.kind.component": "Komponen",
   "ui.vbide.props.kind.document": "Dokumen",

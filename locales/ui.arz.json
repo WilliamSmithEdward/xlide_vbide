@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "نسخ الاسم = القيمة",
   "ui.vbide.props.copyValue": "نسخ القيمة",
   "ui.vbide.props.kind.activeXDesigner": "مصمم ActiveX",
+  "ui.vbide.props.kind.chart": "مخطط",
   "ui.vbide.props.kind.classModule": "موديول فئة",
   "ui.vbide.props.kind.component": "مكون",
   "ui.vbide.props.kind.document": "مستند",

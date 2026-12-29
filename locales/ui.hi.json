@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "नाम = मान कॉपी करें",
   "ui.vbide.props.copyValue": "मान कॉपी करें",
   "ui.vbide.props.kind.activeXDesigner": "ActiveX डिज़ाइनर",
+  "ui.vbide.props.kind.chart": "चार्ट",
   "ui.vbide.props.kind.classModule": "क्लास मॉड्यूल",
   "ui.vbide.props.kind.component": "घटक",
   "ui.vbide.props.kind.document": "दस्तावेज़",

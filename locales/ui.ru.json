@@ -2612,6 +2612,7 @@
   "ui.vbide.props.copyNameValue": "Копировать Имя = Значение",
   "ui.vbide.props.copyValue": "Копировать значение",
   "ui.vbide.props.kind.activeXDesigner": "Конструктор ActiveX",
+  "ui.vbide.props.kind.chart": "Диаграмма",
   "ui.vbide.props.kind.classModule": "Модуль класса",
   "ui.vbide.props.kind.component": "Компонент",
   "ui.vbide.props.kind.document": "Документ",

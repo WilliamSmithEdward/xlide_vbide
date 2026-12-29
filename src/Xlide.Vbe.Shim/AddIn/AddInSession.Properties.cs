@@ -48,53 +48,8 @@ internal sealed partial class AddInSession
         return FindComponent(component, null, out foundProject);
     }
 
-    /*
-     * The document-component properties that are safe to read, which are the ones the editor's own
-     * Properties window shows. That window filters to the properties the type library marks
-     * browsable; until the type library is read directly (the IntelliSense track), these lists ARE
-     * that filter. They are not an aesthetic choice: reading a property runs its getter, and some
-     * of the unlisted getters do real work. Reading a workbook's mail properties starts the mail
-     * system's profile wizard on a machine with none, which is how this was learned.
-     */
-
-    private static readonly string[] WorksheetProperties = [
-        "Name", "DisplayPageBreaks", "DisplayRightToLeft", "EnableAutoFilter", "EnableCalculation",
-        "EnableFormatConditionsCalculation", "EnableOutlining", "EnablePivotTable", "EnableSelection", "ScrollArea",
-        "StandardWidth", "Visible"
-    ];
-    private static readonly string[] WorkbookProperties = [
-        "AccuracyVersion", "AutoUpdateFrequency", "AutoUpdateSaveChanges", "ChangeHistoryDuration",
-        "ConflictResolution", "Date1904", "DisplayDrawingObjects", "DisplayInkComments", "EnableAutoRecover",
-        "EncryptionProvider", "EnvelopeVisible", "Final", "ForceFullCalculation", "HighlightChangesOnScreen",
-        "InactiveListBorderVisible", "IsAddin", "KeepChangeHistory", "ListChangesOnNewSheet", "Password",
-        "PrecisionAsDisplayed", "ReadOnlyRecommended", "RemovePersonalInformation", "Saved", "SaveLinkValues",
-        "ShowConflictHistory", "ShowPivotChartActiveFields", "ShowPivotTableFieldList", "TemplateRemoveExtData",
-        "UpdateLinks", "UpdateRemoteReferences"
-    ];
-
     /// <summary>Component types, as the editor numbers them.</summary>
     private const int DocumentComponent = 100;
-
-    /// <summary>
-    /// What a document component is, and which of its properties may be read, told from the names
-    /// its collection carries. Names are safe to enumerate; it is values that run getters. A
-    /// document kind this does not recognise shows only its names, which loses detail and starts
-    /// nothing.
-    /// </summary>
-    private static (string Kind, string[]? Allowed) ClassifyDocument(HashSet<string> names)
-    {
-        if (names.Contains("StandardWidth"))
-        {
-            return ("Worksheet", WorksheetProperties);
-        }
-
-        if (names.Contains("Date1904"))
-        {
-            return ("Workbook", WorkbookProperties);
-        }
-
-        return ("Document", ["Name"]);
-    }
 
     /// <summary>
     /// The control the Properties panel is aimed at, on the form `_propertiesTarget` names -
@@ -278,11 +233,11 @@ internal sealed partial class AddInSession
 
                     if (componentType == DocumentComponent)
                     {
-                        var (documentKind, list) = ClassifyDocument(
+                        var (documentKind, list) = DocumentPropertyClassifier.Classify(
                             new HashSet<string>(names, StringComparer.OrdinalIgnoreCase)
                         );
                         kind = documentKind;
-                        allowed = list is null ? null : new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+                        allowed = new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
                     }
 
                     else
