@@ -159,6 +159,17 @@ console.log(
   "ok   applySettings normalizes explorerFolderAutoCollapse (keepOpen/onEditorFollow/always) (#562)",
 );
 
+assert.equal(settings.DEFAULT_SETTINGS.explorerModuleAutoCollapse, "always");
+settings.applySettings({ explorerModuleAutoCollapse: "onEditorFollow" });
+assert.equal(settings.currentSettings().explorerModuleAutoCollapse, "onEditorFollow");
+settings.applySettings({ explorerModuleAutoCollapse: "KEEPOPEN" });
+assert.equal(settings.currentSettings().explorerModuleAutoCollapse, "keepOpen");
+settings.applySettings({ explorerModuleAutoCollapse: "invalid" });
+assert.equal(settings.currentSettings().explorerModuleAutoCollapse, "always");
+console.log(
+  "ok   applySettings normalizes explorerModuleAutoCollapse (always/onEditorFollow/keepOpen) (#579)",
+);
+
 assert.equal(settings.DEFAULT_SETTINGS.callStackMode, "current");
 settings.applySettings({ callStackMode: "fullChain" });
 assert.equal(settings.currentSettings().callStackMode, "fullChain");

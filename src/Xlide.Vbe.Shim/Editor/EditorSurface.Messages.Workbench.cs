@@ -698,6 +698,8 @@ internal sealed partial class EditorSurface : IDisposable
                 HiddenPaneBadges = hiddenPaneBadges,
                 ExplorerFolderAutoCollapse = root.GetOptionalString("explorerFolderAutoCollapse")
                     ?? held.ExplorerFolderAutoCollapse,
+                ExplorerModuleAutoCollapse = root.GetOptionalString("explorerModuleAutoCollapse")
+                    ?? held.ExplorerModuleAutoCollapse,
                 CallStackMode = root.GetOptionalString("callStackMode") ?? held.CallStackMode
             }).Normalized()
         );

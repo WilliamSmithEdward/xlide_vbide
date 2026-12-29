@@ -544,6 +544,16 @@ export interface ExplorerTreeRenderContext {
   }): number | null;
 }
 
+interface ExplorerDomProcIndex {
+  byKey: Map<string, HTMLElement>;
+  byModuleLine: Map<string, HTMLElement>;
+  renderedModules: Set<string>;
+  currentRow: HTMLElement | null;
+}
+
+/** Per-tree O(1) index of drawn procedure rows so caret movement never scans the full Explorer DOM (#579). */
+const procDomIndex = new WeakMap<HTMLElement, ExplorerDomProcIndex>();
+
 /**
  * Renders the complete explorer tree into `ctx.root`, preserving scroll position and keyboard focus.
  * Returns the active ExplorerView that was rendered.
@@ -558,6 +568,12 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
   const focusSelector = focused ? selectorForTreeItem(focused) : null;
 
   const rows = document.createDocumentFragment();
+  const domIndex: ExplorerDomProcIndex = {
+    byKey: new Map(),
+    byModuleLine: new Map(),
+    renderedModules: new Set(),
+    currentRow: null,
+  };
   const view = currentSettings().explorerView;
   const sort = currentSettings().explorerSort;
   const needle = ctx.filterText;
@@ -600,8 +616,8 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     const current = ctx.currentProcedure;
     const marked =
       current !== null &&
-      current.module === component.name &&
-      (current.project === null || current.project === project)
+      current.module.toLowerCase() === compLower &&
+      (current.project === null || current.project.toLowerCase() === projLower)
         ? ctx.markedRow(current)
         : null;
 
@@ -611,7 +627,19 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     )) {
       const isCurrent =
         marked !== null && procedure.line === marked && procedure.name === current!.name;
-      rows.appendChild(createProcedureRow(component.name, procedure, project, depth, isCurrent));
+      const procRow = createProcedureRow(component.name, procedure, project, depth, isCurrent);
+      const exactKey = `${projLower}\0${compLower}\0${procedure.line}`;
+      const modLineKey = `${compLower}\0${procedure.line}`;
+      domIndex.byKey.set(exactKey, procRow);
+      if (!domIndex.byModuleLine.has(modLineKey)) {
+        domIndex.byModuleLine.set(modLineKey, procRow);
+      }
+      domIndex.renderedModules.add(`${projLower}\0${compLower}`);
+      domIndex.renderedModules.add(`\0${compLower}`);
+      if (isCurrent) {
+        domIndex.currentRow = procRow;
+      }
+      rows.appendChild(procRow);
     }
   };
 
@@ -709,6 +737,7 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
   }
 
   root.replaceChildren(rows);
+  procDomIndex.set(root, domIndex);
   if (scrollTop !== 0) {
     root.scrollTop = scrollTop;
   }
@@ -724,23 +753,60 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
  */
 export function moveProcedureMarkInDom(
   root: HTMLElement,
-  expandedModule: string | null,
+  isModuleUnfolded: (module: string, project: string | null) => boolean,
   next: { module: string; project: string | null; name: string; line: number } | null,
   line: number | null,
 ): boolean {
+  const index = procDomIndex.get(root);
+  if (index) {
+    let target: HTMLElement | null = null;
+    if (next !== null && line !== null) {
+      const modLower = next.module.toLowerCase();
+      const projLower = next.project?.toLowerCase() ?? null;
+      target =
+        projLower !== null
+          ? (index.byKey.get(`${projLower}\0${modLower}\0${line}`) ?? null)
+          : (index.byModuleLine.get(`${modLower}\0${line}`) ?? null);
+
+      if (target === null && isModuleUnfolded(next.module, next.project)) {
+        const renderedKey = projLower !== null ? `${projLower}\0${modLower}` : `\0${modLower}`;
+        if (index.renderedModules.has(renderedKey)) {
+          return false;
+        }
+      }
+    }
+
+    if (index.currentRow && index.currentRow !== target) {
+      index.currentRow.classList.remove("current");
+      index.currentRow.removeAttribute("aria-current");
+    }
+    index.currentRow = target;
+
+    if (target !== null) {
+      target.classList.add("current");
+      target.setAttribute("aria-current", "location");
+      if (currentSettings().treeFollowsEditor && !root.matches(":hover")) {
+        scrollRowWithLookahead(root, target, null, 2);
+      }
+    }
+    return true;
+  }
+
   let target: HTMLElement | null = null;
   if (next !== null && line !== null) {
+    const nextModLower = next.module.toLowerCase();
+    const nextProjLower = next.project?.toLowerCase() ?? null;
     for (const row of root.querySelectorAll<HTMLElement>(`.tree-proc[data-proc-line="${line}"]`)) {
       if (
-        row.dataset.procModule === next.module &&
-        (next.project === null || row.dataset.procProject === next.project)
+        row.dataset.procModule?.toLowerCase() === nextModLower &&
+        (nextProjLower === null || row.dataset.procProject?.toLowerCase() === nextProjLower)
       ) {
         target = row;
         break;
       }
     }
 
-    if (target === null && expandedModule === next.module) {
+    if (target === null && isModuleUnfolded(next.module, next.project)) {
       const selector =
         next.project !== null
           ? `.tree-proc[data-proc-module="${CSS.escape(next.module)}"][data-proc-project="${CSS.escape(next.project)}"]`

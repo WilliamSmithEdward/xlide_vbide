@@ -217,8 +217,8 @@
     }
 
     & .settings-row select {
-      flex: 0 0 196px;
-      width: 196px;
+      flex: 0 0 236px;
+      width: 236px;
       max-width: 48%;
     }
   }
