@@ -28,12 +28,25 @@ export interface WelcomeStepContext {
 
 export interface StartupWelcomeStep {
   readonly id: string;
+  /**
+   * Whether this step counts toward the onboarding step indicator (e.g. "1 / 2").
+   * Defaults to true for initial onboarding steps; set to false for dynamically appended
+   * trailing popups (such as delayed automatic update notifications) so the onboarding
+   * counter stays stable while the user reads step 1.
+   */
+  readonly counted?: boolean;
   readonly open: (ctx: WelcomeStepContext) => void;
 }
 
 export interface StartupWelcomeQueueOptions {
   /** Optional predicate returning true when another modal is standing and should not be clobbered. */
   hasBlockingModal?: () => boolean;
+  /**
+   * Optional subscription notifying when all standing modals have closed. When provided and
+   * `hasBlockingModal()` returns true, the queue waits cleanly for modals to drain instead of
+   * dropping remaining welcome steps.
+   */
+  waitForModalsClosed?: (callback: () => void) => () => void;
   /** Optional promise awaited before opening the first queued step (for example initial locale load). */
   waitBeforeFirst?: Promise<unknown> | null;
   /** Invoked once the entire queue finishes (or stops) without cancellation. */
@@ -45,29 +58,89 @@ export interface StartupWelcomeQueue {
   cancel(): void;
   active(): boolean;
   pendingCount(): number;
+  /**
+   * Appends a step onto the tail of a running queue (deduplicated by `step.id` against the
+   * currently open step and all pending steps). Returns true when accepted or already present,
+   * and false if the queue is not running or has been cancelled.
+   */
+  enqueue(step: StartupWelcomeStep): boolean;
 }
 
 let activeStartupQueue: StartupWelcomeQueue | null = null;
+const cancelListeners = new Set<() => void>();
 
-/** Cancels any currently running startup welcome queue (used by harness closeDialogs). */
+/** Returns true while a startup welcome queue is actively coordinating popups. */
+export function isStartupWelcomeQueueActive(): boolean {
+  return activeStartupQueue?.active() === true;
+}
+
+/**
+ * Appends a step onto the active startup welcome queue, if one is running.
+ * Returns true if the step was accepted or already queued/running; false otherwise.
+ */
+export function enqueueActiveWelcomeStep(step: StartupWelcomeStep): boolean {
+  return activeStartupQueue?.enqueue(step) === true;
+}
+
+/**
+ * Registers a callback invoked whenever `cancelActiveWelcomeQueue()` runs (for example when
+ * `closeDialogs` aborts startup automation), even if the startup queue itself is already idle.
+ */
+export function registerWelcomeQueueCancelListener(callback: () => void): () => void {
+  cancelListeners.add(callback);
+  return () => {
+    cancelListeners.delete(callback);
+  };
+}
+
+/** Cancels any currently running startup welcome queue and notifies registered cancel listeners. */
 export function cancelActiveWelcomeQueue(): void {
   activeStartupQueue?.cancel();
   activeStartupQueue = null;
+  for (const listener of [...cancelListeners]) {
+    listener();
+  }
 }
 
 export function createStartupWelcomeQueue(
   steps: readonly StartupWelcomeStep[],
   options: StartupWelcomeQueueOptions = {},
 ): StartupWelcomeQueue {
-  const queue = [...steps];
-  const total = queue.length;
+  const queue: StartupWelcomeStep[] = [...steps];
   let started = false;
   let cancelled = false;
   let running = false;
   let nextIndex = 0;
+  let currentStepId: string | null = null;
+  let waitForModalsDispose: (() => void) | null = null;
+
+  const disposeModalWait = (): void => {
+    waitForModalsDispose?.();
+    waitForModalsDispose = null;
+  };
+
+  const stepIndicatorFor = (index: number): WelcomeStepIndicator | undefined => {
+    const target = queue[index];
+    if (!target || target.counted === false) {
+      return undefined;
+    }
+    let countedTotal = 0;
+    let current = 0;
+    for (let i = 0; i < queue.length; i += 1) {
+      if (queue[i]!.counted !== false) {
+        countedTotal += 1;
+        if (i <= index) {
+          current = countedTotal;
+        }
+      }
+    }
+    return countedTotal > 1 ? { current, total: countedTotal } : undefined;
+  };
 
   const finish = (): void => {
+    disposeModalWait();
     running = false;
+    currentStepId = null;
     if (activeStartupQueue === handle) {
       activeStartupQueue = null;
     }
@@ -78,21 +151,40 @@ export function createStartupWelcomeQueue(
 
   const openStepAt = (index: number): void => {
     if (cancelled) {
+      disposeModalWait();
       running = false;
+      currentStepId = null;
       return;
     }
-    if (index >= total) {
+    if (index >= queue.length) {
       finish();
       return;
     }
     if (options.hasBlockingModal?.()) {
-      // Respect a modal the user explicitly opened during an async transition rather than stacking.
+      if (options.waitForModalsClosed) {
+        if (!waitForModalsDispose) {
+          waitForModalsDispose = options.waitForModalsClosed(() => {
+            if (cancelled) {
+              disposeModalWait();
+              return;
+            }
+            if (options.hasBlockingModal?.()) {
+              return;
+            }
+            disposeModalWait();
+            openStepAt(index);
+          });
+        }
+        return;
+      }
+      // Without a modal-idle subscription, respect the standing modal rather than stacking.
       finish();
       return;
     }
 
     const stepDef = queue[index]!;
     nextIndex = index + 1;
+    currentStepId = stepDef.id;
     let settled = false;
 
     const done = (doneOpts?: WelcomeStepDoneOptions): void => {
@@ -100,17 +192,20 @@ export function createStartupWelcomeQueue(
         return;
       }
       settled = true;
+      currentStepId = null;
       if (cancelled) {
+        disposeModalWait();
         running = false;
         return;
       }
-      if (doneOpts?.stopQueue || nextIndex >= total) {
+      if (doneOpts?.stopQueue || nextIndex >= queue.length) {
         finish();
         return;
       }
       const barrier = doneOpts?.waitBeforeNext ?? null;
       const advance = (): void => {
         if (cancelled) {
+          disposeModalWait();
           running = false;
           return;
         }
@@ -127,7 +222,7 @@ export function createStartupWelcomeQueue(
     };
 
     stepDef.open({
-      step: total > 1 ? { current: index + 1, total } : undefined,
+      step: stepIndicatorFor(index),
       done,
     });
   };
@@ -138,9 +233,12 @@ export function createStartupWelcomeQueue(
         return;
       }
       started = true;
-      if (total === 0) {
+      if (queue.length === 0) {
         options.onComplete?.();
         return;
+      }
+      if (activeStartupQueue && activeStartupQueue !== handle) {
+        activeStartupQueue.cancel();
       }
       running = true;
       activeStartupQueue = handle;
@@ -155,7 +253,9 @@ export function createStartupWelcomeQueue(
     cancel(): void {
       cancelled = true;
       running = false;
-      nextIndex = total;
+      currentStepId = null;
+      nextIndex = queue.length;
+      disposeModalWait();
       if (activeStartupQueue === handle) {
         activeStartupQueue = null;
       }
@@ -164,7 +264,17 @@ export function createStartupWelcomeQueue(
       return running && !cancelled;
     },
     pendingCount(): number {
-      return cancelled ? 0 : Math.max(0, total - nextIndex);
+      return cancelled ? 0 : Math.max(0, queue.length - nextIndex);
+    },
+    enqueue(step: StartupWelcomeStep): boolean {
+      if (!running || cancelled) {
+        return false;
+      }
+      if (currentStepId === step.id || queue.slice(nextIndex).some((s) => s.id === step.id)) {
+        return true;
+      }
+      queue.push({ ...step, counted: step.counted ?? false });
+      return true;
     },
   };
 
