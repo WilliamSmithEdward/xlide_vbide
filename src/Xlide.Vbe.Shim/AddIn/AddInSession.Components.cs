@@ -118,8 +118,35 @@ internal sealed partial class AddInSession
         {
             case "save":
                 {
-                    // Whatever is mid-debounce belongs to the save.
-                    _editorSurface?.FlushEdits();
+                    if ((_inBreak || EffectiveProjectMode() == BreakMode) && _editorSurface?.HasPendingEdits == true)
+                    {
+                        if (
+                            !TryCommitDeferredBreakEdits(
+                                out var blockingModule,
+                                out var blockingProject,
+                                out var blockingReason
+                            )
+                        )
+                        {
+                            _editorSurface.ConfirmBreakEdit(
+                                blockingModule ?? component,
+                                blockingProject ?? display,
+                                blockingReason,
+                                followUp: "closeSave",
+                                closeModule: component,
+                                closeProject: display
+                            );
+                            return CloseOutcome.Stayed(
+                                $"{blockingModule ?? component} has changes that require resetting VBA before saving"
+                            );
+                        }
+                    }
+
+                    else
+                    {
+                        // Whatever is mid-debounce belongs to the save.
+                        _editorSurface?.FlushEdits();
+                    }
 
                     if (display is null || !SaveWorkbookOf(display))
                     {
@@ -148,6 +175,7 @@ internal sealed partial class AddInSession
                         // The debounced write of the abandoned text must not chase the revert -
                         // this document's write only; a sibling tab's typing keeps its debounce.
                         _editorSurface?.DiscardEdits(component, display);
+                        RefreshBreakDebugStatus();
 
                         // Discarding means putting the SAVED text back, so a refusal here leaves the
                         // module holding the edits the developer just asked to throw away. Said out
@@ -181,6 +209,9 @@ internal sealed partial class AddInSession
 
                     else
                     {
+                        _editorSurface?.DiscardEdits(component, display);
+                        RefreshBreakDebugStatus();
+
                         // No snapshot to go back to. Closing with the text kept is the only honest
                         // remainder - inventing a revert target would destroy real work.
                         Log.Info($"close: {component} has no saved text to revert to; closing as it is");
@@ -468,6 +499,15 @@ internal sealed partial class AddInSession
             }
 
             var actualProjectId = ProjectReader.Identity(project).Id;
+
+            if (ProjectModeOf(actualProjectId) != DesignMode)
+            {
+                _editorSurface?.Notify(
+                    "The component could not be inserted: the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"
+                );
+                return;
+            }
+
             using var components = project.GetObject("VBComponents");
             using var added = components?.CallObject("Add", kind);
             var name = added?.GetString("Name");
@@ -563,6 +603,19 @@ internal sealed partial class AddInSession
                 return;
             }
 
+            if (ProjectModeOf(foundIn ?? projectId) != DesignMode)
+            {
+                _editorSurface?.Notify(
+                    $"{actualName} could not be removed: the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"
+                );
+                return;
+            }
+
+            var exportDisplay = DisplayFromProjectId(foundIn ?? projectId) ?? projectName;
+            var pendingBody = _editorSurface?.TryGetPendingDocText(actualName, exportDisplay, out var pendExportRem)
+                == true
+                ? pendExportRem
+                : null;
             var startAt = ResolveDefaultExportFolder(foundIn, projectId);
             var (ext, label) = ExportFilterForKind(kind);
 
@@ -590,7 +643,7 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            Sync.ModuleSyncService.ExportComponentToFile(doomed, actualName, kind, chosen);
+            Sync.ModuleSyncService.ExportComponentToFile(doomed, actualName, kind, chosen, pendingBody);
             Log.Info($"project: exported {actualName} to {chosen} before removing");
         }
 
@@ -697,7 +750,16 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, chosen);
+            var exportOnlyDisplay = DisplayFromProjectId(foundIn ?? projectId) ?? projectName;
+            var pendingExportBody = _editorSurface?.TryGetPendingDocText(
+                actualName,
+                exportOnlyDisplay,
+                out var pendExportOnly
+            )
+                == true
+                ? pendExportOnly
+                : null;
+            Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, chosen, pendingExportBody);
             Log.Info($"project: exported {actualName} to {chosen}");
             _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)}.");
         }
@@ -777,6 +839,14 @@ internal sealed partial class AddInSession
 
             var actualName = sourceComp.GetString("Name") ?? component;
             var destProjectId = ProjectReader.Identity(destProj).Id;
+
+            if (ProjectModeOf(destProjectId) != DesignMode)
+            {
+                _editorSurface?.Notify(
+                    $"Could not copy {actualName} to {targetProject} (the project is stopped in the debugger; importing now would reset it. Press Reset, then import again)."
+                );
+                return;
+            }
 
             if (
                 string.Equals(
@@ -942,7 +1012,9 @@ internal sealed partial class AddInSession
             }
 
             var kind = comp.GetInt32("Type");
-            var source = ProjectReader.ReadSource(comp) ?? string.Empty;
+            var source = _editorSurface?.TryGetPendingDocText(name, display, out var pendingMapSource) == true
+                ? pendingMapSource
+                : ProjectReader.ReadSource(comp) ?? string.Empty;
             sources.Add(new ReferenceMapSourceModule(name, kind, source));
         }
 
@@ -1097,6 +1169,11 @@ internal sealed partial class AddInSession
             {
                 Log.Warn($"project: {removed} is a document module and cannot be removed");
                 return $"{removed} belongs to the host file and cannot be removed.";
+            }
+
+            if (ProjectModeOf(foundIn ?? projectId) != DesignMode)
+            {
+                return $"{removed} could not be removed: the project is stopped in the debugger; importing now would reset it. Press Reset, then import again";
             }
 
             var owner = DisplayFromProjectId(foundIn ?? projectId);

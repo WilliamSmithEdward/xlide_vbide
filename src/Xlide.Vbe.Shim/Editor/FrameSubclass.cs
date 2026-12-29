@@ -24,21 +24,23 @@ internal sealed unsafe class FrameSubclass : IDisposable
     private static FrameSubclass? _current;
     private readonly Action _sized;
     private readonly Action? _settled;
+    private readonly Action? _activated;
     private bool _wasMaximized;
     private nint _frame;
 
-    private FrameSubclass(nint frame, Action sized, Action? settled)
+    private FrameSubclass(nint frame, Action sized, Action? settled, Action? activated)
     {
         _frame = frame;
         _sized = sized;
         _settled = settled;
+        _activated = activated;
         _wasMaximized = Win32.IsZoomed(frame);
     }
 
     /// <summary>
     /// Installs over the frame, or returns null and lets the event route carry on alone.
     /// </summary>
-    public static FrameSubclass? Install(nint frame, Action sized, Action? settled = null)
+    public static FrameSubclass? Install(nint frame, Action sized, Action? settled = null, Action? activated = null)
     {
         ArgumentNullException.ThrowIfNull(sized);
 
@@ -54,7 +56,7 @@ internal sealed unsafe class FrameSubclass : IDisposable
             return null;
         }
 
-        var subclass = new FrameSubclass(frame, sized, settled);
+        var subclass = new FrameSubclass(frame, sized, settled, activated);
         _current = subclass;
 
         if (
@@ -77,6 +79,8 @@ internal sealed unsafe class FrameSubclass : IDisposable
 
     private const nuint SubclassId = 1;
     private const uint WmSize = 0x0005;
+    private const uint WmActivate = 0x0006;
+    private const uint WmSetFocus = 0x0007;
 
     [UnmanagedCallersOnly]
     private static nint OnMessage(nint window, uint message, nint wParam, nint lParam, nuint id, nuint reference)
@@ -126,6 +130,11 @@ internal sealed unsafe class FrameSubclass : IDisposable
                     if (current._wasMaximized != maximized) current._settled?.Invoke();
 
                     current._wasMaximized = maximized;
+                }
+
+                else if (message == WmSetFocus || (message == WmActivate && (((nint)wParam & 0xFFFF) != 0)))
+                {
+                    current._activated?.Invoke();
                 }
             }
         }

@@ -144,7 +144,12 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           getShell()?.notify(uiT("ui.vbide.vba.moduleChangedBeforeFix"));
           return;
         }
-        const alignOpts = quickFixAlignOptions(currentSettings().codeStyle);
+        // Skip multi-line declaration-block widening while paused in Break Mode (#607): VBE7
+        // refuses edits to existing Dim lines without Reset, whereas inserting the new Dim alone
+        // stays Edit-and-Continue safe.
+        const alignOpts = bridge.isInBreakMode()
+          ? null
+          : quickFixAlignOptions(currentSettings().codeStyle);
         const editsToApply = alignOpts
           ? alignAsInTextEdits(model.getValue(), action.edits, alignOpts)
           : action.edits;
@@ -436,7 +441,12 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           };
         }
 
-        const alignOpts = quickFixAlignOptions(currentSettings().codeStyle);
+        // Skip multi-line declaration-block widening while paused in Break Mode (#607): VBE7
+        // refuses edits to existing Dim lines without Reset, whereas inserting the new Dim alone
+        // stays Edit-and-Continue safe.
+        const alignOpts = bridge.isInBreakMode()
+          ? null
+          : quickFixAlignOptions(currentSettings().codeStyle);
         const editsToApply = alignOpts
           ? alignAsInTextEdits(model.getValue(), action.edits, alignOpts)
           : action.edits;

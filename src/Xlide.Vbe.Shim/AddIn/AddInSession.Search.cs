@@ -483,11 +483,16 @@ internal sealed partial class AddInSession
             new List<(
                 string? ProjectId,
                 string? ResolvedOwner,
+                string? Display,
                 string Module,
-                string Before,
+                string NativeBefore,
+                string EffectiveBefore,
                 string After,
+                IReadOnlyList<Core.Editor.LineDiff> BreakChanges,
                 int Count
             )>();
+        var anyRequiresReset = false;
+        string? resetBlockingModule = null;
 
         foreach (var group in matches.GroupBy(m => (m.ProjectId, m.Module)))
         {
@@ -495,34 +500,61 @@ internal sealed partial class AddInSession
             {
                 using var component = FindComponent(group.Key.Module, group.Key.ProjectId, out var foundOwner);
 
-                if (component is null || ProjectReader.ReadSource(component) is not { } beforeSource)
+                if (component is null || ProjectReader.ReadSource(component) is not { } nativeSource)
                 {
                     continue;
                 }
 
-                var inModule = ApplySearchMatchesInMemory(beforeSource, group, out var adopted);
+                var resolvedOwner = foundOwner ?? group.Key.ProjectId;
+                var display = DisplayFromProjectId(resolvedOwner);
+                var effectiveSource = _editorSurface?.TryGetPendingDocText(
+                    group.Key.Module,
+                    display,
+                    out var pendingText
+                )
+                    == true
+                    ? pendingText
+                    : nativeSource;
+
+                var inModule = ApplySearchMatchesInMemory(effectiveSource, group, out var adopted);
 
                 if (inModule == 0)
                 {
                     continue;
                 }
 
-                var resolvedOwner = foundOwner ?? group.Key.ProjectId;
+                var modMode = ProjectModeOf(resolvedOwner);
+                IReadOnlyList<Core.Editor.LineDiff> breakChanges = [];
 
-                if (
-                    mode == BreakMode
-                    && !BreakModeLineEdits(beforeSource, adopted, group.Key.Module, resolvedOwner, out _)
-                )
+                if (modMode == BreakMode)
                 {
-                    Log.Warn($"search: replace refused in break mode ({group.Key.Module} edit may reset the debugger)");
-                    _editorSurface?.Notify(
-                        $"Replace was not applied while stopped: editing '{group.Key.Module}' would reset the debugger. "
-                            + "Reset the run and replace again."
-                    );
-                    return 0;
+                    var plan = Core.Editor.BreakModeEditPlan.Plan(nativeSource, adopted);
+
+                    if (plan.Kind == Core.Editor.BreakModeEditKind.RequiresReset)
+                    {
+                        anyRequiresReset = true;
+                        resetBlockingModule ??= group.Key.Module;
+                    }
+
+                    else
+                    {
+                        breakChanges = plan.Changes;
+                    }
                 }
 
-                planned.Add((group.Key.ProjectId, resolvedOwner, group.Key.Module, beforeSource, adopted, inModule));
+                planned.Add(
+                    (
+                        group.Key.ProjectId,
+                        resolvedOwner,
+                        display,
+                        group.Key.Module,
+                        nativeSource,
+                        effectiveSource,
+                        adopted,
+                        breakChanges,
+                        inModule
+                    )
+                );
             }
 
             catch (Exception ex)
@@ -531,26 +563,141 @@ internal sealed partial class AddInSession
             }
         }
 
-        var replaced = 0;
+        if (anyRequiresReset)
+        {
+            // When every target module is already open/held in EditorSurface, stage the replacement
+            // directly into the deferred Break Mode editor buffer instead of clobbering or refusing (#607).
+            if (
+                _editorSurface is { } surface
+                && planned.Count > 0
+                && planned.All(item => surface.TextOf(item.Module, item.Display) is not null)
+            )
+            {
+                var deferredReplaced = 0;
 
-        foreach (var (projectId, resolvedOwner, moduleName, _, adopted, inModule) in planned)
+                foreach (var item in planned)
+                {
+                    if (surface.ApplyDeferredHostEdit(item.Module, item.Display, item.After))
+                    {
+                        deferredReplaced += item.Count;
+                    }
+                }
+
+                if (deferredReplaced > 0)
+                {
+                    FinishDeferredBatchRefresh();
+                }
+
+                return deferredReplaced;
+            }
+
+            Log.Warn($"search: replace refused in break mode ({resetBlockingModule} edit may reset the debugger)");
+            _editorSurface?.Notify(
+                $"Replace was not applied while stopped: editing '{resetBlockingModule}' would reset the debugger. "
+                    + "Reset the run and replace again."
+            );
+            return 0;
+        }
+
+        var replaced = 0;
+        var appliedInBreak =
+            new List<(
+                string Module,
+                string? ProjectId,
+                string? Display,
+                string NativeBefore,
+                string EffectiveBefore,
+                IReadOnlyList<Core.Editor.LineDiff> BreakChanges
+            )>();
+
+        foreach (var (
+            projectId,
+            resolvedOwner,
+            display,
+            moduleName,
+            nativeBefore,
+            effectiveBefore,
+            adopted,
+            breakChanges,
+            inModule
+        ) in planned)
         {
             try
             {
+                var ownerId = resolvedOwner ?? projectId;
+                var inBreak = ProjectModeOf(ownerId) == BreakMode;
+
                 if (
                     WriteModule(
                         moduleName,
                         adopted,
-                        resolvedOwner ?? projectId,
+                        ownerId,
                         hostRewrite: true,
                         clearUnwritten: true,
                         deferBatchRefresh: true
                     ) is { } refused
                 )
                 {
+                    if (inBreak && appliedInBreak.Count > 0)
+                    {
+                        using var decliner = DialogWatch.DecliningConfirmations();
+
+                        for (var r = appliedInBreak.Count - 1; r >= 0; r--)
+                        {
+                            var prev = appliedInBreak[r];
+
+                            try
+                            {
+                                using var comp = FindComponent(prev.Module, prev.ProjectId, out _);
+                                using var codeMod = comp?.GetObject("CodeModule");
+
+                                if (codeMod is not null)
+                                {
+                                    RollbackBreakModeLines(
+                                        codeMod,
+                                        prev.BreakChanges,
+                                        failedIndex: -1,
+                                        deletedCurrent: false
+                                    );
+                                    var prevKey = WrittenKey(prev.Module, prev.Display);
+                                    _writtenModules[prevKey] = prev.NativeBefore;
+                                    _breakNativeBaselines[prevKey] = prev.NativeBefore;
+                                    _editorSurface?.NoteNativeBaseline(prev.Module, prev.Display, prev.NativeBefore);
+                                }
+                            }
+
+                            catch (Exception rollbackEx)
+                            {
+                                Log.Error($"search: could not roll back {prev.Module}", rollbackEx);
+                            }
+
+                            if (!string.Equals(prev.EffectiveBefore, prev.NativeBefore, StringComparison.Ordinal))
+                            {
+                                _editorSurface?.ApplyDeferredHostEdit(prev.Module, prev.Display, prev.EffectiveBefore);
+                            }
+
+                            else
+                            {
+                                _editorSurface?.Sync(
+                                    prev.Module,
+                                    prev.Display,
+                                    prev.NativeBefore,
+                                    clearUnwritten: true
+                                );
+                            }
+                        }
+
+                        replaced = 0;
+                    }
+
                     Log.Warn($"search: replace in {moduleName} refused ({refused})");
                     _editorSurface?.Notify(refused);
-                    continue;
+                    break;
+                }
+
+                if (inBreak)
+                {
+                    appliedInBreak.Add((moduleName, ownerId, display, nativeBefore, effectiveBefore, breakChanges));
                 }
 
                 replaced += inModule;

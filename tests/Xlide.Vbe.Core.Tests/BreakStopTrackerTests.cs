@@ -163,15 +163,48 @@ public sealed class BreakStopTrackerTests
         _ = tracker.OnBreakPoll(loopLine, nowMs: 1000, observedProcedure: "ProcC");
         tracker.NoteExecutionStep(nowMs: 1200);
 
-        var waiting = tracker.OnBreakPoll(loopLine, nowMs: 1250, observedProcedure: "ProcC");
+        var waiting = tracker.OnBreakPoll(
+            loopLine,
+            nowMs: 1200 + BreakStopTracker.SameLocationStepTimeoutMs - 50,
+            observedProcedure: "ProcC"
+        );
         Assert.True(tracker.PendingStep);
         Assert.False(waiting.StopChanged);
 
-        var settled = tracker.OnBreakPoll(loopLine, nowMs: 1350, observedProcedure: "ProcC");
+        var settled = tracker.OnBreakPoll(
+            loopLine,
+            nowMs: 1200 + BreakStopTracker.SameLocationStepTimeoutMs,
+            observedProcedure: "ProcC"
+        );
         Assert.False(tracker.PendingStep);
         Assert.Equal(loopLine, tracker.TrueStop);
         Assert.True(settled.StopChanged);
         Assert.True(settled.ShouldRepublishCallStack);
+    }
+
+    [Fact]
+    public void SlowStepLandingWithinTimeoutStillAdvancesTrueStop()
+    {
+        var tracker = new BreakStopTracker();
+        var stop12 = new BreakLocation(ProjectId, "Module1", 12);
+        var stop13 = new BreakLocation(ProjectId, "Module1", 13);
+
+        _ = tracker.OnBreakPoll(stop12, nowMs: 1000, observedProcedure: "ComputeSubtotal");
+        tracker.NoteExecutionStep(nowMs: 1100);
+
+        // First poll arrives 160ms later while VBE7 has not moved off line 12 yet.
+        var notYet = tracker.OnBreakPoll(stop12, nowMs: 1260, observedProcedure: "ComputeSubtotal");
+        Assert.True(tracker.PendingStep);
+        Assert.False(notYet.StopChanged);
+        Assert.Equal(stop12, tracker.TrueStop);
+
+        // VBE7 lands on the second Stop line at 1320ms; TrueStop must advance to line 13.
+        var landed = tracker.OnBreakPoll(stop13, nowMs: 1320, observedProcedure: "ComputeSubtotal");
+        Assert.False(tracker.PendingStep);
+        Assert.True(landed.StopChanged);
+        Assert.True(landed.ShouldFollowCaret);
+        Assert.Equal(stop13, tracker.TrueStop);
+        Assert.Equal(13, tracker.CurrentLineForShownModule(ProjectId, "Module1", markerCarries: true));
     }
 
     [Fact]

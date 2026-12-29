@@ -6,10 +6,6 @@
     min-height: 0;
     align-items: center;
     justify-content: center;
-
-    &[hidden] {
-      display: none;
-    }
   }
 
   @slot message {
@@ -66,10 +62,6 @@
     padding: 0;
     border-radius: $radius.sm;
     color: inherit;
-
-    &[hidden] {
-      display: none;
-    }
 
     &:hover {
       background: $color.toolbar-hover;
@@ -258,11 +250,6 @@
     --_edge-fade: $color.scrim | alpha(45%);
     inset-inline-end: 100%;
     background: linear-gradient(to left, var(--_edge-fade), transparent);
-  }
-
-  .toolbar-edge[hidden],
-  .tab-edge[hidden] {
-    display: none;
   }
 
   /* A command group's face: a small corner mark says more is under it, the way grouped tools are
@@ -550,10 +537,6 @@
     min-width: 0;
     overflow: hidden;
     white-space: pre;
-  }
-
-  #status-vim[hidden] {
-    display: none;
   }
 
   #status-vim-mode {

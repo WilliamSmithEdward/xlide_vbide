@@ -404,7 +404,30 @@ internal sealed partial class AddInSession
         // THE EDITS FIRST, so the record below is reconciled with what the editor holds: a line
         // deleted under a dot has taken the editor's breakpoint with it by the time this reads
         // the record, and the lines are numbered as the editor numbers them.
-        _editorSurface?.FlushEdits();
+        // In Break Mode, silently apply Edit-and-Continue edits for this module so breakpoints
+        // land on the exact shifted line; if a structural edit requires Reset, refuse cleanly
+        // without popping a modal while editing (#607).
+        if (
+            (_inBreak || EffectiveProjectMode() == BreakMode) && _editorSurface?.HasUnwritten(
+                module,
+                _editorSurface.Project
+            )
+            == true
+        )
+        {
+            if (!TryCommitDeferredBreakEditsForModule(module, _editorSurface.Project))
+            {
+                _editorSurface.Notify(
+                    "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving."
+                );
+                return BreakpointToggleOutcome.Rejected;
+            }
+        }
+
+        else
+        {
+            _editorSurface?.FlushEdits();
+        }
 
         // Clearing is never validity-gated. A recorded dot must always answer a click,
         // whatever its line has since become: gating the clear on the line still being

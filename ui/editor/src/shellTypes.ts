@@ -153,6 +153,8 @@ export interface ShellHandlers {
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
   /** The developer edited a variable value inline in the Locals panel during Break Mode (#549). */
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
+  /** The developer clicked the status-bar Break-Mode Reset badge to review pending edits (#607). */
+  reviewBreakEdit?(): void;
   /** Which panel is showing, and whether the panel is open at all. */
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */

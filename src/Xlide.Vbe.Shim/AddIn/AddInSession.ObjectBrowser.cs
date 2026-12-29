@@ -262,7 +262,10 @@ internal sealed partial class AddInSession
         try
         {
             using var component = FindComponent(module, projectId, out _);
-            var source = component is null ? null : ProjectReader.ReadSource(component);
+            var obDisplay = DisplayFromProjectId(projectId);
+            var source = _editorSurface?.TryGetPendingDocText(module, obDisplay, out var pendingObSource) == true
+                ? pendingObSource
+                : component is null ? null : ProjectReader.ReadSource(component);
 
             if (source is null)
             {

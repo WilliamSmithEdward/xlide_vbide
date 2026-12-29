@@ -80,12 +80,18 @@ internal sealed partial class AddInSession
                 return $"Nothing named {module} to suppress in.";
             }
 
-            var source = ProjectReader.ReadSource(found);
+            var resolvedOwner = owner ?? projectId;
+            var display = projectDisplay ?? DisplayFromProjectId(resolvedOwner);
+            var nativeSource = ProjectReader.ReadSource(found);
 
-            if (source is null)
+            if (nativeSource is null)
             {
                 return $"{module}'s text could not be read.";
             }
+
+            var source = _editorSurface?.TryGetPendingDocText(module, display, out var pendingSource) == true
+                ? pendingSource
+                : nativeSource;
 
             var lines = source
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
@@ -142,7 +148,24 @@ internal sealed partial class AddInSession
                 );
             }
 
-            if (WriteModule(module, rewritten, owner ?? projectId, hostRewrite: true) is { } refused)
+            if (
+                ProjectModeOf(resolvedOwner) == BreakMode && _editorSurface?.ApplyDeferredHostEdit(
+                    module,
+                    display,
+                    rewritten
+                )
+                == true
+            )
+            {
+                _analysis?.Reanalyse();
+                Log.Info(
+                    $"analysis: staged break-deferred suppression {ruleCode} at {module}({line}) with an inline "
+                        + $"{(wholeModule ? "disable-file" : "disable-next-line")} directive"
+                );
+                return null;
+            }
+
+            if (WriteModule(module, rewritten, resolvedOwner, hostRewrite: true, clearUnwritten: true) is { } refused)
             {
                 return refused;
             }
@@ -441,104 +464,244 @@ internal sealed partial class AddInSession
         surface.FlushEdits();
         var targetProjectId = _shownProject;
 
-        _ = Task.Run(async () =>
-        {
-            TOutcome? answer = default;
-            var available = false;
-            var resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+        _ = Task.Run(
+            async () =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var (engineAnswer, engineProjectId, engineAvailable) = await queryEngine(analysis, module, deadline.Token).ConfigureAwait(false);
-                available = engineAvailable;
+                TOutcome? answer = default;
+                var available = false;
+                var resolvedProjectId = targetProjectId;
+                string? refused = null;
 
-                if (!available || engineAnswer is null)
+                try
                 {
-                    refused = unavailableMessage;
-                }
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                    var (engineAnswer, engineProjectId, engineAvailable) = await queryEngine(
+                        analysis,
+                        module,
+                        deadline.Token
+                    ).ConfigureAwait(false);
+                    available = engineAvailable;
 
-                else
-                {
-                    answer = engineAnswer;
-                    resolvedProjectId = engineProjectId ?? targetProjectId;
-                }
-            }
-
-            catch (Exception ex)
-            {
-                refused = exceptionMessage;
-                Log.Info($"{logTag}: {formatFailureContext(module)} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() => replyRefused(why));
-                return;
-            }
-
-            var made = answer!;
-            var plan = buildPlan(made, module);
-
-            if (plan.Refused is { } planRefused)
-            {
-                surface.RunOnHostThread(() => replyRefused(planRefused));
-                return;
-            }
-
-            var applyProjectId = resolvedProjectId;
-
-            if (plan.CustomHostStep is { } customStep)
-            {
-                surface.RunOnHostThread(() => customStep(surface, applyProjectId));
-                return;
-            }
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var before = CaptureBefore(plan.Edits.Select(one => one.Module), applyProjectId);
-                var written = new List<string>(plan.Edits.Length);
-                string? stopped = null;
-
-                foreach (var (editModule, editSource) in plan.Edits)
-                {
-                    try
+                    if (!available || engineAnswer is null)
                     {
-                        if (WriteModule(editModule, editSource, applyProjectId, hostRewrite: true, clearUnwritten: true, deferBatchRefresh: true) is { } why)
-                        {
-                            stopped = $"'{editModule}' could not be written, so {stopPhrase}. {why}";
-                            break;
-                        }
-
-                        written.Add(editModule);
+                        refused = unavailableMessage;
                     }
 
-                    catch (Exception ex)
+                    else
                     {
-                        stopped = $"'{editModule}' could not be written, so {stopPhrase}.";
-                        Log.Error($"{logTag}: writing {editModule} failed", ex);
-                        break;
+                        answer = engineAnswer;
+                        resolvedProjectId = engineProjectId ?? targetProjectId;
                     }
                 }
 
-                if (written.Count > 0)
+                catch (Exception ex)
                 {
-                    _undoableRename = new RenameUndo(plan.UndoOld, plan.UndoNew, null, applyProjectId, before);
-                    FinishDeferredBatchRefresh();
+                    refused = exceptionMessage;
+                    Log.Info($"{logTag}: {formatFailureContext(module)} failed ({ex.GetType().Name})");
                 }
 
-                else if (refuseWhenNoneWritten && stopped is not null)
+                if (refused is not null)
                 {
-                    replyRefused(stopped);
+                    var why = refused;
+                    surface.RunOnHostThread(() => replyRefused(why));
                     return;
                 }
 
-                replyApplied(surface, made, module, written, stopped);
-            });
-        });
+                var made = answer!;
+                var plan = buildPlan(made, module);
+
+                if (plan.Refused is { } planRefused)
+                {
+                    surface.RunOnHostThread(() => replyRefused(planRefused));
+                    return;
+                }
+
+                var applyProjectId = resolvedProjectId;
+
+                if (plan.CustomHostStep is { } customStep)
+                {
+                    surface.RunOnHostThread(() => customStep(surface, applyProjectId));
+                    return;
+                }
+
+                surface.RunOnHostThread(
+                    () =>
+                    {
+                        surface.FlushEdits();
+                        var inBreak = ProjectModeOf(applyProjectId) == BreakMode;
+                        var applyDisplay = DisplayFromProjectId(applyProjectId);
+
+                        if (inBreak && plan.Edits.Length > 0)
+                        {
+                            // Single-module refactoring/Quick Fix/local Rename while paused: when the module is open
+                            // on the surface, always stage directly into its deferred Break Mode buffer so writeback
+                            // stays deferred until Continue/Step/Save/Compile or Reset (#607).
+                            if (plan.Edits.Length == 1)
+                            {
+                                var (onlyModule, onlySource) = plan.Edits[0];
+
+                                if (surface.ApplyDeferredHostEdit(onlyModule, applyDisplay, onlySource))
+                                {
+                                    FinishDeferredBatchRefresh();
+                                    replyApplied(surface, made, module, [onlyModule], null);
+                                    return;
+                                }
+                            }
+
+                            // Multi-module refactoring/Rename while paused: validate ALL affected modules
+                            // before touching module 0 so a signature/structural edit never half-applies.
+                            foreach (var (checkModule, checkSource) in plan.Edits)
+                            {
+                                using var checkComp = FindComponent(checkModule, applyProjectId, out _);
+                                var checkBaseline = checkComp is null ? null : ProjectReader.ReadSource(checkComp);
+
+                                if (
+                                    checkBaseline is null
+                                        || Core.Editor.BreakModeEditPlan.Plan(checkBaseline, checkSource).Kind
+                                            == Core.Editor.BreakModeEditKind.RequiresReset
+                                )
+                                {
+                                    var why = $"{checkModule} was not written while stopped: this edit may reset the debugger. "
+                                        + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                                    var allStopped = $"'{checkModule}' could not be written, so {stopPhrase}. {why}";
+
+                                    if (refuseWhenNoneWritten)
+                                    {
+                                        replyRefused(allStopped);
+                                    }
+
+                                    else
+                                    {
+                                        replyApplied(surface, made, module, [], allStopped);
+                                    }
+
+                                    return;
+                                }
+                            }
+                        }
+
+                        var before = CaptureBefore(plan.Edits.Select(one => one.Module), applyProjectId);
+                        var effectiveBefore = plan.Edits.ToDictionary(
+                            one => one.Module,
+                            one => surface.TryGetPendingDocText(one.Module, applyDisplay, out var pend)
+                                ? pend
+                                : before.FirstOrDefault(
+                                    b => string.Equals(b.Module, one.Module, StringComparison.OrdinalIgnoreCase)
+                                ).Text,
+                            StringComparer.OrdinalIgnoreCase
+                        );
+                        var written = new List<string>(plan.Edits.Length);
+                        string? stopped = null;
+
+                        foreach (var (editModule, editSource) in plan.Edits)
+                        {
+                            try
+                            {
+                                if (
+                                    WriteModule(
+                                        editModule,
+                                        editSource,
+                                        applyProjectId,
+                                        hostRewrite: true,
+                                        clearUnwritten: true,
+                                        deferBatchRefresh: true
+                                    ) is { } why
+                                )
+                                {
+                                    stopped = $"'{editModule}' could not be written, so {stopPhrase}. {why}";
+                                    break;
+                                }
+
+                                written.Add(editModule);
+                            }
+
+                            catch (Exception ex)
+                            {
+                                stopped = $"'{editModule}' could not be written, so {stopPhrase}.";
+                                Log.Error($"{logTag}: writing {editModule} failed", ex);
+                                break;
+                            }
+                        }
+
+                        if (inBreak && stopped is not null && written.Count > 0)
+                        {
+                            // Roll back earlier modules atomically if VBE7 refused a later module in Break Mode
+                            // (for example on an active caller call-site line).
+                            using var decliner = DialogWatch.DecliningConfirmations();
+
+                            for (var r = written.Count - 1; r >= 0; r--)
+                            {
+                                var prevMod = written[r];
+                                var prevNative = before.FirstOrDefault(
+                                    b => string.Equals(b.Module, prevMod, StringComparison.OrdinalIgnoreCase)
+                                ).Text;
+                                var appliedEdit = plan.Edits.FirstOrDefault(
+                                    e => string.Equals(e.Module, prevMod, StringComparison.OrdinalIgnoreCase)
+                                ).Source;
+
+                                if (prevNative is not null && appliedEdit is not null)
+                                {
+                                    var fwdPlan = Core.Editor.BreakModeEditPlan.Plan(prevNative, appliedEdit);
+
+                                    try
+                                    {
+                                        using var comp = FindComponent(prevMod, applyProjectId, out _);
+                                        using var codeMod = comp?.GetObject("CodeModule");
+
+                                        if (codeMod is not null && fwdPlan.Changes.Count > 0)
+                                        {
+                                            RollbackBreakModeLines(
+                                                codeMod,
+                                                fwdPlan.Changes,
+                                                failedIndex: -1,
+                                                deletedCurrent: false
+                                            );
+                                            var prevKey = WrittenKey(prevMod, applyDisplay);
+                                            _writtenModules[prevKey] = prevNative;
+                                            _breakNativeBaselines[prevKey] = prevNative;
+                                            _editorSurface?.NoteNativeBaseline(prevMod, applyDisplay, prevNative);
+                                        }
+                                    }
+
+                                    catch (Exception rbEx)
+                                    {
+                                        Log.Error($"{logTag}: could not roll back {prevMod}", rbEx);
+                                    }
+
+                                    var prevEff = effectiveBefore.GetValueOrDefault(prevMod) ?? prevNative;
+
+                                    if (!string.Equals(prevEff, prevNative, StringComparison.Ordinal))
+                                    {
+                                        surface.ApplyDeferredHostEdit(prevMod, applyDisplay, prevEff);
+                                    }
+
+                                    else
+                                    {
+                                        surface.Sync(prevMod, applyDisplay, prevNative, clearUnwritten: true);
+                                    }
+                                }
+                            }
+
+                            written.Clear();
+                        }
+
+                        if (written.Count > 0)
+                        {
+                            _undoableRename = new RenameUndo(plan.UndoOld, plan.UndoNew, null, applyProjectId, before);
+                            FinishDeferredBatchRefresh();
+                        }
+
+                        else if (refuseWhenNoneWritten && stopped is not null)
+                        {
+                            replyRefused(stopped);
+                            return;
+                        }
+
+                        replyApplied(surface, made, module, written, stopped);
+                    }
+                );
+            }
+        );
     }
 
     private void OnRenameRequested(int requestId, int offset, string newName)
@@ -1251,6 +1414,19 @@ internal sealed partial class AddInSession
         }
 
         surface.FlushEdits();
+
+        if (ProjectModeOf(projectId ?? _shownProject) != DesignMode)
+        {
+            surface.ShowRenamed(
+                requestId,
+                moduleName,
+                newName,
+                [],
+                0,
+                $"The editor would not rename '{moduleName}', so nothing was renamed."
+            );
+            return;
+        }
 
         // Captured BEFORE the component is renamed, while every module still answers to the name
         // it has now - including the one about to change.

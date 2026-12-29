@@ -432,7 +432,11 @@ internal sealed partial class AddInSession
                         }
                     }
 
-                    var source = ProjectReader.ReadSource(component) ?? string.Empty;
+                    var display = projectDisplay ?? DisplayFromProjectId(projectId);
+                    var nativeSource = ProjectReader.ReadSource(component) ?? string.Empty;
+                    var source = surface.TryGetPendingDocText(moduleName, display, out var pendingStubSource)
+                        ? pendingStubSource
+                        : nativeSource;
                     var header = $"Private Sub {owner}_{defaultEvent}(";
                     var lines = source
                         .Replace("\r\n", "\n")
@@ -452,6 +456,28 @@ internal sealed partial class AddInSession
                     var bare = source.TrimEnd('\r', '\n');
                     var stub = $"Private Sub {owner}_{defaultEvent}()\r\n\r\nEnd Sub";
                     var text = bare.Length == 0 ? $"{stub}\r\n" : $"{bare}\r\n\r\n{stub}\r\n";
+
+                    if (ProjectModeOf(projectId) == BreakMode)
+                    {
+                        ShowModuleInSurface(moduleName, projectId);
+
+                        if (surface.ApplyDeferredHostEdit(moduleName, display, text))
+                        {
+                            _analysis?.Reanalyse();
+                            Log.Info(
+                                $"designer: staged break-deferred event stub {owner}_{defaultEvent} on {moduleName}"
+                            );
+                            surface.SetCaret(
+                                text
+                                    .Replace("\r\n", "\n")
+                                    .TrimEnd('\n')
+                                    .Split('\n').Length
+                                    - 1,
+                                1
+                            );
+                            return;
+                        }
+                    }
 
                     if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
                     {
@@ -548,12 +574,19 @@ internal sealed partial class AddInSession
         surface.FlushEdits();
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
 
-        // Looked up in the module's text as the host holds it now, not the engine's seeded copy,
-        // which lags a change made outside the page until the next pass.
+        // Looked up in the module's effective text (including any deferred Break Mode edits), not
+        // the engine's seeded copy, which lags a change made outside the page until the next pass.
         string? source;
+        var eventDisplay = projectDisplay ?? DisplayFromProjectId(projectId);
 
-        using (var component = FindComponent(moduleName, projectId, out _))
+        if (surface.TryGetPendingDocText(moduleName, eventDisplay, out var pendingEventSource))
         {
+            source = pendingEventSource;
+        }
+
+        else
+        {
+            using var component = FindComponent(moduleName, projectId, out _);
             source = component is null ? null : ProjectReader.ReadSource(component);
         }
 
@@ -629,7 +662,11 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            var source = ProjectReader.ReadSource(component) ?? string.Empty;
+            var display = DisplayFromProjectId(projectId);
+            var nativeSource = ProjectReader.ReadSource(component) ?? string.Empty;
+            var source = surface.TryGetPendingDocText(moduleName, display, out var pendingHandlerSource)
+                ? pendingHandlerSource
+                : nativeSource;
             var handler = $"{objectName}_{found.Name}";
 
             // Standing already, in any spelling of its declaration: the pick goes there.
@@ -644,6 +681,19 @@ internal sealed partial class AddInSession
             }
 
             var (text, header) = EventHandlers.Place(source, objectName, found.Name, found.Params, handlers);
+
+            if (ProjectModeOf(projectId) == BreakMode)
+            {
+                ShowModuleInSurface(moduleName, projectId);
+
+                if (surface.ApplyDeferredHostEdit(moduleName, display, text))
+                {
+                    _analysis?.Reanalyse();
+                    Log.Info($"eventHandler: staged break-deferred {handler} in {moduleName} at line {header}");
+                    surface.SetCaret(header + 1, 1);
+                    return;
+                }
+            }
 
             if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
             {

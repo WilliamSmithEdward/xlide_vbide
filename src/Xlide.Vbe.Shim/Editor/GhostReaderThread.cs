@@ -35,6 +35,11 @@ internal sealed class GhostReaderThread : IDisposable
     private readonly Lock _stateGate = new();
     private long _generation;
     private long _completedReads;
+    private long _requestedSeq = 1;
+    private long _completedSeq;
+    private int _reading;
+    private long _lastRequestAtMs = Environment.TickCount64;
+    private long _readStartedAtMs;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
 
@@ -56,6 +61,28 @@ internal sealed class GhostReaderThread : IDisposable
 
     /// <summary>Monotonic count of completed read cycles, so callers can wait for a fresh read after a value edit.</summary>
     public long CompletedReads => Interlocked.Read(ref _completedReads);
+
+    /// <summary>
+    /// Whether a cross-thread Locals/Watches UIA read is currently queued or running, bounded by
+    /// <paramref name="maxWaitMs"/> so a wedged accessibility provider can never stall stepping.
+    /// </summary>
+    public bool IsReadInFlight(int maxWaitMs = 300)
+    {
+        if (_stopping || _disposed)
+        {
+            return false;
+        }
+
+        var reading = Volatile.Read(ref _reading) != 0;
+
+        if (!reading && Interlocked.Read(ref _requestedSeq) == Interlocked.Read(ref _completedSeq))
+        {
+            return false;
+        }
+
+        var referenceMs = reading ? Volatile.Read(ref _readStartedAtMs) : Volatile.Read(ref _lastRequestAtMs);
+        return Environment.TickCount64 - referenceMs < maxWaitMs;
+    }
 
     /// <summary>Starts the thread, or returns null when there is no ghost to read.</summary>
     public static GhostReaderThread? Start(nint localsWindow, nint watchWindow)
@@ -83,6 +110,9 @@ internal sealed class GhostReaderThread : IDisposable
             return;
         }
 
+        Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
+        Interlocked.Increment(ref _requestedSeq);
+
         try
         {
             _wake.Set();
@@ -91,6 +121,7 @@ internal sealed class GhostReaderThread : IDisposable
         catch (ObjectDisposedException)
         {
             // Disposed concurrently during shutdown.
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
         }
     }
 
@@ -102,6 +133,8 @@ internal sealed class GhostReaderThread : IDisposable
         }
 
         Interlocked.Exchange(ref _pendingToggle, new ToggleRequest(index, expression, depth, context));
+        Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
+        Interlocked.Increment(ref _requestedSeq);
 
         try
         {
@@ -111,6 +144,7 @@ internal sealed class GhostReaderThread : IDisposable
         catch (ObjectDisposedException)
         {
             // Disposed concurrently during shutdown.
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
         }
     }
 
@@ -173,64 +207,82 @@ internal sealed class GhostReaderThread : IDisposable
                     break;
                 }
 
-                if (
-                    Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
-                    && Volatile.Read(ref _locals) is { } previous
-                    && string.Equals(
-                        previous.Context ?? string.Empty,
-                        toggle.Context ?? string.Empty,
-                        StringComparison.Ordinal
+                var targetSeq = Interlocked.Read(ref _requestedSeq);
+
+                if (targetSeq == Interlocked.Read(ref _completedSeq) && Volatile.Read(ref _pendingToggle) is null)
+                {
+                    continue;
+                }
+
+                Volatile.Write(ref _readStartedAtMs, Environment.TickCount64);
+                Volatile.Write(ref _reading, 1);
+
+                try
+                {
+                    if (
+                        Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
+                        && Volatile.Read(ref _locals) is { } previous
+                        && string.Equals(
+                            previous.Context ?? string.Empty,
+                            toggle.Context ?? string.Empty,
+                            StringComparison.Ordinal
+                        )
+                        && toggle.Index >= 0
+                        && toggle.Index < previous.Rows.Count
+                        && previous.Rows[toggle.Index] is { } row
+                        && row.Expression == toggle.Expression
+                        && row.Depth == toggle.Depth
                     )
-                    && toggle.Index >= 0
-                    && toggle.Index < previous.Rows.Count
-                    && previous.Rows[toggle.Index] is { } row
-                    && row.Expression == toggle.Expression
-                    && row.Depth == toggle.Depth
-                )
-                {
-                    var toggleStarted = Environment.TickCount64;
-                    locals?.Toggle(toggle.Index, toggle.Expression, toggle.Depth);
-                    Log.Verbose(
-                        $"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
-                    );
-                }
+                    {
+                        var toggleStarted = Environment.TickCount64;
+                        locals?.Toggle(toggle.Index, toggle.Expression, toggle.Depth);
+                        Log.Verbose(
+                            $"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
+                        );
+                    }
 
-                long generation;
-
-                lock (_stateGate)
-                {
-                    generation = _generation;
-                }
-
-                var readStarted = Environment.TickCount64;
-
-                if (locals?.Read() is { } snapshot)
-                {
-                    var elapsed = Environment.TickCount64 - readStarted;
-
-                    if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
+                    long generation;
 
                     lock (_stateGate)
                     {
-                        if (_generation == generation)
+                        generation = _generation;
+                    }
+
+                    var readStarted = Environment.TickCount64;
+
+                    if (locals?.Read() is { } snapshot)
+                    {
+                        var elapsed = Environment.TickCount64 - readStarted;
+
+                        if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
+
+                        lock (_stateGate)
                         {
-                            Volatile.Write(ref _locals, snapshot);
+                            if (_generation == generation)
+                            {
+                                Volatile.Write(ref _locals, snapshot);
+                            }
+                        }
+                    }
+
+                    if (watches?.Read() is { } reading)
+                    {
+                        lock (_stateGate)
+                        {
+                            if (_generation == generation)
+                            {
+                                Volatile.Write(ref _watches, reading);
+                            }
                         }
                     }
                 }
 
-                if (watches?.Read() is { } reading)
+                finally
                 {
-                    lock (_stateGate)
-                    {
-                        if (_generation == generation)
-                        {
-                            Volatile.Write(ref _watches, reading);
-                        }
-                    }
+                    Interlocked.Exchange(ref _completedSeq, targetSeq);
+                    Volatile.Write(ref _reading, 0);
+                    Interlocked.Increment(ref _completedReads);
                 }
-
-                Interlocked.Increment(ref _completedReads);
             }
         }
 
@@ -243,6 +295,8 @@ internal sealed class GhostReaderThread : IDisposable
 
         finally
         {
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
+            Volatile.Write(ref _reading, 0);
             locals?.Dispose();
             watches?.Dispose();
 

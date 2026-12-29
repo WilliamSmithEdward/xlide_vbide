@@ -847,6 +847,7 @@ function boot(): void {
     toggleLocal: (index, expression, depth, context) =>
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
+    reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),
     menuRequest: (path) => activeBridge.requestMenu(path),
     menuExecute: (path) => activeBridge.executeMenu(path),

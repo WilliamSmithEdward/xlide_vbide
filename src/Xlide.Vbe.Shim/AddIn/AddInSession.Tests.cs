@@ -105,7 +105,7 @@ internal sealed partial class AddInSession
             return ComposeTests(live);
         }
 
-        if (!_testsWalked)
+        if (!_testsWalked || _editorSurface?.HasPendingEdits == true)
         {
             return ComposeTests(Shown(ReadTestFiles()));
         }
@@ -183,6 +183,20 @@ internal sealed partial class AddInSession
                 }
 
                 var modules = TestRunService.ReadStandardModules(project);
+
+                if (_editorSurface?.HasPendingEdits == true)
+                {
+                    for (var mIdx = 0; mIdx < modules.Count; mIdx++)
+                    {
+                        var mod = modules[mIdx];
+
+                        if (_editorSurface.TryGetPendingDocText(mod.Name, display, out var pendingModText))
+                        {
+                            modules[mIdx] = (mod.Name, pendingModText);
+                        }
+                    }
+                }
+
                 var tests = TestRunService.DiscoverFrom(modules);
                 var assertModule = modules.FirstOrDefault(
                     m => string.Equals(m.Name, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase)
@@ -928,6 +942,11 @@ internal sealed partial class AddInSession
 
             case "install":
                 {
+                    if (ProjectModeNow() != DesignMode)
+                    {
+                        return "the project is stopped in the debugger - press Reset before installing the test support module";
+                    }
+
                     // Unscoped, this installs into every file that needs it - which is what the chip
                     // says out loud when it is speaking for All Files, down to the count in its own
                     // label. It used to skip files holding no tests, on the rule that one is "never
@@ -998,6 +1017,11 @@ internal sealed partial class AddInSession
                     if (_testsRunning)
                     {
                         return "a test run is already in flight";
+                    }
+
+                    if (ProjectModeNow() != DesignMode)
+                    {
+                        return "the project is stopped in the debugger - press Reset before running tests";
                     }
 
                     // The facets, validated before anything runs on their say-so. An unknown tag is
@@ -1114,6 +1138,11 @@ internal sealed partial class AddInSession
 
             case "debug" when target is { Length: > 0 }:
                 {
+                    if (ProjectModeNow() != DesignMode)
+                    {
+                        return "the project is stopped in the debugger - press Reset before debugging a test";
+                    }
+
                     var holders = scope
                         .Select(
                             one => (

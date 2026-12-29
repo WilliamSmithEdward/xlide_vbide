@@ -129,7 +129,8 @@ internal static class ModuleSyncService
         DispatchObject project,
         ControlDefaults? defaults = null,
         string? projectCacheKey = null,
-        IReadOnlySet<string>? formDesignsOnlyFor = null
+        IReadOnlySet<string>? formDesignsOnlyFor = null,
+        Func<string, string?>? pendingBodyOverlay = null
     )
     {
         var modules = new List<LiveModule>();
@@ -161,7 +162,7 @@ internal static class ModuleSyncService
             }
 
             var kind = ProjectReader.TypeName(component.GetInt32("Type"));
-            var body = ProjectReader.ReadSource(component) ?? string.Empty;
+            var body = pendingBodyOverlay?.Invoke(name) ?? ProjectReader.ReadSource(component) ?? string.Empty;
 
             // The design rides beside the code for a form, and only for a form. The projection is
             // the product's own - the same text the designer tab holds - so a file written here
@@ -724,7 +725,8 @@ internal static class ModuleSyncService
         DispatchObject component,
         string name,
         int componentType,
-        string destinationPath
+        string destinationPath,
+        string? bodyOverride = null
     )
     {
         var dir = Path.GetDirectoryName(destinationPath);
@@ -736,7 +738,7 @@ internal static class ModuleSyncService
 
         if (string.Equals(Path.GetExtension(destinationPath), ".txt", StringComparison.OrdinalIgnoreCase))
         {
-            var code = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
+            var code = bodyOverride ?? Engine.ProjectReader.ReadSource(component) ?? string.Empty;
             var normalized = code
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n')
@@ -769,8 +771,15 @@ internal static class ModuleSyncService
 
         var body = string.Empty;
 
-        using (var codeModule = component.GetObject("CodeModule"))
+        if (bodyOverride is not null)
         {
+            body = bodyOverride;
+        }
+
+        else
+        {
+            using var codeModule = component.GetObject("CodeModule");
+
             if (codeModule is not null)
             {
                 var count = codeModule.GetInt32("CountOfLines");

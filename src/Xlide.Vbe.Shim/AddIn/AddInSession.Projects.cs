@@ -375,16 +375,18 @@ internal sealed partial class AddInSession
                 }
             }
 
-            var endLine = useSelection ? surface.CaretEndLine : surface.CaretLine;
+            var startLine = MapSurfaceLineToNativeIfDeferred(_shownProject, surface.Project, module, surface.CaretLine);
+            var rawEndLine = useSelection ? surface.CaretEndLine : surface.CaretLine;
+            var endLine = MapSurfaceLineToNativeIfDeferred(_shownProject, surface.Project, module, rawEndLine);
             var endColumn = useSelection ? surface.CaretEndColumn : surface.CaretColumn;
             var (vbeStartColumn, vbeEndColumn) = ToVbeByteSelection(
                 pane,
-                surface.CaretLine,
+                startLine,
                 surface.CaretColumn,
                 endLine,
                 endColumn
             );
-            pane.Invoke("SetSelection", surface.CaretLine, vbeStartColumn, endLine, vbeEndColumn);
+            pane.Invoke("SetSelection", startLine, vbeStartColumn, endLine, vbeEndColumn);
         }
 
         catch (Exception ex)
@@ -884,7 +886,9 @@ internal sealed partial class AddInSession
             // text; with none remembered there is nothing safe to take, and the baseline waits.
             string? SavedTextOf(string module, string? display) =>
                 surface.HasUnwritten(module, display)
-                    ? (_writtenModules.TryGetValue(WrittenKey(module, display), out var held) ? held : null)
+                    ? (_writtenModules.TryGetValue(WrittenKey(module, display), out var held)
+                        ? held
+                        : surface.NativeBaselineOf(module, display))
                     : CurrentTextOf(module, display);
 
             // One module, one answer. The dot used to be a workbook fact worn by every tab the
@@ -907,13 +911,26 @@ internal sealed partial class AddInSession
                     savedByProject[display] = saved;
                 }
 
-                // Unreadable must not invent a dot, and a saved workbook has nothing unsaved in it.
-                // A clean moment is also when a baseline is the saved truth, so it is taken here.
+                // Unreadable must not invent a dot, and a saved workbook has nothing unsaved in it
+                // unless this tab holds unwritten/break-deferred edits that have not reached
+                // CodeModule yet (#607). A clean moment is also when the saved baseline is taken.
                 if (saved != false)
                 {
-                    if (saved == true && SavedTextOf(module, display) is { } clean)
+                    if (saved == true)
                     {
-                        _savedBaselines[BaselineKey(display, module)] = clean;
+                        if (SavedTextOf(module, display) is { } clean)
+                        {
+                            _savedBaselines[BaselineKey(display, module)] = clean;
+                        }
+
+                        if (
+                            surface.HasUnwritten(module, display)
+                            && CurrentTextOf(module, display) is { } pendingText
+                            && _savedBaselines.TryGetValue(BaselineKey(display, module), out var cleanBaseline)
+                        )
+                        {
+                            return !string.Equals(pendingText, cleanBaseline, StringComparison.Ordinal);
+                        }
                     }
 
                     return false;
@@ -1471,6 +1488,8 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnSurfaceFocused()
     {
+        NoteSurfaceFocusConfirmed();
+
         if (HostApp.Name != "excel" || _publishedCaptions is null)
         {
             return;

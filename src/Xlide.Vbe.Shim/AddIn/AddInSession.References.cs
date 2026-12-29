@@ -74,6 +74,13 @@ internal sealed partial class AddInSession
             return "No VBA project is active, so there is nothing to add a reference to.";
         }
 
+        var targetProjectId = ProjectReader.Identity(ownedProject).Id;
+
+        if (ProjectModeOf(targetProjectId) != DesignMode)
+        {
+            return $"{displayName} could not be added: the project is stopped in the debugger; importing now would reset it. Press Reset, then import again";
+        }
+
         // ALREADY THERE IS NOT A FAILURE, and it has to be asked before the add rather than
         // after: adding a second time raises "Name conflicts with existing module, project, or
         // object library" (error 32813, measured), which is a true statement about COM and says

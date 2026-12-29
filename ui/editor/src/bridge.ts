@@ -380,7 +380,8 @@ export class EditorBridge {
       setCallStack: (stopped, frames, activeIndex, fullChain) => {
         this.callStackChanged?.(stopped, frames, activeIndex, fullChain);
       },
-      setDebugState: (mode) => this.debug.setDebugState(mode),
+      setDebugState: (mode, pendingEdits, blockingModule, blockingReason) =>
+        this.debug.setDebugState(mode, pendingEdits, blockingModule, blockingReason),
       setTests: (state, rows) => {
         this.testRows = rows;
         this.testsChanged?.(state);
@@ -416,6 +417,11 @@ export class EditorBridge {
 
   start(timings?: BootTimings): void {
     this.transport.post(timings ? { type: "ready", timings } : { type: "ready" });
+  }
+
+  /** Asks the host to review pending Break-Mode edits that require Reset (#607). */
+  reviewBreakEdit(): void {
+    this.transport.post({ type: "reviewBreakEdit" });
   }
 
   /** Asks the host to show a module. The tree names the project it means; a tab cannot yet.

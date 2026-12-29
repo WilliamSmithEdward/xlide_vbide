@@ -498,10 +498,13 @@ public sealed record SetThemeMessage(
     [property: JsonPropertyName("language")] string Language = "en"
 );
 
-/// <summary>Which debug mode the editor is in: design, run, or break.</summary>
+/// <summary>Which debug mode the editor is in: design, run, or break, plus ambient deferred-edit status (#607).</summary>
 public sealed record SetDebugStateMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("mode")] string Mode
+    [property: JsonPropertyName("mode")] string Mode,
+    [property: JsonPropertyName("pendingEdits")] string? PendingEdits = null,
+    [property: JsonPropertyName("blockingModule")] string? BlockingModule = null,
+    [property: JsonPropertyName("blockingReason")] string? BlockingReason = null
 );
 
 /// <summary>The Watch panel's rows, replaced whole; stopped false is the idle state.</summary>
@@ -521,11 +524,15 @@ public sealed record ConfirmCloseMessage(
     [property: JsonPropertyName("project")] string? Project
 );
 
-/// <summary>A code edit cannot be applied without ending the paused VBA run.</summary>
+/// <summary>A code edit cannot be applied without ending the paused VBA run (#607).</summary>
 public sealed record ConfirmBreakEditMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("project")] string? Project
+    [property: JsonPropertyName("project")] string? Project,
+    [property: JsonPropertyName("reason")] string? Reason = null,
+    [property: JsonPropertyName("followUp")] string? FollowUp = null,
+    [property: JsonPropertyName("closeModule")] string? CloseModule = null,
+    [property: JsonPropertyName("closeProject")] string? CloseProject = null
 );
 
 /// <summary>Shared per-user UI state for a fresh process's browser profile.</summary>

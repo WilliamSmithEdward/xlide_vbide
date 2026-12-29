@@ -52,9 +52,10 @@ public sealed class BreakStopTracker
 {
     /// <summary>
     /// Settle window when a step was posted from <see cref="TrueStop"/> itself (covers stepping
-    /// between statements on the same line, such as colon-separated loops).
+    /// between statements on the same line, such as colon-separated loops, while staying well
+    /// above the 150ms debug poll interval so a slightly slow step never expires prematurely).
     /// </summary>
-    public const long SameLocationStepTimeoutMs = 120;
+    public const long SameLocationStepTimeoutMs = 400;
 
     /// <summary>
     /// Settle window when a step was posted while inspecting a caller or another navigated line.
@@ -92,6 +93,9 @@ public sealed class BreakStopTracker
     /// <summary>True when the in-flight step is <c>SetNextStatement</c>.</summary>
     public bool PendingStepIsSetNextStatement { get; private set; }
 
+    /// <summary>True when the in-flight step is <c>RunToCursor</c>.</summary>
+    public bool PendingStepIsRunToCursor { get; private set; }
+
     private long _pendingStepArmedAtMs;
     private BreakLocation? _preStepObservedPane;
     private long? _transientRunStartedAtMs;
@@ -107,10 +111,36 @@ public sealed class BreakStopTracker
         ViewingFrameIndex = 0;
         PendingStep = false;
         PendingStepIsSetNextStatement = false;
+        PendingStepIsRunToCursor = false;
         _pendingStepArmedAtMs = 0;
         _preStepObservedPane = null;
         _transientRunStartedAtMs = null;
         _reacquireStopOnNextPoll = false;
+    }
+
+    /// <summary>
+    /// Adjusts <see cref="TrueStop"/> (and <see cref="LastObservedPane"/> if matching) after
+    /// break-mode Edit-and-Continue lines shift the stopped line inside VBE7 (#607).
+    /// </summary>
+    public void AdjustTrueStopLine(string? projectId, string module, int newLine)
+    {
+        if (newLine < 1 || TrueStop is not { } current || !current.MatchesModule(projectId, module))
+        {
+            return;
+        }
+
+        if (current.Line == newLine)
+        {
+            return;
+        }
+
+        var shifted = current with { Line = newLine };
+        TrueStop = shifted;
+
+        if (LastObservedPane is { } observed && observed.Matches(current))
+        {
+            LastObservedPane = shifted;
+        }
     }
 
     /// <summary>
@@ -153,11 +183,13 @@ public sealed class BreakStopTracker
     public void NoteExecutionStep(
         long nowMs,
         bool isSetNextStatement = false,
-        BreakLocation? preStepObservedPane = null
+        BreakLocation? preStepObservedPane = null,
+        bool isRunToCursor = false
     )
     {
         PendingStep = true;
         PendingStepIsSetNextStatement = isSetNextStatement;
+        PendingStepIsRunToCursor = isRunToCursor;
         _pendingStepArmedAtMs = nowMs;
         _preStepObservedPane = preStepObservedPane ?? LastObservedPane ?? TrueStop;
     }
@@ -286,6 +318,16 @@ public sealed class BreakStopTracker
             if (PendingStepIsSetNextStatement)
             {
                 return EvaluatePendingSetNextStatement(
+                    observedPane,
+                    nowMs,
+                    observedProcedure,
+                    observedLineCanCarryStatement
+                );
+            }
+
+            if (PendingStepIsRunToCursor)
+            {
+                return EvaluatePendingRunToCursor(
                     observedPane,
                     nowMs,
                     observedProcedure,
@@ -430,6 +472,7 @@ public sealed class BreakStopTracker
 
         PendingStep = false;
         PendingStepIsSetNextStatement = false;
+        PendingStepIsRunToCursor = false;
         _preStepObservedPane = null;
 
         if (observedPane is not { } candidate)
@@ -467,6 +510,69 @@ public sealed class BreakStopTracker
 
         TrueStop = candidate;
         SetTrueStopProcedure(observedProcedure ?? TrueStopProcedure);
+        LastObservedPane = candidate;
+        ViewingFrameIndex = 0;
+
+        return new BreakPollDecision(
+            StopChanged: true,
+            PaneNavigationChanged: movedFromTrueStop,
+            ShouldFollowCaret: movedFromTrueStop,
+            ShouldRepublishCallStack: true,
+            IsNonExecutionJump: false,
+            ReturnedToTrueStop: false
+        );
+    }
+
+    private BreakPollDecision EvaluatePendingRunToCursor(
+        BreakLocation? observedPane,
+        long nowMs,
+        string? observedProcedure,
+        bool observedLineCanCarryStatement
+    )
+    {
+        var baseline = _preStepObservedPane ?? TrueStop;
+        var paneMovedFromBaseline = observedPane is { } moved && !moved.Matches(baseline);
+        var timedOut = nowMs - _pendingStepArmedAtMs >= SameLocationStepTimeoutMs;
+
+        // If execution hit an earlier breakpoint before reaching the cursor, VBE7 moved the pane
+        // off the cursor target line; accept that stop immediately.
+        if (!paneMovedFromBaseline && !timedOut)
+        {
+            return new BreakPollDecision(
+                StopChanged: false,
+                PaneNavigationChanged: false,
+                ShouldFollowCaret: false,
+                ShouldRepublishCallStack: false,
+                IsNonExecutionJump: false,
+                ReturnedToTrueStop: false
+            );
+        }
+
+        PendingStep = false;
+        PendingStepIsSetNextStatement = false;
+        PendingStepIsRunToCursor = false;
+        _preStepObservedPane = null;
+
+        if (observedPane is not { } candidate || (!paneMovedFromBaseline && !observedLineCanCarryStatement))
+        {
+            if (observedPane is { } keepObs)
+            {
+                LastObservedPane = keepObs;
+            }
+
+            return new BreakPollDecision(
+                StopChanged: false,
+                PaneNavigationChanged: false,
+                ShouldFollowCaret: false,
+                ShouldRepublishCallStack: false,
+                IsNonExecutionJump: false,
+                ReturnedToTrueStop: false
+            );
+        }
+
+        var movedFromTrueStop = !candidate.Matches(TrueStop);
+        TrueStop = candidate;
+        SetTrueStopProcedure(observedProcedure);
         LastObservedPane = candidate;
         ViewingFrameIndex = 0;
 

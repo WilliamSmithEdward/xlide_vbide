@@ -642,6 +642,13 @@ export function localizeHostMessage(
   if (unsavedMatch) {
     return translate("ui.vbide.host.scm.neverSaved", { file: unsavedMatch[1]! });
   }
+  const unappliedBreakMatch =
+    /^Note: unapplied edits in (.+) require Reset before VBA can run them\.$/i.exec(trimmed);
+  if (unappliedBreakMatch) {
+    return translate("ui.vbide.host.immediate.unappliedBreakEditsNote", {
+      modules: unappliedBreakMatch[1]!,
+    });
+  }
   const evalFailMatch = /^Native Immediate evaluation failed:\s*(.+)$/.exec(trimmed);
   if (evalFailMatch) {
     return translate("ui.vbide.host.immediate.evalFailed", {

@@ -197,7 +197,12 @@ export interface HostMessageContext {
     activeIndex: number,
     fullChain: boolean,
   ): void;
-  setDebugState(mode: string): void;
+  setDebugState(
+    mode: string,
+    pendingEdits?: string | null,
+    blockingModule?: string | null,
+    blockingReason?: string | null,
+  ): void;
   setTests(state: SetTestsState, rows: readonly TestRow[]): void;
   setTags(tags: CodeTagItem[]): void;
 }
@@ -331,7 +336,20 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       shell?.confirmClose(message.name, message.project ?? null);
       return;
     case "confirmBreakEdit":
-      shell?.confirmBreakEdit(message.name, () => ctx.runCommand({ id: "reset", target: "host" }));
+      shell?.confirmBreakEdit(
+        message.name,
+        () =>
+          ctx.transport.post({
+            type: "confirmBreakEditApply",
+            ...(message.followUp ? { followUp: message.followUp } : {}),
+            ...(message.closeModule ? { closeModule: message.closeModule } : {}),
+            ...(message.closeProject ? { closeProject: message.closeProject } : {}),
+          }),
+        {
+          reason: message.reason ?? null,
+          followUp: message.followUp ?? null,
+        },
+      );
       return;
     case "formMarkup":
       // Keyed by the FORM, not the tab: the answer describes the module, and whoever draws
@@ -679,7 +697,12 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       );
       return;
     case "setDebugState":
-      ctx.setDebugState(message.mode);
+      ctx.setDebugState(
+        message.mode,
+        message.pendingEdits ?? null,
+        message.blockingModule ?? null,
+        message.blockingReason ?? null,
+      );
       return;
     case "setTests":
       ctx.setTests(message, message.rows);

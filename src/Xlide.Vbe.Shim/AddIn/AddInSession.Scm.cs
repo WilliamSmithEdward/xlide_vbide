@@ -707,7 +707,10 @@ internal sealed partial class AddInSession
                     new ScmLiveModule(
                         componentName,
                         ProjectReader.TypeName(component.GetInt32("Type")),
-                        ProjectReader.ReadSource(component) ?? string.Empty
+                        (_editorSurface?.TryGetPendingDocText(componentName, display, out var pendingScm) == true
+                            ? pendingScm
+                            : ProjectReader.ReadSource(component))
+                            ?? string.Empty
                     )
                 );
             }

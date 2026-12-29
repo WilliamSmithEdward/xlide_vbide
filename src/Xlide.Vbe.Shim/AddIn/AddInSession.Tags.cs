@@ -317,7 +317,10 @@ internal sealed partial class AddInSession
                         && string.Equals(id, shownProject, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(moduleName, shownModule, StringComparison.OrdinalIgnoreCase);
 
-                    var source = useLiveText ? shownText : ProjectReader.ReadSource(component);
+                    var source = _editorSurface?.TryGetPendingDocText(moduleName, display, out var pendingTagText)
+                        == true
+                        ? pendingTagText
+                        : useLiveText ? shownText : ProjectReader.ReadSource(component);
 
                     if (string.IsNullOrEmpty(source))
                     {

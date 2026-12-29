@@ -23,6 +23,9 @@ internal static unsafe partial class Win32
     /// <summary>The event refers to the window itself rather than a child object inside it.</summary>
     public const int ObjIdWindow = 0;
 
+    /// <summary>The event refers to the window's client area (how Win32 delivers EVENT_OBJECT_FOCUS for native panes).</summary>
+    public const int ObjIdClient = -4;
+
     /// <summary>The event refers to the caret. Location changes with this id track the text cursor.</summary>
     public const int ObjIdCaret = -8;
 
@@ -181,6 +184,38 @@ internal static unsafe partial class Win32
     /// <summary>Current desktop foreground window handle, safe to query from any thread.</summary>
     [LibraryImport("user32.dll")]
     public static partial nint GetForegroundWindow();
+
+    /// <summary>Window holding keyboard focus on the calling thread, or zero.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint GetFocus();
+
+    /// <summary>True when <paramref name="child"/> is a child or descendant of <paramref name="parent"/>.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsChild(nint parent, nint child);
+
+    public const uint GuiInMoveSize = 0x00000002;
+    public const uint GuiInMenuMode = 0x00000004;
+    public const uint GuiSystemMenuMode = 0x00000008;
+    public const uint GuiPopupMenuMode = 0x00000010;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GuiThreadInfo
+    {
+        public uint Size;
+        public uint Flags;
+        public nint HwndActive;
+        public nint HwndFocus;
+        public nint HwndCapture;
+        public nint HwndMenuOwner;
+        public nint HwndMoveSize;
+        public nint HwndCaret;
+        public Rect Caret;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetGUIThreadInfo(uint threadId, GuiThreadInfo* info);
 
     /// <summary>
     /// Enumerates every descendant of a window, not only its immediate children, which is why a

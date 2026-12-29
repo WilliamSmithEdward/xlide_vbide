@@ -6,6 +6,32 @@ import { openConfirmModal, openModal } from "../modal.js";
 import { currentSettings } from "../settings.js";
 import { kindWord, tabKey, type TabIdentity } from "../shellTypes.js";
 
+export interface BreakEditConfirmOptions {
+  reason?: string | null;
+  followUp?: string | null;
+}
+
+export function describeBreakEditReason(reason?: string | null): string | null {
+  switch (reason) {
+    case "procedureSignatureOrStructure":
+      return uiT("ui.vbide.confirm.breakEditReason.procedureSignatureOrStructure");
+    case "declarationsChanged":
+      return uiT("ui.vbide.confirm.breakEditReason.declarationsChanged");
+    case "existingLocalDeclaration":
+      return uiT("ui.vbide.confirm.breakEditReason.existingLocalDeclaration");
+    case "lineContinuation":
+      return uiT("ui.vbide.confirm.breakEditReason.lineContinuation");
+    case "blockStructure":
+      return uiT("ui.vbide.confirm.breakEditReason.blockStructure");
+    case "activeCallSite":
+      return uiT("ui.vbide.confirm.breakEditReason.activeCallSite");
+    case "largeRewrite":
+      return uiT("ui.vbide.confirm.breakEditReason.largeRewrite");
+    default:
+      return null;
+  }
+}
+
 export interface ShellModalsAndMenusHandlers {
   closeModule(name: string, project?: string, action?: string): void;
   menuClosed(): void;
@@ -96,13 +122,32 @@ export class ShellModalsAndMenus {
   }
 
   /** Keep the changed code visible while VBA is paused, or let the developer reset and apply it. */
-  confirmBreakEdit(name: string, resetAndApply: () => void): void {
+  confirmBreakEdit(
+    name: string,
+    resetAndApply: () => void,
+    options?: BreakEditConfirmOptions,
+  ): void {
+    if (document.getElementById("break-edit-backdrop")) {
+      return;
+    }
+    const reasonText = describeBreakEditReason(options?.reason);
+    const detail = reasonText
+      ? uiT("ui.vbide.confirm.breakEditDetailWithReason", { reason: reasonText })
+      : uiT("ui.vbide.confirm.breakEditDetail");
+    const resetLabel =
+      options?.followUp === "save" || options?.followUp === "closeSave"
+        ? uiT("ui.vbide.confirm.resetAndSave")
+        : options?.followUp === "compile"
+          ? uiT("ui.vbide.confirm.resetAndCompile")
+          : options?.followUp === "native"
+            ? uiT("ui.vbide.confirm.resetAndSwitch")
+            : uiT("ui.vbide.confirm.resetAndApply");
     openConfirmModal({
       backdropId: "break-edit-backdrop",
       cardId: "break-edit-card",
       label: uiT("ui.vbide.confirm.breakEditLabel"),
       title: uiT("ui.vbide.confirm.breakEditTitle", { name }),
-      detail: uiT("ui.vbide.confirm.breakEditDetail"),
+      detail,
       defaultValue: false,
       actions: [
         {
@@ -111,7 +156,7 @@ export class ShellModalsAndMenus {
           variant: "primary",
           autoFocus: true,
         },
-        { label: uiT("ui.vbide.confirm.resetAndApply"), value: true },
+        { label: resetLabel, value: true },
       ],
       onClosed: (reset) => {
         this.handlers.menuClosed();

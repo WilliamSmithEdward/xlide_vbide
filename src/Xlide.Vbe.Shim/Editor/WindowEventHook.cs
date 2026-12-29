@@ -113,9 +113,14 @@ internal sealed unsafe class WindowEventHook : IDisposable
                 return;
             }
 
-            // Events about a child object inside a window are not events about the window. The one
-            // exception worth taking is the caret, which is how the text cursor becomes observable.
-            if (objectId != Win32.ObjIdWindow && objectId != Win32.ObjIdCaret)
+            // Events about a child object inside a window are not events about the window. The
+            // exceptions worth taking are the caret (text cursor) and client-area focus events
+            // (which is how Win32 reports SetFocus on native VBE code panes and MDI windows).
+            if (
+                objectId != Win32.ObjIdWindow
+                && objectId != Win32.ObjIdCaret
+                && !(eventId == Win32.EventObjectFocus && objectId == Win32.ObjIdClient)
+            )
             {
                 return;
             }
@@ -167,6 +172,9 @@ internal readonly record struct WindowEvent(uint EventId, nint Window, int Objec
     public bool IsHide => EventId == Win32.EventObjectHide;
     public bool IsLocationChange => EventId == Win32.EventObjectLocationChange;
     public bool IsNameChange => EventId == Win32.EventObjectNameChange;
+
+    /// <summary>True when a window or its client area received Win32 keyboard focus.</summary>
+    public bool IsFocus => EventId == Win32.EventObjectFocus;
 
     /// <summary>True when a top-level window of this process became the foreground window.</summary>
     public bool IsForeground => EventId == Win32.EventSystemForeground;

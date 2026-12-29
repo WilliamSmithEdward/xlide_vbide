@@ -25,6 +25,13 @@ assert.equal(
   'ui.vbide.host.scm.neverSaved:{"file":"Book1"}',
 );
 assert.equal(
+  localizeHostMessage(
+    "Note: unapplied edits in Module1, Helpers require Reset before VBA can run them.",
+    t,
+  ),
+  'ui.vbide.host.immediate.unappliedBreakEditsNote:{"modules":"Module1, Helpers"}',
+);
+assert.equal(
   localizeHostMessage("Native Immediate evaluation failed: COM 0x80004005", t),
   'ui.vbide.host.immediate.evalFailed:{"error":"COM 0x80004005"}',
 );

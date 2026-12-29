@@ -1033,12 +1033,21 @@ internal sealed partial class AddInSession
 
             type = component.GetInt32("Type");
             owner = foundIn ?? projectId;
-            source = ProjectReader.ReadSource(component) ?? string.Empty;
+            var predeclareDisplay = projectDisplay ?? DisplayFromProjectId(owner);
+            source = _editorSurface?.TryGetPendingDocText(className, predeclareDisplay, out var pendingPredeclare)
+                == true
+                ? pendingPredeclare
+                : ProjectReader.ReadSource(component) ?? string.Empty;
         }
 
         if (type != ClassModuleType)
         {
             return $"{className} is not a class module, and only a class can be predeclared.";
+        }
+
+        if (ProjectModeOf(owner) != DesignMode)
+        {
+            return $"The project is stopped in the debugger, so {className} was not touched: re-importing a module would reset it and lose the run. Press Reset and try again.";
         }
 
         if (
@@ -1506,7 +1515,14 @@ internal sealed partial class AddInSession
             surface.FlushEdits();
             var shownDisplay = DisplayFromProjectId(projectId);
 
-            foreach (var (module, project) in surface.OpenDocuments)
+            foreach (var (module, project, _) in surface
+                .PendingDocuments()
+                .Concat(
+                    surface.OpenDocuments.Select(
+                        d => (d.Module, d.Project, Text: surface.TextOf(d.Module, d.Project) ?? string.Empty)
+                    )
+                )
+                .DistinctBy(d => $"{(d.Project ?? string.Empty).ToLowerInvariant()}\0{d.Module.ToLowerInvariant()}"))
             {
                 if (project is not null && !string.Equals(project, shownDisplay, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1521,6 +1537,15 @@ internal sealed partial class AddInSession
                     RefreshAttributeDriftFor(projectId, module, component.GetInt32("Type"), text!);
                 }
             }
+        }
+
+        // Re-importing a module while stopped in Break Mode would reset the project and lose the
+        // developer's debug run; leave attribute re-import for Design Mode while letting the
+        // workbook save proceed cleanly without a spurious refusal toast (#607).
+        if (ProjectModeOf(projectId) != DesignMode)
+        {
+            Log.Verbose($"attributes: skipping apply-before-save for {projectId} while stopped in debugger");
+            return;
         }
 
         List<string> pending;
@@ -1699,9 +1724,12 @@ internal sealed partial class AddInSession
         }
 
         var owner = foundIn ?? projectId ?? string.Empty;
+        var ownerDisplay = DisplayFromProjectId(owner);
         var type = component.GetInt32("Type");
         var kind = ProjectReader.TypeName(type);
-        var source = ProjectReader.ReadSource(component) ?? string.Empty;
+        var source = _editorSurface?.TryGetPendingDocText(module, ownerDisplay, out var pendingAttrSource) == true
+            ? pendingAttrSource
+            : ProjectReader.ReadSource(component) ?? string.Empty;
         var annotations = AttributeAnnotations.Read(source);
         var saved = SavedModules.For(owner);
         var actual = saved?.Knows(module) == true ? saved.AttributesOf(module) : null;

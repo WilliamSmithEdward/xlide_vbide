@@ -81,6 +81,11 @@ internal sealed partial class AddInSession
             // Withheld when the line's outcome is said from outside: a compile error's own words
             // go in the panel, and what comes back here once the stopped call is unwound is only
             // the error of being reset (#30).
+            if (!silent && _inBreak)
+            {
+                ClearBreakHoverCache();
+            }
+
             if (!silent && !ticket.Answered)
             {
                 // Flush any Debug.Print output produced during design-mode evaluation before
@@ -958,6 +963,102 @@ internal sealed partial class AddInSession
         }
     }
 
+    private sealed record BreakHoverContext(
+        string? StopProjectId,
+        string? StopModule,
+        int? StopLine,
+        string? StopProcedure,
+        string? NativeBaseline,
+        (string Edited, string? Baseline)[] OtherPendingModules
+    );
+
+    private BreakHoverContext? CaptureBreakHoverContext(string? hoveredModule, string? hoverProjectId)
+    {
+        if (!_inBreak)
+        {
+            return null;
+        }
+
+        var trueStop = _breakStop.TrueStop;
+        var stopProjectId = trueStop?.ProjectId ?? _lastStopFollowed?.ProjectId;
+        var stopModule = trueStop?.Module ?? _lastStopFollowed?.Module;
+        var stopLine = trueStop?.Line ?? _lastStopFollowed?.Line;
+        var stopProcedure = _breakStop.TrueStopProcedure;
+
+        string? nativeBaseline = null;
+        string? hoveredDisplay = null;
+        var otherPending = Array.Empty<(string Edited, string? Baseline)>();
+
+        if (!string.IsNullOrEmpty(hoveredModule))
+        {
+            hoveredDisplay = DisplayFromProjectId(hoverProjectId);
+            var key = WrittenKey(hoveredModule, hoveredDisplay);
+
+            if (!_breakNativeBaselines.TryGetValue(key, out nativeBaseline))
+            {
+                nativeBaseline = _editorSurface?.NativeBaselineOf(hoveredModule, hoveredDisplay);
+
+                if (nativeBaseline is null)
+                {
+                    _writtenModules.TryGetValue(key, out nativeBaseline);
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(stopProcedure) && stopLine is { } line && nativeBaseline is not null)
+        {
+            stopProcedure = HoverExpression.EnclosingProcedureNameAtLine(nativeBaseline, line);
+        }
+
+        if (_editorSurface is { HasPendingEdits: true } surface)
+        {
+            var pending = surface.PendingDocumentsWithBaselines();
+
+            if (pending.Count > 0)
+            {
+                var others = new List < (string Edited, string? Baseline) > (pending.Count);
+
+                foreach (var (modName, projDisplay, pendingText, docBaseline) in pending)
+                {
+                    var sameProject = hoveredDisplay is null
+                        || projDisplay is null
+                        || string.Equals(projDisplay, hoveredDisplay, StringComparison.OrdinalIgnoreCase);
+
+                    if (
+                        !string.IsNullOrEmpty(hoveredModule)
+                        && sameProject
+                        && string.Equals(modName, hoveredModule, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        nativeBaseline ??= docBaseline;
+                        continue;
+                    }
+
+                    var resolvedBase = docBaseline;
+
+                    if (resolvedBase is null)
+                    {
+                        var otherKey = WrittenKey(modName, projDisplay);
+
+                        if (!_breakNativeBaselines.TryGetValue(otherKey, out resolvedBase))
+                        {
+                            _writtenModules.TryGetValue(otherKey, out resolvedBase);
+                        }
+                    }
+
+                    others.Add((pendingText, resolvedBase));
+                }
+
+                if (others.Count > 0)
+                {
+                    otherPending = [.. others];
+                }
+            }
+        }
+
+        return new BreakHoverContext(stopProjectId, stopModule, stopLine, stopProcedure, nativeBaseline, otherPending);
+    }
+
     private (string Expression, string Value, int Start, int End)? ResolveBreakHoverValue(
         string module,
         string? projectId,
@@ -965,6 +1066,8 @@ internal sealed partial class AddInSession
         int offset,
         string? staticSignature,
         string[]? staticDetails,
+        bool hasStaticAnalysis,
+        BreakHoverContext? hoverContext,
         CancellationToken token
     )
     {
@@ -975,12 +1078,15 @@ internal sealed partial class AddInSession
 
         // Only evaluate in the module execution is currently paused in; hovering a symbol
         // in another module could resolve against a different local scope.
+        var stopModule = hoverContext?.StopModule ?? _lastStopFollowed?.Module;
+        var stopProjectId = hoverContext?.StopProjectId ?? _lastStopFollowed?.ProjectId;
+
         if (
-            _lastStopFollowed is { } stop
-            && (!string.Equals(stop.Module, module, StringComparison.OrdinalIgnoreCase)
-                || (stop.ProjectId is not null
+            !string.IsNullOrEmpty(stopModule)
+            && (!string.Equals(stopModule, module, StringComparison.OrdinalIgnoreCase)
+                || (stopProjectId is not null
                     && projectId is not null
-                    && !string.Equals(stop.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)))
+                    && !string.Equals(stopProjectId, projectId, StringComparison.OrdinalIgnoreCase)))
         )
         {
             return null;
@@ -1000,20 +1106,81 @@ internal sealed partial class AddInSession
             return null;
         }
 
-        // Fast path: check the mirrored Locals snapshot first for top-level simple identifiers.
-        if (!expr.Contains('.') && _ghostReaders?.Locals is { Rows.Count: > 0 } snapshot)
+        var rootIdent = HoverExpression.RootIdentifier(expr);
+        var isSimpleExpr = !expr.Contains('.');
+        var snapshot = _ghostReaders?.Locals;
+        var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 };
+        var isBoundInNativeLocals = false;
+        string? localSnapshotValue = null;
+
+        if (hasLocalsSnapshot)
         {
-            foreach (var row in snapshot.Rows)
+            foreach (var row in snapshot!.Rows)
             {
                 if (
                     row.Depth == 0
-                    && string.Equals(row.Expression, expr, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrEmpty(row.Value)
+                    && !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
+                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return (expr, row.Value, candidate.Value.Start, candidate.Value.End);
+                    isBoundInNativeLocals = true;
+                    localSnapshotValue = row.Value;
+                    break;
                 }
             }
+        }
+
+        var pausedProcedure = hoverContext?.StopProcedure;
+
+        if (
+            string.IsNullOrEmpty(pausedProcedure) && hoverContext?.StopLine is { } stopLine
+            && (hoverContext.NativeBaseline ?? source) is { } procSource
+        )
+        {
+            pausedProcedure = HoverExpression.EnclosingProcedureNameAtLine(procSource, stopLine);
+        }
+
+        // Fast path: serve top-level locals of the paused procedure straight from the mirrored
+        // Locals snapshot without touching VBE7's Immediate window.
+        if (isSimpleExpr && isBoundInNativeLocals)
+        {
+            var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
+
+            if (
+                !string.IsNullOrEmpty(hoveredProc)
+                && !string.IsNullOrEmpty(pausedProcedure)
+                && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
+                && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc, rootIdent)
+            )
+            {
+                return null;
+            }
+
+            return string.IsNullOrEmpty(localSnapshotValue)
+                ? null
+                : (expr, localSnapshotValue, candidate.Value.Start, candidate.Value.End);
+        }
+
+        // Guard VBE7's Immediate window: evaluating `? unboundIdent` in Break Mode ignores
+        // Option Explicit and silently allocates an implicit Variant local in the active stack
+        // frame, which then forces a project Reset when deferred `Dim` edits are committed (#607).
+        if (
+            !HoverExpression.CanEvaluateBreakHoverInImmediate(
+                expr,
+                source,
+                offset,
+                hoverContext?.NativeBaseline,
+                pausedProcedure,
+                hasStaticAnalysis,
+                staticSignature,
+                staticDetails,
+                hasLocalsSnapshot,
+                isBoundInNativeLocals,
+                hoverContext?.OtherPendingModules
+            )
+        )
+        {
+            return null;
         }
 
         int epoch;
@@ -1112,6 +1279,7 @@ internal sealed partial class AddInSession
         var hoverCts = new CancellationTokenSource();
         Interlocked.Exchange(ref _hoverCts, hoverCts);
         var hoverProjectId = _shownProject;
+        var hoverContext = CaptureBreakHoverContext(_editorSurface?.Module, hoverProjectId);
 
         // Even when the static analyzer is unavailable, Break-Mode data tips still work.
         if (
@@ -1124,7 +1292,7 @@ internal sealed partial class AddInSession
             {
                 try
                 {
-                    var live = ResolveBreakHoverValue(breakModule, hoverProjectId, breakText, offset, null, null, hoverCts.Token);
+                    var live = ResolveBreakHoverValue(breakModule, hoverProjectId, breakText, offset, null, null, hasStaticAnalysis: false, hoverContext, hoverCts.Token);
                     var payload = live is null ? null : new SurfaceHoverPayload(string.Empty, [], null, live.Value.Start, live.Value.End, live.Value.Expression, live.Value.Value);
                     breakSurface.RunOnHostThread(() => breakSurface.ShowHover(requestId, payload));
                 }
@@ -1155,6 +1323,8 @@ internal sealed partial class AddInSession
                     offset,
                     answered?.Signature,
                     answered?.Details,
+                    hasStaticAnalysis: analysis.IsReady,
+                    hoverContext,
                     token
                 );
 
@@ -1666,6 +1836,11 @@ internal sealed partial class AddInSession
         if (surface is null || module is null || source is null)
         {
             return;
+        }
+
+        if (_inBreak)
+        {
+            RefreshBreakDebugStatus();
         }
 
         // The folder and comment tags the typed text names, on this same cadence (#23, #352).

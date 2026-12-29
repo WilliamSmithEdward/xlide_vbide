@@ -46,8 +46,10 @@ internal sealed partial class EditorSurface : IDisposable
         public required string Module { get; set; }
         public string? Project { get; init; }
         public required string Text { get; set; }
+        public string? NativeBaseline { get; set; }
         public bool Unwritten { get; set; }
-        public bool WriteRefused { get; set; }
+        public bool DeferredInBreak { get; set; }
+        public bool ClosedWhileDeferred { get; set; }
 
         /// <summary>
         /// Whether the engine mirrors this document's text, which is what makes an edit worth
@@ -119,6 +121,25 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Func<string, string?, bool>? CommitsOnLineLeave { get; set; }
 
+    /// <summary>
+    /// Fast check (zero COM) asked on every keystroke whether native writeback should be deferred
+    /// while VBA is paused in Break Mode (#607).
+    /// </summary>
+    public Func<bool>? DefersWriteInBreakMode { get; set; }
+
+    /// <summary>
+    /// Authoritative check asked on passive flushes so a write timer armed moments before hitting
+    /// a breakpoint never writes or prompts during Break Mode (#607).
+    /// </summary>
+    public Func<bool>? IsHostInBreakMode { get; set; }
+
+    /// <summary>
+    /// Raised when a document enters or leaves break-deferred dirty state (first deferred edit,
+    /// Undo back to the native baseline, or host-staged deferred edit) so tab dirty dots and
+    /// mapped debug markers refresh immediately without per-keystroke COM work (#607).
+    /// </summary>
+    public Action? DeferredEditStateChanged { get; set; }
+
     /// <summary>Typing is held for the caret to leave its line; see <see cref="CommitsOnLineLeave"/>.</summary>
     private (string DocKey, int CaretLine)? _heldForLineLeave;
 
@@ -172,6 +193,12 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Raised when the developer edits a variable value inline in the Locals panel during Break Mode (#549).</summary>
     public Action<int, string, string>? SetLocalValueRequested { get; set; }
+
+    /// <summary>Raised when the developer confirms the Break-Mode edit Reset dialog (#607): (followUp, closeModule, closeProject).</summary>
+    public Action<string?, string?, string?>? BreakEditApplyRequested { get; set; }
+
+    /// <summary>Raised when the developer clicks the status-bar Break-Mode Reset badge to review pending edits (#607).</summary>
+    public Action? BreakEditReviewRequested { get; set; }
 
     /// <summary>Raised when the developer asks for the last rename to be put back.</summary>
     public Action<int>? RenameUndoRequested { get; set; }
@@ -1496,17 +1523,28 @@ internal sealed partial class EditorSurface : IDisposable
             {
                 Module = moduleName,
                 Project = project,
-                Text = text
+                Text = text,
+                NativeBaseline = text
             };
             _docs[key] = doc;
             PostOpenDocument(doc);
             return;
         }
 
-        if (doc.Unwritten)
+        if (doc.Unwritten || doc.DeferredInBreak)
         {
+            if (doc.ClosedWhileDeferred)
+            {
+                doc.ClosedWhileDeferred = false;
+                PostOpenDocument(doc);
+            }
+
             return;
         }
+
+        doc.NativeBaseline = text;
+        doc.LastWritten = null;
+        doc.StoredLines = null;
 
         if (!string.Equals(doc.Text, text, StringComparison.Ordinal))
         {
@@ -1530,8 +1568,14 @@ internal sealed partial class EditorSurface : IDisposable
     {
         var key = DocKey(moduleName, project);
 
-        if (_docs.ContainsKey(key))
+        if (_docs.TryGetValue(key, out var existing))
         {
+            if (existing.ClosedWhileDeferred)
+            {
+                existing.ClosedWhileDeferred = false;
+                PostOpenDocument(existing);
+            }
+
             return;
         }
 
@@ -1539,7 +1583,8 @@ internal sealed partial class EditorSurface : IDisposable
         {
             Module = moduleName,
             Project = project,
-            Text = text
+            Text = text,
+            NativeBaseline = text
         };
         _docs[key] = doc;
         PostOpenDocument(doc);

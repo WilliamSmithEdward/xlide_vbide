@@ -447,27 +447,101 @@ internal sealed partial class AddInSession
             return VbeCommands.CommandRun.Ok("the palette was opened");
         }
 
-        // The editor runs what the module holds, and acts on its own caret. Both are brought up to
-        // date here, at the one moment it matters: running code the developer has not finished
-        // typing is worse than a short pause before it starts. A toolbar button also takes focus
-        // off the surface, which is when the two carets are furthest apart.
-        _editorSurface?.FlushEdits();
+        // Reset and Design Mode end the paused session first; deferred break-mode edits flush
+        // immediately once VBA returns to Design Mode (never pre-flush or prompt before Reset, #607).
+        var endsBreakSession = command is VbeCommands.Command.Reset or VbeCommands.Command.DesignMode;
+        var modeBeforeCommand = EffectiveProjectMode();
 
-        if (
-            _editorSurface?.HasRefusedEdits == true
-            && command is VbeCommands.Command.Run
-                or VbeCommands.Command.StepInto
-                or VbeCommands.Command.StepOver
-                or VbeCommands.Command.StepOut
-                or VbeCommands.Command.RunToCursor
-                or VbeCommands.Command.Compile
-                or VbeCommands.Command.Save
-        )
+        if (_inBreak && modeBeforeCommand == DesignMode)
         {
-            const string pending =
-                "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.";
-            _editorSurface.Notify(pending);
-            return VbeCommands.CommandRun.No(pending);
+            // VBA already left Break Mode before the 150ms poll ran (for example right after an
+            // external or rapid Reset); clear break state and flush pending edits cleanly now.
+            UpdateDebugState();
+        }
+
+        var inBreakNow = _inBreak || modeBeforeCommand == BreakMode;
+
+        var formatBeforeSaveRestore = _formatBeforeSaveBreakRestore;
+        _formatBeforeSaveBreakRestore = null;
+
+        if (!endsBreakSession)
+        {
+            if (
+                inBreakNow && _editorSurface?.HasPendingEdits == true
+                && command is VbeCommands.Command.Run
+                    or VbeCommands.Command.StepInto
+                    or VbeCommands.Command.StepOver
+                    or VbeCommands.Command.StepOut
+                    or VbeCommands.Command.RunToCursor
+                    or VbeCommands.Command.SetNextStatement
+                    or VbeCommands.Command.Compile
+                    or VbeCommands.Command.Save
+            )
+            {
+                if (
+                    !TryCommitDeferredBreakEdits(
+                        out var blockingModule,
+                        out var blockingProject,
+                        out var blockingReason
+                    )
+                )
+                {
+                    // If automatic Format-on-Save during Break Mode rewrote existing Dim/header lines
+                    // that VBE7 refuses without Reset, skip the automatic reformat instead of blocking
+                    // Ctrl+S with a Reset prompt; the user's own safe edits were already committed (#607).
+                    if (
+                        command == VbeCommands.Command.Save
+                        && skipDesignerApply
+                        && formatBeforeSaveRestore is { } restore
+                        && string.Equals(blockingModule, restore.Module, StringComparison.OrdinalIgnoreCase)
+                        && (restore.Project is null
+                            || blockingProject is null
+                            || string.Equals(blockingProject, restore.Project, StringComparison.OrdinalIgnoreCase))
+                        && _editorSurface.PendingDocuments().Count == 1
+                    )
+                    {
+                        Log.Info(
+                            $"save: skipping Break Mode Format-on-Save for '{restore.Module}' ({blockingReason}) so Ctrl+S stays in Break Mode"
+                        );
+                        _editorSurface.Sync(restore.Module, restore.Project, restore.Baseline, clearUnwritten: true);
+                        _runtimeResetRequired.Remove(WrittenKey(restore.Module, restore.Project));
+                        RefreshBreakDebugStatus();
+                    }
+
+                    else
+                    {
+                        const string pending =
+                            "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.";
+                        var followUp = command switch
+                        {
+                            VbeCommands.Command.Save => "save",
+                            VbeCommands.Command.Compile => "compile",
+                            _ => null
+                        };
+                        _editorSurface.ConfirmBreakEdit(
+                            blockingModule ?? _editorSurface.Module ?? "module",
+                            blockingProject,
+                            blockingReason,
+                            followUp
+                        );
+                        return VbeCommands.CommandRun.No(pending);
+                    }
+                }
+            }
+
+            else if (!inBreakNow)
+            {
+                // The editor runs what the module holds, and acts on its own caret. Both are brought up to
+                // date here, at the one moment it matters: running code the developer has not finished
+                // typing is worse than a short pause before it starts. A toolbar button also takes focus
+                // off the surface, which is when the two carets are furthest apart.
+                _editorSurface?.FlushEdits();
+            }
+        }
+
+        else if (!inBreakNow)
+        {
+            _editorSurface?.FlushEdits();
         }
 
         if (
@@ -507,6 +581,15 @@ internal sealed partial class AddInSession
         var preStepObservedPane = isExecutionStep ? (_breakStop.LastObservedPane ?? _breakStop.TrueStop) : null;
 
         var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
+
+        if (
+            inBreakNow && needsSelection && _editorSurface?.Module is { } watchModule
+            && _editorSurface.HasUnwritten(watchModule, _editorSurface.Project)
+        )
+        {
+            TryCommitDeferredBreakEditsForModule(watchModule, _editorSurface.Project);
+        }
+
         var needsCaret = needsSelection
             || command is VbeCommands.Command.RunToCursor
                 or VbeCommands.Command.SetNextStatement
@@ -633,11 +716,22 @@ internal sealed partial class AddInSession
                 && _activePqTab is null
                 && !_pqModalOpen
                 && _editorSurface?.Module is { Length: > 0 } formatModule
-            && _editorSurface.RequestFormatBeforeSave(formatModule, DisplayFromProjectId(_shownProject))
         )
         {
-            Log.Info($"save: requesting Code Style format-on-save for '{formatModule}' before workbook save");
-            return VbeCommands.CommandRun.Ok("formatting active module before save");
+            var formatDisplay = DisplayFromProjectId(_shownProject);
+
+            if (inBreakNow && _editorSurface.TextOf(formatModule, formatDisplay) is { } preFormatText)
+            {
+                _formatBeforeSaveBreakRestore = (formatModule, formatDisplay, preFormatText);
+            }
+
+            if (_editorSurface.RequestFormatBeforeSave(formatModule, formatDisplay))
+            {
+                Log.Info($"save: requesting Code Style format-on-save for '{formatModule}' before workbook save");
+                return VbeCommands.CommandRun.Ok("formatting active module before save");
+            }
+
+            _formatBeforeSaveBreakRestore = null;
         }
 
         // When saving from an active Power Query or Designer tab across multiple open workbooks,
@@ -738,6 +832,17 @@ internal sealed partial class AddInSession
             return VbeCommands.CommandRun.Ok("deferred while Call Stack probe finishes");
         }
 
+        if (isExecutionStep && _ghostReaders?.IsReadInFlight() == true)
+        {
+            // Cross-thread UIA walks of VBE7's Locals/Watches palettes overlapping StepInto or
+            // Continue can leave VBE7's internal single-step flag latched so the next Continue only
+            // advances one line. Defer onto the 16ms poll so the host UI thread keeps pumping for
+            // the in-flight UIA read to finish cleanly (bounded to 300ms).
+            _deferredDebugCommand = (command, skipDesignerApply);
+            UpdatePolling();
+            return VbeCommands.CommandRun.Ok("deferred while Locals/Watches read finishes");
+        }
+
         if (
             command is VbeCommands.Command.Run
                 or VbeCommands.Command.StepInto
@@ -752,13 +857,26 @@ internal sealed partial class AddInSession
         var outcome = VbeCommands.Execute(_editor, command);
         var ran = outcome.Ran;
 
+        // If Reset ended Break Mode synchronously, refresh debug state right away so deferred
+        // break-mode edits flush immediately instead of waiting for the next 150ms poll tick (#607).
+        if (ran && command == VbeCommands.Command.Reset)
+        {
+            UpdateDebugState();
+        }
+
         if (ran && isExecutionStep)
         {
             _breakStop.NoteExecutionStep(
                 Environment.TickCount64,
                 isSetNextStatement: command == VbeCommands.Command.SetNextStatement,
-                preStepObservedPane: preStepObservedPane
+                preStepObservedPane: preStepObservedPane,
+                isRunToCursor: command == VbeCommands.Command.RunToCursor
             );
+        }
+
+        if (ran && (isExecutionStep || command is VbeCommands.Command.Reset or VbeCommands.Command.Break))
+        {
+            ScheduleReclaimStolenFocus();
         }
 
         if (ran && command == VbeCommands.Command.ShowNextStatement && _inBreak)
@@ -952,6 +1070,148 @@ internal sealed partial class AddInSession
         return outcome;
     }
 
+    /// <summary>
+    /// Resets the paused VBA session after the developer confirms the Break-Mode edit dialog,
+    /// flushes all deferred Break-Mode edits into <c>CodeModule</c>, and completes any requested
+    /// non-execution follow-up action (<c>save</c>, <c>compile</c>, <c>native</c>, or <c>closeSave</c>) (#607).
+    /// </summary>
+    private void ApplyBreakEditResetAndFollowUp(string? followUp, string? closeModule, string? closeProject)
+    {
+        if (_inBreak || EffectiveProjectMode() != DesignMode)
+        {
+            var resetOutcome = ExecuteEditorCommand(VbeCommands.Command.Reset);
+
+            if (!resetOutcome.Ran && EffectiveProjectMode() != DesignMode)
+            {
+                if (RefusalWords("reset", VbeCommands.Command.Reset, resetOutcome.Detail) is { } words)
+                {
+                    _editorSurface?.Notify(words);
+                }
+
+                return;
+            }
+        }
+
+        if (EffectiveProjectMode() == DesignMode)
+        {
+            CompleteBreakEditFollowUp(followUp, closeModule, closeProject);
+            return;
+        }
+
+        var surface = _editorSurface;
+
+        if (surface is null)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var deadline = Environment.TickCount64 + 3000;
+
+            while (!_stopped && Environment.TickCount64 < deadline)
+            {
+                await Task
+                    .Delay(25)
+                    .ConfigureAwait(false);
+
+                var settled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                if (!surface.RunOnHostThread(() =>
+                    {
+                        try
+                        {
+                            if (EffectiveProjectMode() == DesignMode)
+                            {
+                                CompleteBreakEditFollowUp(followUp, closeModule, closeProject);
+                                settled.TrySetResult(true);
+                            }
+
+                            else
+                            {
+                                settled.TrySetResult(false);
+                            }
+                        }
+
+                        catch (Exception ex)
+                        {
+                            Log.Error("break reset: follow-up failed", ex);
+                            settled.TrySetResult(true);
+                        }
+                    }))
+                {
+                    return;
+                }
+
+                if (await settled.Task.ConfigureAwait(false))
+                {
+                    return;
+                }
+            }
+        });
+    }
+
+    private void CompleteBreakEditFollowUp(string? followUp, string? closeModule, string? closeProject)
+    {
+        if (_inBreak)
+        {
+            UpdateDebugState();
+        }
+
+        _editorSurface?.FlushEdits(includeDeferredBreak: true);
+
+        switch (followUp)
+        {
+            case "save":
+                RunCommand("save", null);
+                break;
+
+            case "compile":
+                RunCommand("compile", null);
+                break;
+
+            case "native":
+                EnterNativeVbeMode();
+                break;
+
+            case "closeSave":
+                if (!string.IsNullOrWhiteSpace(closeModule))
+                {
+                    OnModuleCloseRequested(closeModule, closeProject, "save");
+                    PublishModules();
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Opens the Break-Mode edit confirmation dialog on demand when the developer clicks the
+    /// status-bar <c>Paused (Reset needed)</c> indicator (#607).
+    /// </summary>
+    private void ReviewPendingBreakEdit()
+    {
+        if (_editorSurface is not { } surface || (!_inBreak && EffectiveProjectMode() != BreakMode))
+        {
+            return;
+        }
+
+        var (pendingEdits, blockingModule, blockingProject, blockingReason) = ComputeBreakPendingStatus();
+
+        if (!string.Equals(pendingEdits, "reset", StringComparison.Ordinal))
+        {
+            RefreshBreakDebugStatus();
+            return;
+        }
+
+        surface.ConfirmBreakEdit(
+            blockingModule ?? surface.Module ?? "module",
+            blockingProject ?? surface.Project,
+            blockingReason,
+            followUp: null
+        );
+    }
+
     private static string CommandPhaseName(int command) => command switch
     {
         VbeCommands.Command.Run => "run",
@@ -973,6 +1233,11 @@ internal sealed partial class AddInSession
         VbeCommands.Command.DesignMode => "designMode",
         _ => command.ToString(System.Globalization.CultureInfo.InvariantCulture)
     };
+
+    /// <summary>Pre-format baseline held briefly across an automatic Break Mode Format-on-Save
+    /// round-trip so Reset-requiring reformatting on existing declarations/headers is skipped
+    /// cleanly instead of blocking Ctrl+S (#607).</summary>
+    private (string Module, string? Project, string Baseline)? _formatBeforeSaveBreakRestore;
 
     /// <summary>The editor's own caret: the active code pane's module, project and selection.</summary>
     private sealed record PaneSelection(

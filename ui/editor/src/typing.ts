@@ -38,6 +38,9 @@ import {
 } from "./smartenteroptions.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
+/** Maximum line span of a paste recased in a single batch pass. */
+const MAX_PASTE_RECASE_LINES = 128;
+
 /** How long a touched line rests before its recase pass, the extension's own figure. */
 const CANONICAL_LINE_IDLE_DELAY_MS = 200;
 
@@ -279,6 +282,7 @@ class TypingAutomation {
     private readonly bridge: EditorBridge,
   ) {
     editor.onDidChangeModelContent((event) => this.onContentChanged(event));
+    editor.onDidPaste((event) => this.onDidPaste(event));
     editor.onDidChangeCursorPosition((event) => this.onCursorChanged(event));
     editor.onDidBlurEditorText(() => this.flushCandidateLine());
     editor.onDidChangeModel(() => this.reset());
@@ -430,6 +434,64 @@ class TypingAutomation {
     );
   }
 
+  /**
+   * Canonical-cases every line of a bounded multi-line paste in one engine request (#607) so
+   * lines 2..N of a pasted block receive the same keyword and declaration casing as line 1.
+   */
+  private onDidPaste(event: monaco.editor.IPasteEvent): void {
+    const model = this.editor.getModel();
+    if (
+      !model ||
+      model.getLanguageId() !== VBA_LANGUAGE_ID ||
+      this.applying ||
+      this.bridge.isApplyingHostEdit
+    ) {
+      return;
+    }
+
+    const startLine = Math.max(1, Math.min(event.range.startLineNumber, model.getLineCount()));
+    const endLine = Math.max(startLine, Math.min(event.range.endLineNumber, model.getLineCount()));
+    const span = endLine - startLine + 1;
+    if (span <= 1 || span > MAX_PASTE_RECASE_LINES) {
+      return;
+    }
+
+    for (let ln = startLine; ln <= endLine; ln++) {
+      this.touched.add(this.lineKey(model, ln));
+      this.cancelRecase(model, ln);
+    }
+
+    void this.recaseRange(model, startLine, endLine);
+  }
+
+  private async recaseRange(
+    model: monaco.editor.ITextModel,
+    startLine: number,
+    endLine: number,
+  ): Promise<void> {
+    await settled();
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      startLine < 1 ||
+      endLine > model.getLineCount() ||
+      startLine > endLine
+    ) {
+      return;
+    }
+
+    const start = model.getOffsetAt({ lineNumber: startLine, column: 1 });
+    const end = model.getOffsetAt({ lineNumber: endLine, column: model.getLineMaxColumn(endLine) });
+    const version = model.getVersionId();
+
+    const edits = await this.bridge.requestCanonicalCase(start, end, model.getValueLength(), {});
+    if (edits.length === 0) {
+      return;
+    }
+
+    this.applyIfCurrent(model, version, edits, "typing: paste recase");
+  }
+
   /** Asks for a whole line's case corrections; leaving a line also completes a bare header. */
   private async recaseLine(
     model: monaco.editor.ITextModel,
@@ -535,18 +597,37 @@ class TypingAutomation {
 
     // Selective line-commit auto-styling (#570): runs only rules that are both enabled in Code
     // Style and opted into on-Enter line-commit auto-styling. Strictly bounded to lines above
-    // the new body line so the caret never jumps while typing.
+    // the new body line so the caret never jumps while typing. While paused in Break Mode (#607),
+    // confine auto-styling to the newly committed line itself (skipping multi-line `align-declarations`
+    // over sibling existing `Dim` lines above it, which VBE7 refuses without Reset).
+    const inBreakMode = this.bridge.isInBreakMode();
+    const effectiveLineCommitConfig = inBreakMode
+      ? {
+          ...settings.codeStyle,
+          autoStyle: {
+            ...settings.codeStyle.autoStyle,
+            lineCommitRules: settings.codeStyle.autoStyle.lineCommitRules.filter(
+              (rule) => rule !== "align-declarations",
+            ),
+          },
+        }
+      : settings.codeStyle;
     if (
-      settings.codeStyle.enabled &&
-      settings.codeStyle.autoStyle.onLineCommit &&
-      settings.codeStyle.autoStyle.lineCommitRules.length > 0
+      effectiveLineCommitConfig.enabled &&
+      effectiveLineCommitConfig.autoStyle.onLineCommit &&
+      effectiveLineCommitConfig.autoStyle.lineCommitRules.length > 0
     ) {
       const patch = autoStyleCommittedLine(
         model.getValue(),
         activeOpenerLineNumber,
-        settings.codeStyle,
+        effectiveLineCommitConfig,
       );
-      if (patch && patch.endLine < activeBodyLineNumber) {
+      if (
+        patch &&
+        patch.endLine < activeBodyLineNumber &&
+        (!inBreakMode ||
+          (patch.startLine === activeOpenerLineNumber && patch.endLine === activeOpenerLineNumber))
+      ) {
         const oldLineCount = patch.endLine - patch.startLine + 1;
         const newLineCount = patch.text.split(/\r?\n/).length;
         const lineDelta = newLineCount - oldLineCount;

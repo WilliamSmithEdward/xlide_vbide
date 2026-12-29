@@ -68,7 +68,10 @@ internal sealed partial class EditorSurface : IDisposable
                 // page already has is adopted idempotently.
                 foreach (var doc in _docs.Values.ToArray())
                 {
-                    PostOpenDocument(doc);
+                    if (!doc.ClosedWhileDeferred)
+                    {
+                        PostOpenDocument(doc);
+                    }
                 }
 
                 Flush();
@@ -97,7 +100,25 @@ internal sealed partial class EditorSurface : IDisposable
                     if (_heldForLineLeave is { } held && (_activeKey != held.DocKey || caretLine != held.CaretLine))
                     {
                         _heldForLineLeave = null;
-                        _overlay?.StartWriteTimer(1);
+
+                        if (DefersWriteInBreakMode?.Invoke() == true)
+                        {
+                            if (_docs.TryGetValue(held.DocKey, out var heldDoc) && heldDoc.Unwritten)
+                            {
+                                var wasDeferred = heldDoc.DeferredInBreak;
+                                heldDoc.DeferredInBreak = true;
+
+                                if (!wasDeferred)
+                                {
+                                    DeferredEditStateChanged?.Invoke();
+                                }
+                            }
+                        }
+
+                        else
+                        {
+                            _overlay?.StartWriteTimer(1);
+                        }
                     }
 
                     var leftLine = caretLine != CaretLine;
@@ -156,7 +177,12 @@ internal sealed partial class EditorSurface : IDisposable
                         resentDoc.Mirrored = true;
                         LiveTextPushed?.Invoke(resentDoc.Module, resentDoc.Project, pageText, null, null);
 
-                        if (!resentDoc.WriteRefused)
+                        if (DefersWriteInBreakMode?.Invoke() == true || resentDoc.DeferredInBreak)
+                        {
+                            UpdateDeferredBreakState(resentDoc, pageText);
+                        }
+
+                        else
                         {
                             resentDoc.Unwritten = true;
                             _overlay?.StartWriteTimer(WriteDelayMilliseconds);
@@ -351,21 +377,37 @@ internal sealed partial class EditorSurface : IDisposable
                 var typedByHand = root.GetOptionalString("source") is null;
                 var typedLine = typedByHand ? SingleLineTypedIn(changeSet) : null;
 
+                // Defer native CodeModule writeback while VBA is paused in Break Mode (#607).
+                // Typing, formatting, undo/redo, and tab switches stay completely uninterrupted;
+                // edits flush at Run/Step/Compile/Save (via Edit-and-Continue or Reset) or on Reset.
+                if (DefersWriteInBreakMode?.Invoke() == true)
+                {
+                    _heldForLineLeave = null;
+                    UpdateDeferredBreakState(editedDoc, updated);
+
+                    if (!_docs.Values.Any(other => other.Unwritten && !other.DeferredInBreak))
+                    {
+                        _overlay?.StopWriteTimer();
+                    }
+                }
+
                 // A DOCUMENT UNDER AUTOSAVE IS WRITTEN WHEN THE LINE IS LEFT, as the
                 // native editor commits a line, not at every pause in typing. Each
                 // write dirties the document and the host saves it on its own thread,
                 // to the cloud: a hitch of about a second per pause, and the
                 // completion asked for meanwhile waits behind it (#94). Only typing
                 // on one line waits; a paste, a format or a fix writes as before.
-                if (
+                else if (
                     typedLine is { } heldLine && CommitsOnLineLeave?.Invoke(editedDoc.Module, editedDoc.Project) == true
                 )
                 {
+                    editedDoc.DeferredInBreak = false;
                     _heldForLineLeave = (DocKey(editedDoc.Module, editedDoc.Project), heldLine);
                 }
 
                 else
                 {
+                    editedDoc.DeferredInBreak = false;
                     _heldForLineLeave = null;
                     _overlay?.StartWriteTimer(WriteDelayMilliseconds);
                 }
