@@ -1543,7 +1543,148 @@ await runPageProbe({
           extraToggleId: "snippet-builtins-toggle",
         });
 
-        return { env: ${JSON.stringify(envLabel)}, hotkeys, themes, settings, codestyle, analysisRules, snippets };
+        // Quick Open (Ctrl+P): top-anchored so typing/clearing never moves the search input or top edge.
+        const auditQuickOpen = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", ctrlKey: true, bubbles: true, cancelable: true }));
+          await sleep(60);
+          const card = document.getElementById("quickopen-card");
+          const input = document.getElementById("quickopen-input");
+          if (!card || !input) return { ok: false, reason: "missing #quickopen-card" };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstTopDelta = 0;
+          let worstInputDelta = 0;
+          const checkTop = () => {
+            const cur = rectOf(card);
+            worstTopDelta = Math.max(worstTopDelta, Math.abs(baseCard.x - cur.x), Math.abs(baseCard.y - cur.y), Math.abs(baseCard.w - cur.w));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkTop();
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkTop();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstTopDelta === 0 && worstInputDelta === 0 && fitsViewport, worstTopDelta, worstInputDelta, fitsViewport, card: baseCard };
+        };
+
+        // Find All References: fixed default height so filtering and zoom never jump the card or filter bar.
+        const auditReferences = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          await window.xlideUi.act("references", { word: "Dim", open: "1" });
+          await sleep(80);
+          const card = document.getElementById("references-card");
+          const input = document.getElementById("references-filter");
+          if (!card || !input || input.hidden) return { ok: false, reason: "missing #references-card or hidden filter" };
+          const baseCard = rectOf(card);
+          const baseInput = rectOf(input);
+          let worstCardDelta = 0;
+          let worstInputDelta = 0;
+          const checkNow = () => {
+            worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+            worstInputDelta = Math.max(worstInputDelta, maxDelta(baseInput, rectOf(input)));
+          };
+          input.value = "zzzz-no-match-583";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          await sleep(25);
+          checkNow();
+          document.getElementById("references-zoom-in")?.click();
+          await sleep(25);
+          checkNow();
+          document.getElementById("references-zoom-reset")?.click();
+          await sleep(25);
+          checkNow();
+          const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          return { ok: worstCardDelta === 0 && worstInputDelta === 0 && fitsViewport, worstCardDelta, worstInputDelta, fitsViewport, card: baseCard };
+        };
+
+        // Power Query Database Wizard: fixed height so switching connector kinds never jumps the card, dropdown, or footer buttons.
+        const auditPqDbWizard = async () => {
+          window.xlideUi.act("closeDialogs");
+          await sleep(20);
+          const prevHref = window.location.pathname + window.location.search + window.location.hash;
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set("pq", "1");
+            history.replaceState(null, "", url.pathname + url.search + url.hash);
+            await window.xlideUi.act("powerQuery", { press: "refreshList" });
+            window.xlideUi.act("powerQuery", { press: "openModal" });
+            let pqModal = null;
+            for (let waited = 0; waited < 2000 && !pqModal; waited += 50) {
+              pqModal = document.getElementById("pq-modal");
+              if (!pqModal) await sleep(50);
+            }
+            const dbBtn = pqModal?.querySelectorAll(".pq-modal-head-actions button")[1];
+            if (!dbBtn) return { ok: false, reason: "missing Add Database button in #pq-modal" };
+            dbBtn.click();
+            let card = null;
+            for (let waited = 0; waited < 1000 && !card; waited += 40) {
+              card = document.getElementById("pq-db-wizard-card");
+              if (!card) await sleep(40);
+            }
+            const select = document.getElementById("pq-db-kind");
+            const buttons = card?.querySelector(".modal-buttons");
+            const head = card?.querySelector(".modal-head");
+            const body = card?.querySelector(".pq-db-wizard-body");
+            if (!card || !select || !buttons || !head || !body) return { ok: false, reason: "missing #pq-db-wizard-card controls" };
+            const baseCard = rectOf(card);
+            const baseSelect = rectOf(select);
+            const baseButtons = rectOf(buttons);
+            const headRect = rectOf(head);
+            const bodyRect = rectOf(body);
+            const headAligned = Math.abs(headRect.y - baseCard.y) <= 2 && bodyRect.y >= headRect.y + headRect.h + 6;
+            let worstCardDelta = 0;
+            let worstSelectDelta = 0;
+            let worstButtonsDelta = 0;
+            for (const opt of [...select.options]) {
+              select.value = opt.value;
+              select.dispatchEvent(new Event("change", { bubbles: true }));
+              await sleep(20);
+              worstCardDelta = Math.max(worstCardDelta, maxDelta(baseCard, rectOf(card)));
+              worstSelectDelta = Math.max(worstSelectDelta, maxDelta(baseSelect, rectOf(select)));
+              worstButtonsDelta = Math.max(worstButtonsDelta, maxDelta(baseButtons, rectOf(buttons)));
+            }
+            const fitsViewport = baseCard.x >= -1 && baseCard.y >= -1 && baseCard.x + baseCard.w <= window.innerWidth + 1 && baseCard.y + baseCard.h <= window.innerHeight + 1;
+            card.querySelector(".modal-close")?.click();
+            await sleep(25);
+            window.xlideUi.act("powerQuery", { press: "closeModal" });
+            await sleep(25);
+            return {
+              ok: worstCardDelta === 0 && worstSelectDelta === 0 && worstButtonsDelta === 0 && headAligned && fitsViewport,
+              connectors: select.options.length,
+              worstCardDelta,
+              worstSelectDelta,
+              worstButtonsDelta,
+              headAligned,
+              fitsViewport,
+              card: baseCard,
+            };
+          } finally {
+            history.replaceState(null, "", prevHref);
+            window.xlideUi.act("closeDialogs");
+            await sleep(20);
+          }
+        };
+
+        const quickOpen = await auditQuickOpen();
+        const references = await auditReferences();
+        const pqDbWizard = await auditPqDbWizard();
+
+        return { env: ${JSON.stringify(envLabel)}, hotkeys, themes, settings, codestyle, analysisRules, snippets, quickOpen, references, pqDbWizard };
       })()`);
 
     const envDarkLtr = await measureStableModals("dark-ltr-desktop");
@@ -1560,7 +1701,16 @@ await runPageProbe({
     await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
 
     const allStable = (r) =>
-      r && r.hotkeys.ok && r.themes.ok && r.settings.ok && r.codestyle.ok && r.analysisRules.ok && r.snippets.ok;
+      r &&
+      r.hotkeys.ok &&
+      r.themes.ok &&
+      r.settings.ok &&
+      r.codestyle.ok &&
+      r.analysisRules.ok &&
+      r.snippets.ok &&
+      r.quickOpen.ok &&
+      r.references.ok &&
+      r.pqDbWizard.ok;
     check(
       "Tabbed and filterable modals keep 0px card/tab/filter jump across Dark, Light, RTL, and narrow 480x720 viewports (#583)",
       allStable(envDarkLtr) && allStable(envLightLtr) && allStable(envDarkRtl) && allStable(envNarrow),

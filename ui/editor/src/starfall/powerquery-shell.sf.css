@@ -502,11 +502,14 @@
 
   #pq-db-wizard-card {
     width: min(540px, calc(100vw - 32px));
+    height: min(580px, calc(100vh - 32px));
     padding: 16px;
+    @include xl-fixed-modal-shell-rules();
   }
 
   #pq-db-wizard-card .modal-head {
-    top: -16px;
+    position: static;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -532,13 +535,16 @@
   }
 
   .pq-db-wizard-body {
+    @include xl-scroll-list-rules();
+    scrollbar-gutter: stable;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 10px;
+    margin-block-start: 10px;
   }
 
   .pq-db-row {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -564,6 +570,7 @@
   }
 
   .pq-db-preview {
+    flex: 0 0 auto;
     margin: 4px 0 0;
     padding: 8px 10px;
     border: 1px solid $color.border;
