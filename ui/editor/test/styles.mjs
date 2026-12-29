@@ -156,6 +156,42 @@ assert.match(
   "index.html inline boot <style> must be wrapped in @layer sf.reset",
 );
 
+// 10. Guard against StarfallCSS built-in display utility collisions on <select> variants (#575).
+//     In v1.10.5, `@variant inline` on `xl-select` matched `[data-sf~="inline"] { display: inline }`
+//     in `@layer sf.utilities`, blockifying Code Bar selects to `display: block` inside flex rows
+//     and wrapping `::picker-icon` onto a clipped second line under `(General)`.
+assert.doesNotMatch(
+  primitivesSf,
+  /@template xl-select[\s\S]*?@variant\s+(?:inline|block|inline-block|hidden|contents|none)\b/,
+  "xl-select must never declare a @variant name that collides with a StarfallCSS display utility (#575)",
+);
+assert.match(
+  baseSf,
+  /@supports\s*\(appearance:\s*base-select\)[\s\S]*?:where\(select\)\s*\{[^}]*position:\s*relative;[^}]*display:\s*inline-flex;/,
+  "base.sf.css must keep relative inline-flex positioning on base-select controls (#575)",
+);
+assert.match(
+  baseSf,
+  /:where\(select\)::picker-icon\s*\{[^}]*position:\s*absolute;[^}]*inset-inline-end:\s*1px;/,
+  "base.sf.css must pin ::picker-icon to the inline-end edge (#575)",
+);
+const utilitiesSlice = builtCss.slice(Math.max(0, builtCss.indexOf("@layer sf.utilities")));
+for (const match of allSf.matchAll(/@variant\s+([a-zA-Z0-9_-]+)/g)) {
+  const variantName = match[1];
+  if (variantName === "row") {
+    continue;
+  }
+  const escaped = variantName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const collision = utilitiesSlice.match(new RegExp(`\\[data-sf~=${escaped}\\]\\{([^}]*)\\}`));
+  if (collision) {
+    assert.doesNotMatch(
+      collision[1],
+      /\bdisplay\s*:/,
+      `@variant ${variantName} collides with StarfallCSS display utility: ${collision[0]} (#575)`,
+    );
+  }
+}
+
 // Note: Dead CSS class detection across both index.html and src/**/*.ts is enforced natively
 // by StarfallCSS 1.6 (`noDeadClasses` in starfall.config.json) inside test/starfall-metrics.mjs.
 

@@ -1222,5 +1222,52 @@ await runPageProbe({
       check("Theme Editor primary Close button exists", false, "missing #theme-card .modal-button.primary");
     }
     await inPage(`window.xlideUi.act('closeDialogs')`);
+
+    // 10. Verify Code Bar Object/Procedure dropdowns stay flex and pin ::picker-icon inside inline-end (#575).
+    const codeBarSelects = await inPage(`(() => {
+      const supportsBaseSelect = CSS.supports('appearance', 'base-select');
+      const inspectAll = () => [...document.querySelectorAll('.code-bar select')].map((sel) => {
+        const r = sel.getBoundingClientRect();
+        const cs = getComputedStyle(sel);
+        const pi = getComputedStyle(sel, '::picker-icon');
+        return {
+          cls: sel.className,
+          sf: sel.dataset.sf || '',
+          display: cs.display,
+          direction: cs.direction,
+          w: r.width,
+          h: r.height,
+          piPos: pi.position,
+          piLeft: parseFloat(pi.left),
+          piTop: parseFloat(pi.top),
+          piHeight: parseFloat(pi.height),
+        };
+      });
+      const ltr = inspectAll();
+      const prevDir = document.documentElement.getAttribute('dir');
+      document.documentElement.setAttribute('dir', 'rtl');
+      const rtl = inspectAll();
+      if (prevDir === null) document.documentElement.removeAttribute('dir');
+      else document.documentElement.setAttribute('dir', prevDir);
+      return { supportsBaseSelect, ltr, rtl };
+    })()`);
+    const codeBarSelectOk = (list) =>
+      list.length >= 2 &&
+      list.every(
+        (s) =>
+          (s.display === "flex" || s.display === "inline-flex") &&
+          s.direction === "ltr" &&
+          !/\binline\b/.test(s.sf) &&
+          (!codeBarSelects.supportsBaseSelect ||
+            (s.piPos === "absolute" &&
+              s.piLeft > s.w / 2 &&
+              s.piTop >= 0 &&
+              s.piTop + s.piHeight <= s.h)),
+      );
+    check(
+      "Code Bar selects keep flex layout and pin ::picker-icon inside inline-end in LTR and RTL (#575)",
+      codeBarSelectOk(codeBarSelects.ltr) && codeBarSelectOk(codeBarSelects.rtl),
+      JSON.stringify(codeBarSelects),
+    );
   },
 });
