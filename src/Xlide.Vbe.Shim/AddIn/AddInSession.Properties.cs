@@ -167,6 +167,8 @@ internal sealed partial class AddInSession
             return;
         }
 
+        using var activityScope = HostActivity.Enter("publishProperties");
+
         var target = _propertiesTarget ?? surface.Module;
 
         if (target is null)
@@ -1053,6 +1055,8 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnPropertyEdit(string component, string name, string value)
     {
+        using var activityScope = HostActivity.Enter("propertyEdit", component);
+
         // The panel aimed at a CONTROL: the edit goes through the designer service - the
         // same write an api `set` makes - and the open designer tab re-projects, liveness
         // and all. The component echo names the control while one is targeted.

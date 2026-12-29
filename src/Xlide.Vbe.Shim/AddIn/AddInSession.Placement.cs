@@ -204,6 +204,7 @@ internal sealed partial class AddInSession
     private void RefreshSurfacePlacement()
     {
         var placementStarted = Environment.TickCount64;
+        using var activityScope = HostActivity.Enter("placement");
 
         if (_editorSurface is null || !_surfaceShown || _frame == 0 || _documentArea == 0)
         {
@@ -267,6 +268,10 @@ internal sealed partial class AddInSession
 
         _editorSurface.Follow(bounds, visible: true);
         _editorSurface.SetChrome(menuBar: covering);
+
+        // Keep ghosted Locals/Watches palettes off-screen after VBE7 shows or reactivates its
+        // frame so DWM never paints "(Not Responding)" Ghost overlays over the editor (#580).
+        KeepGhostPalettesOffScreen();
 
         // The canvas is purely xlide (developer, 2026-08-05), no exceptions: every native
         // window is a panel, a ghost, a palette of our own, or policed away. The cutout-hole

@@ -150,6 +150,8 @@ internal sealed partial class AddInSession
             return;
         }
 
+        using var activityScope = HostActivity.Enter("updateDebugState");
+
         try
         {
             var mode = EffectiveProjectMode();
@@ -1072,6 +1074,8 @@ internal sealed partial class AddInSession
         // Note the honest limit - an idle editor stops polling altogether, so an old
         // heartbeat means blocked only while something should be watching (see doctor).
         PerfCounters.Beat();
+        using var activityScope = HostActivity.Enter("pollDebugState");
+        KeepGhostPalettesOffScreen();
 
         // Never re-enter VBE COM or UIA on the host UI thread while ImmediateReader.Evaluate is
         // synchronously inside SendMessage(WM_KEYDOWN) or pumping a VBE error dialog (#551).

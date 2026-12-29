@@ -873,6 +873,8 @@ internal sealed partial class AddInSession
     /// <summary>The page chose a fix or a menu item the host performs.</summary>
     private void OnHostActionRequested(string command, string?[] arguments)
     {
+        using var activityScope = HostActivity.Enter("hostAction", command);
+
         string? Arg(int at) => at < arguments.Length ? arguments[at] : null;
 
         switch (command)

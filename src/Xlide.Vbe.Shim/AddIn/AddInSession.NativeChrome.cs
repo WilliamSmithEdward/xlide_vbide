@@ -95,6 +95,8 @@ internal sealed partial class AddInSession
     /// <summary>The native window kinds this product ghosts, as the object model numbers them.</summary>
     private const int WatchWindowType = 3;
     private const int LocalsWindowType = 4;
+    private const int GhostParkCoordinate = -20000;
+    private const int GhostParkThreshold = -10000;
 
     /// <summary>
     /// Turns a native panel window into an invisible data engine: floated through the object
@@ -190,14 +192,19 @@ internal sealed partial class AddInSession
                     (nint)(exStyle | Win32.WsExLayered | Win32.WsExTransparent | Win32.WsExNoActivate)
                 );
                 Win32.SetLayeredWindowAttributes(found, 0, 0, Win32.LwaAlpha);
+                // SWP_NOSENDCHANGING bypasses VBE7's VBFloatingPalette WM_WINDOWPOSCHANGING clamp,
+                // which otherwise forces negative coordinates back onto (0,0) of the visible monitor.
+                // Leaving ghost palettes on-screen lets Windows DWM replace them with opaque
+                // "Watches (Not Responding)" / "Locals (Not Responding)" Ghost windows during any
+                // host-thread stall (#580).
                 Win32.SetWindowPos(
                     found,
                     0,
-                    -20000,
-                    -20000,
+                    GhostParkCoordinate,
+                    GhostParkCoordinate,
                     0,
                     0,
-                    Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate
+                    Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpNoSendChanging
                 );
 
                 Log.Verbose($"{name}: palette {found:X} floated and ghosted");
@@ -211,6 +218,50 @@ internal sealed partial class AddInSession
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Ensures both ghosted VBE palettes remain parked off-screen. VBE7 repositions and clamps
+    /// owned <c>VBFloatingPalette</c> windows back onto the visible monitor when the VBE main
+    /// frame transitions from hidden to visible or reactivates, so checking their screen rect on
+    /// placement and poll ticks prevents Windows DWM from replacing them with opaque
+    /// "(Not Responding)" Ghost windows over the editor (#580).
+    /// </summary>
+    private unsafe void KeepGhostPalettesOffScreen()
+    {
+        if (_nativeVbeMode)
+        {
+            return;
+        }
+
+        KeepGhostPaletteOffScreen(_localsPalette, "locals");
+        KeepGhostPaletteOffScreen(_watchPalette, "watch");
+    }
+
+    private static unsafe void KeepGhostPaletteOffScreen(nint palette, string name)
+    {
+        if (palette == 0 || !Win32.IsWindow(palette))
+        {
+            return;
+        }
+
+        Rect rect;
+
+        if (!Win32.GetWindowRect(palette, &rect) || (rect.Left <= GhostParkThreshold && rect.Top <= GhostParkThreshold))
+        {
+            return;
+        }
+
+        Win32.SetWindowPos(
+            palette,
+            0,
+            GhostParkCoordinate,
+            GhostParkCoordinate,
+            0,
+            0,
+            Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpNoSendChanging
+        );
+        Log.Verbose($"{name}: re-parked ghost palette {palette:X} off-screen (was {rect.Left},{rect.Top})");
     }
 
     /// <summary>

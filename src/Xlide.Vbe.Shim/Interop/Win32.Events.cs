@@ -173,6 +173,15 @@ internal static unsafe partial class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindowEnabled(nint window);
 
+    /// <summary>True once Windows considers the window's owning thread unresponsive (~5s without pumping).</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsHungAppWindow(nint window);
+
+    /// <summary>Current desktop foreground window handle, safe to query from any thread.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint GetForegroundWindow();
+
     /// <summary>
     /// Enumerates every descendant of a window, not only its immediate children, which is why a
     /// single call over the editor's frame reaches the panes regardless of how deeply the editor

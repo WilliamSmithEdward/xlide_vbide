@@ -440,6 +440,8 @@ internal sealed partial class AddInSession
             return;
         }
 
+        using var activityScope = HostActivity.Enter("insertComponent");
+
         // The page's menu already hides "New UserForm" where MSForms does not exist, but the
         // message is a wire anyone can speak: the refusal has to live where the insert does.
         if (kind == 3 && !HostApp.CarriesMsForms)
@@ -1061,6 +1063,8 @@ internal sealed partial class AddInSession
         {
             return "no module was named";
         }
+
+        using var activityScope = HostActivity.Enter("removeComponent", component);
 
         try
         {

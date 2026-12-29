@@ -50,6 +50,7 @@ internal sealed partial class AddInSession
     )
     {
         outcome = default;
+        using var activityScope = HostActivity.Enter("write", component);
 
         try
         {

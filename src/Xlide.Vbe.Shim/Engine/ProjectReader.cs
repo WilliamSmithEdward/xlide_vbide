@@ -139,6 +139,7 @@ internal static class ProjectReader
     /// <summary>Reads every module of every project the editor has open.</summary>
     public static List<ProjectSnapshot> ReadAll(DispatchObject editor, int generation)
     {
+        using var activityScope = HostActivity.Enter("readProjects");
         var snapshots = new List<ProjectSnapshot>();
 
         using var projects = editor.GetObject("VBProjects");

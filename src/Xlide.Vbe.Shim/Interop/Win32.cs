@@ -109,6 +109,7 @@ internal static unsafe partial class Win32
     public const uint SwpNoMove = 0x0002;
     public const uint SwpNoZOrder = 0x0004;
     public const uint SwpNoActivate = 0x0010;
+    public const uint SwpNoSendChanging = 0x0400;
 
     /// <summary>IDC_ARROW.</summary>
     public const int IdcArrow = 32512;

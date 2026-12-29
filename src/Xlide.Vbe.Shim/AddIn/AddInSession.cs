@@ -363,11 +363,13 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     private volatile bool _stopped;
+    private HostHangWatchdog? _hostWatchdog;
 
     public AddInSession(DispatchObject editor, DispatchObject? addIn)
     {
         _editor = editor;
         _addIn = addIn;
+        HostActivity.BindHostThread(_hostThreadId);
         Interop.HostApplication.RememberEditor(editor);
 
         // The inventory reads each bare control's type library through the panel's own reader, so
@@ -603,6 +605,16 @@ internal sealed partial class AddInSession : IDisposable
         );
 
         OpenOrCloseApi(ApiWanted(_settings));
+
+        // Zero-COM Release/Debug watchdog so any future host UI-thread stall logs the active
+        // phase, marshal queue health, foreground window, and standing dialogs instead of going
+        // silent (#580).
+        _hostWatchdog ??= HostHangWatchdog.Start(
+            () => _frame,
+            () => _editorSurface?.MarshalQueueState() ?? (0, -1, -1),
+            () => _lastPublishedMode,
+            () => _editorSurface?.Module
+        );
     }
 
     /// <summary>
@@ -767,7 +779,11 @@ internal sealed partial class AddInSession : IDisposable
         // The page's own navigation shows its failure on screen, so it discards the complaint the
         // door reads. (A method group cannot bind here now that GoTo answers one.)
         _editorSurface.NavigateRequested = (component, line, column, project) => GoTo(component, line, column, project);
-        _editorSurface.CommandRequested = RunCommand;
+        // Defer toolbar/command execution off WebView2's WebMessageReceived callback so modal VBE
+        // dialogs and nested message loops cannot deadlock WebView2 (#580).
+        _editorSurface.CommandRequested = (name, project) => _editorSurface?.RunOnHostThread(
+            () => RunCommand(name, project)
+        );
         // The document names its workbook by display name; the write path resolves that to the
         // project identity so a same-named module in another workbook is never the one written.
         //
@@ -828,15 +844,15 @@ internal sealed partial class AddInSession : IDisposable
         };
         _editorSurface.EvaluateRequested = EvaluateFromPanel;
         _editorSurface.SetLocalValueRequested = SetLocalValueFromPanel;
-        _editorSurface.ExternalOpenRequested = OpenExternal;
-        _editorSurface.UpdateActionRequested = action =>
+        _editorSurface.ExternalOpenRequested = url => _editorSurface?.RunOnHostThread(() => OpenExternal(url));
+        _editorSurface.UpdateActionRequested = action => _editorSurface?.RunOnHostThread(() =>
         {
             if (OnUpdateAction(action) is { } refused)
             {
                 _editorSurface?.Notify(refused);
                 ShowUpdate(open: false);
             }
-        };
+        });
         _editorSurface.RenameUndoRequested = id => _editorSurface?.RunOnHostThread(() => UndoRename(id));
         _editorSurface.DocumentRequested = PublishDocument;
         _editorSurface.FormMarkupRequested = PublishFormMarkup;
@@ -914,57 +930,71 @@ internal sealed partial class AddInSession : IDisposable
         );
         _editorSurface.PanelChanged = OnPanelChanged;
         _editorSurface.MenuRequested = OnMenuRequested;
-        _editorSurface.MenuExecuteRequested = OnMenuExecuteRequested;
-        _editorSurface.PropertyEditRequested = OnPropertyEdit;
+        // Defer menu execution, property edits, component mutations, tab close, and host actions
+        // off WebView2's WebMessageReceived callback so synchronous VBE dialogs, VBComponents.Remove
+        // message pumps, and third-party add-in modals (such as Rubberduck Settings/About) cannot
+        // deadlock WebView2 (#580).
+        _editorSurface.MenuExecuteRequested = path => _editorSurface?.RunOnHostThread(
+            () => OnMenuExecuteRequested(path)
+        );
+        _editorSurface.PropertyEditRequested = (component, name, value) => _editorSurface?.RunOnHostThread(
+            () => OnPropertyEdit(component, name, value)
+        );
         _editorSurface.PicturePickRequested = OnPicturePick;
         _editorSurface.ComponentSelected = OnComponentSelected;
         // The tab's X does not read the outcome: it sees its tab go, or sees the question. The
         // xlide api's caller has neither, so the method answers and this discards.
-        _editorSurface.ModuleCloseRequested = (component, project, action, face) =>
-        {
-            // A designer tab's unapplied edits live in the PAGE, so nothing here can know to
-            // hold the close - and the page asks its own question before sending one, which it
-            // did not until 2026-08-16 (this comment claimed it did; the hunt found the claim
-            // false and a Ctrl+W losing three moves with nothing said). By the time a close for
-            // a designer tab arrives here it has been answered, so it is unconditional.
-            if (face == "design")
+        _editorSurface.ModuleCloseRequested = (component, project, action, face) => _editorSurface?.RunOnHostThread(
+            () =>
             {
-                CloseDesignerTab(component, project);
-                return;
-            }
+                // A designer tab's unapplied edits live in the PAGE, so nothing here can know to
+                // hold the close - and the page asks its own question before sending one, which it
+                // did not until 2026-08-16 (this comment claimed it did; the hunt found the claim
+                // false and a Ctrl+W losing three moves with nothing said). By the time a close for
+                // a designer tab arrives here it has been answered, so it is unconditional.
+                if (face == "design")
+                {
+                    CloseDesignerTab(component, project);
+                    return;
+                }
 
-            // A past-version tab is read-only, so its close has no question to ask either.
-            if (IsHistoryFace(face))
-            {
-                CloseHistoryTab(component, project, face);
-                return;
-            }
+                // A past-version tab is read-only, so its close has no question to ask either.
+                if (IsHistoryFace(face))
+                {
+                    CloseHistoryTab(component, project, face);
+                    return;
+                }
 
-            if (IsPowerQueryFace(face))
-            {
-                ClosePowerQueryTab(component, project);
-                return;
-            }
+                if (IsPowerQueryFace(face))
+                {
+                    ClosePowerQueryTab(component, project);
+                    return;
+                }
 
-            OnModuleCloseRequested(component, project, action);
-        };
-        _editorSurface.ComponentInsertRequested = InsertComponent;
-        _editorSurface.HostActionRequested = OnHostActionRequested;
-        _editorSurface.ComponentRemoveRequested = (component, project, exportFirst) =>
-        {
-            if (exportFirst)
-            {
-                // Defer modal FilePicker.Save off WebView2's WebMessageReceived callback to avoid
-                // nested modal message-loop re-entrancy.
-                _editorSurface?.RunOnHostThread(() => ExportAndRemoveComponent(component, project));
-                return;
+                OnModuleCloseRequested(component, project, action);
             }
+        );
+        _editorSurface.ComponentInsertRequested = (kind, project) => _editorSurface?.RunOnHostThread(
+            () => InsertComponent(kind, project)
+        );
+        _editorSurface.HostActionRequested = (command, arguments) => _editorSurface?.RunOnHostThread(
+            () => OnHostActionRequested(command, arguments)
+        );
+        _editorSurface.ComponentRemoveRequested = (component, project, exportFirst) => _editorSurface?.RunOnHostThread(
+            () =>
+            {
+                if (exportFirst)
+                {
+                    ExportAndRemoveComponent(component, project);
+                    return;
+                }
 
-            if (RemoveComponent(component, project) is { } refused)
-            {
-                _editorSurface?.Notify(refused);
+                if (RemoveComponent(component, project) is { } refused)
+                {
+                    _editorSurface?.Notify(refused);
+                }
             }
-        };
+        );
         _editorSurface.ComponentExportRequested = (component, project) => _editorSurface?.RunOnHostThread(
             () => ExportComponent(component, project)
         );
@@ -1797,6 +1827,13 @@ internal sealed partial class AddInSession : IDisposable
         RunCleanup("close native immediate popup", CloseNativeImmediateOnStop);
         RunCleanup("capture frame preferences", () => _framePreferences?.Capture(_frame));
         Log.Info("session stopping");
+
+        // Stop the host-thread watchdog first so normal teardown pauses never log stall warnings.
+        RunCleanup("dispose host watchdog", () =>
+        {
+            _hostWatchdog?.Dispose();
+            _hostWatchdog = null;
+        });
 
         // A download in flight is abandoned, not finished: the installer it would have started
         // can be fetched again next session, and nothing here outlives the host.
