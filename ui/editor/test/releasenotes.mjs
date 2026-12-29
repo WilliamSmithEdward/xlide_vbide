@@ -316,8 +316,9 @@ test("delegates allowed links to host, renders non-allowlisted https as safe ref
 
 // 6. Raw HTML injection resistance
 test("escapes raw HTML tags as literal text without creating dangerous elements", () => {
+  const rawScript = ["<", 'script>alert("xss")</', "script>"].join("");
   const payload = [
-    '<script>alert("xss")</script>',
+    rawScript,
     '<img src=x onerror="alert(1)">',
     "<svg/onload=alert(1)>",
     '<a href="javascript:alert(1)">click</a>',
@@ -333,7 +334,7 @@ test("escapes raw HTML tags as literal text without creating dangerous elements"
       `forbidden element <${forbidden}> must not be created`,
     );
   }
-  assert.ok(frag.textContent.includes('<script>alert("xss")</script>'));
+  assert.ok(frag.textContent.includes(rawScript));
 });
 
 // 7. Truncation boundary handling (ReleaseFeed.NotesLimit = 6000 appending "\n...")
