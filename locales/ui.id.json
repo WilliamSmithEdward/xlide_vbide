@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Mesin analisis tidak dapat dimulai. Masalah, referensi, dan definisi tidak tersedia sampai mesin dimulai.",
   "ui.vbide.host.analysis.restarting": "Analisis berhenti dan sedang dimulai lagi. Daftar masalah akan segera diperbarui.",
   "ui.vbide.host.analysis.starting": "Memulai analisis. Masalah, pelengkapan, dan info layang akan segera tersedia.",
-  "ui.vbide.host.analysis.stopped": "Analisis telah berhenti. Masalah yang ditampilkan berasal dari pemindaian terakhir dan tidak akan berubah. Tutup dan buka kembali editor untuk memulainya lagi.",
+  "ui.vbide.host.analysis.stopped": "Analisis telah berhenti. Masalah yang ditampilkan berasal dari pemindaian terakhir dan tidak akan berubah. Gunakan 'Coba Analisis Lagi' di panel Masalah untuk memulainya lagi.",
   "ui.vbide.host.ansi.cannotStore": "{component}: VBA di mesin ini tidak dapat menyimpan {character} pada baris {line}. {host} mengonversinya saat masuk, sehingga modul tidak akan menyimpan isi yang ditulis.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: VBA di mesin ini tidak dapat menyimpan {character} pada baris {line}. {host} mengonversinya saat masuk, sehingga modul tidak akan menyimpan isi yang ditulis. Tidak ada yang ditulis, dan modul TIDAK dapat dikembalikan.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: VBA di mesin ini tidak dapat menyimpan {character} pada baris {line}. {host} mengonversinya saat masuk, sehingga modul tidak akan menyimpan isi yang ditulis. Tidak ada yang ditulis dan file di disk tetap utuh.",

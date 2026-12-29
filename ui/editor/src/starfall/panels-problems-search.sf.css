@@ -9,10 +9,6 @@
     background: $color.tabs;
   }
 
-  #problems-filters[hidden] {
-    display: none;
-  }
-
   .problems-filter {
     display: inline-flex;
     align-items: center;

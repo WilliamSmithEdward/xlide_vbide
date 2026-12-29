@@ -41,7 +41,7 @@ export interface SfVariantMap {
   readonly 'xl-outline-row': never;
   readonly 'xl-panel': never;
   readonly 'xl-panel-bar': 'bottom' | 'compact' | 'gap-lg' | 'gap-md' | 'wide-end';
-  readonly 'xl-panel-empty': never;
+  readonly 'xl-panel-empty': 'banner';
   readonly 'xl-panel-list': 'tool';
   readonly 'xl-panel-more': never;
   readonly 'xl-panel-tab': never;

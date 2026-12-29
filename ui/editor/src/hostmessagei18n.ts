@@ -258,6 +258,8 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.components.copyKindUnsupported",
   "Analysis stopped and is starting again. The problems listed will catch up in a moment.":
     "ui.vbide.host.analysis.restarting",
+  "Analysis has stopped. The problems listed are from the last pass and will not change. Use Retry Analysis in the Problems pane to start it again.":
+    "ui.vbide.host.analysis.stopped",
   "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.":
     "ui.vbide.host.analysis.stopped",
   "Starting analysis. Problems, completions and hover will arrive in a moment.":
@@ -2453,6 +2455,13 @@ export function localizeHostMessage(
     );
   if (engineStartFailedDetail) {
     return `${translate("ui.vbide.host.analysis.engineStartFailed")} (${engineStartFailedDetail[1]!})`;
+  }
+  const engineStoppedDetail =
+    /^Analysis has stopped\. The problems listed are from the last pass and will not change\. (?:Use Retry Analysis in the Problems pane|Close and reopen the editor) to start it again\. \((.+)\)$/.exec(
+      trimmed,
+    );
+  if (engineStoppedDetail) {
+    return `${translate("ui.vbide.host.analysis.stopped")} (${engineStoppedDetail[1]!})`;
   }
   const syncFailedDetail = /^sync failed:\s*(.+)$/i.exec(trimmed);
   if (syncFailedDetail) {

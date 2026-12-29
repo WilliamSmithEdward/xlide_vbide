@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Não foi possível iniciar o mecanismo de análise. Problemas, referências e definições ficam indisponíveis até que ele seja iniciado.",
   "ui.vbide.host.analysis.restarting": "A análise parou e está iniciando novamente. Os problemas listados serão atualizados em instantes.",
   "ui.vbide.host.analysis.starting": "Iniciando a análise. Problemas, preenchimentos e informações ao passar o mouse estarão disponíveis em instantes.",
-  "ui.vbide.host.analysis.stopped": "A análise parou. Os problemas listados são da última verificação e não serão atualizados. Feche e reabra o editor para iniciá-la novamente.",
+  "ui.vbide.host.analysis.stopped": "A análise parou. Os problemas listados são da última verificação e não serão atualizados. Use 'Tentar análise novamente' no painel Problemas para iniciá-la novamente.",
   "ui.vbide.host.ansi.cannotStore": "{component}: o VBA desta máquina não consegue armazenar {character}, na linha {line}. O {host} o converte na importação, portanto o módulo não manteria o que foi escrito.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: o VBA desta máquina não consegue armazenar {character}, na linha {line}. O {host} o converte na importação, portanto o módulo não manteria o que foi escrito. Nada foi gravado e NÃO foi possível restaurar o módulo.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: o VBA desta máquina não consegue armazenar {character}, na linha {line}. O {host} o converte na importação, portanto o módulo não manteria o que foi escrito. Nada foi gravado e o arquivo em disco permanece intacto.",

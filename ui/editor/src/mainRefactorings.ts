@@ -482,12 +482,16 @@ export async function showReferencesAt(
   }
 
   let emptyReason: string | undefined;
+  let onRetryAnalysis: (() => void) | undefined;
   if (answer.found.length === 0) {
     const status = bridge.analysisStatus();
     if (status === "unavailable") {
       const base = uiT("ui.vbide.references.engineUnavailable");
       const detail = bridge.analysisStatusDetail();
       emptyReason = detail ? `${base} (${detail})` : base;
+      onRetryAnalysis = () => {
+        bridge.runCommand({ id: "reanalyse", target: "host" });
+      };
     } else if (status === "starting" || status === "restarting") {
       emptyReason = uiT("ui.vbide.references.engineStarting");
     }
@@ -497,6 +501,7 @@ export async function showReferencesAt(
     navigate: (module, line, column, project) =>
       bridge.navigate(module, line, column, false, project ?? undefined),
     ...(emptyReason ? { emptyReason } : {}),
+    ...(onRetryAnalysis ? { onRetryAnalysis } : {}),
   });
 
   return true;

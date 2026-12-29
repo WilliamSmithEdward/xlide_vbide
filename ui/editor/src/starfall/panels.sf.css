@@ -341,6 +341,10 @@
     color: $color.muted;
   }
 
+  @variant banner {
+    border-bottom: 1px solid $color.border-subtle;
+  }
+
   @slot act {
     @include xl-panel-empty-act-rules();
 

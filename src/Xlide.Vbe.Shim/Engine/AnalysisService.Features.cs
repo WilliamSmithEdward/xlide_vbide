@@ -76,7 +76,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? projectId = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -114,7 +114,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? projectId = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -144,7 +144,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? declareVariablePosition = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return [];
         }
@@ -184,7 +184,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -215,7 +215,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return [];
         }
@@ -253,7 +253,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return [];
         }
@@ -290,7 +290,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -328,7 +328,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -358,7 +358,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -385,7 +385,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -413,7 +413,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -440,7 +440,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -469,7 +469,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -504,7 +504,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -532,7 +532,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -560,7 +560,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -590,7 +590,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? projectId = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -626,7 +626,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -655,7 +655,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -693,7 +693,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -731,7 +731,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -756,7 +756,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? moduleType = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -812,7 +812,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -975,7 +975,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         CancellationToken cancellation
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }
@@ -1889,7 +1889,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string? projectId = null
     )
     {
-        if (_engine is not { IsRunning: true } engine)
+        if (RequireRunningEngine() is not { } engine)
         {
             return null;
         }

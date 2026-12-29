@@ -16,6 +16,7 @@ import { copyWithButtonFeedback } from "./clipboard.js";
 import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { clampModalSize, createModalCloseButton, openModal } from "./modal.js";
+import { createPanelEmpty } from "./panelempty.js";
 import { mergeJsonPreference, readJsonObjectPreference } from "./preferences.js";
 
 /** What the dialog needs of the world: where to go when a row is picked. */
@@ -23,6 +24,8 @@ export interface ReferencesHandlers {
   navigate(module: string, line: number, column: number, project: string | null): void;
   /** Optional explanation shown when no locations were returned (for example, engine offline). */
   emptyReason?: string;
+  /** Optional Retry Analysis trigger shown beside the offline message (#576). */
+  onRetryAnalysis?: () => void;
 }
 
 export interface ReferencesDialogLayout {
@@ -202,6 +205,7 @@ export function openReferencesDialog(
   body.id = "references-body";
 
   let visibleLocations: readonly HostLocation[] = locations;
+  let retryRequested = false;
 
   const renderBody = (): void => {
     const needle = filterInput.value.trim().toLowerCase();
@@ -216,11 +220,27 @@ export function openReferencesDialog(
 
     if (visibleLocations.length === 0) {
       copyAll.disabled = true;
+      if (count === 0 && handlers.onRetryAnalysis && !retryRequested) {
+        const reason = handlers.emptyReason ?? uiT("ui.vbide.references.engineUnavailable");
+        body.replaceChildren(
+          createPanelEmpty(reason, {
+            label: uiT("ui.vbide.problems.retryAnalysis"),
+            onClick: () => {
+              retryRequested = true;
+              handlers.onRetryAnalysis?.();
+              renderBody();
+            },
+          }),
+        );
+        return;
+      }
       const empty = document.createElement("p");
       empty.className = "references-empty";
       empty.textContent =
         count === 0
-          ? (handlers.emptyReason ?? uiT("ui.vbide.references.emptyNone"))
+          ? retryRequested
+            ? uiT("ui.vbide.references.engineStarting")
+            : (handlers.emptyReason ?? uiT("ui.vbide.references.emptyNone"))
           : uiT("ui.vbide.references.emptyNoMatch", { query: filterInput.value.trim() });
       body.replaceChildren(empty);
       return;

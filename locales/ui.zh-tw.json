@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "分析引擎無法啟動。在其啟動前，問題、參考與定義無法使用。",
   "ui.vbide.host.analysis.restarting": "分析已停止，正在重新啟動。列出的問題將在片刻後更新。",
   "ui.vbide.host.analysis.starting": "正在啟動分析。問題、自動完成與懸停提示將在片刻後顯示。",
-  "ui.vbide.host.analysis.stopped": "分析已停止。列出的問題來自上次掃描，不會再變更。請關閉並重新開啟編輯器以再次啟動。",
+  "ui.vbide.host.analysis.stopped": "分析已停止。列出的問題來自上次掃描，不會再變更。請在「問題」窗格中點擊「重試分析」以再次啟動。",
   "ui.vbide.host.ansi.cannotStore": "{component}: 這台電腦上的 VBA 無法儲存第 {line} 行的 {character}。{host} 會在匯入時進行轉換，因此模組無法保留原本寫入的內容。",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: 這台電腦上的 VBA 無法儲存第 {line} 行的 {character}。{host} 會在匯入時進行轉換，因此模組無法保留原本寫入的內容。未寫入任何資料，且無法將模組還原。",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: 這台電腦上的 VBA 無法儲存第 {line} 行的 {character}。{host} 會在匯入時進行轉換，因此模組無法保留原本寫入的內容。未寫入任何資料，磁碟上的檔案也未受影響。",

@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Injini ya uchanganuzi haikuweza kuanza. Matatizo, marejeleo, na fafanuzi havipatikani hadi ianze.",
   "ui.vbide.host.analysis.restarting": "Uchanganuzi umesimama na unaanza tena. Matatizo yaliyoorodheshwa yatasasishwa baada ya muda mfupi.",
   "ui.vbide.host.analysis.starting": "Uchanganuzi unaanza. Matatizo, ukamilishaji na maelezo ya kuelea vitafika baada ya muda mfupi.",
-  "ui.vbide.host.analysis.stopped": "Uchanganuzi umesimama. Matatizo yaliyoorodheshwa ni ya awamu ya mwisho na hayatabadilika. Funga na ufungue tena kihariri ili kuuanzisha upya.",
+  "ui.vbide.host.analysis.stopped": "Uchanganuzi umesimama. Matatizo yaliyoorodheshwa ni ya awamu ya mwisho na hayatabadilika. Tumia 'Jaribu Uchanganuzi Tena' kwenye kidirisha cha Matatizo ili kuuanzisha upya.",
   "ui.vbide.host.ansi.cannotStore": "{component}: VBA ya kompyuta hii haiwezi kuhifadhi {character}, kwenye mstari wa {line}. {host} huibadilisha inapoingia, hivyo moduli haitashika kilichoandikwa.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: VBA ya kompyuta hii haiwezi kuhifadhi {character}, kwenye mstari wa {line}. {host} huibadilisha inapoingia, hivyo moduli haitashika kilichoandikwa. Hakuna kilichoandikwa, na moduli HAIKUWEZA kurudishwa.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: VBA ya kompyuta hii haiwezi kuhifadhi {character}, kwenye mstari wa {line}. {host} huibadilisha inapoingia, hivyo moduli haitashika kilichoandikwa. Hakuna kilichoandikwa na faili kwenye diski halijaguswa.",

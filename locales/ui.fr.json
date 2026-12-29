@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Le moteur d'analyse n'a pas pu démarrer. Les problèmes, les références et les définitions sont indisponibles tant qu'il n'a pas démarré.",
   "ui.vbide.host.analysis.restarting": "L'analyse s'est arrêtée et redémarre. Les problèmes listés se mettront à jour dans un instant.",
   "ui.vbide.host.analysis.starting": "Démarrage de l'analyse. Les problèmes, les complétions et les infos de survol arriveront dans un instant.",
-  "ui.vbide.host.analysis.stopped": "L'analyse s'est arrêtée. Les problèmes listés proviennent de la dernière passe et ne changeront pas. Fermez et rouvrez l'éditeur pour la relancer.",
+  "ui.vbide.host.analysis.stopped": "L'analyse s'est arrêtée. Les problèmes listés proviennent de la dernière passe et ne changeront pas. Utilisez « Réessayer l'analyse » dans le volet Problèmes pour la relancer.",
   "ui.vbide.host.ansi.cannotStore": "{component} : le VBA de cette machine ne peut pas stocker {character}, à la ligne {line}. {host} le convertit à l'importation, le module ne conserverait donc pas ce qui a été écrit.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component} : le VBA de cette machine ne peut pas stocker {character}, à la ligne {line}. {host} le convertit à l'importation, le module ne conserverait donc pas ce qui a été écrit. Rien n'a été écrit, et le module n'a PAS pu être restauré.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component} : le VBA de cette machine ne peut pas stocker {character}, à la ligne {line}. {host} le convertit à l'importation, le module ne conserverait donc pas ce qui a été écrit. Rien n'a été écrit et le fichier sur le disque est intact.",

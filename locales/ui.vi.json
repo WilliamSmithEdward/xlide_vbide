@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Không thể khởi động bộ máy phân tích. Vấn đề, tham chiếu và định nghĩa không khả dụng cho đến khi bộ máy khởi động.",
   "ui.vbide.host.analysis.restarting": "Quá trình phân tích đã dừng và đang khởi động lại. Danh sách vấn đề sẽ được cập nhật sau giây lát.",
   "ui.vbide.host.analysis.starting": "Đang bắt đầu phân tích. Các vấn đề, gợi ý hoàn thành và thông tin di chuột sẽ hiển thị sau giây lát.",
-  "ui.vbide.host.analysis.stopped": "Quá trình phân tích đã dừng. Các vấn đề được liệt kê là từ lần quét cuối cùng và sẽ không thay đổi. Hãy đóng rồi mở lại trình soạn thảo để khởi động lại.",
+  "ui.vbide.host.analysis.stopped": "Quá trình phân tích đã dừng. Các vấn đề được liệt kê là từ lần quét cuối cùng và sẽ không thay đổi. Hãy dùng 'Thử phân tích lại' trong khung Vấn đề để khởi động lại.",
   "ui.vbide.host.ansi.cannotStore": "{component}: VBA trên máy này không thể lưu {character} ở dòng {line}. {host} sẽ chuyển đổi ký tự này khi nạp vào nên mô-đun không thể giữ nguyên nội dung đã ghi.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: VBA trên máy này không thể lưu {character} ở dòng {line}. {host} sẽ chuyển đổi ký tự này khi nạp vào nên mô-đun không thể giữ nguyên nội dung đã ghi. Không có gì được ghi, nhưng KHÔNG thể khôi phục lại mô-đun.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: VBA trên máy này không thể lưu {character} ở dòng {line}. {host} sẽ chuyển đổi ký tự này khi nạp vào nên mô-đun không thể giữ nguyên nội dung đã ghi. Không có gì được ghi và tệp trên đĩa vẫn nguyên vẹn.",

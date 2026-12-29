@@ -887,7 +887,7 @@
   "ui.vbide.host.analysis.engineStartFailed": "Di analysis engine no fit start. Problems, references, and definitions no dey available until e start.",
   "ui.vbide.host.analysis.restarting": "Analysis don stop and e dey start again. Di problems list go catch up soon.",
   "ui.vbide.host.analysis.starting": "Analysis dey start. Problems, completions and hover go show for small time.",
-  "ui.vbide.host.analysis.stopped": "Analysis don stop. Di problems wey dey list na from di last pass and dem no go change. Close and open di editor again make e start back.",
+  "ui.vbide.host.analysis.stopped": "Analysis don stop. Di problems wey dey list na from di last pass and dem no go change. Use 'Try Analysis Again' inside di Problems pane make e start back.",
   "ui.vbide.host.ansi.cannotStore": "{component}: dis machine VBA no fit store {character} for line {line}. {host} dey convert am as e dey enter, so di module no go hold wetin dem write.",
   "ui.vbide.host.ansi.cannotStoreRollbackFailed": "{component}: dis machine VBA no fit store {character} for line {line}. {host} dey convert am as e dey enter, so di module no go hold wetin dem write. Nothing write, and dem NO FIT put di module back.",
   "ui.vbide.host.ansi.cannotStoreUntouched": "{component}: dis machine VBA no fit store {character} for line {line}. {host} dey convert am as e dey enter, so di module no go hold wetin dem write. Nothing write and di file for disk still dey untouched.",
