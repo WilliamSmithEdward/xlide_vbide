@@ -15,6 +15,8 @@ import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
+import { renderReleaseNotesMarkdown } from "./releasenotes.js";
+import { sf } from "./sf.js";
 
 /** The updater's state, as the host sends it with every change. */
 export interface UpdateState {
@@ -51,6 +53,7 @@ export type UpdateAction =
 /** What the dialog needs of the world: a host to send a choice to. */
 export interface UpdateHandlers {
   act(action: UpdateAction): void;
+  openExternal?(url: string): void;
 }
 
 const IDLE: UpdateState = {
@@ -342,9 +345,17 @@ function draw(
         line(uiT("ui.vbide.update.skippedNote"), true);
       }
       if (state.notes) {
-        const notes = document.createElement("pre");
-        notes.className = "update-notes";
-        notes.textContent = state.notes;
+        const notes = document.createElement("div");
+        notes.id = "update-notes";
+        notes.dir = "auto";
+        notes.dataset.sf = sf("xl-update-notes");
+        notes.appendChild(
+          renderReleaseNotesMarkdown(state.notes, {
+            releasePageUrl: state.page,
+            openReleasePage: () => askFor("notes"),
+            openExternal: handlers?.openExternal,
+          }),
+        );
         body.appendChild(notes);
       }
       developmentNote();
