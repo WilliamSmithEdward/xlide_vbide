@@ -38,6 +38,11 @@ export function setSystemColours(colours: SystemColour[]): void {
   systemList = colours;
 }
 
+/** Read-only view of the host's measured system colours for draft control property rows. */
+export function getSystemColours(): readonly SystemColour[] {
+  return systemList;
+}
+
 /**
  * The palette, generated from one ramp so it is even and inspectable: a row of greys, then eight
  * hues down seven lightnesses. Written as code rather than as sixty-four literals because a

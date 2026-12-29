@@ -388,7 +388,7 @@ internal static partial class FormDesignService
             }
         }
 
-        if (IsDesignerAccessBlocked(component))
+        if (NativeVbeActive || IsDesignerAccessBlocked(component))
         {
             return null;
         }
@@ -517,6 +517,13 @@ internal static partial class FormDesignService
     /// never stood (2026-08-17, measured off the window-event trace).
     /// </summary>
     internal static string? StandingForRun { get; set; }
+
+    /// <summary>
+    /// True while the developer has temporarily switched to the native VBE (#591). Prevents
+    /// background designer reads and <see cref="KeepDesignerDown"/> from closing the developer's
+    /// native UserForm designer window or hiding the native Toolbox.
+    /// </summary>
+    internal static bool NativeVbeActive { get; set; }
 
     /// <summary>
     /// <see cref="Environment.TickCount64"/> timestamp of the most recent Run/Step launch so
@@ -668,19 +675,27 @@ internal static partial class FormDesignService
     internal static void KeepDesignerDown(DispatchObject component, bool force = false)
     {
         var putting = TryText(component, "Name") ?? "?";
+        var standingForTarget = StandingForRun is { Length: > 0 } standing
+            && string.Equals(putting, standing, StringComparison.OrdinalIgnoreCase);
+        var blocked = IsDesignerAccessBlocked(component, ignoreRecentLaunch: true);
 
-        if (
-            StandingForRun is { Length: > 0 } standing
-            && string.Equals(putting, standing, StringComparison.OrdinalIgnoreCase)
-        )
+        if (!Core.Editor.DesignerRunGuard.ShouldKeepDesignerDown(NativeVbeActive, standingForTarget, blocked))
         {
-            Log.Verbose($"designer: {putting} stays up, a run is aimed at it");
-            return;
-        }
+            if (NativeVbeActive)
+            {
+                Log.Verbose($"designer: skipping KeepDesignerDown for {putting} in native VBE mode");
+            }
 
-        if (IsDesignerAccessBlocked(component, ignoreRecentLaunch: true))
-        {
-            Log.Verbose($"designer: skipping KeepDesignerDown for {putting} while a project or form is running");
+            else if (standingForTarget)
+            {
+                Log.Verbose($"designer: {putting} stays up, a run is aimed at it");
+            }
+
+            else
+            {
+                Log.Verbose($"designer: skipping KeepDesignerDown for {putting} while a project or form is running");
+            }
+
             return;
         }
 

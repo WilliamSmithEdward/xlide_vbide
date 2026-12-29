@@ -223,4 +223,45 @@ public sealed class DesignerRunGuardTests
                 formCloseCooldownMs: cooldownMs
             )
         );
+
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, false)]
+    public void ShouldKeepDesignerDownRespectsNativeVbeStandingAndRunGuards(
+        bool nativeVbeMode,
+        bool standingForTarget,
+        bool designerAccessBlocked,
+        bool expected
+    ) =>
+        Assert.Equal(
+            expected,
+            DesignerRunGuard.ShouldKeepDesignerDown(nativeVbeMode, standingForTarget, designerAccessBlocked)
+        );
+
+    [Fact]
+    public void ShouldSuppressNativeToolboxStandsDownInNativeVbeMode()
+    {
+        Assert.True(DesignerRunGuard.ShouldSuppressNativeToolbox(nativeVbeMode: false));
+        Assert.False(DesignerRunGuard.ShouldSuppressNativeToolbox(nativeVbeMode: true));
+    }
+
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, false)]
+    public void ShouldRunOutsideEditCheckStandsDownPassivelyInNativeVbeMode(
+        bool nativeVbeMode,
+        bool forceNow,
+        bool designerAccessBlocked,
+        bool expected
+    ) =>
+        Assert.Equal(
+            expected,
+            DesignerRunGuard.ShouldRunOutsideEditCheck(nativeVbeMode, forceNow, designerAccessBlocked)
+        );
 }

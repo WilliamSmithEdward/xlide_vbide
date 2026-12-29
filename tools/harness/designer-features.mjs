@@ -1066,8 +1066,8 @@ try {
       /<CheckBox\b[^>]*\bName="Taxable"/.test(line)) + 1);
     check("a caret on a control the markup has RENAMED still selects it on the canvas",
       onRenamed === "TaxablePending", String(onRenamed));
-    check("and the panel stays on the control rather than falling back to the form",
-      (await api.ui()).properties?.component === "Taxable",
+    check("and the panel follows the renamed draft control rather than falling back to the form",
+      (await api.ui()).properties?.component === "TaxablePending",
       String((await api.ui()).properties?.component));
 
     await api.act("designerSetMarkup", { module: form, markup: markupText });

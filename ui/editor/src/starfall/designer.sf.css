@@ -249,6 +249,16 @@
     background: $color.toolbar-active;
   }
 
+  .designer-tool.armed {
+    @include xl-option-active-rules();
+    cursor: pointer;
+    transform: translateY(0);
+  }
+
+  .designer-tool.armed .designer-tool-glyph {
+    color: inherit;
+  }
+
   /* Nothing here animates for someone who has asked the machine to stop moving. */
   @media (prefers-reduced-motion: reduce) {
     .designer-tool {
@@ -388,7 +398,12 @@
   the form's ground or another control, and the gesture does not change because of what it
   passes over. Which cursor that is depends on the gesture, so the canvas is given it in code:
   the move cursor for a drag, the grabbed edge's own for a resize. */
-  .designer-canvas-scroll.dragging * {
+  .designer-canvas-scroll.placing {
+    cursor: crosshair;
+  }
+
+  .designer-canvas-scroll.dragging *,
+  .designer-canvas-scroll.placing * {
     cursor: inherit;
   }
 }

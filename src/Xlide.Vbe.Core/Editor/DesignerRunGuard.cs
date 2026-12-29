@@ -115,4 +115,28 @@ public static class DesignerRunGuard
 
         return StandingAction.WaitForStart;
     }
+
+    /// <summary>
+    /// Returns true when XLIDE may hide a native UserForm designer window and its Toolbox
+    /// after touching <c>VBComponent.Designer</c>. Never hides while the developer is working
+    /// in native VBE mode (#591), while a run is aimed at that form, or while execution blocks
+    /// designer access.
+    /// </summary>
+    public static bool ShouldKeepDesignerDown(bool nativeVbeMode, bool standingForTarget, bool designerAccessBlocked) =>
+        !nativeVbeMode && !standingForTarget && !designerAccessBlocked;
+
+    /// <summary>
+    /// Returns true when XLIDE's window hook should automatically suppress the native VBE
+    /// Toolbox floating frame. Disabled while the developer is in native VBE mode (#591).
+    /// </summary>
+    public static bool ShouldSuppressNativeToolbox(bool nativeVbeMode) => !nativeVbeMode;
+
+    /// <summary>
+    /// Returns true when an outside-edit fingerprint check may walk open Designer tabs.
+    /// Passive <c>SurfaceStirred</c> checks stand down while in native VBE mode so XLIDE does
+    /// not walk or close the native UserForm designer the developer is editing (#591); an
+    /// explicit <paramref name="forceNow"/> check runs on return to XLIDE or API probe.
+    /// </summary>
+    public static bool ShouldRunOutsideEditCheck(bool nativeVbeMode, bool forceNow, bool designerAccessBlocked) =>
+        !designerAccessBlocked && (!nativeVbeMode || forceNow);
 }

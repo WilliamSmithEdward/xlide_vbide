@@ -148,6 +148,9 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
           bridge.designerEventStub(id.module, id.project ?? null, control);
         },
         selection: (control) => bridge.designerSelection(id.module, id.project ?? null, control),
+        showDraftProperties: (component, kind, properties) => {
+          getShell()?.setProperties(component, kind, properties);
+        },
         zorder: (control, front) =>
           bridge.designerZOrder(id.module, id.project ?? null, control, front),
         viewCode: () => bridge.activateModule(id.module, id.project ?? undefined),

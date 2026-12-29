@@ -5,6 +5,7 @@ import type {
   FormMarkupLintFinding,
   FormMarkupPayload,
 } from "./bridge.js";
+import type { ShellProperty } from "./shellTypes.js";
 
 export const PT = 4 / 3;
 
@@ -287,6 +288,8 @@ export interface DesignerViewDeps {
   eventStub(control: string | null): void;
   /** The selection changed: the Properties panel follows. Null is the form itself. */
   selection(control: string | null): void;
+  /** Displays synthesized properties for a draft (unapplied) control in the Properties panel. */
+  showDraftProperties(component: string, kind: string, properties: ShellProperty[]): void;
   /** Writes one setting through the host - the same call the settings dialog's controls make,
    * so the grid's switch here and its row there are two views of one fact. */
   changeSetting(key: string, value: unknown): void;

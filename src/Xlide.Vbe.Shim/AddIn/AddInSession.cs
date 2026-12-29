@@ -1721,7 +1721,7 @@ internal sealed partial class AddInSession : IDisposable
             _codePanes.FrameChanged = OnFrameChanged;
             _codePanes.CameForward = window =>
             {
-                if (!_surfaceShown)
+                if (!_surfaceShown || _nativeVbeMode)
                 {
                     return;
                 }

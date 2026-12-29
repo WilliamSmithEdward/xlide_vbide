@@ -88,6 +88,12 @@ internal sealed partial class AddInSession
         }
 
         _nativeVbeMode = true;
+        FormDesignService.NativeVbeActive = true;
+
+        if (_codePanes is not null)
+        {
+            _codePanes.SuppressToolbox = false;
+        }
 
         if (_nativeImmediateOpen)
         {
@@ -134,7 +140,21 @@ internal sealed partial class AddInSession
         }
 
         _nativeVbeMode = false;
+        FormDesignService.NativeVbeActive = false;
+
+        if (_codePanes is not null)
+        {
+            _codePanes.SuppressToolbox = true;
+        }
+
         _nativeReturnBanner?.Hide();
+
+        // Sync any native UserForm edits back into open XLIDE designer tabs and invalidate cached
+        // form control members before hiding native UserForm designer windows and the Toolbox (#591).
+        CheckDesignerTabsForOutsideEdits(now: true);
+        HideNativeDesignersAndToolbox();
+        FormDesignService.InvalidateControlMembers();
+        _analysis?.Reanalyse();
 
         // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen),
         // then re-ghost Locals and Watches and resume the background reader (#548).
@@ -155,6 +175,9 @@ internal sealed partial class AddInSession
 
         RefreshSurfacePlacement();
         PublishProjects();
+        PublishModules();
+        ResyncFromModule();
+        PublishProperties();
         SyncNativeImmediateState();
 
         if (!_nativeImmediateOpen)
@@ -630,12 +653,75 @@ internal sealed partial class AddInSession
         Win32.SetWindowPos(hwnd, 0, left, top, width, height, Win32.SwpNoZOrder | Win32.SwpNoActivate);
     }
 
+    /// <summary>
+    /// Hides any native UserForm designer windows and Toolbox frames left visible when returning
+    /// from temporary native VBE mode back to XLIDE (#591).
+    /// </summary>
+    private void HideNativeDesignersAndToolbox()
+    {
+        if (IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+        {
+            return;
+        }
+
+        const int designerWindowType = 1;
+
+        try
+        {
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+
+            for (var i = 1; i <= count; i++)
+            {
+                try
+                {
+                    using var window = windows!.GetItem(i);
+                    var type = window?.GetInt32("Type") ?? -1;
+
+                    if (
+                        window is not null && type is designerWindowType or NativeLayout.Toolbox
+                        && window.GetBool("Visible")
+                    )
+                    {
+                        window.SetBool("Visible", false);
+
+                        if (type == NativeLayout.Toolbox)
+                        {
+                            NativeToolbox.NotePutDown();
+                        }
+                    }
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Verbose(
+                        $"native toggle: designer/toolbox window {i} could not be hidden ({ex.GetType().Name})"
+                    );
+                }
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"native toggle: native designers could not be swept ({ex.GetType().Name})");
+        }
+
+        CodePaneTracker.HideVisibleMiniFrames("native-return");
+    }
+
     private void DisposeNativeToggle()
     {
         SaveNativeImmediateBounds();
         _nativeReturnBanner?.Dispose();
         _nativeReturnBanner = null;
         _nativeVbeMode = false;
+        FormDesignService.NativeVbeActive = false;
+
+        if (_codePanes is not null)
+        {
+            _codePanes.SuppressToolbox = false;
+        }
+
         _nativeImmediateOpen = false;
         _nativeImmediateHwnd = 0;
     }

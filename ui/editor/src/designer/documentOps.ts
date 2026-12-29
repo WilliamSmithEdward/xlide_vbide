@@ -147,6 +147,89 @@ export function headerOf(
 }
 
 /**
+ * Reads a control's opening tag name and attributes directly from the markup model,
+ * even before the host's lint draft returns (#591).
+ */
+export function readTagMeta(
+  model: monaco.editor.ITextModel,
+  index: HeaderLineIndex,
+  name: string,
+): { tagName: string; attributes: { name: string; value: string }[] } | null {
+  const loc = index.locationOf(name);
+  if (!loc || loc.line === 0 || loc.line > model.getLineCount()) {
+    return null;
+  }
+
+  const span = readOpeningTagSpan(model.getLinesContent(), loc.line - 1, loc.openCol);
+  if (!span || span.closeOffset < 0) {
+    return null;
+  }
+
+  const body = span.text.slice(span.openOffset, span.closeOffset);
+  const inner = body.trimEnd().endsWith("/") ? body.slice(0, body.lastIndexOf("/")) : body;
+  const tagName = /^<([A-Za-z_][\w.]*)/.exec(inner)?.[1] ?? loc.tagName;
+  const attributes = scanTagAttributes(inner).map((attr) => ({
+    name: attr.name,
+    value: attr.value,
+  }));
+  return { tagName, attributes };
+}
+
+/**
+ * Renames a draft control's `Name="..."` attribute in the markup model as one undoable edit.
+ */
+export function renameControlInModel(
+  model: monaco.editor.ITextModel,
+  index: HeaderLineIndex,
+  oldName: string,
+  newName: string,
+): boolean {
+  const loc = index.locationOf(oldName);
+  if (!loc || loc.line === 0 || loc.line > model.getLineCount()) {
+    return false;
+  }
+
+  const span = readOpeningTagSpan(model.getLinesContent(), loc.line - 1, loc.openCol);
+  if (!span || span.closeOffset < 0) {
+    return false;
+  }
+
+  const text = span.text;
+  const open = span.openOffset;
+  const end = span.closeOffset;
+  const body = text.slice(open, end);
+  const selfClosing = body.trimEnd().endsWith("/");
+  const inner = selfClosing ? body.slice(0, body.lastIndexOf("/")) : body;
+  const nameAttr = scanTagAttributes(inner).find((attr) => attr.name.toLowerCase() === "name");
+  if (!nameAttr) {
+    return false;
+  }
+
+  const startCol = open + 1;
+  const endLine = span.endLineIndex + 1;
+  const lastNl = text.lastIndexOf("\n", end);
+  const endCol = end - lastNl + 1;
+  const rebuilt =
+    inner.slice(0, nameAttr.start) +
+    `${nameAttr.name}="${escapeMarkupQuoted(newName)}"` +
+    inner.slice(nameAttr.end);
+  const writtenTag = rebuilt.trimEnd() + (selfClosing ? " />" : ">");
+
+  model.pushStackElement();
+  model.pushEditOperations(
+    [],
+    [
+      {
+        range: new monaco.Range(loc.line, startCol, endLine, endCol),
+        text: writtenTag,
+      },
+    ],
+    () => null,
+  );
+  return true;
+}
+
+/**
  * The selection's block in the document: its header line through its closing tag.
  * The form's block is the whole document.
  */

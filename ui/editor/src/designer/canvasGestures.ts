@@ -27,6 +27,7 @@ import {
   reparentInModel,
   type HeaderLineIndex,
 } from "./documentOps.js";
+import { CAPTIONED_CONTROL_KINDS } from "./draftProperties.js";
 import {
   baseBox,
   clampBox,
@@ -49,6 +50,7 @@ export interface CanvasGestureHost {
   getExtras(): Set<string>;
   selection(): string[];
   select(name: string, extend?: boolean, reveal?: boolean): void;
+  syncSelection(): void;
   dressSelection(): void;
   redraw(): void;
   kindOf(name: string): string;
@@ -87,6 +89,27 @@ export class CanvasGestureController {
 
   private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null =
     null;
+  private armedTool: {
+    kind: string;
+    width: number;
+    height: number;
+    button: HTMLElement;
+  } | null = null;
+  private placing: {
+    pointerId: number;
+    kind: string;
+    width: number;
+    height: number;
+    host: HTMLElement;
+    parent: string;
+    startX: number;
+    startY: number;
+    startLeft: number;
+    startTop: number;
+    moved: boolean;
+    element: HTMLElement | null;
+  } | null = null;
+  private stopArmedEscape: (() => void) | null = null;
   private lastDroppedToolName: string | null = null;
   private stopToolboxDrag: (() => void) | null = null;
 
@@ -130,6 +153,16 @@ export class CanvasGestureController {
    * without triggering a redraw.
    */
   abortForRender(): void {
+    if (this.placing) {
+      const placing = this.placing;
+      this.placing = null;
+      placing.element?.remove();
+      try {
+        this.host.canvasScroll.releasePointerCapture(placing.pointerId);
+      } catch {
+        // Already released.
+      }
+    }
     if (this.band) {
       const band = this.band;
       this.band = null;
@@ -153,26 +186,92 @@ export class CanvasGestureController {
       this.carrying.ghost.remove();
       this.carrying = null;
     }
+    this.disarmTool();
+  }
+
+  private armTool(
+    tool: { kind: string; width: number; height: number },
+    button: HTMLElement,
+  ): void {
+    const already = this.armedTool?.kind === tool.kind;
+    this.disarmTool();
+    if (already) {
+      return;
+    }
+
+    this.armedTool = { kind: tool.kind, width: tool.width, height: tool.height, button };
+    button.classList.add("armed");
+    button.setAttribute("aria-pressed", "true");
+    this.host.canvasScroll.classList.add("placing");
+
+    const onKey = (keyEvent: KeyboardEvent): void => {
+      if (keyEvent.key === "Escape") {
+        keyEvent.preventDefault();
+        this.disarmTool();
+      }
+    };
+    this.stopArmedEscape = () => {
+      window.removeEventListener("keydown", onKey, true);
+      this.stopArmedEscape = null;
+    };
+    window.addEventListener("keydown", onKey, true);
+  }
+
+  private disarmTool(): void {
+    this.stopArmedEscape?.();
+    if (this.placing) {
+      const placing = this.placing;
+      this.placing = null;
+      placing.element?.remove();
+      try {
+        this.host.canvasScroll.releasePointerCapture(placing.pointerId);
+      } catch {
+        // Already released.
+      }
+      this.host.updateBoundsReadout();
+    }
+    if (this.armedTool) {
+      this.armedTool.button.classList.remove("armed");
+      this.armedTool.button.setAttribute("aria-pressed", "false");
+      this.armedTool = null;
+    }
+    this.host.canvasScroll.classList.remove("placing");
   }
 
   onToolboxPress(event: PointerEvent): void {
     const button = (event.target as HTMLElement).closest<HTMLElement>(".designer-tool");
     const tool = TOOLBOX.find((one) => one.kind === button?.dataset.kind);
-    if (!tool || event.button !== 0) {
+    if (!tool || !button || event.button !== 0) {
       return;
     }
 
     event.preventDefault();
-    this.cancelToolboxDrag();
+    this.stopToolboxDrag?.();
+    this.stopToolboxDrag = null;
+    if (this.carrying) {
+      this.carrying.ghost.remove();
+      this.carrying = null;
+    }
 
-    const ghost = document.createElement("div");
-    ghost.className = "designer-tool-ghost";
-    ghost.style.width = `${this.host.toPixels(tool.width)}px`;
-    ghost.style.height = `${this.host.toPixels(tool.height)}px`;
-    ghost.textContent = tool.kind;
-    document.body.appendChild(ghost);
-    this.carrying = { kind: tool.kind, width: tool.width, height: tool.height, ghost };
-    this.moveGhost(event.clientX, event.clientY);
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let dragged = false;
+
+    const beginDrag = (x: number, y: number): void => {
+      if (dragged) {
+        return;
+      }
+      dragged = true;
+      this.disarmTool();
+      const ghost = document.createElement("div");
+      ghost.className = "designer-tool-ghost";
+      ghost.style.width = `${this.host.toPixels(tool.width)}px`;
+      ghost.style.height = `${this.host.toPixels(tool.height)}px`;
+      ghost.textContent = tool.kind;
+      document.body.appendChild(ghost);
+      this.carrying = { kind: tool.kind, width: tool.width, height: tool.height, ghost };
+      this.moveGhost(x, y);
+    };
 
     const pointerId = event.pointerId;
     const onMove = (moved: PointerEvent): void => {
@@ -183,6 +282,14 @@ export class CanvasGestureController {
         this.cancelToolboxDrag();
         return;
       }
+      if (
+        !dragged &&
+        Math.abs(moved.clientX - startX) < DRAG_THRESHOLD &&
+        Math.abs(moved.clientY - startY) < DRAG_THRESHOLD
+      ) {
+        return;
+      }
+      beginDrag(moved.clientX, moved.clientY);
       this.moveGhost(moved.clientX, moved.clientY);
     };
     const cleanup = (): void => {
@@ -198,7 +305,11 @@ export class CanvasGestureController {
         return;
       }
       cleanup();
-      this.lastDroppedToolName = this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
+      if (dragged) {
+        this.lastDroppedToolName = this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
+      } else {
+        this.armTool(tool, button);
+      }
     };
     const onCancel = (cancelled: PointerEvent): void => {
       if (cancelled.pointerId !== pointerId) {
@@ -285,6 +396,40 @@ export class CanvasGestureController {
 
   onCanvasPress(event: PointerEvent): void {
     this.host.canvasScroll.focus();
+    if (this.armedTool) {
+      if (event.button !== 0) {
+        this.disarmTool();
+        return;
+      }
+      const where = this.containerAt(event.clientX, event.clientY);
+      const hostEl = where ? this.clientOf(where.parent) : null;
+      if (!where || !hostEl) {
+        this.disarmTool();
+        return;
+      }
+      event.preventDefault();
+      this.placing = {
+        pointerId: event.pointerId,
+        kind: this.armedTool.kind,
+        width: this.armedTool.width,
+        height: this.armedTool.height,
+        host: hostEl,
+        parent: where.parent,
+        startX: event.clientX,
+        startY: event.clientY,
+        startLeft: where.left,
+        startTop: where.top,
+        moved: false,
+        element: null,
+      };
+      try {
+        this.host.canvasScroll.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthesised pointer events have no capture to take.
+      }
+      return;
+    }
+
     if (event.button !== 0) {
       return;
     }
@@ -339,8 +484,13 @@ export class CanvasGestureController {
 
     const name = control.dataset.control;
     const extend = event.ctrlKey || event.metaKey;
-    if (extend || !this.host.selection().some((one) => one.toLowerCase() === name.toLowerCase())) {
+    const alreadySelected = this.host
+      .selection()
+      .some((one) => one.toLowerCase() === name.toLowerCase());
+    if (extend || !alreadySelected) {
       this.host.select(name, extend);
+    } else {
+      this.host.syncSelection();
     }
 
     if (extend) {
@@ -505,6 +655,11 @@ export class CanvasGestureController {
   }
 
   onCanvasDragMove(event: PointerEvent): void {
+    if (this.placing && event.pointerId === this.placing.pointerId) {
+      this.trackPlacing(event);
+      return;
+    }
+
     if (this.band && event.pointerId === this.band.pointerId) {
       this.trackBand(event);
       return;
@@ -590,6 +745,11 @@ export class CanvasGestureController {
   }
 
   onCanvasDrop(event: PointerEvent): void {
+    if (this.placing && event.pointerId === this.placing.pointerId) {
+      this.finishPlacing(event);
+      return;
+    }
+
     if (this.band && event.pointerId === this.band.pointerId) {
       this.dropBand(event);
       return;
@@ -668,6 +828,10 @@ export class CanvasGestureController {
   }
 
   cancelDrag(): void {
+    if (this.placing) {
+      this.disarmTool();
+    }
+
     if (this.band) {
       const band = this.band;
       this.band = null;
@@ -712,7 +876,10 @@ export class CanvasGestureController {
     const selectedName = this.host.getSelectedName();
 
     if (event.key === "Escape") {
-      if (this.drag || this.band) {
+      if (this.armedTool) {
+        this.disarmTool();
+        event.preventDefault();
+      } else if (this.drag || this.band) {
         this.cancelDrag();
       } else if (selectedName !== null && selectedName !== "") {
         const element = this.host.elementOf(selectedName);
@@ -916,46 +1083,111 @@ export class CanvasGestureController {
     return moves;
   }
 
-  private dropTool(x: number, y: number, free = false): string | null {
-    const carrying = this.carrying;
-    this.carrying = null;
-    carrying?.ghost.remove();
-    if (!carrying) {
-      return null;
+  private trackPlacing(event: PointerEvent): void {
+    const placing = this.placing;
+    if (!placing) {
+      return;
     }
 
-    const where = this.containerAt(x, y);
-    if (!where) {
-      return null;
+    const travelled =
+      Math.abs(event.clientX - placing.startX) >= DRAG_THRESHOLD ||
+      Math.abs(event.clientY - placing.startY) >= DRAG_THRESHOLD;
+    if (!placing.moved && !travelled) {
+      return;
     }
 
-    const room = roomOfContainer(this.host.canvasScroll, where.parent, (n) =>
-      this.host.elementFor(n),
-    );
+    placing.moved = true;
+    if (!placing.element) {
+      placing.element = document.createElement("div");
+      placing.element.className = "dc-marquee";
+      placing.element.dataset.placing = placing.kind;
+      placing.host.appendChild(placing.element);
+    }
+
+    const zoom = this.host.drawnZoom();
+    const room = placing.host.getBoundingClientRect();
+    const leftPx = (Math.min(placing.startX, event.clientX) - room.left) / zoom;
+    const topPx = (Math.min(placing.startY, event.clientY) - room.top) / zoom;
+    const widthPx = Math.abs(event.clientX - placing.startX) / zoom;
+    const heightPx = Math.abs(event.clientY - placing.startY) / zoom;
+    placing.element.style.left = `${leftPx}px`;
+    placing.element.style.top = `${topPx}px`;
+    placing.element.style.width = `${widthPx}px`;
+    placing.element.style.height = `${heightPx}px`;
+
+    const curLeft = this.host.toPoints(event.clientX - room.left);
+    const curTop = this.host.toPoints(event.clientY - room.top);
+    this.host.updateBoundsReadout({
+      name: placing.kind,
+      box: {
+        left: Math.min(placing.startLeft, curLeft),
+        top: Math.min(placing.startTop, curTop),
+        width: Math.max(MIN_CONTROL, Math.abs(curLeft - placing.startLeft)),
+        height: Math.max(MIN_CONTROL, Math.abs(curTop - placing.startTop)),
+      },
+    });
+    event.preventDefault();
+  }
+
+  private finishPlacing(event: PointerEvent): void {
+    const placing = this.placing;
+    this.placing = null;
+    if (!placing) {
+      return;
+    }
+
+    try {
+      this.host.canvasScroll.releasePointerCapture(placing.pointerId);
+    } catch {
+      // Nothing was captured.
+    }
+    placing.element?.remove();
+
+    const roomRect = placing.host.getBoundingClientRect();
+    const curLeft = this.host.toPoints(event.clientX - roomRect.left);
+    const curTop = this.host.toPoints(event.clientY - roomRect.top);
+    const rawBox: Box = placing.moved
+      ? {
+          left: Math.min(placing.startLeft, curLeft),
+          top: Math.min(placing.startTop, curTop),
+          width: Math.max(MIN_CONTROL, Math.abs(curLeft - placing.startLeft)),
+          height: Math.max(MIN_CONTROL, Math.abs(curTop - placing.startTop)),
+        }
+      : {
+          left: placing.startLeft,
+          top: placing.startTop,
+          width: placing.width,
+          height: placing.height,
+        };
+
+    this.disarmTool();
+    this.insertControlInContainer(placing.kind, placing.parent, rawBox, event.altKey);
+    event.preventDefault();
+  }
+
+  private insertControlInContainer(
+    kind: string,
+    parent: string,
+    rawBox: Box,
+    free = false,
+  ): string | null {
+    const room = roomOfContainer(this.host.canvasScroll, parent, (n) => this.host.elementFor(n));
     const dropBand =
-      carrying.kind === "Frame" || carrying.kind === "MultiPage" || carrying.kind === "TabStrip"
-        ? (carrying.kind === "Frame" ? FRAME_RULE_TOP : PAGE_STRIP_HEIGHT) / PT
+      kind === "Frame" || kind === "MultiPage" || kind === "TabStrip"
+        ? (kind === "Frame" ? FRAME_RULE_TOP : PAGE_STRIP_HEIGHT) / PT
         : 0;
-    const box = clampBox(
-      snappedBox(
-        { left: where.left, top: where.top, width: carrying.width, height: carrying.height },
-        null,
-        free,
-        dropBand,
-      ),
-      room,
-      MIN_CONTROL,
-    );
-    const name = this.host.index.freeName(carrying.kind);
+    const box = clampBox(snappedBox(rawBox, null, free, dropBand), room, MIN_CONTROL);
+    const name = this.host.index.freeName(kind);
+    const captionAttr = CAPTIONED_CONTROL_KINDS.has(kind.toLowerCase()) ? ` Caption="${name}"` : "";
     const lines = this.host.model.getLinesContent();
     const edit = buildContainerAppendEdit(
       this.host.model,
       this.host.index,
       (n) => this.host.kindOf(n),
       lines,
-      where.parent,
+      parent,
       (childIndent) => [
-        `${" ".repeat(childIndent)}<${carrying.kind} Name="${name}"` +
+        `${" ".repeat(childIndent)}<${kind} Name="${name}"${captionAttr}` +
           ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"` +
           ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`,
       ],
@@ -970,5 +1202,26 @@ export class CanvasGestureController {
     this.host.select(name);
     this.host.lintNow();
     return name;
+  }
+
+  private dropTool(x: number, y: number, free = false): string | null {
+    const carrying = this.carrying;
+    this.carrying = null;
+    carrying?.ghost.remove();
+    if (!carrying) {
+      return null;
+    }
+
+    const where = this.containerAt(x, y);
+    if (!where) {
+      return null;
+    }
+
+    return this.insertControlInContainer(
+      carrying.kind,
+      where.parent,
+      { left: where.left, top: where.top, width: carrying.width, height: carrying.height },
+      free,
+    );
   }
 }

@@ -91,6 +91,27 @@ internal sealed class CodePaneTracker : IDisposable
     /// <summary>Consecutive refreshes the editor has refused, for recovery and log discipline.</summary>
     private int _failedRefreshes;
 
+    /// <summary>
+    /// Whether the window hook should automatically hide the native VBE Toolbox floating window.
+    /// Disabled while the developer has switched to native VBE mode (#591) and during shutdown
+    /// layout restoration so native UserForm designing works normally.
+    /// </summary>
+    public bool SuppressToolbox { get; set; } = true;
+
+    /// <summary>
+    /// Hides any visible native Office tool-window MiniFrames (such as the UserForm Toolbox)
+    /// owned by this process. Called at startup and when returning from native VBE mode.
+    /// </summary>
+    public static void HideVisibleMiniFrames(string reason = "toolbox")
+    {
+        foreach (var standing in VisibleMiniFrames())
+        {
+            Log.Info($"code panes: putting the {reason} toolbox down {standing:X}");
+            Win32.ShowWindow(standing, 0);
+            NativeToolbox.NotePutDown();
+        }
+    }
+
     public void Start()
     {
         _hook = WindowEventHook.Install(OnWindowEvent);
@@ -101,11 +122,9 @@ internal sealed class CodePaneTracker : IDisposable
         // closes the gap - the object model's Visible cannot, for this species (measured
         // 2026-08-14: route-end OM sweeps ran dozens of times while a restored Toolbox
         // stood).
-        foreach (var standing in VisibleMiniFrames())
+        if (SuppressToolbox)
         {
-            Log.Info($"code panes: putting the boot toolbox down {standing:X}");
-            Win32.ShowWindow(standing, 0);
-            NativeToolbox.NotePutDown();
+            HideVisibleMiniFrames("boot");
         }
 
         Refresh();
@@ -358,7 +377,8 @@ internal sealed class CodePaneTracker : IDisposable
         // Toolbox, matched by HANDLE off the object model - Type 10, never the localised
         // caption - because the Watches and Locals ghosts share that class.
         if (
-            windowEvent.IsShow
+            DesignerRunGuard.ShouldSuppressNativeToolbox(nativeVbeMode: !SuppressToolbox)
+            && windowEvent.IsShow
             && (className.StartsWith(MiniFramePrefix, StringComparison.Ordinal)
                 || (className == FloatingPaletteClass && IsTheToolbox(windowEvent.Window)))
         )
