@@ -1,6 +1,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
 import type { EditorBridge } from "../bridge.js";
 import { showContextMenu } from "../contextmenu.js";
+import { isPowerQueryFace } from "../documents.js";
 import { openHelpDialog } from "../helpdialog.js";
 import {
   canRunCustomHotkeyInImmediate,
@@ -308,9 +310,25 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
         workspace.activeEditor().trigger("xlide", "cursorUndo", null);
         return true;
       default: {
-        const action = workspace.activeEditor().getAction(commandId);
+        const editor = workspace.activeEditor();
+        const action = editor.getAction(commandId);
         if (action) {
           void action.run();
+          return true;
+        }
+        // Monaco registers newer EditorAction2 commands (such as editor.action.revealDefinition
+        // and editor.action.quickFix) directly in CommandsRegistry rather than editor._actions, so
+        // getAction() returns null even though editor.trigger() executes them via ICommandService (#588).
+        if (CommandsRegistry.getCommand(commandId)) {
+          const activeDoc = workspace.activeDocument();
+          const showingCodeEditor =
+            activeDoc !== null && (!activeDoc.face || isPowerQueryFace(activeDoc));
+          if (showingCodeEditor && editor.getModel()) {
+            if (!editor.hasTextFocus()) {
+              editor.focus();
+            }
+            editor.trigger("xlide", commandId, null);
+          }
           return true;
         }
         return false;

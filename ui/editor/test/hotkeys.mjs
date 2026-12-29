@@ -243,6 +243,62 @@ console.log(
   "ok   Peek Definition and embedded editor keybinding isolation guards are intact (#538)",
 );
 
+// #588 regression guard: Monaco registers EditorAction2 commands (including Go to Definition
+// `editor.action.revealDefinition` and Quick Fix `editor.action.quickFix`) in CommandsRegistry
+// rather than editor._actions, so editor.getAction(id) returns null and custom hotkeys must fall
+// back to CommandsRegistry.getCommand(id) + editor.trigger("xlide", commandId, null).
+assert.ok(
+  inputHotkeysSrc.includes("CommandsRegistry.getCommand(commandId)") &&
+    inputHotkeysSrc.includes('editor.trigger("xlide", commandId, null)'),
+  "inputAndHotkeys.ts must dispatch EditorAction2 commands via CommandsRegistry + editor.trigger (#588)",
+);
+const bridgeSrc = readFileSync(resolve(here, "../src/bridge.ts"), "utf8");
+assert.ok(
+  bridgeSrc.includes("CommandsRegistry.getCommand(id)") &&
+    bridgeSrc.includes('editor.trigger("xlide", id, null)'),
+  "bridge.ts runEditorCommand must also fall back to CommandsRegistry + editor.trigger (#588)",
+);
+const mainSrc = readFileSync(resolve(here, "../src/main.ts"), "utf8");
+assert.ok(
+  mainSrc.includes('editor.trigger("xlide", "editor.action.quickFix", null)'),
+  "main.ts onQuickFixAt must trigger editor.action.quickFix via editor.trigger (#588)",
+);
+const customRevealOverrides = {
+  "editor.action.revealDefinition": "Ctrl+Alt+D",
+  "editor.action.quickFix": "Ctrl+Alt+Q",
+};
+assert.equal(
+  hotkeys.findCustomHotkeyCommand(
+    { key: "d", code: "KeyD", ctrlKey: true, altKey: true, shiftKey: false },
+    customRevealOverrides,
+  ),
+  "editor.action.revealDefinition",
+);
+assert.equal(
+  hotkeys.findCustomHotkeyCommand(
+    { key: "q", code: "KeyQ", ctrlKey: true, altKey: true, shiftKey: false },
+    customRevealOverrides,
+  ),
+  "editor.action.quickFix",
+);
+assert.equal(
+  hotkeys.findDisplacedDefaultHotkey(
+    { key: "F2", code: "F2", ctrlKey: false, altKey: false, shiftKey: true },
+    customRevealOverrides,
+  ),
+  "editor.action.revealDefinition",
+);
+assert.equal(
+  hotkeys.findDisplacedDefaultHotkey(
+    { key: ".", code: "Period", ctrlKey: true, altKey: false, shiftKey: false },
+    customRevealOverrides,
+  ),
+  "editor.action.quickFix",
+);
+console.log(
+  "ok   EditorAction2 custom hotkey dispatch and displaced-default checks are intact (#588)",
+);
+
 // Non-US keyboard layouts (AZERTY, QWERTZ, Cyrillic, Arabic) & AltGr protection
 assert.equal(
   hotkeys.hotkeyFromKeyboardEvent({
