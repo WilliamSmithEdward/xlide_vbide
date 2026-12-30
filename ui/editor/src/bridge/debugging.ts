@@ -1,7 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isPowerQueryFace } from "../documents.js";
 import { uiT } from "../i18n.js";
-import { computeInlineValues } from "../inlinevalues.js";
+import { computeInlineValues, isLineInActiveBreakScope } from "../inlinevalues.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "../preferences.js";
 import type { Shell } from "../shell.js";
 import type { CommandRef } from "../toolbar.js";
@@ -15,6 +15,7 @@ export interface DebugHooks {
   getWorkspace(): Workspace | null;
   activeEditor(): monaco.editor.IStandaloneCodeEditor | null;
   hostActiveModel(): monaco.editor.ITextModel | null;
+  getModelModuleName?(model: monaco.editor.ITextModel): string | null;
   onSelectionChanged(): void;
   runCommand(command: CommandRef): void;
   onBreakpointsChanged?(lines: number[], model: monaco.editor.ITextModel | null): void;
@@ -53,6 +54,7 @@ export class BridgeDebugger {
    * looks current and is not.
    */
   private stoppedLocals: { expression: string; value: string; kind: string; depth?: number }[] = [];
+  private stoppedContext: string | null = null;
   private debugMode = "design";
 
   constructor(hooks: DebugHooks) {
@@ -113,6 +115,7 @@ export class BridgeDebugger {
     // Kept as well as shown. The panel draws them; the hover uses them for data tips, which
     // is the same reading answering a different question.
     this.stoppedLocals = stopped ? rows : [];
+    this.stoppedContext = stopped ? context : null;
     this.hooks.getShell()?.setLocals(stopped, context, rows);
     this.hooks.onBreakContextChanged?.(stopped, context, this.currentLineDrawn());
     this.refreshInlineValues();
@@ -131,6 +134,7 @@ export class BridgeDebugger {
     // than none at all (2026-08-07).
     if (mode !== "break") {
       this.stoppedLocals = [];
+      this.stoppedContext = null;
       this.hooks.onBreakContextChanged?.(false, null, null);
     }
     this.hooks.getShell()?.setDebugMode(mode, pendingEdits, blockingModule, blockingReason);
@@ -149,8 +153,22 @@ export class BridgeDebugger {
   localValue(
     model: monaco.editor.ITextModel,
     name: string,
+    lineNumber?: number,
   ): { value: string; kind: string } | null {
     if (this.stoppedLocals.length === 0 || model !== this.hooks.hostActiveModel()) {
+      return null;
+    }
+
+    const modelModule = this.hooks.getModelModuleName?.(model) ?? null;
+    if (
+      !isLineInActiveBreakScope(
+        model.getLinesContent(),
+        lineNumber,
+        this.currentLineDrawn(),
+        this.stoppedContext,
+        modelModule,
+      )
+    ) {
       return null;
     }
 
@@ -159,8 +177,21 @@ export class BridgeDebugger {
       (row) => (row.depth ?? 0) === 0 && row.expression.toLowerCase() === wanted,
     );
 
+    if (!found) {
+      return null;
+    }
+
+    const val = found.value.trim();
+    if (
+      val.length === 0 ||
+      val === "Not read (time limit)" ||
+      (val.length >= 3 && val.startsWith("<") && val.endsWith(">"))
+    ) {
+      return null;
+    }
+
     // A row with no value is a parent node in the panel's tree, not a reading.
-    return found && found.value.length > 0 ? { value: found.value, kind: found.kind } : null;
+    return { value: found.value, kind: found.kind };
   }
 
   /**

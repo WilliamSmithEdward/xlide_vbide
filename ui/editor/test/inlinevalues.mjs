@@ -65,3 +65,95 @@ assert.equal(
 );
 assert.equal(mod.formatHoverLiveValue("n", "42", "Long"), "n = 42");
 console.log("ok   inline value truncation and formatHoverLiveValue work cleanly");
+
+// 5. Allocated array inline summaries and sentinel value filtering (#636)
+assert.equal(mod.isAllocatedArrayType("Variant(0 to 0, 0 to 1)"), true);
+assert.equal(mod.isAllocatedArrayType("Variant/Variant(0 to 0, 0 to 1)"), true);
+assert.equal(mod.isAllocatedArrayType("Variant()"), false);
+assert.equal(mod.isAllocatedArrayType("Collection/Collection"), false);
+
+const arrayAndSentinelLines = [
+  "Sub test999()",
+  "    Dim myarray() As Variant",
+  "    Dim bad As Variant",
+  "    myarray = GetData()",
+  "    bad = myarray(0, 0)",
+  "End Sub",
+];
+const arraySpecs = mod.computeInlineValues(arrayAndSentinelLines, 5, [
+  { expression: "myarray", value: "", kind: "Variant/Variant(0 to 0, 0 to 1)", depth: 0 },
+  { expression: "bad", value: "<unavailable>", kind: "Variant", depth: 0 },
+]);
+const arrayByLine = new Map(arraySpecs.map((s) => [s.lineNumber, s.text]));
+assert.equal(arrayByLine.get(4), "  myarray = [Variant(0 to 0, 0 to 1)]");
+assert.equal(arrayByLine.get(5), "  myarray = [Variant(0 to 0, 0 to 1)]");
+console.log(
+  "ok   computeInlineValues surfaces allocated array bounds and skips debugger sentinels",
+);
+
+// 6. Break-mode localValue scope gating across procedures, modules, and Call Stack frames (#636)
+const multiProcLines = [
+  "Option Explicit",
+  "Function GetTableData() As Variant",
+  "    Dim myarray As Long",
+  "    myarray = 1",
+  "End Function",
+  "Sub test999()",
+  "    Dim myarray As Long",
+  "    myarray = 424",
+  "End Sub",
+];
+assert.equal(
+  mod.isLineInActiveBreakScope(
+    multiProcLines,
+    8,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    "ReadSQLData",
+  ),
+  true,
+);
+assert.equal(
+  mod.isLineInActiveBreakScope(
+    multiProcLines,
+    4,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    "ReadSQLData",
+  ),
+  false,
+);
+assert.equal(
+  mod.isLineInActiveBreakScope(
+    multiProcLines,
+    8,
+    null,
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    "Helper",
+  ),
+  false,
+);
+// Viewed Call Stack caller frame (`GetTableData` active in context even while currentLine is in `test999`)
+assert.equal(
+  mod.isLineInActiveBreakScope(
+    multiProcLines,
+    4,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.GetTableData",
+    "ReadSQLData",
+  ),
+  true,
+);
+assert.equal(
+  mod.isLineInActiveBreakScope(
+    multiProcLines,
+    8,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.GetTableData",
+    "ReadSQLData",
+  ),
+  false,
+);
+console.log(
+  "ok   isLineInActiveBreakScope blocks cross-procedure and cross-module localValue leaks",
+);

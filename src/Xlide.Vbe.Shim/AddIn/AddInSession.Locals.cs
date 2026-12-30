@@ -628,6 +628,172 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>
+    /// Re-evaluates all currently expanded user-class members in both Locals and Watch after a
+    /// non-print Immediate statement runs in Break Mode (such as <c>box.Count = 55</c>), so
+    /// cached class-member rows stay synchronized with Immediate and Hover (#636).
+    /// </summary>
+    private void RefreshAllExpandedClassMembersAsync()
+    {
+        if (!_inBreak || SyncNativeImmediateState() || _nativeVbeMode)
+        {
+            return;
+        }
+
+        int epoch;
+        var targets = new List<(string Receiver, string Member)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        lock (_classLocalLock)
+        {
+            if (_classLocalRows.Count == 0 && _classWatchRows.Count == 0)
+            {
+                return;
+            }
+
+            epoch = _classLocalEpoch;
+
+            foreach (var (key, rows) in _classLocalRows)
+            {
+                var receiver = _classLocalReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                foreach (var row in rows)
+                {
+                    if (string.IsNullOrEmpty(row.Kind) || row.Expression.Length == 0) continue;
+
+                    var full = $"{receiver}.{row.Expression}";
+
+                    if (seen.Add(full))
+                    {
+                        targets.Add((receiver, row.Expression));
+                    }
+                }
+            }
+
+            foreach (var (key, rows) in _classWatchRows)
+            {
+                var receiver = _classWatchReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                foreach (var row in rows)
+                {
+                    if (string.IsNullOrEmpty(row.Kind) || row.Expression.Length == 0) continue;
+
+                    var full = $"{receiver}.{row.Expression}";
+
+                    if (seen.Add(full))
+                    {
+                        targets.Add((receiver, row.Expression));
+                    }
+                }
+            }
+        }
+
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var pausedModule = _breakStop.TrueStop?.Module;
+
+        _ = Task.Run(
+            () =>
+            {
+                var updatedAny = false;
+                var started = Environment.TickCount64;
+                Interlocked.Increment(ref _silentImmediateReads);
+
+                try
+                {
+                    foreach (var (receiver, member) in targets)
+                    {
+                        lock (_classLocalLock)
+                        {
+                            if (_classLocalEpoch != epoch || !_inBreak)
+                            {
+                                return;
+                            }
+                        }
+
+                        if (Environment.TickCount64 - started > 5000)
+                        {
+                            break;
+                        }
+
+                        var answer = EvaluateImmediateAway($"? {receiver}.{member}", ImmediateCaller.Locals, 1500);
+
+                        if (!answer.Ran || answer.Failed)
+                        {
+                            continue;
+                        }
+
+                        lock (_classLocalLock)
+                        {
+                            if (_classLocalEpoch != epoch || !_inBreak)
+                            {
+                                return;
+                            }
+
+                            foreach (var (key, rows) in _classLocalRows)
+                            {
+                                var cand = _classLocalReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                                if (!ReceiversMatch(cand, receiver, pausedModule)) continue;
+
+                                for (var i = 0; i < rows.Length; i++)
+                                {
+                                    if (string.Equals(rows[i].Expression, member, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        rows[i] = rows[i] with { Value = answer.Text };
+                                        updatedAny = true;
+                                    }
+                                }
+                            }
+
+                            foreach (var (key, rows) in _classWatchRows)
+                            {
+                                var cand = _classWatchReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                                if (!ReceiversMatch(cand, receiver, pausedModule)) continue;
+
+                                for (var i = 0; i < rows.Length; i++)
+                                {
+                                    if (string.Equals(rows[i].Expression, member, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        rows[i] = rows[i] with { Value = answer.Text };
+                                        updatedAny = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (updatedAny)
+                    {
+                        _editorSurface?.RunOnHostThread(() =>
+                        {
+                            if (_inBreak && _classLocalEpoch == epoch)
+                            {
+                                PublishLocals(stopped: true);
+                                PublishWatches(stopped: true);
+                            }
+                        });
+                    }
+                }
+
+                catch
+                {
+                    // Best-effort post-Immediate class member refresh.
+                }
+
+                finally
+                {
+                    Thread.Sleep(450);
+                    Interlocked.Decrement(ref _silentImmediateReads);
+                }
+            }
+        );
+    }
+
     private SurfaceWatchRow[] SurfaceWatches(IReadOnlyList<WatchReader.WatchRow> reading)
     {
         var rows = new List<SurfaceWatchRow>(reading.Count);

@@ -59,6 +59,8 @@ internal sealed partial class AddInSession
             _immediateEvaluationBusy = true;
         }
 
+        var shouldRefreshAfterBreakMutation = false;
+
         try
         {
             ImmediateEvaluator.Result result;
@@ -84,6 +86,13 @@ internal sealed partial class AddInSession
             if (!silent && _inBreak)
             {
                 ClearBreakHoverCache();
+
+                if (!result.Failed && !IsReadOnlyImmediateExpression(line))
+                {
+                    _ghostReaders?.InvalidateTail();
+                    _ghostReaders?.RequestRead();
+                    shouldRefreshAfterBreakMutation = true;
+                }
             }
 
             if (!silent && !ticket.Answered)
@@ -123,7 +132,19 @@ internal sealed partial class AddInSession
             {
                 _immediateEvaluationBusy = false;
             }
+
+            if (shouldRefreshAfterBreakMutation && _inBreak && !IsResetPending)
+            {
+                RefreshAllExpandedClassMembersAsync();
+            }
         }
+    }
+
+    private static bool IsReadOnlyImmediateExpression(string line)
+    {
+        var trimmed = line.TrimStart();
+        return trimmed.StartsWith('?')
+            || Regex.IsMatch(trimmed, @"^(?:Debug\.)?Print\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static string? ExtractProfilerDoneMarker(string line)
@@ -1452,8 +1473,8 @@ internal sealed partial class AddInSession
                         answered.Signature,
                         answered.Details,
                         answered.Documentation,
-                        answered.Span.Start,
-                        answered.Span.End,
+                        live is { } lStart ? lStart.Start : answered.Span.Start,
+                        live is { } lEnd ? lEnd.End : answered.Span.End,
                         live?.Expression,
                         live?.Value
                     );

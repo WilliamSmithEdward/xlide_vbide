@@ -367,18 +367,55 @@ try {
   // ---- T03d & T03e: Break-Mode array hover + Watch inline runtime value edit ----
   const hoverArr = await api.act("hover", { line: 15, column: 8 });
   const hoverSlice0 = await api.act("hover", { line: 16, column: 20 });
+  const hoverSlice0Digit = await api.act("hover", { line: 16, column: 25 });
   const hoverSlice1 = await api.act("hover", { line: 16, column: 35 });
   const hoverText = (h) => JSON.stringify(h?.data?.contents ?? []);
   check(
-    "T03d Break-Mode hover shows [Variant/Variant(0 to 0, 0 to 1)] on myarray and 424 / \"Object required\" on myarray(0, 0) & myarray(0, 1)",
+    "T03d Break-Mode hover shows [Variant(0 to 0, 0 to 1)] on myarray and 424 / \"Object required\" on myarray(0, 0) & myarray(0, 1) including digit hover",
     hoverText(hoverArr).includes("Variant(0 to 0, 0 to 1)") &&
       hoverText(hoverSlice0).includes("424") &&
+      hoverText(hoverSlice0Digit).includes("424") &&
       hoverText(hoverSlice1).includes("Object required"),
     JSON.stringify({
       arr: hoverText(hoverArr),
       s0: hoverText(hoverSlice0),
+      s0d: hoverText(hoverSlice0Digit),
       s1: hoverText(hoverSlice1),
     }),
+  );
+
+  // Clicking `Add a watch` link from hover tooltip while editor caret sits on `Stop` (line 17)
+  // must select the hovered expression `myarray(0, 0)` and pre-fill Add Watch with it!
+  await api.caret(17, { module: MOD_SQL, column: 5, project: project.projectId });
+  await wait(150);
+  const watchCmdMatch = hoverText(hoverSlice0).match(/command:xlide\.watch\.quickFromHover\?([^)"]+)/);
+  const watchCmdArgs = watchCmdMatch ? JSON.parse(decodeURIComponent(watchCmdMatch[1])) : null;
+  const dlgHoverWatchP = driveWatchDialog(api.pid, "Add Watch", { clickId: 2 });
+  const hoverCmdRan = await api.ask(`(async () => {
+    const args = ${JSON.stringify(watchCmdArgs)};
+    if (!Array.isArray(args) || args.length !== 4) return false;
+    const ed = window.xlideBridge.workspace?.activeEditor?.();
+    if (!ed) return false;
+    if (ed._commandService?.executeCommand) {
+      await ed._commandService.executeCommand('xlide.watch.quickFromHover', ...args);
+      return true;
+    }
+    const [sl, sc, el, ec] = args;
+    ed.setSelection({ startLineNumber: sl, startColumn: sc, endLineNumber: el, endColumn: ec });
+    window.xlideBridge.announceCaret(true);
+    window.xlideBridge.runCommand({ id: 'addWatchAtCursor', target: 'host' });
+    return true;
+  })()`);
+  const dlgHoverWatch = await dlgHoverWatchP;
+  check(
+    "T03f Hover Add a watch link encodes hovered myarray(0, 0) span and pre-fills Add Watch from Stop caret",
+    Array.isArray(watchCmdArgs) &&
+      watchCmdArgs[0] === 16 &&
+      hoverCmdRan === true &&
+      dlgHoverWatch.code === 0 &&
+      dlgHoverWatch.info.EXPR === "myarray(0, 0)" &&
+      dlgHoverWatch.info.PROC === "test999",
+    JSON.stringify({ watchCmdArgs, dlg: dlgHoverWatch.info }),
   );
 
   const startedWatchEdit = await api.ask(`(() => {
@@ -663,6 +700,31 @@ try {
       "T07 Editing expanded class member box.Count updates both Locals and Watch to 99 in lockstep",
       syncedWatch.rows.some((r) => r.expression === "Count" && r.value.trim() === "99") &&
         (syncedLocals.rows ?? []).some((r) => r.expression === "Count" && r.value.trim() === "99"),
+    );
+
+    // Mutate box.Count directly in the Immediate pane (`box.Count = 123`) and verify BOTH expanded Locals and Watch refresh automatically!
+    const immMut = await api.immediate("box.Count = 123");
+    const watchAfterImm = await waitWatches(
+      "Immediate mutation box.Count = 123 refreshed expanded Watch row to 123",
+      (rows) => rows.some((r) => r.depth === 1 && r.expression === "Count" && r.value.trim() === "123"),
+    );
+    const localsAfterImm = await waitFor(
+      "Immediate mutation box.Count = 123 refreshed expanded Locals row to 123",
+      async () => {
+        const l = await api.locals();
+        return (l.rows ?? []).some(
+          (r) => r.depth === 1 && r.expression === "Count" && r.value.trim() === "123",
+        )
+          ? l
+          : false;
+      },
+      { budgetMs: 8000 },
+    );
+    check(
+      "T07b Immediate-pane assignment box.Count = 123 automatically refreshes expanded class member in both Locals and Watch",
+      !immMut.failed &&
+        watchAfterImm.rows.some((r) => r.expression === "Count" && r.value.trim() === "123") &&
+        (localsAfterImm.rows ?? []).some((r) => r.expression === "Count" && r.value.trim() === "123"),
     );
 
     // Switch viewed stack frame in Call Stack pane to caller `CallerChain636` (index 1)

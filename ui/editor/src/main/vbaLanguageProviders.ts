@@ -190,22 +190,44 @@ export function registerVbaLanguageProviders(
       // value is the thing being looked for, and a local has no declaration the analyzer would
       // describe anyway. This is the reading the Locals panel is already showing, asked about
       // one name instead of all of them.
+      const inBreak = bridge.isInBreakMode();
+      const lineText = model.getLineContent(position.lineNumber);
       const word = model.getWordAtPosition(position);
-      const live = word ? bridge.localValue(model, word.word) : null;
+      const precededByDot =
+        word !== null && word.startColumn > 1 && lineText[word.startColumn - 2] === ".";
+      const live =
+        word && !precededByDot ? bridge.localValue(model, word.word, position.lineNumber) : null;
 
       // Client-side pre-gate: when the cursor is not on an identifier and there is no live debug
-      // value, only lines with `@` (attribute/comment annotations) or `"` (macro-name strings) can
-      // resolve a hover. Skip IPC on blank lines, operators, and ordinary punctuation.
+      // value, only lines with `@` (attribute/comment annotations), `"` (macro-name strings), or
+      // Break-Mode `(` (literal array subscripts like `myarray(0, 0)`) can resolve a hover.
       if (!word && !live) {
-        const lineText = model.getLineContent(position.lineNumber);
-        if (!lineText.includes("@") && !lineText.includes('"')) {
+        if (
+          !lineText.includes("@") &&
+          !lineText.includes('"') &&
+          !(inBreak && lineText.includes("("))
+        ) {
           return null;
         }
       }
 
+      const watchFromHoverLink = (range: monaco.IRange): monaco.IMarkdownString => {
+        const args = encodeURIComponent(
+          JSON.stringify([
+            range.startLineNumber,
+            range.startColumn,
+            range.endLineNumber,
+            range.endColumn,
+          ]),
+        );
+        return {
+          value: `[${uiT("ui.vbide.shell.watchAddTitle")}](command:xlide.watch.quickFromHover?${args})`,
+          isTrusted: { enabledCommands: ["xlide.watch.quickFromHover"] },
+        };
+      };
+
       const offset = model.getOffsetAt(position);
       const version = model.getVersionId();
-      const inBreak = bridge.isInBreakMode();
       const cacheKey = `${model.uri.toString()}@${version}#${hoverAnalysisEpoch}`;
       // Skip the static hover cache during Break Mode so stepping (F8) always queries fresh
       // runtime values from the host (which caches per-step internally).
@@ -232,46 +254,54 @@ export function registerVbaLanguageProviders(
       }
 
       if (!hover) {
-        return live && word
-          ? {
-              range: new monaco.Range(
-                position.lineNumber,
-                word.startColumn,
-                position.lineNumber,
-                word.endColumn,
-              ),
-              contents: [
-                {
-                  value:
-                    "```vba\n" + formatHoverLiveValue(word.word, live.value, live.kind) + "\n```",
-                },
-                {
-                  value: `[${uiT("ui.vbide.shell.watchAddTitle")}](command:xlide.watch.quickFromHover)`,
-                  isTrusted: { enabledCommands: ["xlide.watch.quickFromHover"] },
-                },
-              ],
-            }
-          : null;
+        if (live && word) {
+          const wordRange = new monaco.Range(
+            position.lineNumber,
+            word.startColumn,
+            position.lineNumber,
+            word.endColumn,
+          );
+          return {
+            range: wordRange,
+            contents: [
+              {
+                value:
+                  "```vba\n" + formatHoverLiveValue(word.word, live.value, live.kind) + "\n```",
+              },
+              watchFromHoverLink(wordRange),
+            ],
+          };
+        }
+        return null;
       }
 
       const start = model.getPositionAt(hover.start);
       const end = model.getPositionAt(hover.end);
+      const hoverRange = new monaco.Range(
+        start.lineNumber,
+        start.column,
+        end.lineNumber,
+        end.column,
+      );
       const contents: monaco.IMarkdownString[] = [];
 
+      const nonValueStatic =
+        /^(?:(?:Public|Private|Friend|Global|Static|Declare|PtrSafe)\s+)*(?:Sub|Function|Method|Event|Type|Enum|Class|Module|Interface|Keyword|Property\s+(?:Let|Set))\b/i.test(
+          hover.signature.trim(),
+        );
       const liveExpr = hover.liveValue
         ? (hover.liveExpression ?? word?.word ?? "")
-        : (word?.word ?? "");
-      const liveVal = hover.liveValue ?? live?.value ?? null;
-      const liveKind = live?.kind ?? "";
+        : nonValueStatic
+          ? ""
+          : (word?.word ?? "");
+      const liveVal = hover.liveValue ?? (nonValueStatic ? null : (live?.value ?? null));
+      const liveKind = hover.liveValue ? "" : (live?.kind ?? "");
       if (liveVal !== null && liveExpr.length > 0) {
         contents.push({
           value: "```vba\n" + formatHoverLiveValue(liveExpr, liveVal, liveKind) + "\n```",
         });
         if (inBreak) {
-          contents.push({
-            value: `[${uiT("ui.vbide.shell.watchAddTitle")}](command:xlide.watch.quickFromHover)`,
-            isTrusted: { enabledCommands: ["xlide.watch.quickFromHover"] },
-          });
+          contents.push(watchFromHoverLink(hoverRange));
         }
       }
 
@@ -292,18 +322,37 @@ export function registerVbaLanguageProviders(
       }
 
       return {
-        range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
+        range: hoverRange,
         contents,
       };
     },
   };
 
-  monaco.editor.registerCommand("xlide.watch.quickFromHover", () => {
-    bridge.runCommand({
-      id: "quickWatch",
-      target: "host",
-    });
-  });
+  monaco.editor.registerCommand(
+    "xlide.watch.quickFromHover",
+    (_accessor, startLine?: number, startCol?: number, endLine?: number, endCol?: number) => {
+      const editor = bridge.workspace?.activeEditor?.();
+      const model = editor?.getModel() ?? null;
+      if (
+        editor &&
+        model &&
+        model === bridge.hostActiveModel() &&
+        typeof startLine === "number" &&
+        typeof startCol === "number" &&
+        typeof endLine === "number" &&
+        typeof endCol === "number" &&
+        startLine >= 1 &&
+        endLine >= startLine
+      ) {
+        editor.setSelection(new monaco.Selection(startLine, startCol, endLine, endCol));
+        bridge.announceCaret(true);
+      }
+      bridge.runCommand({
+        id: "addWatchAtCursor",
+        target: "host",
+      });
+    },
+  );
   monaco.languages.registerHoverProvider(VBA_LANGUAGE_ID, hoverProvider);
 
   // Go to definition, across the modules of one project and never past it.

@@ -271,6 +271,42 @@ const DRIVE = `(async () => {
         !!document.querySelector('#watch-table .locals-empty'),
     );
 
+    // 6. Break-Mode localValue scope check: paused in host-active module's procedure must not leak outside it or into another module
+    const hostModel = window.xlideBridge.hostActiveModel?.();
+    const hostDoc = hostModel ? window.xlideBridge.documents?.idOf?.(hostModel) : null;
+    if (hostModel && hostDoc) {
+      const textLines = hostModel.getLinesContent();
+      const procLineIdx = textLines.findIndex((l) =>
+        /^\\s*(?:Public\\s+|Private\\s+)?(?:Sub|Function)\\s+(\\w+)/i.test(l),
+      );
+      const procMatch =
+        procLineIdx >= 0
+          ? textLines[procLineIdx].match(
+              /^\\s*(?:Public\\s+|Private\\s+)?(?:Sub|Function)\\s+(\\w+)/i,
+            )
+          : null;
+      const procName = procMatch?.[1] ?? 'Recalculate';
+      window.xlideBridge.debug.setDebugState('break');
+      window.xlideBridge.debug.setLocals(true, 'VBAProject.' + hostDoc.module + '.' + procName, [
+        { expression: 'counter', value: '42', kind: 'Long', depth: 0 },
+      ]);
+      const inProc =
+        procLineIdx >= 0 ? window.xlideBridge.localValue(hostModel, 'counter', procLineIdx + 2) : null;
+      const outsideProc = window.xlideBridge.localValue(hostModel, 'counter', 2);
+      // Also verify a different module in context blocks leakage even inside the same line number
+      window.xlideBridge.debug.setLocals(true, 'VBAProject.OtherModule.' + procName, [
+        { expression: 'counter', value: '42', kind: 'Long', depth: 0 },
+      ]);
+      const wrongModule =
+        procLineIdx >= 0 ? window.xlideBridge.localValue(hostModel, 'counter', procLineIdx + 2) : null;
+      check(
+        'localValue resolves paused local inside active procedure and blocks cross-procedure and cross-module leaks',
+        inProc?.value === '42' && outsideProc === null && wrongModule === null,
+        JSON.stringify({ module: hostDoc.module, procName, inProc, outsideProc, wrongModule }),
+      );
+      window.xlideBridge.debug.setDebugState('design');
+    }
+
     return { pass: checks.every((one) => one.ok), checks };
   } catch (err) {
     return { pass: false, checks: [{ name: 'uncaught', ok: false, detail: String(err?.stack ?? err) }] };
