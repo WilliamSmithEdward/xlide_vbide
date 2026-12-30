@@ -8,7 +8,7 @@
 // The text is generated the way the page receives it: a monaco model's value, whose lines are
 // joined by one end-of-line sequence and contain no other carriage return or line feed.
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { isWsc } from "xlide-spec/analyzer/lexer/tokenKinds";
 import { formatVba, type FormatOptions } from "../src/format.js";
 import { procedureAt, scanProcedures } from "../src/procedureat.js";
