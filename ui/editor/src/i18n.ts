@@ -268,7 +268,7 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
     applyButton: "適用",
     closeButton: "閉じる",
     disclaimerBefore:
-      "英語以外の言語はすべて AI によって生成されています。誤りや不自然な表現を見つけた場合は、",
+      "英語以外の翻訳は AI により生成されています (日本語はレビュー済みです)。誤りや不自然な表現を見つけた場合は、",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: " に Issue を起票してください。",
   },
