@@ -524,10 +524,7 @@ internal sealed partial class AddInSession
         }
 
         var watchRow = reading[index];
-        var members =
-            depth == 0
-                && watchRow.Value.Length == 0
-                && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
+        var members = depth == 0 && watchRow.Value.Length == 0 && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
             ? PublicClassMembers(watchRow.Type)
             : [];
 
@@ -561,68 +558,58 @@ internal sealed partial class AddInSession
 
         PublishWatches(stopped: true);
 
-        _ = Task.Run(
-            () =>
+        _ = Task.Run(() =>
+        {
+            var rows = new List<SurfaceWatchRow>(members.Length);
+            var started = Environment.TickCount64;
+            Interlocked.Increment(ref _silentImmediateReads);
+
+            try
             {
-                var rows = new List<SurfaceWatchRow>(members.Length);
-                var started = Environment.TickCount64;
-                Interlocked.Increment(ref _silentImmediateReads);
-
-                try
+                foreach (var member in members)
                 {
-                    foreach (var member in members)
-                    {
-                        lock (_classLocalLock)
-                        {
-                            if (
-                                _classLocalEpoch != epoch
-                                || !_classWatchTokens.TryGetValue(key, out var current)
-                                || current != token
-                            ) return;
-                        }
-
-                        if (Environment.TickCount64 - started > 15_000)
-                        {
-                            rows.Add(new SurfaceWatchRow("More members", "Not read (time limit)", "", "", depth + 1));
-                            break;
-                        }
-
-                        var answer = EvaluateImmediateAway(
-                            $"? {expression}.{member.Name}",
-                            ImmediateCaller.Locals,
-                            3000
-                        );
-                        var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
-                        rows.Add(new SurfaceWatchRow(member.Name, value, member.Kind, "", depth + 1));
-                    }
-                }
-
-                catch
-                {
-                    rows.Add(new SurfaceWatchRow("Members", "<unavailable>", "", "", depth + 1));
-                }
-
-                finally
-                {
-                    Thread.Sleep(500);
-                    Interlocked.Decrement(ref _silentImmediateReads);
-                }
-
-                _editorSurface?.RunOnHostThread(() =>
-                {
-                    if (!_inBreak || _classLocalEpoch != epoch) return;
-
                     lock (_classLocalLock)
                     {
-                        if (!_classWatchTokens.TryGetValue(key, out var current) || current != token) return;
-
-                        _classWatchRows[key] = [.. rows];
+                        if (_classLocalEpoch != epoch || !_classWatchTokens.TryGetValue(key, out var current) || current != token) return;
                     }
 
-                    PublishWatches(stopped: true);
-                });
+                    if (Environment.TickCount64 - started > 15_000)
+                    {
+                        rows.Add(new SurfaceWatchRow("More members", "Not read (time limit)", "", "", depth + 1));
+                        break;
+                    }
+
+                    var answer = EvaluateImmediateAway($"? {expression}.{member.Name}", ImmediateCaller.Locals, 3000);
+                    var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
+                    rows.Add(new SurfaceWatchRow(member.Name, value, member.Kind, "", depth + 1));
+                }
             }
-        );
+
+            catch
+            {
+                rows.Add(new SurfaceWatchRow("Members", "<unavailable>", "", "", depth + 1));
+            }
+
+            finally
+            {
+                Thread.Sleep(500);
+                Interlocked.Decrement(ref _silentImmediateReads);
+            }
+
+            _editorSurface?.RunOnHostThread(() =>
+            {
+                if (!_inBreak || _classLocalEpoch != epoch) return;
+
+                lock (_classLocalLock)
+                {
+                    if (!_classWatchTokens.TryGetValue(key, out var current) || current != token) return;
+
+                    _classWatchRows[key] = [.. rows];
+                }
+
+                PublishWatches(stopped: true);
+            });
+        });
     }
 
     private void ClearClassLocalExpansions()

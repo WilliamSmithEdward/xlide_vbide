@@ -62,8 +62,7 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     /// parse as rows, so an idle window reads as an empty snapshot rather than as a variable
     /// with an angle-bracketed name.
     /// </summary>
-    public LocalsSnapshot? Read() =>
-        ReadTree() is { } result ? new LocalsSnapshot(result.Context, result.Rows) : null;
+    public LocalsSnapshot? Read() => ReadTree() is { } result ? new LocalsSnapshot(result.Context, result.Rows) : null;
 
     internal static bool IsArrayChildExpression(string parentExpression, string childExpression) =>
         LocalsNestingResolver.IsArrayChildExpression(parentExpression, childExpression);
@@ -94,20 +93,12 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     {
         if (headerNames is { Count: >= 3 })
         {
-            _liveHeaders = new DebuggerRowParser.LocalRowHeaders(
-                headerNames[^3],
-                headerNames[^2],
-                headerNames[^1]
-            );
+            _liveHeaders = new DebuggerRowParser.LocalRowHeaders(headerNames[^3], headerNames[^2], headerNames[^1]);
         }
 
         else if (_liveHeaders is null && ReadWin32HeaderColumnNames() is { Length: >= 3 } win32Headers)
         {
-            _liveHeaders = new DebuggerRowParser.LocalRowHeaders(
-                win32Headers[^3],
-                win32Headers[^2],
-                win32Headers[^1]
-            );
+            _liveHeaders = new DebuggerRowParser.LocalRowHeaders(win32Headers[^3], win32Headers[^2], win32Headers[^1]);
         }
     }
 
@@ -118,7 +109,11 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     protected override LocalRow WithDepth(LocalRow row, int depth) => row with { Depth = depth };
 
     protected override LocalRow WithExpandState(LocalRow row, bool expandable, bool expanded) =>
-        row with { Expandable = expandable, Expanded = expanded };
+        row with
+        {
+            Expandable = expandable,
+            Expanded = expanded
+        };
 
     /// <summary>
     /// Whether a pane's text reads as the broken procedure's path. The real one is dotted
@@ -131,10 +126,7 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     /// One row's columns, split back apart using live UIA column headers when available and
     /// falling back to known localized VBE header tables (#533).
     /// </summary>
-    internal static LocalRow? ParseRow(
-        string text,
-        DebuggerRowParser.LocalRowHeaders? liveHeaders = null
-    ) =>
+    internal static LocalRow? ParseRow(string text, DebuggerRowParser.LocalRowHeaders? liveHeaders = null) =>
         DebuggerRowParser.ParseLocalRow(text, liveHeaders) is { } parsed
             ? new LocalRow(parsed.Expression, parsed.Value, parsed.Type)
             : null;

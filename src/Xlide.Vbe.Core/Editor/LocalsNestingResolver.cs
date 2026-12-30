@@ -33,7 +33,9 @@ public static class LocalsNestingResolver
     /// <c>Long()</c>, <c>Variant/String()</c>), which has no bounds or elements to expand.
     /// </summary>
     public static bool IsUnallocatedArrayType(string type) =>
-        type.TrimEnd().EndsWith("()", StringComparison.Ordinal);
+        type
+            .TrimEnd()
+            .EndsWith("()", StringComparison.Ordinal);
 
     /// <summary>
     /// Whether a Locals or Watch row should display an expand/collapse toggle.

@@ -53,20 +53,12 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
     {
         if (headerNames is { Count: >= 3 })
         {
-            _liveHeaders = new DebuggerRowParser.WatchRowHeaders(
-                headerNames[^3],
-                headerNames[^2],
-                headerNames[^1]
-            );
+            _liveHeaders = new DebuggerRowParser.WatchRowHeaders(headerNames[^3], headerNames[^2], headerNames[^1]);
         }
 
         else if (_liveHeaders is null && ReadWin32HeaderColumnNames() is { Length: >= 3 } win32Headers)
         {
-            _liveHeaders = new DebuggerRowParser.WatchRowHeaders(
-                win32Headers[^3],
-                win32Headers[^2],
-                win32Headers[^1]
-            );
+            _liveHeaders = new DebuggerRowParser.WatchRowHeaders(win32Headers[^3], win32Headers[^2], win32Headers[^1]);
         }
     }
 
@@ -77,7 +69,11 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
     protected override WatchRow WithDepth(WatchRow row, int depth) => row with { Depth = depth };
 
     protected override WatchRow WithExpandState(WatchRow row, bool expandable, bool expanded) =>
-        row with { Expandable = expandable, Expanded = expanded };
+        row with
+        {
+            Expandable = expandable,
+            Expanded = expanded
+        };
 
     // VBE7's Watches list reserves a 16px watch-type icon column (eyeglasses / break glyph) to
     // the left of the tree expander at 96 DPI, shifting every level's expander box right by 16px
@@ -88,10 +84,7 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
     /// One row's columns, split back apart using live UIA column headers when available and
     /// falling back to known localized VBE header tables (#533).
     /// </summary>
-    internal static WatchRow? ParseRow(
-        string text,
-        DebuggerRowParser.WatchRowHeaders? liveHeaders = null
-    ) =>
+    internal static WatchRow? ParseRow(string text, DebuggerRowParser.WatchRowHeaders? liveHeaders = null) =>
         DebuggerRowParser.ParseWatchRow(text, liveHeaders) is { } parsed
             ? new WatchRow(parsed.Expression, parsed.Value, parsed.Type, parsed.Context)
             : null;

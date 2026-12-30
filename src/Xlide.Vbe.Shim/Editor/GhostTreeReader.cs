@@ -541,10 +541,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                             break;
                         }
 
-                        if (
-                            !first
-                            && DisplayIndex(found.Value.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1
-                        )
+                        if (!first && DisplayIndex(found.Value.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1)
                         {
                             Log.Verbose(
                                 $"{Who}: tail stop: non-consecutive {found.Value.Identity} after {reading.Rows[^1].Identity}"
@@ -670,8 +667,8 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             return;
         }
 
-        var currentlyExpanded =
-            (rowIndex + 1 < reading.Rows.Count && DescribeRow(reading.Rows[rowIndex + 1].Row).Depth > depth)
+        var currentlyExpanded = (rowIndex + 1 < reading.Rows.Count
+            && DescribeRow(reading.Rows[rowIndex + 1].Row).Depth > depth)
             || (rowIndex < reading.Reachable && target.State == UiAutomationIds.Expanded);
 
         // Tier 1: UIA ExpandCollapsePattern on rows from the initial walk (rowIndex < Reachable),
