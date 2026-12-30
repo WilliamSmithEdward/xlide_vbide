@@ -61,13 +61,28 @@ function inferLegacyKeyCode(code: string): number {
   return 0;
 }
 
-function sendKey(args: Record<string, unknown>): ActResult {
+function sendKey(
+  args: Record<string, unknown>,
+  activeEditor?: () => monacoApi.editor.IStandaloneCodeEditor,
+): ActResult {
   const code = String(args.code ?? "");
   if (!code) {
     return { did: false, detail: 'no code given; pass code: "KeyW"' };
   }
 
-  const target = args.target === "document" ? document : (document.activeElement ?? document.body);
+  let target: EventTarget;
+  if (args.target === "document") {
+    target = document;
+  } else if (args.target === "editor" && activeEditor) {
+    const editor = activeEditor();
+    editor.focus();
+    target =
+      document.activeElement && document.activeElement !== document.body
+        ? document.activeElement
+        : (editor.getDomNode() ?? document.body);
+  } else {
+    target = document.activeElement ?? document.body;
+  }
   const keyCode =
     typeof args.keyCode === "number" && Number.isFinite(args.keyCode)
       ? args.keyCode
@@ -81,6 +96,7 @@ function sendKey(args: Record<string, unknown>): ActResult {
     ctrlKey: flag(args.ctrl, false),
     shiftKey: flag(args.shift, false),
     altKey: flag(args.alt, false),
+    metaKey: flag(args.meta, false),
     bubbles: true,
     cancelable: true,
   } as KeyboardEventInit & { keyCode: number; which: number });
@@ -89,7 +105,7 @@ function sendKey(args: Record<string, unknown>): ActResult {
   return {
     did: true,
     detail:
-      `${code} sent to ${target === document ? "document" : "the focused element"}` +
+      `${code} sent to ${args.target === "document" ? "document" : args.target === "editor" ? "the active editor" : "the focused element"}` +
       (delivered ? "" : ", and something handled it"),
   };
 }
@@ -98,7 +114,7 @@ export function createEditorActions(parts: DevSurfaceParts): ActionMap {
   const { workspace } = parts;
 
   return {
-    key: sendKey,
+    key: (args) => sendKey(args, () => workspace.activeEditor()),
 
     /**
      * The code zoom, through the controls a person uses (#201): `how=in|out` clicks the status

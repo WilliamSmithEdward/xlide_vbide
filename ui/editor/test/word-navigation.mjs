@@ -84,16 +84,25 @@ controller.apply("wordEnd");
 assert.equal(registerCount, 1);
 assert.equal(disposeCount, 1);
 
-// 5. Switching back to wordStart re-installs dynamic rules cleanly.
-controller.apply("wordStart");
+// 5. Case-insensitive and alias inputs ("WORDEND", "vscode", "vbe", "windows") normalize identically.
+controller.apply("VSCODE");
+assert.equal(controller.activeStyle(), "wordEnd");
+assert.equal(activeRules, null);
+controller.apply("WORDEND");
+assert.equal(controller.activeStyle(), "wordEnd");
+controller.apply("VBE");
 assert.equal(controller.activeStyle(), "wordStart");
 assert.equal(registerCount, 2);
-assert.equal(disposeCount, 1);
 assert.equal(activeRules?.length, 4);
+controller.apply("WINDOWS");
+assert.equal(controller.activeStyle(), "wordStart");
+assert.equal(registerCount, 2);
 
 // 6. Disposing controller cleans up active rules and resets state.
 controller.dispose();
 assert.equal(controller.activeStyle(), null);
 assert.equal(disposeCount, 2);
 assert.equal(activeRules, null);
-console.log("ok   createWordNavigationController toggles and disposes Monaco rules cleanly");
+console.log(
+  "ok   createWordNavigationController normalizes aliases, toggles, and disposes cleanly",
+);

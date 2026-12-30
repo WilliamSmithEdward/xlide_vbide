@@ -1,5 +1,5 @@
 import type * as monaco from "monaco-editor";
-import type { WordNavigationStyle } from "./settings.js";
+import { normalizeWordNavigation, type WordNavigationStyle } from "./settings.js";
 
 /**
  * Matches Monaco's built-in word navigation `kbExpr` so dynamic start-of-word rules only
@@ -73,7 +73,7 @@ export function createWordNavigationController(
 
   return {
     apply(style: WordNavigationStyle): void {
-      const normalized: WordNavigationStyle = style === "wordEnd" ? "wordEnd" : "wordStart";
+      const normalized = normalizeWordNavigation(style);
       if (current === normalized) {
         return;
       }

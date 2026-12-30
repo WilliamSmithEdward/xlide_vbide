@@ -74,13 +74,18 @@ const modName = `Issue634Mod${stamp}`;
 
 const SOURCE = [
   "Option Explicit", // 1
-  "Public Sub TestNav()", // 2
-  "    'Dim dbTimetest As New dbLA5ThermalTimetest", // 3
-  "        For Each item In items", // 4
-  "            If item > 0 Then", // 5
-  "            End If", // 6
-  "        Next item", // 7
-  "End Sub", // 8
+  "Public Function Calculér(ByVal x As Long) As Long", // 2
+  "    Calculér = x + 1", // 3
+  "End Function", // 4
+  "Public Sub TestNav()", // 5
+  "    'Dim dbTimetest As New dbLA5ThermalTimetest", // 6
+  "        For Each item In items", // 7
+  "            If item > 0 Then", // 8
+  "                Dim wynik As Long", // 9
+  "                wynik = Calculér(1)", // 10
+  "            End If", // 11
+  "        Next item", // 12
+  "End Sub", // 13
 ].join("\r\n");
 
 try {
@@ -122,11 +127,11 @@ try {
         : null;
     });
 
-    // 2. Contributor's exact comment line (line 3): Ctrl+Right stops [5, 6, 10, 21, 24, 28, 48]
-    await placeCaret(3, 1);
+    // 2. Contributor's exact comment line (line 6): Ctrl+Right stops [5, 6, 10, 21, 24, 28, 48]
+    await placeCaret(6, 1);
     const rightStops = [];
     for (let i = 0; i < 7; i++) {
-      await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+      await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
       rightStops.push((await readPos()).column);
     }
     check(
@@ -138,7 +143,7 @@ try {
     // 3. Reverse Ctrl+Left stops [28, 24, 21, 10, 6, 5, 1]
     const leftStops = [];
     for (let i = 0; i < 7; i++) {
-      await api.act("key", { code: "ArrowLeft", key: "ArrowLeft", ctrl: true });
+      await api.act("key", { target: "editor", code: "ArrowLeft", key: "ArrowLeft", ctrl: true });
       leftStops.push((await readPos()).column);
     }
     check(
@@ -147,36 +152,62 @@ try {
       leftStops,
     );
 
-    // 4. Ctrl+Shift+Right selection stops
-    await placeCaret(3, 1);
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
+    // 4. Ctrl+Shift+Right and Ctrl+Shift+Left reversible selection stops
+    await placeCaret(6, 1);
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
     const sel1 = await readPos();
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
     const sel2 = await readPos();
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true, shift: true });
     const sel3 = await readPos();
+    await api.act("key", { target: "editor", code: "ArrowLeft", key: "ArrowLeft", ctrl: true, shift: true });
+    const selShrink = await readPos();
     check(
-      "live Excel Ctrl+Shift+Right selects up to start of ', Dim, and dbTimetest",
+      "live Excel Ctrl+Shift+Right and Ctrl+Shift+Left expand and shrink selection symmetrically",
       sel1.column === 5 && String(sel1.status).includes("4") &&
         sel2.column === 6 && String(sel2.status).includes("5") &&
-        sel3.column === 10 && String(sel3.status).includes("9"),
-      { sel1, sel2, sel3 },
+        sel3.column === 10 && String(sel3.status).includes("9") &&
+        selShrink.column === 6 && String(selShrink.status).includes("5"),
+      { sel1, sel2, sel3, selShrink },
     );
 
-    // 5. Nested For Each (line 4) and If ... Then (line 5) land before keyword, not behind it
-    await placeCaret(4, 1);
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+    // 5. Nested For Each (line 7) and If ... Then (line 8) land before keyword, not behind it
+    await placeCaret(7, 1);
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
     const forPos = await readPos();
-    await placeCaret(5, 1);
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+    await placeCaret(8, 1);
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
     const ifPos = await readPos();
     check(
       "live Excel nested For Each and If...Then land at start of first keyword from col 1",
-      forPos.line === 4 && forPos.column === 9 && ifPos.line === 5 && ifPos.column === 13,
+      forPos.line === 7 && forPos.column === 9 && ifPos.line === 8 && ifPos.column === 13,
       { forPos, ifPos },
     );
 
-    // 6. Switch to VS Code wordEnd through page settings act and verify host persistence + behavior
+    // 6. Accented non-ASCII identifier navigation ("                wynik = Calculér(1)", line 10)
+    //    + Go to Definition from the wordStart landing position right before 'C' (col 25)!
+    await placeCaret(10, 1);
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true }); // col 17 (wynik)
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true }); // col 23 (=)
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true }); // col 25 (Calculér)
+    const beforeCall = await readPos();
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true }); // col 33 (()
+    const afterUnicodeIdent = await readPos();
+    await api.act("key", { target: "editor", code: "ArrowLeft", key: "ArrowLeft", ctrl: true }); // back to col 25
+    const defRes = await waitFor("engine definition on Calculér at wordStart col 25", async () => {
+      const res = await api.act("definition", { line: beforeCall.line, column: beforeCall.column });
+      const line = res?.data?.[0]?.range?.startLineNumber ?? null;
+      return res?.did && line === 2 ? line : null;
+    });
+    check(
+      "live Excel navigates accented identifier Calculér as one word and Go to Definition works at wordStart landing",
+      beforeCall.line === 10 && beforeCall.column === 25 &&
+        afterUnicodeIdent.line === 10 && afterUnicodeIdent.column === 33 &&
+        defRes === 2,
+      { beforeCall, afterUnicodeIdent, defLine: defRes },
+    );
+
+    // 7. Switch to VS Code wordEnd through page settings act and verify host persistence + behavior
     const postRes = await api.act("settings", { key: "wordNavigation", value: "wordEnd" });
     check("UI settings act accepts wordNavigation=wordEnd", postRes.did === true, postRes);
     const echoedWordEnd = await waitFor("host settings echo wordNavigation=wordEnd", async () => {
@@ -200,10 +231,10 @@ try {
       );
     }
 
-    await placeCaret(3, 1);
+    await placeCaret(6, 1);
     const wordEndStops = [];
     for (let i = 0; i < 5; i++) {
-      await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+      await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
       wordEndStops.push((await readPos()).column);
     }
     check(
@@ -212,16 +243,16 @@ try {
       wordEndStops,
     );
 
-    // 7. Switch back to wordStart and verify immediate restoration + host parity
+    // 8. Switch back to wordStart and verify immediate restoration + host parity
     await api.act("settings", { key: "wordNavigation", value: "wordStart" });
     await waitFor("host settings echo wordNavigation=wordStart", async () => {
       const s = await api.settings();
       return s.wordNavigation === "wordStart" ? s : null;
     });
-    await placeCaret(3, 1);
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+    await placeCaret(6, 1);
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
     const restoredFirst = await readPos();
-    await api.act("key", { code: "ArrowRight", key: "ArrowRight", ctrl: true });
+    await api.act("key", { target: "editor", code: "ArrowRight", key: "ArrowRight", ctrl: true });
     const restoredSecond = await readPos();
     check(
       "live Excel switching back to wordStart restores VBE stops (col 5 then col 6)",
