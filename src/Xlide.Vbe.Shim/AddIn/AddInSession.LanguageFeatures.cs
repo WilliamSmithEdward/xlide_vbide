@@ -1092,7 +1092,7 @@ internal sealed partial class AddInSession
             return null;
         }
 
-        var candidate = HoverExpression.ExtractCandidate(source, offset);
+        var candidate = HoverExpression.ExtractCandidate(source, offset, allowLiteralSubscripts: true);
 
         if (candidate is null)
         {
@@ -1101,22 +1101,29 @@ internal sealed partial class AddInSession
 
         var expr = candidate.Value.Expression;
 
-        if (!HoverExpression.IsSafeToEvaluate(expr, staticSignature, staticDetails))
+        if (!HoverExpression.IsSafeToEvaluate(expr, staticSignature, staticDetails, allowLiteralSubscripts: true))
         {
             return null;
         }
 
         var rootIdent = HoverExpression.RootIdentifier(expr);
-        var isSimpleExpr = !expr.Contains('.');
+        var hasSubscripts = expr.Contains('(');
+        var isSimpleExpr = !expr.Contains('.') && !hasSubscripts;
         var snapshot = _ghostReaders?.Locals;
         var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 };
         var isBoundInNativeLocals = false;
         string? localSnapshotValue = null;
+        string? localSnapshotType = null;
+        var moduleArrayInLocals = false;
 
         if (hasLocalsSnapshot)
         {
-            foreach (var row in snapshot!.Rows)
+            var rows = snapshot!.Rows;
+
+            for (var i = 0; i < rows.Count; i++)
             {
+                var row = rows[i];
+
                 if (
                     row.Depth == 0
                     && !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
@@ -1125,7 +1132,17 @@ internal sealed partial class AddInSession
                 {
                     isBoundInNativeLocals = true;
                     localSnapshotValue = row.Value;
+                    localSnapshotType = row.Type;
                     break;
+                }
+
+                if (
+                    row.Depth == 1
+                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                    && HoverExpression.IsAllocatedArrayDebuggerType(row.Type)
+                )
+                {
+                    moduleArrayInLocals = true;
                 }
             }
         }
@@ -1140,25 +1157,126 @@ internal sealed partial class AddInSession
             pausedProcedure = HoverExpression.EnclosingProcedureNameAtLine(procSource, stopLine);
         }
 
+        var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
+        var shadowedInOtherHoveredProc = !string.IsNullOrEmpty(hoveredProc)
+            && !string.IsNullOrEmpty(pausedProcedure)
+            && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
+            && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc, rootIdent);
+
         // Fast path: serve top-level locals of the paused procedure straight from the mirrored
-        // Locals snapshot without touching VBE7's Immediate window.
+        // Locals snapshot without touching VBE7's Immediate window (including `[Type]` summaries
+        // for allocated arrays, UDTs, and objects whose Value cell VBE7 leaves blank, #636).
         if (isSimpleExpr && isBoundInNativeLocals)
         {
-            var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
-
-            if (
-                !string.IsNullOrEmpty(hoveredProc)
-                && !string.IsNullOrEmpty(pausedProcedure)
-                && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
-                && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc, rootIdent)
-            )
+            if (shadowedInOtherHoveredProc)
             {
                 return null;
             }
 
-            return string.IsNullOrEmpty(localSnapshotValue)
-                ? null
-                : (expr, localSnapshotValue, candidate.Value.Start, candidate.Value.End);
+            if (!string.IsNullOrEmpty(localSnapshotValue))
+            {
+                return localSnapshotValue.StartsWith('<') && localSnapshotValue.EndsWith('>')
+                    ? null
+                    : (expr, localSnapshotValue, candidate.Value.Start, candidate.Value.End);
+            }
+
+            return !string.IsNullOrWhiteSpace(localSnapshotType)
+                ? (expr, $"[{localSnapshotType.Trim()}]", candidate.Value.Start, candidate.Value.End)
+                : null;
+        }
+
+        // For literal-subscripted expressions (such as `myarray(0, 0)` or `pts(1).X`), first try
+        // expanded Locals/Watches rows directly, then strictly require proof that the root symbol
+        // is an allocated array variable so hover can never invoke a Function or default member (#636).
+        if (hasSubscripts)
+        {
+            if (shadowedInOtherHoveredProc)
+            {
+                return null;
+            }
+
+            var normalizedTarget = Regex.Replace(expr, @"\s+", string.Empty);
+
+            if (hasLocalsSnapshot)
+            {
+                var lRows = snapshot!.Rows;
+
+                for (var i = 0; i < lRows.Count; i++)
+                {
+                    if (lRows[i].Depth <= 0) continue;
+
+                    var qualified = QualifyTreeExpression(
+                        i,
+                        lRows.Count,
+                        idx => (lRows[idx].Expression, lRows[idx].Depth)
+                    );
+                    var normalizedQual = Regex.Replace(qualified, @"\s+", string.Empty);
+                    var strippedModulePrefix = qualified.StartsWith(module + ".", StringComparison.OrdinalIgnoreCase)
+                        ? Regex.Replace(qualified[(module.Length + 1)..], @"\s+", string.Empty)
+                        : null;
+
+                    if (
+                        string.Equals(normalizedQual, normalizedTarget, StringComparison.OrdinalIgnoreCase)
+                        || (strippedModulePrefix is not null
+                            && string.Equals(
+                                strippedModulePrefix,
+                                normalizedTarget,
+                                StringComparison.OrdinalIgnoreCase
+                            ))
+                    )
+                    {
+                        var val = lRows[i].Value;
+
+                        if (!string.IsNullOrEmpty(val) && !(val.StartsWith('<') && val.EndsWith('>')))
+                        {
+                            return (expr, val, candidate.Value.Start, candidate.Value.End);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(lRows[i].Type))
+                        {
+                            return (expr, $"[{lRows[i].Type.Trim()}]", candidate.Value.Start, candidate.Value.End);
+                        }
+                    }
+                }
+            }
+
+            if (_ghostReaders?.Watches is { Count: > 0 } wRows)
+            {
+                for (var i = 0; i < wRows.Count; i++)
+                {
+                    var qualified = QualifyTreeExpression(
+                        i,
+                        wRows.Count,
+                        idx => (wRows[idx].Expression, wRows[idx].Depth)
+                    );
+                    var normalizedQual = Regex.Replace(qualified, @"\s+", string.Empty);
+
+                    if (string.Equals(normalizedQual, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var val = wRows[i].Value;
+
+                        if (!string.IsNullOrEmpty(val) && !(val.StartsWith('<') && val.EndsWith('>')))
+                        {
+                            return (expr, val, candidate.Value.Start, candidate.Value.End);
+                        }
+                    }
+                }
+            }
+
+            var rootProvenAllocatedArray = (isBoundInNativeLocals
+                && HoverExpression.IsAllocatedArrayDebuggerType(localSnapshotType))
+                || moduleArrayInLocals
+                || (_ghostReaders?.Watches is { Count: > 0 } watchSnap
+                    && watchSnap.Any(
+                        w => w.Depth == 0
+                            && string.Equals(w.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                            && HoverExpression.IsAllocatedArrayDebuggerType(w.Type)
+                    ));
+
+            if (!rootProvenAllocatedArray)
+            {
+                return null;
+            }
         }
 
         // Guard VBE7's Immediate window: evaluating `? unboundIdent` in Break Mode ignores

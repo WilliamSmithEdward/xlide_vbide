@@ -535,4 +535,65 @@ public class HoverExpressionTests
         );
         Assert.Equal(("bonusInActive", "Module1"), hit);
     }
+
+    [Fact]
+    public void ExtractsLiteralArraySubscriptsOnlyWhenOptedIn()
+    {
+        const string source = "Sub test999()\r\n"
+            + "    Debug.Print myarray(0, 0), myarray(0, 1)\r\n"
+            + "    x = pts(1).X\r\n"
+            + "    y = ComputeTotal(a)\r\n"
+            + "    z = GetEmpty()\r\n"
+            + "End Sub";
+
+        var onArrName = source.IndexOf("myarray(0, 0)", StringComparison.Ordinal) + 2;
+        var insideSubscript = source.IndexOf("(0, 1)", StringComparison.Ordinal) + 4;
+        var onUdtField = source.IndexOf(".X", StringComparison.Ordinal) + 1;
+        var onVarCall = source.IndexOf("ComputeTotal(a)", StringComparison.Ordinal) + 3;
+        var onZeroArgCall = source.IndexOf("GetEmpty()", StringComparison.Ordinal) + 2;
+
+        // Default (allowLiteralSubscripts: false) still rejects any parenthesized invocation.
+        Assert.Null(HoverExpression.ExtractCandidate(source, onArrName));
+
+        // Opt-in extracts integer-literal array subscripts whether hovered on name or subscript digits.
+        var cand0 = HoverExpression.ExtractCandidate(source, onArrName, allowLiteralSubscripts: true);
+        Assert.NotNull(cand0);
+        Assert.Equal("myarray(0, 0)", cand0.Value.Expression);
+        Assert.Equal("myarray", HoverExpression.RootIdentifier(cand0.Value.Expression));
+        Assert.True(
+            HoverExpression.IsSafeToEvaluate(
+                cand0.Value.Expression,
+                "Dim myarray() As Variant",
+                ["Local variable in test999"],
+                allowLiteralSubscripts: true
+            )
+        );
+
+        var cand1 = HoverExpression.ExtractCandidate(source, insideSubscript, allowLiteralSubscripts: true);
+        Assert.NotNull(cand1);
+        Assert.Equal("myarray(0, 1)", cand1.Value.Expression);
+
+        var candField = HoverExpression.ExtractCandidate(source, onUdtField, allowLiteralSubscripts: true);
+        Assert.NotNull(candField);
+        Assert.Equal("pts(1).X", candField.Value.Expression);
+        Assert.Equal("pts", HoverExpression.RootIdentifier(candField.Value.Expression));
+
+        // Non-literal arguments, empty parentheses, and callable signatures remain blocked even when opted in.
+        Assert.Null(HoverExpression.ExtractCandidate(source, onVarCall, allowLiteralSubscripts: true));
+        Assert.Null(HoverExpression.ExtractCandidate(source, onZeroArgCall, allowLiteralSubscripts: true));
+        Assert.False(
+            HoverExpression.IsSafeToEvaluate(
+                "ComputeTotal(0)",
+                "Private Function ComputeTotal(n As Long) As Long",
+                null,
+                allowLiteralSubscripts: true
+            )
+        );
+
+        Assert.True(HoverExpression.IsAllocatedArrayDebuggerType("Variant/Variant(0 to 0, 0 to 1)"));
+        Assert.True(HoverExpression.IsAllocatedArrayDebuggerType("Long(1 to 10)"));
+        Assert.False(HoverExpression.IsAllocatedArrayDebuggerType("Variant()"));
+        Assert.False(HoverExpression.IsAllocatedArrayDebuggerType("Collection/Collection"));
+        Assert.False(HoverExpression.IsAllocatedArrayDebuggerType("Long"));
+    }
 }

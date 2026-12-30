@@ -23,10 +23,133 @@ internal sealed partial class AddInSession
     private readonly object _classLocalLock = new();
     private readonly Dictionary<LocalKey, SurfaceLocalRow[]> _classLocalRows = [];
     private readonly Dictionary<LocalKey, int> _classLocalTokens = [];
+    private readonly Dictionary<LocalKey, string> _classLocalReceivers = [];
     private readonly Dictionary<WatchKey, SurfaceWatchRow[]> _classWatchRows = [];
     private readonly Dictionary<WatchKey, int> _classWatchTokens = [];
+    private readonly Dictionary<WatchKey, string> _classWatchReceivers = [];
     private int _classLocalSerial;
     private int _classLocalEpoch;
+
+    private static bool IsSafeClassReceiverExpression(string expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression) || expression.Length > 140)
+        {
+            return false;
+        }
+
+        return Regex.IsMatch(
+            expression,
+            @"^[\p{L}_][\p{L}\p{N}_]*(?:\(\s*[+-]?\d+(?:\s*,\s*[+-]?\d+)*\s*\))*(?:\.[\p{L}_][\p{L}\p{N}_]*(?:\(\s*[+-]?\d+(?:\s*,\s*[+-]?\d+)*\s*\))*)*$",
+            RegexOptions.CultureInvariant
+        );
+    }
+
+    internal static string QualifyTreeExpression(
+        int targetIndex,
+        int count,
+        Func<int, (string Expression, int Depth)> getRow
+    )
+    {
+        if (targetIndex < 0 || targetIndex >= count)
+        {
+            return string.Empty;
+        }
+
+        var path = new List<string>(4);
+
+        for (var i = 0; i <= targetIndex; i++)
+        {
+            var (expr, depth) = getRow(i);
+            var clampedDepth = Math.Max(0, depth);
+
+            if (path.Count > clampedDepth)
+            {
+                path.RemoveRange(clampedDepth, path.Count - clampedDepth);
+            }
+
+            while (path.Count < clampedDepth)
+            {
+                path.Add(string.Empty);
+            }
+
+            path.Add(expr.Trim());
+        }
+
+        path.RemoveAll(string.IsNullOrEmpty);
+
+        if (path.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var qualified = path[0];
+        var prevSegment = qualified;
+
+        for (var i = 1; i < path.Count; i++)
+        {
+            var seg = path[i];
+            var paren = prevSegment.IndexOf('(');
+            var prevBase = (paren > 0 ? prevSegment[..paren] : prevSegment).Trim();
+
+            if (seg.StartsWith(qualified + "(", StringComparison.OrdinalIgnoreCase))
+            {
+                qualified = seg;
+            }
+
+            else if (
+                prevBase.Length > 0
+                && seg.StartsWith(prevBase + "(", StringComparison.OrdinalIgnoreCase)
+                && qualified.EndsWith(prevSegment, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                qualified = qualified[..^prevSegment.Length] + seg;
+            }
+
+            else if (seg.StartsWith('('))
+            {
+                qualified += seg;
+            }
+
+            else if (Regex.IsMatch(seg, @"^[\p{L}_][\p{L}\p{N}_]*$", RegexOptions.CultureInvariant))
+            {
+                qualified += "." + seg;
+            }
+
+            else
+            {
+                qualified = seg;
+            }
+
+            prevSegment = seg;
+        }
+
+        return qualified;
+    }
+
+    private static bool ReceiversMatch(string candidateReceiver, string editedParent, string? pausedModule)
+    {
+        if (string.Equals(candidateReceiver, editedParent, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pausedModule))
+        {
+            var prefix = pausedModule.Trim() + ".";
+
+            if (string.Equals(prefix + candidateReceiver, editedParent, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (string.Equals(candidateReceiver, prefix + editedParent, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private string? EffectiveLocalsContext(LocalsReader.LocalsSnapshot? snapshot)
     {
@@ -77,7 +200,11 @@ internal sealed partial class AddInSession
         {
             collapsed = _classLocalRows.Remove(key);
 
-            if (collapsed) _classLocalTokens.Remove(key);
+            if (collapsed)
+            {
+                _classLocalTokens.Remove(key);
+                _classLocalReceivers.Remove(key);
+            }
         }
 
         if (collapsed)
@@ -86,8 +213,17 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var members = depth == 0 && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
-            ? PublicClassMembers(snapshot.Rows[index].Type)
+        var nativeRow = snapshot.Rows[index];
+        var receiver = QualifyTreeExpression(
+            index,
+            snapshot.Rows.Count,
+            i => (snapshot.Rows[i].Expression, snapshot.Rows[i].Depth)
+        );
+        var members = _inBreak
+            && !nativeRow.Expanded
+            && nativeRow.Value.Length == 0
+            && IsSafeClassReceiverExpression(receiver)
+            ? PublicClassMembers(nativeRow.Type)
             : [];
 
         if (members.Length == 0)
@@ -103,6 +239,7 @@ internal sealed partial class AddInSession
             lock (_classLocalLock)
             {
                 _classLocalTokens[key] = ++_classLocalSerial;
+                _classLocalReceivers[key] = receiver;
                 _classLocalRows[key] = [new SurfaceLocalRow("Members", "<unavailable>", "", depth + 1)];
             }
 
@@ -117,6 +254,7 @@ internal sealed partial class AddInSession
         {
             token = ++_classLocalSerial;
             _classLocalTokens[key] = token;
+            _classLocalReceivers[key] = receiver;
             _classLocalRows[key] = [new SurfaceLocalRow("Loading members…", "", "", depth + 1)];
         }
 
@@ -148,11 +286,7 @@ internal sealed partial class AddInSession
                             break;
                         }
 
-                        var answer = EvaluateImmediateAway(
-                            $"? {expression}.{member.Name}",
-                            ImmediateCaller.Locals,
-                            3000
-                        );
+                        var answer = EvaluateImmediateAway($"? {receiver}.{member.Name}", ImmediateCaller.Locals, 3000);
                         var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
                         rows.Add(new SurfaceLocalRow(member.Name, value, member.Kind, depth + 1));
                     }
@@ -400,16 +534,18 @@ internal sealed partial class AddInSession
 
     private void RefreshExpandedClassMember(string expression, int epoch)
     {
-        var dot = expression.IndexOf('.');
+        var dot = expression.LastIndexOf('.');
 
         if (dot <= 0 || dot >= expression.Length - 1)
         {
             return;
         }
 
-        var parentExpr = expression[..dot];
-        var memberName = expression[(dot + 1)..];
-        var matchingKeys = new List<(LocalKey Key, int Index)>();
+        var parentExpr = expression[..dot].Trim();
+        var memberName = expression[(dot + 1)..].Trim();
+        var pausedModule = _breakStop.TrueStop?.Module;
+        var matchingLocals = new List<(LocalKey Key, int Index)>();
+        var matchingWatches = new List<(WatchKey Key, int Index)>();
 
         lock (_classLocalLock)
         {
@@ -420,7 +556,9 @@ internal sealed partial class AddInSession
 
             foreach (var (key, rows) in _classLocalRows)
             {
-                if (!string.Equals(key.Expression, parentExpr, StringComparison.OrdinalIgnoreCase))
+                var receiver = _classLocalReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                if (!ReceiversMatch(receiver, parentExpr, pausedModule))
                 {
                     continue;
                 }
@@ -429,13 +567,31 @@ internal sealed partial class AddInSession
                 {
                     if (string.Equals(rows[i].Expression, memberName, StringComparison.OrdinalIgnoreCase))
                     {
-                        matchingKeys.Add((key, i));
+                        matchingLocals.Add((key, i));
+                    }
+                }
+            }
+
+            foreach (var (key, rows) in _classWatchRows)
+            {
+                var receiver = _classWatchReceivers.TryGetValue(key, out var rec) ? rec : key.Expression;
+
+                if (!ReceiversMatch(receiver, parentExpr, pausedModule))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    if (string.Equals(rows[i].Expression, memberName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchingWatches.Add((key, i));
                     }
                 }
             }
         }
 
-        if (matchingKeys.Count == 0)
+        if (matchingLocals.Count == 0 && matchingWatches.Count == 0)
         {
             return;
         }
@@ -454,9 +610,17 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            foreach (var (key, index) in matchingKeys)
+            foreach (var (key, index) in matchingLocals)
             {
                 if (_classLocalRows.TryGetValue(key, out var rows) && index < rows.Length)
+                {
+                    rows[index] = rows[index] with { Value = answer.Text };
+                }
+            }
+
+            foreach (var (key, index) in matchingWatches)
+            {
+                if (_classWatchRows.TryGetValue(key, out var rows) && index < rows.Length)
                 {
                     rows[index] = rows[index] with { Value = answer.Text };
                 }
@@ -517,17 +681,25 @@ internal sealed partial class AddInSession
         {
             collapsed = _classWatchRows.Remove(key);
 
-            if (collapsed) _classWatchTokens.Remove(key);
+            if (collapsed)
+            {
+                _classWatchTokens.Remove(key);
+                _classWatchReceivers.Remove(key);
+            }
         }
 
         if (collapsed)
         {
-            PublishWatches(stopped: true);
+            PublishWatches(stopped: _inBreak);
             return;
         }
 
         var watchRow = reading[index];
-        var members = depth == 0 && watchRow.Value.Length == 0 && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
+        var receiver = QualifyTreeExpression(index, reading.Count, i => (reading[i].Expression, reading[i].Depth));
+        var members = _inBreak
+            && !watchRow.Expanded
+            && watchRow.Value.Length == 0
+            && IsSafeClassReceiverExpression(receiver)
             ? PublicClassMembers(watchRow.Type)
             : [];
 
@@ -542,10 +714,11 @@ internal sealed partial class AddInSession
             lock (_classLocalLock)
             {
                 _classWatchTokens[key] = ++_classLocalSerial;
+                _classWatchReceivers[key] = receiver;
                 _classWatchRows[key] = [new SurfaceWatchRow("Members", "<unavailable>", "", "", depth + 1)];
             }
 
-            PublishWatches(stopped: true);
+            PublishWatches(stopped: _inBreak);
             return;
         }
 
@@ -556,10 +729,11 @@ internal sealed partial class AddInSession
         {
             token = ++_classLocalSerial;
             _classWatchTokens[key] = token;
+            _classWatchReceivers[key] = receiver;
             _classWatchRows[key] = [new SurfaceWatchRow("Loading members…", "", "", "", depth + 1)];
         }
 
-        PublishWatches(stopped: true);
+        PublishWatches(stopped: _inBreak);
 
         _ = Task.Run(() =>
         {
@@ -582,7 +756,7 @@ internal sealed partial class AddInSession
                         break;
                     }
 
-                    var answer = EvaluateImmediateAway($"? {expression}.{member.Name}", ImmediateCaller.Locals, 3000);
+                    var answer = EvaluateImmediateAway($"? {receiver}.{member.Name}", ImmediateCaller.Locals, 3000);
                     var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
                     rows.Add(new SurfaceWatchRow(member.Name, value, member.Kind, "", depth + 1));
                 }
@@ -665,6 +839,7 @@ internal sealed partial class AddInSession
         {
             _classWatchRows.Clear();
             _classWatchTokens.Clear();
+            _classWatchReceivers.Clear();
         }
 
         _ = Task.Run(
@@ -765,8 +940,10 @@ internal sealed partial class AddInSession
             _classLocalEpoch++;
             _classLocalRows.Clear();
             _classLocalTokens.Clear();
+            _classLocalReceivers.Clear();
             _classWatchRows.Clear();
             _classWatchTokens.Clear();
+            _classWatchReceivers.Clear();
         }
     }
 }

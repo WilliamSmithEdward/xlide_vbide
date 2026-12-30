@@ -6,6 +6,7 @@ import {
   isLocalRowEditable,
   isSentinelDebuggerValue,
   isWatchOutOfActiveContext,
+  isWatchRowEditable,
   normalizeLocalEditInput,
 } from "../localedit.js";
 import { sfSlot } from "../sf.js";
@@ -44,9 +45,11 @@ export interface DebugPanelsHandlers {
 }
 
 interface ActiveLocalEdit {
+  isWatch: boolean;
   row: HTMLElement;
   valueCell: HTMLElement;
   input: HTMLInputElement;
+  rowKey: string;
   localKey: string;
   expression: string;
   originalDisplay: string;
@@ -82,6 +85,11 @@ export class DebugPanels {
     stopped: boolean;
     context: string | null;
     rows: LocalRow[];
+  } | null = null;
+  private pendingWatchesAfterEdit: {
+    stopped: boolean;
+    context: string | null;
+    rows: WatchRow[];
   } | null = null;
 
   constructor(root: HTMLElement, handlers: DebugPanelsHandlers) {
@@ -133,13 +141,18 @@ export class DebugPanels {
     });
 
     this.watchTable.addEventListener("click", (event) => {
-      const row = (event.target as HTMLElement).closest<HTMLElement>(
-        '[role="row"]:not(.locals-header)',
-      );
+      const target = event.target as HTMLElement;
+      if (target.closest(".locals-value-input") || target.closest(".locals-toggle")) {
+        return;
+      }
+      const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
       if (row) {
         const rootIdx = Number(row.dataset.rootIndex ?? "-1");
         if (rootIdx >= 0) {
           this.selectWatchRoot(rootIdx);
+        }
+        if (target.closest(".locals-value-editable") && row.dataset.editable === "1") {
+          this.beginLocalEdit(row, true);
         }
       }
     });
@@ -158,7 +171,11 @@ export class DebugPanels {
 
     this.watchTable.addEventListener("dblclick", (event) => {
       const target = event.target as HTMLElement;
-      if (target.closest(".locals-toggle")) {
+      if (
+        target.closest(".locals-value-input") ||
+        target.closest(".locals-value-editable") ||
+        target.closest(".locals-toggle")
+      ) {
         return;
       }
       const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
@@ -193,7 +210,7 @@ export class DebugPanels {
 
     // Keep an active inline value editor alive while debug polling ticks in Break Mode (#549).
     // If Break Mode ended, cancel immediately so stale inputs never linger in Design/Run Mode.
-    if (this.activeLocalEdit) {
+    if (this.activeLocalEdit && !this.activeLocalEdit.isWatch) {
       if (!stopped) {
         this.cancelLocalEdit(false);
       } else {
@@ -349,11 +366,12 @@ export class DebugPanels {
   }
 
   /**
-   * Opens an inline value editor inside a Break Mode Locals row (#549).
+   * Opens an inline value editor inside a Break Mode Locals or Watch row (#549, #636).
    * Enter submits the VBA assignment to the host; Escape or blur cancels without modifying state.
    */
-  private beginLocalEdit(row: HTMLElement): void {
-    if (!this.handlers.setLocalValue || !this.lastLocalsState.stopped) {
+  private beginLocalEdit(row: HTMLElement, isWatch = false): void {
+    const isStopped = isWatch ? this.lastWatchesState.stopped : this.lastLocalsState.stopped;
+    if (!this.handlers.setLocalValue || !isStopped) {
       return;
     }
     if (row.dataset.editable !== "1") {
@@ -361,8 +379,9 @@ export class DebugPanels {
     }
 
     const localKey = row.dataset.local ?? "";
+    const rowKey = (isWatch ? row.dataset.watch : row.dataset.local) ?? localKey;
     if (this.activeLocalEdit) {
-      if (this.activeLocalEdit.localKey === localKey) {
+      if (this.activeLocalEdit.isWatch === isWatch && this.activeLocalEdit.rowKey === rowKey) {
         this.activeLocalEdit.input.focus();
         return;
       }
@@ -397,16 +416,22 @@ export class DebugPanels {
     input.setAttribute("aria-label", uiT("ui.vbide.locals.editValueAria", { expression }));
 
     const edit: ActiveLocalEdit = {
+      isWatch,
       row,
       valueCell,
       input,
+      rowKey,
       localKey,
       expression,
       originalDisplay,
       submitting: false,
     };
     this.activeLocalEdit = edit;
-    this.pendingLocalsAfterEdit = null;
+    if (isWatch) {
+      this.pendingWatchesAfterEdit = null;
+    } else {
+      this.pendingLocalsAfterEdit = null;
+    }
 
     valueCell.classList.add("editing");
     valueCell.replaceChildren(input);
@@ -466,7 +491,8 @@ export class DebugPanels {
       return;
     }
 
-    const localKey = edit.localKey;
+    const rowKey = edit.rowKey;
+    const isWatch = edit.isWatch;
     edit.valueCell.classList.remove("editing");
     edit.valueCell.textContent = edit.originalDisplay;
     this.activeLocalEdit = null;
@@ -483,7 +509,7 @@ export class DebugPanels {
       );
     }
 
-    this.flushPendingLocals(localKey);
+    this.flushPendingAfterEdit(isWatch, rowKey);
   }
 
   private cancelLocalEdit(restoreFocus: boolean): void {
@@ -491,26 +517,35 @@ export class DebugPanels {
     if (!edit) {
       return;
     }
-    const localKey = edit.localKey;
+    const rowKey = edit.rowKey;
+    const isWatch = edit.isWatch;
     edit.valueCell.classList.remove("editing");
     edit.valueCell.textContent = edit.originalDisplay;
     this.activeLocalEdit = null;
 
-    this.flushPendingLocals(restoreFocus ? localKey : null);
+    this.flushPendingAfterEdit(isWatch, restoreFocus ? rowKey : null);
   }
 
-  private flushPendingLocals(focusLocalKey: string | null): void {
-    const pending = this.pendingLocalsAfterEdit;
+  private flushPendingAfterEdit(isWatch: boolean, focusRowKey: string | null): void {
+    const pendingLocals = this.pendingLocalsAfterEdit;
     this.pendingLocalsAfterEdit = null;
-    if (pending) {
+    if (pendingLocals) {
       this.lastLocalsSignature = null;
-      this.setLocals(pending.stopped, pending.context, pending.rows);
+      this.setLocals(pendingLocals.stopped, pendingLocals.context, pendingLocals.rows);
     }
-    if (focusLocalKey !== null) {
-      for (const target of this.localsTable.querySelectorAll<HTMLElement>(
-        ".locals-row:not(.locals-header)",
-      )) {
-        if (target.dataset.local === focusLocalKey) {
+
+    const pendingWatches = this.pendingWatchesAfterEdit;
+    this.pendingWatchesAfterEdit = null;
+    if (pendingWatches) {
+      this.lastWatchesSignature = null;
+      this.setWatches(pendingWatches.stopped, pendingWatches.rows, pendingWatches.context);
+    }
+
+    if (focusRowKey !== null) {
+      const table = isWatch ? this.watchTable : this.localsTable;
+      for (const target of table.querySelectorAll<HTMLElement>(".locals-row:not(.locals-header)")) {
+        const key = isWatch ? target.dataset.watch : target.dataset.local;
+        if (key === focusRowKey) {
           target.focus({ preventScroll: true });
           break;
         }
@@ -609,6 +644,15 @@ export class DebugPanels {
       this.watchContext.hidden = effectiveContext === null;
     }
 
+    if (this.activeLocalEdit?.isWatch) {
+      if (!stopped) {
+        this.cancelLocalEdit(false);
+      } else {
+        this.pendingWatchesAfterEdit = { stopped, context: effectiveContext, rows };
+        return;
+      }
+    }
+
     const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${effectiveContext ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.context}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastWatchesSignature) {
       return;
@@ -650,17 +694,25 @@ export class DebugPanels {
     }
     fragment.appendChild(header);
 
+    const canEditHost = typeof this.handlers.setLocalValue === "function";
     const pathStack: string[] = [];
     let rootIndex = -1;
+    let currentRootOutOfScope = false;
     for (const [index, row] of rows.entries()) {
       const depth = row.depth ?? 0;
       if (depth === 0) {
         rootIndex++;
+        currentRootOutOfScope =
+          effectiveContext !== null &&
+          isWatchOutOfActiveContext(row.context, effectiveContext, stopped);
       }
       pathStack.length = depth;
       pathStack[depth] = row.expression;
       const localKey = pathStack.join("\0");
       const watchKey = `${rootIndex}|${localKey}`;
+      const qualifiedExpr = buildLocalExpression(localKey, row.expression);
+      const editable =
+        canEditHost && isWatchRowEditable(row, stopped, qualifiedExpr, currentRootOutOfScope);
 
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
@@ -675,6 +727,10 @@ export class DebugPanels {
       line.dataset.rootIndex = String(Math.max(0, rootIndex));
       line.dataset.local = localKey;
       line.dataset.depth = String(depth);
+      if (editable) {
+        line.dataset.editable = "1";
+        line.dataset.rawValue = row.value;
+      }
       line.setAttribute("role", "row");
 
       const nameCell = document.createElement("span");
@@ -727,7 +783,11 @@ export class DebugPanels {
       const valueCell = document.createElement("span");
       valueCell.setAttribute("role", "cell");
       valueCell.textContent = displayValue;
-      if (isSentinelDebuggerValue(row.value)) {
+      if (editable) {
+        valueCell.className = "locals-value locals-value-editable";
+        valueCell.dataset.sf = sfSlot("xl-subgrid-table", "@value");
+        valueCell.title = uiT("ui.vbide.locals.editValueHint");
+      } else if (isSentinelDebuggerValue(row.value)) {
         valueCell.className = "watch-value-sentinel";
       }
       line.appendChild(valueCell);
@@ -740,11 +800,7 @@ export class DebugPanels {
       const contextCell = document.createElement("span");
       contextCell.setAttribute("role", "cell");
       contextCell.textContent = row.context;
-      if (
-        depth === 0 &&
-        effectiveContext !== null &&
-        isWatchOutOfActiveContext(row.context, effectiveContext, stopped)
-      ) {
+      if (depth === 0 && effectiveContext !== null && currentRootOutOfScope) {
         contextCell.className = "watch-context-mismatch";
         contextCell.title = uiT("ui.vbide.watch.contextMismatchHint", {
           watchContext: row.context,
@@ -830,6 +886,12 @@ export class DebugPanels {
       if (isWatch) {
         const rootIdx = Number(row.dataset.rootIndex ?? "0");
         this.selectWatchRoot(rootIdx);
+        if (row.dataset.editable === "1" && this.handlers.setLocalValue) {
+          items.push({
+            label: uiT("ui.vbide.locals.editValue"),
+            run: () => this.beginLocalEdit(row, true),
+          });
+        }
         items.push({
           label: uiT("ui.vbide.watch.editWatch"),
           run: () => this.triggerEditWatch(rootIdx),
@@ -844,7 +906,7 @@ export class DebugPanels {
       } else if (row.dataset.editable === "1" && this.handlers.setLocalValue) {
         items.push({
           label: uiT("ui.vbide.locals.editValue"),
-          run: () => this.beginLocalEdit(row),
+          run: () => this.beginLocalEdit(row, false),
         });
         items.push({});
       }
@@ -895,9 +957,9 @@ export class DebugPanels {
         this.handlers.focusEditor?.();
         return;
       }
-      if (!isWatch && event.key === "F2" && row.dataset.editable === "1") {
+      if (event.key === "F2" && row.dataset.editable === "1") {
         event.preventDefault();
-        this.beginLocalEdit(row);
+        this.beginLocalEdit(row, isWatch);
         return;
       }
       if (

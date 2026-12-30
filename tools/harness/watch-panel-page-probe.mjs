@@ -161,6 +161,83 @@ const DRIVE = `(async () => {
       JSON.stringify(recordedActions),
     );
 
+    // 4b. Watch inline runtime value editing: editable on in-scope lvalues/array slices, blocked on formulas and Collection items
+    check(
+      'Collection child Item 2 is not marked inline-editable in Watch',
+      watchRows()[2]?.dataset.editable !== '1',
+      watchRows()[2]?.dataset.editable ?? null,
+    );
+
+    const assignedCalls = [];
+    const origSetLocalValue = window.xlideBridge.shell.debugPanels.handlers.setLocalValue;
+    window.xlideBridge.shell.debugPanels.handlers.setLocalValue = async (expr, val) => {
+      assignedCalls.push({ expr, val });
+      return { ok: true };
+    };
+    window.xlideBridge.shell.setWatches(
+      true,
+      [
+        {
+          expression: 'counter > 40',
+          value: 'True',
+          kind: 'Boolean',
+          context: 'ReadSQLData.test999',
+          depth: 0,
+          nativeIndex: 0,
+        },
+        {
+          expression: 'myarray',
+          value: '',
+          kind: 'Variant/Variant(0 to 0, 0 to 1)',
+          context: 'ReadSQLData.test999',
+          depth: 0,
+          expandable: true,
+          expanded: true,
+          nativeIndex: 1,
+        },
+        {
+          expression: 'myarray(0)',
+          value: '',
+          kind: 'Variant(0 to 1)',
+          context: '',
+          depth: 1,
+          expandable: true,
+          expanded: true,
+          nativeIndex: 2,
+        },
+        {
+          expression: 'myarray(0,0)',
+          value: '424',
+          kind: 'Variant/Integer',
+          context: '',
+          depth: 2,
+          nativeIndex: 3,
+        },
+      ],
+      activeCtx,
+    );
+    check(
+      'Formula watch counter > 40 is non-editable while expanded lvalue slice myarray(0,0) is inline-editable',
+      watchRows()[0]?.dataset.editable !== '1' && watchRows()[3]?.dataset.editable === '1',
+      JSON.stringify({ formula: watchRows()[0]?.dataset.editable, slice: watchRows()[3]?.dataset.editable }),
+    );
+    const editableCell = watchRows()[3].querySelector('.locals-value-editable');
+    editableCell?.click();
+    const editInput = watchRows()[3].querySelector('input.locals-value-input');
+    if (editInput) {
+      editInput.value = '425';
+      editInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+    await waitFor(() => assignedCalls.length === 1);
+    window.xlideBridge.shell.debugPanels.handlers.setLocalValue = origSetLocalValue;
+    check(
+      'Inline value edit in Watch submits qualified VBA assignment myarray(0,0) = 425',
+      assignedCalls.length === 1 &&
+        assignedCalls[0].expr === 'myarray(0,0)' &&
+        assignedCalls[0].val === '425',
+      JSON.stringify(assignedCalls),
+    );
+
     // 5. Design Mode Watch persistence: stopped=false with configured watches still renders rows
     window.xlideBridge.shell.setWatches(
       false,

@@ -28,7 +28,14 @@ const { check, done } = reporter();
 const CRLF = "\r\n";
 
 const MOD_SQL = "ReadSQLData";
+const CLS_BOX = "SqlBox636";
 const scratchSql = scratchModule(api, project.projectId, MOD_SQL);
+const scratchBox = scratchModule(api, project.projectId, CLS_BOX);
+
+const codeBox = [
+  "Option Explicit",
+  "Public Count As Long",
+].join(CRLF);
 
 const codeSql = [
   "Option Explicit",
@@ -48,6 +55,18 @@ const codeSql = [
   "    myarray = GetTableData(\"Checking\", \"tbl_Register\", \"select * From \", \"where [vvendor]='QVC'\")",
   "    Debug.Print myarray(0, 0), myarray(0, 1)",
   "    Stop",
+  "End Sub",
+  "",
+  "Public Sub CalleeWithClass636()",
+  "    Dim box As New SqlBox636",
+  "    box.Count = 7",
+  "    Stop",
+  "End Sub",
+  "",
+  "Public Sub CallerChain636()",
+  "    Dim callerStep As Long",
+  "    callerStep = 3",
+  "    CalleeWithClass636",
   "End Sub",
 ].join(CRLF);
 
@@ -193,6 +212,9 @@ async function toggleWatchRow(expression, depth, contextMatch = null) {
 try {
   await api.command("reset").catch(() => {});
   await api.component("remove", { name: MOD_SQL, project: project.projectId }).catch(() => {});
+  await api.component("remove", { name: CLS_BOX, project: project.projectId }).catch(() => {});
+  await api.component("add", { name: CLS_BOX, kind: "class", project: project.projectId });
+  await api.writeModule(CLS_BOX, codeBox, project.projectId);
   await api.component("add", { name: MOD_SQL, kind: "module", project: project.projectId });
   await api.writeModule(MOD_SQL, codeSql, project.projectId);
   await api.pane("open", { module: MOD_SQL, project: project.projectId });
@@ -342,6 +364,69 @@ try {
     expandedWatch.rows.some((r) => r.expression === "myarray(0,1)" && r.value === '"Object required"'),
   );
 
+  // ---- T03d & T03e: Break-Mode array hover + Watch inline runtime value edit ----
+  const hoverArr = await api.act("hover", { line: 15, column: 8 });
+  const hoverSlice0 = await api.act("hover", { line: 16, column: 20 });
+  const hoverSlice1 = await api.act("hover", { line: 16, column: 35 });
+  const hoverText = (h) => JSON.stringify(h?.data?.contents ?? []);
+  check(
+    "T03d Break-Mode hover shows [Variant/Variant(0 to 0, 0 to 1)] on myarray and 424 / \"Object required\" on myarray(0, 0) & myarray(0, 1)",
+    hoverText(hoverArr).includes("Variant(0 to 0, 0 to 1)") &&
+      hoverText(hoverSlice0).includes("424") &&
+      hoverText(hoverSlice1).includes("Object required"),
+    JSON.stringify({
+      arr: hoverText(hoverArr),
+      s0: hoverText(hoverSlice0),
+      s1: hoverText(hoverSlice1),
+    }),
+  );
+
+  const startedWatchEdit = await api.ask(`(() => {
+    for (const row of document.querySelectorAll('#watch-table .watch-row:not(.locals-header)')) {
+      const name = (row.querySelector('.locals-name span:last-child')?.textContent ?? '').trim();
+      if (name === 'myarray(0,0)') {
+        row.querySelector('.locals-value-editable')?.click();
+        const input = row.querySelector('input.locals-value-input');
+        if (!input) return false;
+        input.value = '425';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        return true;
+      }
+    }
+    return false;
+  })()`);
+  await waitWatches(
+    "Watch inline value edit updated myarray(0,0) to 425",
+    (rows) => rows.some((r) => r.expression === "myarray(0,0)" && r.value === "425"),
+  );
+  const hoverAfterWatchEdit = await api.act("hover", { line: 16, column: 20 });
+  check(
+    "T03e Watch inline value edit updates myarray(0,0) to 425 across Watch and Break-Mode hover",
+    startedWatchEdit === true && hoverText(hoverAfterWatchEdit).includes("425"),
+    hoverText(hoverAfterWatchEdit),
+  );
+
+  // Restore myarray(0,0) back to 424 via Watch inline edit
+  await api.ask(`(() => {
+    for (const row of document.querySelectorAll('#watch-table .watch-row:not(.locals-header)')) {
+      const name = (row.querySelector('.locals-name span:last-child')?.textContent ?? '').trim();
+      if (name === 'myarray(0,0)') {
+        row.querySelector('.locals-value-editable')?.click();
+        const input = row.querySelector('input.locals-value-input');
+        if (input) {
+          input.value = '424';
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        }
+        return true;
+      }
+    }
+    return false;
+  })()`);
+  await waitWatches(
+    "myarray(0,0) restored to 424",
+    (rows) => rows.some((r) => r.expression === "myarray(0,0)" && r.value === "424"),
+  );
+
   // ---- T04: Editor `xlide.addWatch` (`addWatchAtCursor`) pre-fills token at cursor & restores break stop ----
   await api.caret(7, { module: MOD_SQL, column: 10, project: project.projectId });
   await wait(250);
@@ -485,6 +570,160 @@ try {
   await waitWatches("0 watches remaining in Design Mode", (rows) => rows.length === 0);
   check("T06b Design Mode Watch Delete cleanly removes remaining watches to 0", true);
 
+  // ---- T07 & T08: Expanded class-member sync across Locals/Watch + Call Stack frame switch ----
+  const prevSettings = await api.settings();
+  const prevCallStackMode = prevSettings?.callStackMode ?? "current";
+  await api.settings({ callStackMode: "fullChain" });
+  try {
+    await api.caret(28, { module: MOD_SQL, column: 5, project: project.projectId });
+    await wait(250);
+    await api.command("run");
+    await waitFor(
+      "Break Mode at CalleeWithClass636 Stop",
+      async () => (await api.state()).debugMode === "break",
+      { budgetMs: 10000 },
+    );
+    await waitFor(
+      "Locals shows box in CalleeWithClass636",
+      async () => {
+        const l = await api.locals();
+        return /CalleeWithClass636/i.test(l.context ?? "") &&
+          (l.rows ?? []).some((r) => r.expression === "box" && r.expandable)
+          ? l
+          : false;
+      },
+      { budgetMs: 8000 },
+    );
+
+    await selectPanel("watch");
+    const dlgBoxP = driveWatchDialog(api.pid, "Add Watch", { setExpr: "box", clickId: 1 });
+    await api.ask("document.getElementById('watch-add')?.click(); true");
+    await dlgBoxP;
+    await waitWatches(
+      "box watch added in CalleeWithClass636",
+      (rows) => rows.some((r) => r.expression === "box" && r.expandable),
+    );
+
+    // Expand `box` in Watch AND in Locals
+    await toggleWatchRow("box", 0, "ReadSQLData.CalleeWithClass636");
+    await waitWatches(
+      "box.Count = 7 expanded in Watch",
+      (rows) => rows.some((r) => r.depth === 1 && r.expression === "Count" && r.value.trim() === "7"),
+    );
+
+    await selectPanel("locals");
+    await waitFor(
+      "Locals DOM rendered box",
+      async () =>
+        api.ask(`(() => {
+          for (const row of document.querySelectorAll('#locals-table .locals-row:not(.locals-header)')) {
+            const name = (row.querySelector('.locals-name span:last-child')?.textContent ?? '').trim();
+            if (name === 'box') {
+              row.querySelector('.locals-toggle')?.click();
+              return true;
+            }
+          }
+          return false;
+        })()`),
+      { budgetMs: 6000 },
+    );
+    await waitFor(
+      "box.Count = 7 expanded in Locals",
+      async () => {
+        const l = await api.locals();
+        return (l.rows ?? []).some(
+          (r) => r.depth === 1 && r.expression === "Count" && r.value.trim() === "7",
+        );
+      },
+      { budgetMs: 8000 },
+    );
+
+    // Edit `box.Count` inline in Locals to 99 and verify BOTH Locals AND Watch update to 99!
+    await api.ask(`(() => {
+      for (const row of document.querySelectorAll('#locals-table .locals-row:not(.locals-header)')) {
+        const name = (row.querySelector('.locals-name span:last-child')?.textContent ?? '').trim();
+        if (name === 'Count') {
+          row.querySelector('.locals-value-editable')?.click();
+          const input = row.querySelector('input.locals-value-input');
+          if (input) {
+            input.value = '99';
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          }
+          return true;
+        }
+      }
+      return false;
+    })()`);
+    const syncedWatch = await waitWatches(
+      "Expanded box.Count in Watch synchronized to 99 after Locals inline edit",
+      (rows) => rows.some((r) => r.depth === 1 && r.expression === "Count" && r.value.trim() === "99"),
+    );
+    const syncedLocals = await api.locals();
+    check(
+      "T07 Editing expanded class member box.Count updates both Locals and Watch to 99 in lockstep",
+      syncedWatch.rows.some((r) => r.expression === "Count" && r.value.trim() === "99") &&
+        (syncedLocals.rows ?? []).some((r) => r.expression === "Count" && r.value.trim() === "99"),
+    );
+
+    // Switch viewed stack frame in Call Stack pane to caller `CallerChain636` (index 1)
+    await selectPanel("callstack");
+    await waitFor(
+      "Call Stack lists 2+ frames",
+      async () =>
+        (await api.ask("document.querySelectorAll('#callstack-list [data-cs-i]').length")) >= 2,
+      { budgetMs: 8000 },
+    );
+    await api.ask(`(() => {
+      const callerRow = [...document.querySelectorAll('#callstack-list [data-cs-i]')].find((el) =>
+        /CallerChain636/i.test(el.textContent ?? ''),
+      );
+      callerRow?.click();
+      return !!callerRow;
+    })()`);
+
+    await selectPanel("watch");
+    const callerWatchDom = await waitFor(
+      "Watch toolbar and mismatch state follow Call Stack frame switch to CallerChain636",
+      async () =>
+        api.ask(`(() => {
+          const ctxBar = document.getElementById('watch-context');
+          const row = document.querySelector('#watch-table .watch-row:not(.locals-header)[data-depth="0"]');
+          const cells = row ? [...row.querySelectorAll('[role="cell"]')] : [];
+          if (!ctxBar || !/CallerChain636/i.test(ctxBar.textContent ?? '')) return null;
+          if (!cells[3]?.classList.contains('watch-context-mismatch')) return null;
+          return { bar: ctxBar.textContent, val: cells[1]?.textContent ?? '' };
+        })()`),
+      { budgetMs: 8000 },
+    );
+    check(
+      "T08a Switching Call Stack frame to CallerChain636 updates Watch context bar and flags CalleeWithClass636 watch out-of-scope",
+      /CallerChain636/i.test(callerWatchDom.bar),
+      JSON.stringify(callerWatchDom),
+    );
+
+    // Scroll reading caret into GetTableData, click Watch `+ Add`, and verify it anchors to viewed frame CallerChain636!
+    await api.caret(5, { module: MOD_SQL, column: 5, project: project.projectId });
+    await wait(200);
+    const dlgCallerAddP = driveWatchDialog(api.pid, "Add Watch", { clickId: 2 });
+    await api.ask("document.getElementById('watch-add')?.click(); true");
+    const dlgCallerAdd = await dlgCallerAddP;
+    check(
+      "T08b Watch `+ Add` anchors to the viewed Call Stack caller frame CallerChain636",
+      dlgCallerAdd.code === 0 && dlgCallerAdd.info.PROC === "CallerChain636",
+      JSON.stringify(dlgCallerAdd.info),
+    );
+
+    await api.command("reset");
+    await waitFor("Design Mode after T08 Reset", async () => (await api.state()).debugMode === "design", {
+      budgetMs: 8000,
+    });
+    await waitWatches("box watch visible in Design Mode", (rows) => rows.length === 1);
+    await api.ask("document.getElementById('watch-delete')?.click(); true");
+    await waitWatches("0 watches remaining after T08 cleanup", (rows) => rows.length === 0);
+  } finally {
+    await api.settings({ callStackMode: prevCallStackMode }).catch(() => {});
+  }
+
   const parity = await api.parityAll();
   check(
     "T06c Full surface/host/engine parity holds after Watch/Locals/Immediate session",
@@ -494,6 +733,7 @@ try {
 } finally {
   await api.command("reset").catch(() => {});
   await scratchSql.dispose();
+  await scratchBox.dispose();
 }
 
 process.exit(done());

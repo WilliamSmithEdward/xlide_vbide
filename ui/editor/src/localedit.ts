@@ -14,8 +14,31 @@ export interface EditableLocalRowLike {
 }
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u;
+const SUBSCRIPT_ARG_RE =
+  /^(?:[+-]?\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*(?:\.[\p{L}_][\p{L}\p{N}\p{M}_]*)*)$/u;
 const COLLECTION_ITEM_RE = /^item\s+(\d+)$/i;
 const PLACEHOLDER_NAMES = new Set(["Loading members…", "More members", "Members"]);
+const NON_ASSIGNABLE_ROOTS = new Set([
+  "me",
+  "nothing",
+  "empty",
+  "null",
+  "true",
+  "false",
+  "err",
+  "and",
+  "or",
+  "not",
+  "xor",
+  "eqv",
+  "imp",
+  "mod",
+  "is",
+  "like",
+  "typeof",
+  "new",
+  "addressof",
+]);
 
 function hasControlChar(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
@@ -212,6 +235,11 @@ export function isLocalRowEditable(row: EditableLocalRowLike, stopped: boolean):
     return false;
   }
 
+  // Expanded VBA Collection items (`Item 1`) have no Property Let in VBA (#636).
+  if ((row.depth ?? 0) > 0 && COLLECTION_ITEM_RE.test(expr)) {
+    return false;
+  }
+
   // Error or sentinel values reported by VBE7 (`<No Variables>`, `<Out of context>`, `<unavailable>`, etc.).
   if (value === "Not read (time limit)" || (value.startsWith("<") && value.endsWith(">"))) {
     return false;
@@ -234,6 +262,118 @@ export function isLocalRowEditable(row: EditableLocalRowLike, stopped: boolean):
   }
 
   return true;
+}
+
+/**
+ * True when `expression` is a pure VBA assignment target (lvalue): a 1..8 segment dotted chain
+ * of identifiers with optional non-empty literal or identifier subscript lists (such as `counter`,
+ * `Module1.total`, `pt.X`, `pts(1).X`, or `myarray(0, 1)`), rejecting formulas (`counter > 40`),
+ * string literals, empty-arg calls (`GetTotal()`), and non-assignable roots (`Me`, `Err`, etc.).
+ */
+export function isAssignableVbaLvalue(expression: string): boolean {
+  const trimmed = expression.trim();
+  if (trimmed.length === 0 || trimmed.length > 160 || hasControlChar(trimmed)) {
+    return false;
+  }
+  if (trimmed.includes('"')) {
+    return false;
+  }
+
+  const segments: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!;
+    if (ch === "(") {
+      depth++;
+    } else if (ch === ")") {
+      if (depth <= 0) {
+        return false;
+      }
+      depth--;
+    } else if (ch === "." && depth === 0) {
+      segments.push(trimmed.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (depth !== 0) {
+    return false;
+  }
+  segments.push(trimmed.slice(start));
+
+  if (segments.length === 0 || segments.length > 8) {
+    return false;
+  }
+
+  for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+    const seg = segments[segIdx]!.trim();
+    if (seg.length === 0) {
+      return false;
+    }
+    const openParen = seg.indexOf("(");
+    const head = (openParen >= 0 ? seg.slice(0, openParen) : seg).trim();
+    if (!IDENTIFIER_RE.test(head)) {
+      return false;
+    }
+    if (segIdx === 0 && NON_ASSIGNABLE_ROOTS.has(head.toLowerCase())) {
+      return false;
+    }
+    if (openParen >= 0) {
+      let pos = openParen;
+      while (pos < seg.length) {
+        if (seg[pos] !== "(") {
+          return false;
+        }
+        let innerDepth = 0;
+        let closePos = -1;
+        for (let j = pos; j < seg.length; j++) {
+          if (seg[j] === "(") {
+            innerDepth++;
+          } else if (seg[j] === ")") {
+            innerDepth--;
+            if (innerDepth === 0) {
+              closePos = j;
+              break;
+            }
+          }
+        }
+        if (closePos < 0) {
+          return false;
+        }
+        const inside = seg.slice(pos + 1, closePos).trim();
+        if (inside.length === 0) {
+          return false;
+        }
+        for (const rawArg of inside.split(",")) {
+          const arg = rawArg.trim();
+          if (!SUBSCRIPT_ARG_RE.test(arg)) {
+            return false;
+          }
+        }
+        pos = closePos + 1;
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Determines whether a Watch row's runtime Value cell can be edited inline during Break Mode (#636).
+ * Requires the row to be in active scope, scalar-editable by `isLocalRowEditable`, and backed by
+ * an assignable VBA lvalue expression (`counter`, `pt.X`, `myarray(0, 0)`), excluding computed
+ * watch formulas (`counter > 40`, `a + b`) and out-of-scope watches.
+ */
+export function isWatchRowEditable(
+  row: EditableLocalRowLike,
+  stopped: boolean,
+  qualifiedExpression: string,
+  outOfActiveContext = false,
+): boolean {
+  if (outOfActiveContext || !isLocalRowEditable(row, stopped)) {
+    return false;
+  }
+  return isAssignableVbaLvalue(qualifiedExpression);
 }
 
 /**

@@ -3,9 +3,11 @@ import { importTsModule } from "./_bundle.mjs";
 
 const {
   buildLocalExpression,
+  isAssignableVbaLvalue,
   isLocalRowEditable,
   isSentinelDebuggerValue,
   isWatchOutOfActiveContext,
+  isWatchRowEditable,
   normalizeLocalEditInput,
 } = await importTsModule("src/localedit.ts");
 
@@ -162,6 +164,65 @@ assert.equal(
 );
 assert.equal(
   isLocalRowEditable({ expression: "Loading members…", value: "", kind: "", depth: 1 }, true),
+  false,
+);
+// Expanded VBA Collection items (`Item 1`) have no Property Let and must not offer inline edit (#636).
+assert.equal(
+  isLocalRowEditable(
+    { expression: "Item 1", value: '"Object required"', kind: "Variant/String", depth: 1 },
+    true,
+  ),
+  false,
+);
+
+// Assignable VBA lvalue and Watch inline-editability checks (#636).
+assert.equal(isAssignableVbaLvalue("counter"), true);
+assert.equal(isAssignableVbaLvalue("合計"), true);
+assert.equal(isAssignableVbaLvalue("ReadSQLData.mArr(0, 1)"), true);
+assert.equal(isAssignableVbaLvalue("myarray(0, 0)"), true);
+assert.equal(isAssignableVbaLvalue("pts(1).X"), true);
+assert.equal(isAssignableVbaLvalue("grid(-1, i).Value"), true);
+assert.equal(isAssignableVbaLvalue("counter > 40"), false);
+assert.equal(isAssignableVbaLvalue("a + b"), false);
+assert.equal(isAssignableVbaLvalue("GetTotal()"), false);
+assert.equal(isAssignableVbaLvalue('dict("key")'), false);
+assert.equal(isAssignableVbaLvalue("Me.Caption"), false);
+assert.equal(isAssignableVbaLvalue("Err.Number"), false);
+
+assert.equal(
+  isWatchRowEditable(
+    { expression: "myarray(0,0)", value: "424", kind: "Variant/Integer", depth: 2 },
+    true,
+    "myarray(0,0)",
+    false,
+  ),
+  true,
+);
+assert.equal(
+  isWatchRowEditable(
+    { expression: "counter > 40", value: "True", kind: "Boolean", depth: 0 },
+    true,
+    "counter > 40",
+    false,
+  ),
+  false,
+);
+assert.equal(
+  isWatchRowEditable(
+    { expression: "counter", value: "42", kind: "Long", depth: 0 },
+    true,
+    "counter",
+    true,
+  ),
+  false,
+);
+assert.equal(
+  isWatchRowEditable(
+    { expression: "Item 2", value: '"hello"', kind: "Variant/String", depth: 1 },
+    true,
+    "c.Item(2)",
+    false,
+  ),
   false,
 );
 
