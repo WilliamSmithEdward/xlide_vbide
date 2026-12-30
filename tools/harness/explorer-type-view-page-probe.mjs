@@ -300,6 +300,114 @@ const DRIVE = `(async () => {
       state().explorer.projects[0].typeGroups,
     );
 
+    // 8. Sort dropdown works across Tree, Type, and Folders views (both module and procedure order).
+    const sortProjects = [
+      {
+        name: 'Book1.xlsm',
+        components: [
+          { name: 'ZetaSheet', kind: 100 },
+          { name: 'AlphaSheet', kind: 100 },
+          { name: 'BetaForm', kind: 3, folder: 'Mixed' },
+          { name: 'Module1', kind: 1, folder: 'Mixed' },
+          { name: 'AlphaClass', kind: 2, folder: 'Mixed' },
+          { name: 'ZetaMod', kind: 1 },
+        ],
+      },
+    ];
+    window.xlideBridge.shell.setProjects(sortProjects, 'excel');
+    act('expandProject', { project: 'Book1.xlsm', open: true });
+    act('explorerView', { view: 'tree' });
+    await waitFor(() => state().explorer.view === 'tree' && !!document.querySelector('[data-toggle="Module1"]'));
+    document.querySelector('[data-toggle="Module1"]').click();
+    await waitFor(() => rows().some((r) => r.startsWith('proc:')));
+
+    const sortMatrix = {};
+    for (const view of ['tree', 'type', 'folders']) {
+      act('explorerView', { view });
+      await waitFor(() => state().explorer.view === view);
+      if (view === 'type') {
+        for (const group of ['documents', 'forms', 'modules', 'classModules']) {
+          act('expandTypeGroup', { project: 'Book1.xlsm', group, open: true });
+        }
+      }
+      await sleep(30);
+      sortMatrix[view] = {};
+      for (const sort of ['code', 'name', 'kind', 'visibility']) {
+        const select = document.getElementById('explorer-sort');
+        select.value = sort;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitFor(() => state().explorer.sort === sort);
+        await sleep(30);
+        const cur = rows();
+        sortMatrix[view][sort] = {
+          items: cur.filter((r) => !r.startsWith('proc:') && !r.startsWith('project:')),
+          procs: cur.filter((r) => r.startsWith('proc:')),
+        };
+      }
+    }
+    const expectedTypeSortItems =
+      'type:documents:Microsoft Excel Objects module:AlphaSheet module:ZetaSheet type:forms:Forms module:BetaForm type:modules:Modules module:Module1 module:ZetaMod type:classModules:Class Modules module:AlphaClass';
+    check(
+      'Sort applies across Tree, Type, and Folders views for modules and unfolded procedures',
+      sortMatrix.tree.code.items.join(' ') ===
+        'module:AlphaSheet module:ZetaSheet module:BetaForm module:Module1 module:ZetaMod module:AlphaClass' &&
+        sortMatrix.tree.name.items.join(' ') ===
+          'module:AlphaClass module:AlphaSheet module:BetaForm module:Module1 module:ZetaMod module:ZetaSheet' &&
+        sortMatrix.tree.code.procs.join(',') === 'proc:Recalculate,proc:Describe' &&
+        sortMatrix.tree.name.procs.join(',') === 'proc:Describe,proc:Recalculate' &&
+        sortMatrix.type.code.items.join(' ') === expectedTypeSortItems &&
+        sortMatrix.type.name.items.join(' ') === expectedTypeSortItems &&
+        sortMatrix.type.code.procs.join(',') === 'proc:Recalculate,proc:Describe' &&
+        sortMatrix.type.name.procs.join(',') === 'proc:Describe,proc:Recalculate' &&
+        sortMatrix.folders.code.items.join(' ') ===
+          'folder:Mixed module:BetaForm module:Module1 module:AlphaClass module:AlphaSheet module:ZetaSheet module:ZetaMod' &&
+        sortMatrix.folders.name.items.join(' ') ===
+          'folder:Mixed module:AlphaClass module:BetaForm module:Module1 module:AlphaSheet module:ZetaMod module:ZetaSheet' &&
+        sortMatrix.folders.code.procs.join(',') === 'proc:Recalculate,proc:Describe' &&
+        sortMatrix.folders.name.procs.join(',') === 'proc:Describe,proc:Recalculate' &&
+        sortMatrix.type.kind.procs.join(',') === 'proc:Recalculate,proc:Describe' &&
+        sortMatrix.type.visibility.procs.length === 2,
+      sortMatrix,
+    );
+
+    // 9. Outline header uses consistent two-line layout matching Explorer (Sort + actions on row 1, filter + module on row 2).
+    const outlineTab = [...document.querySelectorAll('.panel-tab')].find((t) => t.dataset.panel === 'outline');
+    if (outlineTab) outlineTab.click();
+    await sleep(60);
+    const oSortLabel = document.querySelector('#outline-actions .explorer-sort-label');
+    const oSort = document.getElementById('outline-sort');
+    const oExpand = document.getElementById('outline-expand-all');
+    const oCollapse = document.getElementById('outline-collapse-all');
+    const oFilter = document.getElementById('outline-filter');
+    const oMod = document.getElementById('outline-module');
+    const oRows = [...document.querySelectorAll('#outline-actions > .explorer-views-top')];
+    const r0 = oSort?.getBoundingClientRect();
+    const r1 = oFilter?.getBoundingClientRect();
+    const rMod = oMod?.getBoundingClientRect();
+    check(
+      'Outline header renders two stacked rows with Sort label + dropdown + actions above filter + module',
+      oRows.length === 2 &&
+        oSortLabel?.textContent?.trim() === 'Sort' &&
+        !!oSort &&
+        !!oExpand &&
+        !!oCollapse &&
+        !!oFilter &&
+        !!oMod &&
+        r0 &&
+        r1 &&
+        r0.width > 60 &&
+        r1.width > 60 &&
+        r1.top >= r0.bottom - 1 &&
+        (!rMod || rMod.width === 0 || Math.abs(rMod.top - r1.top) < 10),
+      {
+        rows: oRows.length,
+        sortLabel: oSortLabel?.textContent?.trim() ?? null,
+        sortRect: r0 ? { top: Math.round(r0.top), bottom: Math.round(r0.bottom), width: Math.round(r0.width) } : null,
+        filterRect: r1 ? { top: Math.round(r1.top), bottom: Math.round(r1.bottom), width: Math.round(r1.width) } : null,
+        modRect: rMod ? { top: Math.round(rMod.top), width: Math.round(rMod.width), text: oMod?.textContent } : null,
+      },
+    );
+
     return { pass: checks.every((one) => one.ok), checks };
   } catch (err) {
     return {

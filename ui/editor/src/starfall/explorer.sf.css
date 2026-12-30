@@ -290,14 +290,13 @@
     color: $color.accent;
   }
 
-  #outline-actions .outline-select {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 112px;
+  #outline-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   #outline-actions .outline-filter {
-    flex: 1 1 48px;
+    flex: 1 1 80px;
     min-width: 0;
     height: 22px;
     padding: 0 6px;
@@ -309,12 +308,13 @@
     box-sizing: border-box;
   }
 
-  #outline-actions .outline-select:focus-visible,
   #outline-actions .outline-filter:focus-visible {
     @include xl-focus-ring-strong-rules;
   }
 
   #outline-actions .outline-module {
+    flex: 0 1 auto;
+    max-width: 45%;
     font-size: 11px;
     color: $color.muted;
   }
