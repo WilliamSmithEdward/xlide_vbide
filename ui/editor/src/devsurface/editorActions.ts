@@ -13,29 +13,99 @@ import { flag, type ActionMap } from "./shared.js";
  * different set of interceptions. Ctrl+W is the case that matters, because it is intercepted on
  * both sides and the two halves have disagreed before.
  */
-function sendKey(args: Record<string, unknown>): ActResult {
+const LEGACY_KEY_CODES: Readonly<Record<string, number>> = {
+  Backspace: 8,
+  Tab: 9,
+  Enter: 13,
+  NumpadEnter: 13,
+  Escape: 27,
+  Space: 32,
+  PageUp: 33,
+  PageDown: 34,
+  End: 35,
+  Home: 36,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  Insert: 45,
+  Delete: 46,
+  Semicolon: 186,
+  Equal: 187,
+  Comma: 188,
+  Minus: 189,
+  Period: 190,
+  Slash: 191,
+  Backquote: 192,
+  BracketLeft: 219,
+  Backslash: 220,
+  BracketRight: 221,
+  Quote: 222,
+};
+
+function inferLegacyKeyCode(code: string): number {
+  const direct = LEGACY_KEY_CODES[code];
+  if (direct !== undefined) {
+    return direct;
+  }
+  if (/^Key[A-Z]$/.test(code)) {
+    return code.charCodeAt(3);
+  }
+  if (/^Digit[0-9]$/.test(code)) {
+    return code.charCodeAt(5);
+  }
+  const fnMatch = /^F([1-9]|1[0-9]|2[0-4])$/.exec(code);
+  if (fnMatch) {
+    return 111 + Number(fnMatch[1]);
+  }
+  return 0;
+}
+
+function sendKey(
+  args: Record<string, unknown>,
+  activeEditor?: () => monacoApi.editor.IStandaloneCodeEditor,
+): ActResult {
   const code = String(args.code ?? "");
   if (!code) {
     return { did: false, detail: 'no code given; pass code: "KeyW"' };
   }
 
-  const target = args.target === "document" ? document : (document.activeElement ?? document.body);
+  let target: EventTarget;
+  if (args.target === "document") {
+    target = document;
+  } else if (args.target === "editor" && activeEditor) {
+    const editor = activeEditor();
+    editor.focus();
+    target =
+      document.activeElement && document.activeElement !== document.body
+        ? document.activeElement
+        : (editor.getDomNode() ?? document.body);
+  } else {
+    target = document.activeElement ?? document.body;
+  }
+  const keyCode =
+    typeof args.keyCode === "number" && Number.isFinite(args.keyCode)
+      ? args.keyCode
+      : inferLegacyKeyCode(code);
 
   const event = new KeyboardEvent("keydown", {
     code,
     key: String(args.key ?? code.replace(/^Key/, "").toLowerCase()),
+    keyCode,
+    which: keyCode,
     ctrlKey: flag(args.ctrl, false),
     shiftKey: flag(args.shift, false),
     altKey: flag(args.alt, false),
+    metaKey: flag(args.meta, false),
     bubbles: true,
     cancelable: true,
-  });
+  } as KeyboardEventInit & { keyCode: number; which: number });
 
   const delivered = target.dispatchEvent(event);
   return {
     did: true,
     detail:
-      `${code} sent to ${target === document ? "document" : "the focused element"}` +
+      `${code} sent to ${args.target === "document" ? "document" : args.target === "editor" ? "the active editor" : "the focused element"}` +
       (delivered ? "" : ", and something handled it"),
   };
 }
@@ -44,7 +114,7 @@ export function createEditorActions(parts: DevSurfaceParts): ActionMap {
   const { workspace } = parts;
 
   return {
-    key: sendKey,
+    key: (args) => sendKey(args, () => workspace.activeEditor()),
 
     /**
      * The code zoom, through the controls a person uses (#201): `how=in|out` clicks the status

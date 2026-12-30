@@ -315,6 +315,7 @@ export interface DevSurfaceParts {
         undoable: boolean;
         selected: string | null;
         markupLine: number;
+        markupColumn: number;
         markupBlock: { from: number; to: number } | null;
         group: string[];
         controls: { name: string; left: number; top: number; width: number; height: number }[];
