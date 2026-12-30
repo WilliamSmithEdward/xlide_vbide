@@ -48,6 +48,9 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         /// <summary>The rows the list itself reaches; any after them were recovered by selection.</summary>
         public int Reachable;
 
+        /// <summary>Total ListItem elements seen during the initial walk before truncation.</summary>
+        public int RawItemCount;
+
         /// <summary>The reachable rows stopped before the end of the painted list, so rows may follow.</summary>
         public bool Truncated;
 
@@ -76,24 +79,31 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     }
 
     /// <summary>
-    /// The rows recovered below an expanded block at the last recovery, and the structure of
-    /// the reachable rows they were recovered against. A step that changes only a value in the
-    /// tail leaves that structure as it was, so the tail is also read again once a second.
+    /// The rows recovered below an expanded block at the last recovery, the reachable-row
+    /// signature they were recovered against, and the session tail epoch (bumped on execution
+    /// steps, call-stack frame switches, Immediate evaluations, value edits, watch dialogs, and
+    /// break-mode module writes so stationary Break Mode editing never re-polls tail recovery, #638).
     /// </summary>
     private List<TRow>? _tail;
     private string? _tailFor;
-    private long _tailAt;
-    private const int TailRefreshMs = 1000;
+    private long _tailEpoch;
 
     /// <summary>More rows below an expanded block than any typical interactive expansion.</summary>
     private const int MaxTailRows = 512;
+    private const uint WmKeyDown = 0x0100;
+    private const uint WmKeyUp = 0x0101;
+    private const nint VkHome = 0x24;
+    private const nint VkDown = 0x28;
     private ComHandle<IUIAutomationTreeWalker>? _walker;
 
-    private Func<string, bool> TailDue => structure => _tail is null
-        || structure != _tailFor
-        || Environment.TickCount64 - _tailAt > TailRefreshMs;
-
     protected GhostTreeReader(nint window, string who) : base(window, who) { }
+
+    public void ClearTailCache()
+    {
+        _tail = null;
+        _tailFor = null;
+        _tailEpoch = 0;
+    }
 
     protected virtual bool WantExtraControlType(int controlType) => false;
 
@@ -115,9 +125,11 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     /// </summary>
     protected virtual int ExpanderOffsetPx(int depth) => 6 + Math.Clamp(depth, 0, 10) * 14;
 
-    protected (string? Context, List<TRow> Rows)? ReadTree()
+    protected (string? Context, List<TRow> Rows)? ReadTree(long tailEpoch = 0, Func<bool>? shouldCancel = null)
     {
-        if (ReadAll(tailDue: TailDue) is not { } reading)
+        bool TailDue(string structure) => _tail is null || structure != _tailFor || tailEpoch != _tailEpoch;
+
+        if (ReadAll(tailDue: TailDue, needLive: false, shouldCancel: shouldCancel) is not { } reading)
         {
             return null;
         }
@@ -127,6 +139,11 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         using (reading)
         {
+            if (shouldCancel?.Invoke() == true)
+            {
+                return null;
+            }
+
             context = reading.Context;
             rows = [.. reading.Rows.Select(row => row.Row)];
 
@@ -134,7 +151,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             {
                 _tail = [.. rows.Skip(reading.Reachable)];
                 _tailFor = reading.Structure;
-                _tailAt = Environment.TickCount64;
+                _tailEpoch = tailEpoch;
             }
 
             else if (reading.Truncated)
@@ -146,6 +163,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             {
                 _tail = null;
                 _tailFor = null;
+                _tailEpoch = tailEpoch;
             }
         }
 
@@ -160,7 +178,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         return (context, rows);
     }
 
-    private RowsReading? ReadAll(Func<string, bool> tailDue, bool needLive = false)
+    private RowsReading? ReadAll(Func<string, bool> tailDue, bool needLive = false, Func<bool>? shouldCancel = null)
     {
         var reading = new RowsReading();
         List<string>? headerNames = null;
@@ -213,10 +231,11 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                 }
             },
             live: needLive,
-            descendRows: false
+            descendRows: false,
+            shouldCancel: shouldCancel
         );
 
-        if (!walked)
+        if (!walked || shouldCancel?.Invoke() == true)
         {
             if (rawItems is not null)
             {
@@ -230,6 +249,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         // Resolve live headers AFTER the full walk so UIA tree order never causes first-poll
         // list items to be parsed before headers arrive (#545).
         UpdateHeaders(headerNames);
+        reading.RawItemCount = rawItems?.Count ?? 0;
 
         if (rawItems is not null)
         {
@@ -249,10 +269,9 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         try
         {
-            reading.Structure = string.Join(
-                '\n',
-                reading.Rows.Select(row => $"{row.Identity} {row.State} {DescribeRow(row.Row).Expression}")
-            );
+            reading.Structure = (reading.Context ?? string.Empty)
+                + "\n"
+                + string.Join('\n', reading.Rows.Select(row => $"{row.Identity} {row.State} {row.Text}"));
 
             for (var i = 0; i < reading.Rows.Count; i++)
             {
@@ -264,17 +283,21 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             var lastState = reading.Rows.Count > 0 ? reading.Rows[^1].State : -1;
             reading.Truncated = LocalsNestingResolver.IsReadingTruncated(reading.Rows.Count, lastDepth, lastState);
 
-            if (reading.Truncated && tailDue(reading.Structure))
+            if (reading.Truncated && tailDue(reading.Structure) && shouldCancel?.Invoke() != true)
             {
                 if (!needLive)
                 {
-                    // Tail recovery needs live UIA elements for the list and anchor row.
+                    // Tail recovery needs live UIA elements for the list and recovered rows.
                     reading.Dispose();
-                    return ReadAll(tailDue, needLive: true);
+                    return ReadAll(tailDue, needLive: true, shouldCancel: shouldCancel);
                 }
 
-                RecoverTail(reading);
-                reading.TailRead = true;
+                RecoverTail(reading, shouldCancel);
+
+                if (shouldCancel?.Invoke() != true)
+                {
+                    reading.TailRead = true;
+                }
             }
         }
 
@@ -420,13 +443,40 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         return _walker;
     }
 
-    private void RecoverTail(RowsReading reading)
+    private static void PostKey(nint window, nint virtualKey, int count = 1)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            Win32.PostMessage(window, WmKeyDown, virtualKey, 0);
+            Win32.PostMessage(window, WmKeyUp, virtualKey, 0);
+        }
+    }
+
+    private static void SelectDisplayRowByKeys(nint listWindow, int displayRowIndex)
+    {
+        PostKey(listWindow, VkHome);
+
+        if (displayRowIndex > 0)
+        {
+            PostKey(listWindow, VkDown, displayRowIndex);
+        }
+    }
+
+    /// <summary>
+    /// Recovers rows below an expanded block without calling <c>SelectionItemPattern.Select()</c>
+    /// or posting <c>WM_LBUTTONDOWN</c> (both of which steal Win32 focus and foreground onto the
+    /// off-screen ghost palette, causing caret blinking and lost keystrokes while editing in Break
+    /// Mode, #638). Instead, posts non-focusing <c>VK_HOME</c> / <c>VK_DOWN</c> key messages
+    /// directly to <see cref="RowsReading.ListWindow"/> and page-scrolls near the viewport bottom
+    /// so each <c>GetNextSiblingElementBuildCache</c> chain reads up to a full page at once.
+    /// </summary>
+    private void RecoverTail(RowsReading reading, Func<bool>? shouldCancel = null)
     {
         if (
-            reading.List is not { } list
+            shouldCancel?.Invoke() == true
+            || reading.List is not { } list
             || reading.ListWindow == 0
             || reading.Rows.Count == 0
-            || reading.Rows[^1].Element is not { } last
             || Walker() is not { } walker
         )
         {
@@ -444,82 +494,97 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             UiAutomationIds.ScrollPattern
         );
 
-        if (selection is null || scroll is null || CurrentBounds(list.Target) is not { } box)
+        if (selection is null)
         {
             return;
         }
 
-        var restore = scroll.Target.GetCurrentVerticalScrollPercent(out var percent) >= 0 ? percent : (double?)null;
-        var anchor = ComHandle<IUIAutomationElement>.Borrow(last.Pointer);
+        var restore = scroll is not null && scroll.Target.GetCurrentVerticalScrollPercent(out var percent) >= 0
+            ? percent
+            : (double?)null;
         var recovered = 0;
+        var firstStep = true;
+        var pendingDownSteps = Math.Max(1, reading.RawItemCount);
+        string? lastSelectedIdentity = null;
+        var seenNudges = 0;
 
         try
         {
-            while (anchor is not null && recovered < MaxTailRows)
+            while (recovered < MaxTailRows && shouldCancel?.Invoke() != true)
             {
-                using (var item = Pattern<IUIAutomationSelectionItemPattern>(
-                    anchor,
-                    UiAutomationIds.SelectionItemPatternId,
-                    UiAutomationIds.SelectionItemPattern
-                ))
+                if (firstStep)
                 {
-                    if (item is null || item.Target.Select() < 0) break;
-                }
-
-                // Select scrolls a row only as far as the edge; one more line makes room below.
-                _ = scroll.Target.Scroll(UiAutomationIds.ScrollNoAmount, UiAutomationIds.ScrollSmallIncrement);
-
-                if (CurrentBounds(anchor.Target) is not { } row || double.IsInfinity(row.Y)) break;
-
-                var screenPt = new Point
-                {
-                    X = (int)(row.X + row.Width * 0.85),
-                    Y = (int)(row.Y + row.Height * 1.5)
-                };
-                int x, y;
-
-                if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
-                {
-                    x = screenPt.X;
-                    y = screenPt.Y;
+                    SelectDisplayRowByKeys(reading.ListWindow, pendingDownSteps);
+                    firstStep = false;
                 }
 
                 else
                 {
-                    x = (int)(row.X - box.X + row.Width * 0.85);
-                    y = (int)(row.Y - box.Y + row.Height * 1.5);
+                    PostKey(reading.ListWindow, VkDown, Math.Max(1, pendingDownSteps));
                 }
 
-                if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) break;
-
-                var point = (nint)((y << 16) | (x & 0xffff));
-                Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
-                Win32.PostMessage(reading.ListWindow, 0x0202, 0, point);
-
-                // The question below is answered on the host thread after the click it queued
-                // behind, so the selection it reads is the click's.
-                using var selected = SelectedRow(selection);
-
-                if (
-                    selected is null
-                        || selected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0
-                        || currentPointer == 0
-                )
+                if (shouldCancel?.Invoke() == true)
                 {
-                    Log.Verbose($"{Who}: tail stop: no selected row after click ({x},{y})");
                     break;
                 }
 
-                var before = reading.Rows.Count;
+                // Answered on the host UI thread after the posted key messages queued ahead of it.
+                using var selected = SelectedRow(selection);
+
+                if (selected is null)
+                {
+                    Log.Verbose($"{Who}: tail stop: no selected row after key step");
+                    break;
+                }
+
+                if (
+                    shouldCancel?.Invoke() == true
+                    || selected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0
+                    || currentPointer == 0
+                )
+                {
+                    break;
+                }
+
                 var current = ComHandle<IUIAutomationElement>.Own(currentPointer);
+                var before = reading.Rows.Count;
 
                 try
                 {
-                    while (current is not null && recovered < MaxTailRows)
+                    var initialFound = current is not null ? Describe(current.Pointer, 0) : null;
+                    var selectedIdentity = initialFound?.Identity;
+
+                    if (
+                        selectedIdentity is not null
+                            && string.Equals(selectedIdentity, lastSelectedIdentity, StringComparison.Ordinal)
+                    )
+                    {
+                        Log.Verbose($"{Who}: tail stop: selection clamped at {selectedIdentity}");
+                        break;
+                    }
+
+                    lastSelectedIdentity = selectedIdentity;
+
+                    if (selectedIdentity is not null && reading.Seen.Contains(selectedIdentity))
+                    {
+                        if (seenNudges < 2)
+                        {
+                            seenNudges++;
+                            pendingDownSteps = 1;
+                            continue;
+                        }
+
+                        Log.Verbose($"{Who}: tail stop: already seen {selectedIdentity}");
+                        break;
+                    }
+
+                    seenNudges = 0;
+
+                    while (current is not null && recovered < MaxTailRows && shouldCancel?.Invoke() != true)
                     {
                         // A chain is taken only while it runs to the next row on screen.
                         var first = reading.Rows.Count == before;
-                        var found = Describe(current.Pointer, 0);
+                        var found = first ? initialFound : Describe(current.Pointer, 0);
 
                         if (found is null || found.Value.Identity is null)
                         {
@@ -563,7 +628,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                         Place(reading, reading.Rows.Count - 1, depth);
                         recovered++;
 
-                        if (recovered < MaxTailRows)
+                        if (recovered < MaxTailRows && shouldCancel?.Invoke() != true)
                         {
                             current = walker.Target.GetNextSiblingElementBuildCache(
                                 owned.Pointer,
@@ -582,10 +647,14 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                     current?.Dispose();
                 }
 
-                if (reading.Rows.Count == before) break;
+                var added = reading.Rows.Count - before;
 
-                anchor.Dispose();
-                anchor = ComHandle<IUIAutomationElement>.Borrow(reading.Rows[^1].Element!.Pointer);
+                if (added <= 0)
+                {
+                    break;
+                }
+
+                pendingDownSteps = added;
             }
         }
 
@@ -596,9 +665,10 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         finally
         {
-            anchor?.Dispose();
-
-            if (restore is { } back) _ = scroll.Target.SetScrollPercent(UiAutomationIds.NoScroll, back);
+            if (restore is { } back && scroll is not null && shouldCancel?.Invoke() != true)
+            {
+                _ = scroll.Target.SetScrollPercent(UiAutomationIds.NoScroll, back);
+            }
         }
 
         Log.Verbose($"{Who}: recovered {recovered} row(s) below an expanded object");
@@ -638,21 +708,29 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     /// state transition before returning; falls back to a DPI-scaled click on the row's expander
     /// box for recovered rows where VBE7's pattern reports <c>LeafNode</c> without toggling.
     /// </summary>
-    public void Toggle(int rowIndex, string expression, int depth)
+    public void Toggle(int rowIndex, string expression, int depth, Func<bool>? shouldCancel = null)
     {
-        if (rowIndex < 0 || rowIndex > 10000) return;
+        if (rowIndex < 0 || rowIndex > 10000 || shouldCancel?.Invoke() == true) return;
 
-        using var reading = ReadAll(tailDue: _ => false, needLive: true);
+        using var reading = ReadAll(tailDue: _ => false, needLive: true, shouldCancel: shouldCancel);
 
-        if (reading is null) return;
+        if (reading is null || shouldCancel?.Invoke() == true) return;
 
         // The tail is recovered only when the row asked for lies in it.
         if (rowIndex >= reading.Rows.Count && reading.Truncated)
         {
-            RecoverTail(reading);
+            RecoverTail(reading, shouldCancel);
         }
 
-        if (rowIndex >= reading.Rows.Count || reading.List is not { } list || reading.ListWindow == 0) return;
+        if (
+            shouldCancel?.Invoke() == true
+            || rowIndex >= reading.Rows.Count
+            || reading.List is not { } list
+            || reading.ListWindow == 0
+        )
+        {
+            return;
+        }
 
         var target = reading.Rows[rowIndex];
         var targetMeta = DescribeRow(target.Row);
@@ -715,25 +793,20 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             }
         }
 
-        // Tier 2: DPI-scaled synthetic click on the row's expander box.
-        var row = CurrentBounds(element.Target);
-        var before = row;
+        // Tier 2: DPI-scaled synthetic click on the row's expander box. Always move VBE7's list
+        // selection onto rowIndex first via non-focusing VK_HOME/VK_DOWN keys (#638): otherwise
+        // RecoverTail leaves the last tail row selected off-screen, and VBE7's WM_LBUTTONDOWN
+        // focus handler scrolls that off-screen selection back into view before hit-testing (x,y).
+        var before = CurrentBounds(element.Target);
+        SelectDisplayRowByKeys(reading.ListWindow, rowIndex);
 
-        if (
-            row is not { } seen
-            || double.IsInfinity(seen.Y)
-            || seen.Y < box.Y
-            || seen.Y + seen.Height > box.Y + box.Height
-        )
-        {
-            using var item = Pattern<IUIAutomationSelectionItemPattern>(
-                element,
-                UiAutomationIds.SelectionItemPatternId,
-                UiAutomationIds.SelectionItemPattern
-            );
-            _ = item?.Target.Select();
-            row = CurrentBounds(element.Target);
-        }
+        using var selection = Pattern<IUIAutomationSelectionPattern>(
+            list,
+            UiAutomationIds.SelectionPatternId,
+            UiAutomationIds.SelectionPattern
+        );
+        using var selectedNow = selection is null ? null : SelectedRow(selection);
+        var row = selectedNow is not null ? CurrentBounds(selectedNow.Target) : CurrentBounds(element.Target);
 
         var dpi = Win32.GetDpiForWindow(reading.ListWindow);
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;

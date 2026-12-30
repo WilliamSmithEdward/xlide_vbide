@@ -109,20 +109,21 @@ add-in in a real host whenever the host is available:
 - **Visual and localization checks:** For UI changes, inspect live rendered screenshots in
   headless Edge across Dark/Light themes, narrow viewports, and LTR/RTL locales alongside
   `starfall-ui-audit.mjs` and `localization-page-probe.mjs`.
-- **Avoid SendKeys and foreground-focus dependencies in automated tests:** Prefer door/API
-  routes, DOM interactions, and unit tests rather than SendKeys, `keybd_event`, or raw OS
-  keystrokes that require desktop foreground focus (which are fragile when the user is working
-  on the machine). Gate any raw Win32 keystroke/focus edge-case probes behind an opt-in flag
-  (such as `--win32-keys`), disabled by default in `tools\verify.ps1`.
-- **Isolation, cleanup, and regression tests:** Use a disposable workbook or module,
-  isolate preferences via `XLIDE_TEST_PREFERENCES_ROOT` when verifying default-baseline
-  behavior so machine-local settings do not skew results, clean up all harness-owned state,
-  and stop only newly spawned harness Excel PIDs (never kill user-opened Excel instances).
-  Pair every live-caught bug with a permanent automated regression test and record both the
-  live results and any verification limits in the outcome. Keep scope proportional to the
-  change (focused live repro + parity check for targeted fixes; full surface, parity, and
-  concurrency torture suites for major features); the full live release gate
-  (`tools\verify.ps1 -Deep`) belongs to releases.
+- **Keep standing gate tests free of SendKeys and foreground-focus dependencies:** Prefer
+  door/API routes, DOM interactions, and unit tests first; raw Win32 keystrokes or SendKeys may
+  be used for ad-hoc live troubleshooting if necessary, and must never be enabled in standing
+  gate suites (`tools\verify.ps1`, keeping any raw keystroke/focus edge-case probes behind an
+  opt-in flag such as `--win32-keys`, disabled by default).
+- **Isolation, cleanup, and regression tests:** Use a disposable workbook or module (via the
+  invariant `node tools\harness\run-live.mjs` runner reading `artifacts\live-suites.txt` so live
+  runs stay auto-approvable without conversation-specific paths), isolate preferences via
+  `XLIDE_TEST_PREFERENCES_ROOT` when verifying default-baseline behavior so machine-local
+  settings do not skew results, clean up all harness-owned state, and stop only newly spawned
+  harness Excel PIDs (never kill user-opened Excel instances). Pair every live-caught bug with a
+  permanent automated regression test and record both the live results and any verification
+  limits in the outcome. Keep scope proportional to the change (focused live repro + parity
+  check for targeted fixes; full surface, parity, and concurrency torture suites for major
+  features); the full live release gate (`tools\verify.ps1 -Deep`) belongs to releases.
 
 ## Releasing
 

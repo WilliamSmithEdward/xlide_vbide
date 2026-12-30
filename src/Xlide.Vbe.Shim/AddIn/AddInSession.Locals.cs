@@ -356,6 +356,8 @@ internal sealed partial class AddInSession
                     if (readers is not null)
                     {
                         var before = readers.CompletedReads;
+                        readers.InvalidateTail();
+                        readers.Resume();
                         readers.RequestRead();
                         var deadline = Environment.TickCount64 + 400;
 

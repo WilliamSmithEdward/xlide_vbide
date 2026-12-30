@@ -47,7 +47,8 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
     }
 
     /// <summary>The window's current rows, or null when it cannot be read.</summary>
-    public IReadOnlyList<WatchRow>? Read() => ReadTree()?.Rows;
+    public IReadOnlyList<WatchRow>? Read(long tailEpoch = 0, Func<bool>? shouldCancel = null) =>
+        ReadTree(tailEpoch, shouldCancel)?.Rows;
 
     protected override void UpdateHeaders(IReadOnlyList<string>? headerNames)
     {

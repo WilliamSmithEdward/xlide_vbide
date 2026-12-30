@@ -461,6 +461,39 @@ internal sealed partial class AddInSession
 
         var inBreakNow = _inBreak || modeBeforeCommand == BreakMode;
 
+        var isExecutionStep = command is VbeCommands.Command.Run
+            or VbeCommands.Command.StepInto
+            or VbeCommands.Command.StepOver
+            or VbeCommands.Command.StepOut
+            or VbeCommands.Command.RunToCursor
+            or VbeCommands.Command.SetNextStatement;
+
+        var needsGhostQuiesce = inBreakNow
+            && (endsBreakSession
+                || isExecutionStep
+                || command is VbeCommands.Command.Break or VbeCommands.Command.Compile or VbeCommands.Command.Save);
+
+        if (needsGhostQuiesce)
+        {
+            // Cancel and pause background cross-thread UIA walks of VBE7's Locals/Watches ghost
+            // palettes BEFORE writing Break-Mode CodeModule diffs or executing Reset/Step/Continue.
+            // Overlapping VBE7's Reset stack-frame teardown or single-step dispatch with an active
+            // cross-thread UIA walk can hang or crash Excel (#638) or latch single-step (#607).
+            _ghostReaders?.PauseAndCancel();
+
+            if (endsBreakSession)
+            {
+                _deferredDebugCommands.Clear();
+                _returnAfterDeferredRestore = null;
+
+                if (command == VbeCommands.Command.Reset)
+                {
+                    _resetPendingUntilMs = Environment.TickCount64 + 1500;
+                    _ghostReaders?.ClearReadings();
+                }
+            }
+        }
+
         var formatBeforeSaveRestore = _formatBeforeSaveBreakRestore;
         _formatBeforeSaveBreakRestore = null;
 
@@ -518,6 +551,7 @@ internal sealed partial class AddInSession
                             VbeCommands.Command.Compile => "compile",
                             _ => null
                         };
+                        _ghostReaders?.Resume();
                         _editorSurface.ConfirmBreakEdit(
                             blockingModule ?? _editorSurface.Module ?? "module",
                             blockingProject,
@@ -553,28 +587,23 @@ internal sealed partial class AddInSession
                 && (_pendingBreakpointRestores.Count > 0
                     || _pendingUserBreakpointToggles.Count > 0
                     || _deferredBreakpointRestores.Count > 0
-                    || _selectionToPutBack is not null || _breakpointTogglePostedThisTick)
+                    || _selectionToPutBack is not null
+                        || _breakpointTogglePostedThisTick
+                        || (!_executingDeferredDebugCommand && _deferredDebugCommands.Count > 0))
         )
         {
             // FlushEdits(), an earlier write, or a deferred background module still has
             // breakpoint restores to arm before SyncCaretToPane() and execution.
-            _deferredDebugCommand = (command, skipDesignerApply);
+            _deferredDebugCommands.Enqueue((command, skipDesignerApply));
             UpdatePolling();
             return VbeCommands.CommandRun.Ok("waiting for pending breakpoint restore");
         }
 
         if (command == VbeCommands.Command.Reset)
         {
-            _deferredDebugCommand = null;
+            _deferredDebugCommands.Clear();
             _returnAfterDeferredRestore = null;
         }
-
-        var isExecutionStep = command is VbeCommands.Command.Run
-            or VbeCommands.Command.StepInto
-            or VbeCommands.Command.StepOver
-            or VbeCommands.Command.StepOut
-            or VbeCommands.Command.RunToCursor
-            or VbeCommands.Command.SetNextStatement;
 
         // Capture the observed pane BEFORE SyncCaretToPane runs so SetNextStatement and caller-frame
         // stepping baseline against the pre-command selection (#573).
@@ -825,22 +854,32 @@ internal sealed partial class AddInSession
             _designModeBefore = VbeCommands.HostIsInDesignMode(_editor);
         }
 
-        if (isExecutionStep && CallStackReader.IsProbing)
+        if (
+            (isExecutionStep || endsBreakSession)
+            && (CallStackReader.IsProbing || _ghostReaders?.IsReadInFlight() == true
+                || (!_executingDeferredDebugCommand && !endsBreakSession && _deferredDebugCommands.Count > 0))
+        )
         {
-            _deferredDebugCommand = (command, skipDesignerApply);
-            UpdatePolling();
-            return VbeCommands.CommandRun.Ok("deferred while Call Stack probe finishes");
+            _ghostReaders?.PauseAndCancel();
+
+            if (
+                CallStackReader.IsProbing || _ghostReaders?.IsReadInFlight() == true
+                || (!_executingDeferredDebugCommand && !endsBreakSession && _deferredDebugCommands.Count > 0)
+            )
+            {
+                _deferredDebugCommands.Enqueue((command, skipDesignerApply));
+                UpdatePolling();
+                return VbeCommands.CommandRun.Ok(
+                    CallStackReader.IsProbing
+                        ? "deferred while Call Stack probe finishes"
+                        : "deferred while Locals/Watches read finishes"
+                );
+            }
         }
 
-        if (isExecutionStep && _ghostReaders?.IsReadInFlight() == true)
+        if (inBreakNow && isExecutionStep)
         {
-            // Cross-thread UIA walks of VBE7's Locals/Watches palettes overlapping StepInto or
-            // Continue can leave VBE7's internal single-step flag latched so the next Continue only
-            // advances one line. Defer onto the 16ms poll so the host UI thread keeps pumping for
-            // the in-flight UIA read to finish cleanly (bounded to 300ms).
-            _deferredDebugCommand = (command, skipDesignerApply);
-            UpdatePolling();
-            return VbeCommands.CommandRun.Ok("deferred while Locals/Watches read finishes");
+            ReleaseGhostPaletteThreadFocus();
         }
 
         if (
@@ -851,21 +890,23 @@ internal sealed partial class AddInSession
                 or VbeCommands.Command.RunToCursor
         )
         {
+            _resetPendingUntilMs = 0;
             NoteExecutionLaunch();
+        }
+
+        if (inBreakNow && endsBreakSession)
+        {
+            _resetPendingUntilMs = Environment.TickCount64 + 1500;
+            _ghostReaders?.PauseAndCancel();
+            _ghostReaders?.ClearReadings();
         }
 
         var outcome = VbeCommands.Execute(_editor, command);
         var ran = outcome.Ran;
 
-        // If Reset ended Break Mode synchronously, refresh debug state right away so deferred
-        // break-mode edits flush immediately instead of waiting for the next 150ms poll tick (#607).
-        if (ran && command == VbeCommands.Command.Reset)
-        {
-            UpdateDebugState();
-        }
-
         if (ran && isExecutionStep)
         {
+            _ghostReaders?.InvalidateTail();
             _breakStop.NoteExecutionStep(
                 Environment.TickCount64,
                 isSetNextStatement: command == VbeCommands.Command.SetNextStatement,
@@ -1040,6 +1081,34 @@ internal sealed partial class AddInSession
             _analysis?.Reanalyse();
         }
 
+        if (!ran && endsBreakSession)
+        {
+            _resetPendingUntilMs = 0;
+
+            if (_inBreak)
+            {
+                _ghostReaders?.Resume();
+            }
+        }
+
+        else if (ran && command == VbeCommands.Command.Reset)
+        {
+            if (EffectiveProjectMode() != BreakMode)
+            {
+                _resetPendingUntilMs = 0;
+                UpdateDebugState();
+            }
+
+            else
+            {
+                // VBE7 posted Reset onto its message queue; arm the 16ms fast poll so
+                // UpdateDebugState flushes deferred Break-Mode edits on the next pump turn
+                // without waking GhostReaderThread while Reset tears down the stack frame (#638).
+                _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                UpdatePolling();
+            }
+        }
+
         // Native modal dialogs (Add Watch, Edit Watch, Quick Watch, References) return here once
         // dismissed. Confirming Add Watch activates VBE7's invisible ghosted Watches floating
         // palette, so schedule immediate focus reclamation back to XLIDE's surface.
@@ -1050,6 +1119,17 @@ internal sealed partial class AddInSession
                 or VbeCommands.Command.References
         )
         {
+            if (command != VbeCommands.Command.References)
+            {
+                _ghostReaders?.InvalidateTail();
+
+                if (_inBreak && !IsResetPending)
+                {
+                    _ghostReaders?.Resume();
+                    _ghostReaders?.RequestRead();
+                }
+            }
+
             ScheduleReclaimStolenFocus();
         }
 
@@ -1069,10 +1149,10 @@ internal sealed partial class AddInSession
             ExportForSourceControl(saveProjectId);
         }
 
-        // Defer the immediate debug-state read after posting Run/Step/SetNextStatement so we do
-        // not synchronously probe VBE7's modal Call Stack dialog on the OLD stop while the posted
-        // stepping command is still in the message queue (#560).
-        WatchDebugState(immediate: !(ran && isExecutionStep));
+        // Defer the immediate debug-state read after posting Run/Step/SetNextStatement/Reset so we
+        // neither synchronously probe VBE7's modal Call Stack dialog on the OLD stop (#560) nor
+        // wake GhostReaderThread while a posted Reset is still in VBE7's message queue (#638).
+        WatchDebugState(immediate: !(ran && (isExecutionStep || endsBreakSession)));
 
         // A command can change the native window landscape - the Object Browser above all -
         // and no event the tracker recognises announces it. The menu route always re-derived

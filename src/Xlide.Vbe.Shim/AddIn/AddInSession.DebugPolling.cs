@@ -18,6 +18,50 @@ namespace Xlide.Vbe.Shim.AddIn;
 
 internal sealed partial class AddInSession
 {
+    private long _resetPendingUntilMs;
+    private long _lastStationaryGhostPollAtMs;
+    private long _lastNativeImmediateTailInvalidateAtMs;
+    private string? _lastGhostStopSignature;
+    private int _ghostPublishScheduled;
+
+    private bool IsResetPending => _resetPendingUntilMs > 0 && Environment.TickCount64 < _resetPendingUntilMs;
+
+    private void NotifyGhostReadingUpdated()
+    {
+        if (_stopped || _nativeVbeMode || IsResetPending)
+        {
+            return;
+        }
+
+        var surface = _editorSurface;
+
+        if (surface is not { IsReady: true })
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _ghostPublishScheduled, 1) != 0)
+        {
+            return;
+        }
+
+        if (!surface.RunOnHostThread(() =>
+            {
+                Interlocked.Exchange(ref _ghostPublishScheduled, 0);
+
+                if (_stopped || _nativeVbeMode || !_inBreak || IsResetPending)
+                {
+                    return;
+                }
+
+                PublishLocals(stopped: true, requestRead: false);
+                PublishWatches(stopped: true, requestRead: false);
+            }))
+        {
+            Interlocked.Exchange(ref _ghostPublishScheduled, 0);
+        }
+    }
+
     /// <summary>
     /// Reads the mirrored Locals window and forwards what changed to the panel.
     ///
@@ -47,8 +91,9 @@ internal sealed partial class AddInSession
         // answers within a tick or two. Until it does - or while reads are failing - an empty
         // snapshot stands in, so the panel honestly shows a stopped emptiness rather than
         // whatever it said before the break.
-        if (requestRead)
+        if (requestRead && !IsResetPending)
         {
+            _ghostReaders?.Resume();
             _ghostReaders?.RequestRead();
         }
 
@@ -233,8 +278,9 @@ internal sealed partial class AddInSession
 
         // The same stand-in discipline as the Locals mirror above: an empty reading until the
         // reading thread's first answer lands.
-        if (requestRead)
+        if (requestRead && !IsResetPending)
         {
+            _ghostReaders?.Resume();
             _ghostReaders?.RequestRead();
         }
 
@@ -414,6 +460,11 @@ internal sealed partial class AddInSession
 
             if (mode != BreakMode)
             {
+                _resetPendingUntilMs = 0;
+                _lastStationaryGhostPollAtMs = 0;
+                _lastNativeImmediateTailInvalidateAtMs = 0;
+                _lastGhostStopSignature = null;
+
                 if (_inBreak)
                 {
                     _inBreak = false;
@@ -433,6 +484,7 @@ internal sealed partial class AddInSession
                     // Forgotten at exit so the NEXT break starts empty: the readings outlive
                     // the break otherwise, and the previous break's variables are exactly
                     // stale enough to mislead.
+                    _ghostReaders?.PauseAndCancel();
                     _ghostReaders?.ClearReadings();
                     ClearClassLocalExpansions();
                     ClearBreakHoverCache();
@@ -467,6 +519,11 @@ internal sealed partial class AddInSession
                 return;
             }
 
+            if (IsResetPending)
+            {
+                return;
+            }
+
             PublishLocals(stopped: true, requestRead: false);
             PublishWatches(stopped: true, requestRead: false);
 
@@ -474,8 +531,9 @@ internal sealed partial class AddInSession
 
             if (pane is null)
             {
-                if (!_breakStop.PendingStep && _deferredDebugCommand is null)
+                if (!_breakStop.PendingStep && _deferredDebugCommands.Count == 0)
                 {
+                    _ghostReaders?.Resume();
                     _ghostReaders?.RequestRead();
                 }
 
@@ -570,9 +628,37 @@ internal sealed partial class AddInSession
                 observedLineCanCarryStatement: observedLineCanCarryStatement
             );
 
-            if (!_breakStop.PendingStep && _deferredDebugCommand is null)
+            var stopSignature = $"{stoppedIn}\u0001{name}\u0001{line}\u0001{_breakStop.ViewingFrameIndex}";
+            var stopMoved = !_inBreak
+                || poll.StopChanged
+                || poll.PaneNavigationChanged
+                || !string.Equals(stopSignature, _lastGhostStopSignature, StringComparison.Ordinal);
+
+            if (stopMoved)
             {
-                _ghostReaders?.RequestRead();
+                _lastGhostStopSignature = stopSignature;
+                _lastStationaryGhostPollAtMs = 0;
+                _ghostReaders?.InvalidateTail();
+            }
+
+            var nowTick = Environment.TickCount64;
+
+            if (_nativeImmediateOpen && nowTick - _lastNativeImmediateTailInvalidateAtMs >= 2500)
+            {
+                _lastNativeImmediateTailInvalidateAtMs = nowTick;
+                _lastStationaryGhostPollAtMs = 0;
+                _ghostReaders?.InvalidateTail();
+            }
+
+            if (!_breakStop.PendingStep && _deferredDebugCommands.Count == 0 && !IsResetPending)
+            {
+                _ghostReaders?.Resume();
+
+                if (stopMoved || _ghostReaders?.Locals is null || nowTick - _lastStationaryGhostPollAtMs >= 1000)
+                {
+                    _lastStationaryGhostPollAtMs = nowTick;
+                    _ghostReaders?.RequestRead();
+                }
             }
 
             // Switch surface to VBE7's ActiveCodePane when entering Break Mode, when a step lands,
@@ -981,7 +1067,7 @@ internal sealed partial class AddInSession
             || _pendingUserBreakpointToggles.Count > 0
             || _selectionToPutBack is not null
             || _breakpointTogglePostedThisTick
-            || _deferredDebugCommand is not null
+            || _deferredDebugCommands.Count > 0
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
             : _pollsRemaining > 0
@@ -1271,16 +1357,27 @@ internal sealed partial class AddInSession
                 GoTo(back.Component, back.Line, back.Column, DisplayFromProjectId(back.ProjectId));
             }
 
-            if (_deferredDebugCommand is { } deferred)
+            if (_deferredDebugCommands.Count > 0)
             {
                 if (CallStackReader.IsProbing || _ghostReaders?.IsReadInFlight() == true)
                 {
                     return;
                 }
 
-                _deferredDebugCommand = null;
+                var deferred = _deferredDebugCommands.Dequeue();
                 UpdatePolling();
-                ExecuteEditorCommand(deferred.Command, deferred.SkipDesignerApply);
+                _executingDeferredDebugCommand = true;
+
+                try
+                {
+                    ExecuteEditorCommand(deferred.Command, deferred.SkipDesignerApply);
+                }
+
+                finally
+                {
+                    _executingDeferredDebugCommand = false;
+                }
+
                 return;
             }
         }
@@ -2044,6 +2141,7 @@ internal sealed partial class AddInSession
 
             if (wasViewingCaller)
             {
+                _ghostReaders?.CancelInFlight();
                 _selectingCallStackFrame = true;
 
                 try
@@ -2058,6 +2156,9 @@ internal sealed partial class AddInSession
                 {
                     _selectingCallStackFrame = false;
                 }
+
+                _ghostReaders?.InvalidateTail();
+                _lastStationaryGhostPollAtMs = 0;
             }
 
             _callStackFrames.Clear();
@@ -2280,6 +2381,7 @@ internal sealed partial class AddInSession
 
                 bool jumped;
                 string[]? latestFrames;
+                _ghostReaders?.CancelInFlight();
                 _selectingCallStackFrame = true;
 
                 try
@@ -2293,6 +2395,12 @@ internal sealed partial class AddInSession
                 finally
                 {
                     _selectingCallStackFrame = false;
+                }
+
+                if (jumped)
+                {
+                    _ghostReaders?.InvalidateTail();
+                    _lastStationaryGhostPollAtMs = 0;
                 }
 
                 if (!jumped)
