@@ -36,10 +36,14 @@ const SCRIPT_PATTERNS = {
   "zh-tw": /[\u4E00-\u9FFF]/,
 };
 
+// Technical tokens that stay untranslated across every UI locale.
+// "UserForm" is intentionally omitted (#618): localized Microsoft Office VBE editions
+// translate it in UI menus and labels (for example Japanese "ユーザー フォーム",
+// Simplified Chinese "用户窗体", Traditional Chinese "使用者表單", Korean "사용자 정의 폼"),
+// so each locale pack may localize it or keep "UserForm" to match native VBE.
 const PRESERVED_TOKENS = [
   "Option Explicit",
   "Power Query",
-  "UserForm",
   "(General)",
   "(Declarations)",
   "XLIDE",
@@ -594,6 +598,57 @@ check(
       ruleLabel.formatDiagnosticRuleLabel("unused-variable", "UNUSED-VARIABLE"),
       "unused-variable",
     );
+  },
+);
+
+check(
+  "UI locales may localize UserForm to match native VBE terminology without tripping PRESERVED_TOKENS (#618)",
+  () => {
+    assert.equal(PRESERVED_TOKENS.includes("UserForm"), false);
+
+    const expectedLocalizedKinds = {
+      ar: "نموذج مستخدم",
+      arz: "نموذج مستخدم",
+      bn: "ইউজারফর্ম",
+      he: "טופס משתמש",
+      hi: "यूज़रफ़ॉर्म",
+      id: "Formulir Pengguna",
+      ja: "ユーザー フォーム",
+      ko: "사용자 정의 폼",
+      mr: "युजरफॉर्म",
+      sw: "Fomu ya Mtumiaji",
+      te: "యూజర్ ఫారమ్",
+      ur: "یوزر فارم",
+      vi: "Biểu mẫu người dùng",
+      "zh-cn": "用户窗体",
+      "zh-tw": "使用者表單",
+    };
+
+    for (const [code, expected] of Object.entries(expectedLocalizedKinds)) {
+      const uiJson = JSON.parse(readFileSync(path.join(localesDir, `ui.${code}.json`), "utf8"));
+      assert.equal(
+        uiJson["ui.vbide.props.kind.userform"],
+        expected,
+        `Expected localized UserForm kind in ui.${code}.json`,
+      );
+      assert.equal(
+        uiJson["ui.vbide.explorer.newUserForm"].includes("UserForm"),
+        false,
+        `Expected localized newUserForm label in ui.${code}.json`,
+      );
+    }
+
+    const jaJson = JSON.parse(readFileSync(path.join(localesDir, "ui.ja.json"), "utf8"));
+    assert.equal(jaJson["ui.vbide.explorer.kind.userform"], "ユーザー フォーム");
+    assert.equal(jaJson["ui.vbide.explorer.newUserForm"], "新しいユーザー フォーム");
+    assert.equal(jaJson["ui.vbide.action.runSubUserForm"], "Sub/ユーザー フォームの実行");
+    assert.equal(jaJson["ui.vbide.native.filter.vbaUserForm"], "VBA ユーザー フォーム");
+
+    // Locales whose native VBE keeps UserForm continue passing unchanged.
+    for (const code of ["de", "es", "fr", "it", "pt-br", "ru"]) {
+      const uiJson = JSON.parse(readFileSync(path.join(localesDir, `ui.${code}.json`), "utf8"));
+      assert.equal(uiJson["ui.vbide.props.kind.userform"], "UserForm");
+    }
   },
 );
 
