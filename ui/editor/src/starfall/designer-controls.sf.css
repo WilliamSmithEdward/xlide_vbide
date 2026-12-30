@@ -446,38 +446,48 @@
     flex-direction: column;
   }
 
-  /* Stacked shows the FORM first, the design-surface convention; DOM order stays put. */
+  /* Stacked shows the FORM first, the design-surface convention; DOM order stays put.
+  The markup takes 40% and never more than what leaves the canvas a form's worth of room: a
+  short tab used to give the document its 80px floor and the canvas whatever was left, which on
+  a 123px tab was 37px - a designer with no room to design in. */
   .designer-view.stacked .designer-canvas-half {
     order: 0;
   }
 
-  .designer-view.stacked .designer-splitter {
-    order: 1;
-  }
-
   .designer-view.stacked .designer-markup-half {
     order: 2;
-  }
-
-  /* The markup takes 40% and never more than what leaves the canvas a form's worth of room: a
-  short tab used to give the document its 80px floor and the canvas whatever was left, which on
-  a 123px tab was 37px - a designer with no room to design in. The canvas is the half that
-  cannot be scrolled through usefully at 37px; a document can. */
-  .designer-view.stacked .designer-markup-half {
-    flex: 0 0 40%;
+    flex: 0 0 var(--designer-markup-size, 40%);
     min-width: 0;
     min-height: 0;
     max-height: max(60px, calc(100% - 120px));
   }
 
-  .designer-view.stacked .designer-splitter {
-    flex: 0 0 6px;
-    cursor: ns-resize;
+  .designer-splitter {
+    @include xl-vsplitter-bar-rules();
+    box-sizing: border-box;
+    border-inline: 1px solid $color.xl-border;
+    border-block: 0;
+    user-select: none;
   }
 
-  .designer-splitter {
-    position: relative;
+  .designer-view.stacked .designer-splitter {
+    order: 1;
     flex: 0 0 6px;
+    cursor: ns-resize;
+    border-inline: 0;
+    border-block: 1px solid $color.xl-border;
+  }
+
+  .designer-view:not(.hide-markup, .hide-canvas)
+  .designer-splitter:is(:hover:not(:has(.designer-collapse:hover)), :focus-visible, .dragging) {
+    background: $color.accent;
+    border-color: $color.accent;
+    outline: none;
+
+    & .designer-splitter-grip {
+      background: $color.on-solid;
+      opacity: 0.9;
+    }
   }
 
   .designer-splitter::before {
@@ -488,8 +498,7 @@
     inset: -4px 0;
   }
 
-  .designer-view.hide-markup .designer-splitter::before,
-  .designer-view.hide-canvas .designer-splitter::before {
+  .designer-view:is(.hide-markup, .hide-canvas) .designer-splitter::before {
     pointer-events: none;
   }
 
@@ -517,8 +526,11 @@
     place-content: center;
   }
 
-  .designer-collapse:hover {
-    background: $color.xl-accent;
+  .designer-collapse:is(:hover, :focus-visible) {
+    background: $color.brand;
+    border-color: $color.accent;
+    color: $color.on-brand;
+    outline: none;
   }
 
   /* One SVG chevron per button, pointing UP at rest; rotation carries the meaning. A real
@@ -530,7 +542,8 @@
     display: block;
   }
 
-  /* Side-by-side: markup left, canvas right - chevrons point at what they hide. */
+  /* Side-by-side: markup left, canvas right (.designer-view stays direction: ltr in RTL
+  locales via dialogs-i18n.sf.css) - chevrons point at what they hide. */
   .designer-collapse-markup {
     left: 50%;
     top: calc(50% - 34px);
@@ -572,14 +585,44 @@
     transform: rotate(0deg);
   }
 
-  /* A hidden half leaves the divider standing as the way home; the flipped chevron reads
-  as "bring it back". */
-  .designer-view.hide-markup .designer-markup-half {
+  /* A hidden half leaves the divider standing as the way home; the remaining half takes
+  the full space, only the single centered restore chevron remains (flipped inward to read
+  "bring it back"), and its 15x15px box anchors flush inside .designer-view without overhang. */
+  .designer-view.hide-markup :is(.designer-markup-half, .designer-collapse-canvas),
+  .designer-view.hide-canvas :is(.designer-canvas-half, .designer-collapse-markup),
+  .designer-view:is(.hide-markup, .hide-canvas) .designer-splitter-grip {
     display: none;
   }
 
-  .designer-view.hide-canvas .designer-canvas-half {
-    display: none;
+  .designer-view.hide-canvas .designer-markup-half {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
+  .designer-view:not(.stacked).hide-markup .designer-collapse-markup {
+    top: 50%;
+    left: -1px;
+    transform: translateY(-50%);
+  }
+
+  .designer-view:not(.stacked).hide-canvas .designer-collapse-canvas {
+    top: 50%;
+    left: auto;
+    right: -1px;
+    transform: translateY(-50%);
+  }
+
+  .designer-view.stacked.hide-canvas .designer-collapse-canvas {
+    top: -1px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .designer-view.stacked.hide-markup .designer-collapse-markup {
+    top: auto;
+    bottom: -1px;
+    left: 50%;
+    transform: translateX(-50%);
   }
 
   .designer-view.hide-markup .designer-collapse-markup svg {
@@ -598,8 +641,7 @@
     transform: rotate(180deg);
   }
 
-  .designer-view.hide-markup .designer-splitter,
-  .designer-view.hide-canvas .designer-splitter {
+  .designer-view:is(.hide-markup, .hide-canvas) .designer-splitter {
     cursor: default;
   }
 
@@ -627,20 +669,4 @@
     height: 100%;
     object-fit: fill;
   }
-
-  /* WHICH CONTROLS HAVE CODE BEHIND THEM, written after their tag in the markup half.
-
-  THE SAME YELLOW A RESOLVED CALL WEARS - `dcdcaa`, what `Len` and `OkButton_Click` are painted in
-  the code half - because it names the same thing they do. An annotation in a colour of its own
-  would be one more thing to learn; in the colour the code already uses, a developer reads it as
-  "that Sub" without being told (the owner, 2026-08-18).
-
-  It is still not part of the document: the parser never sees it, it cannot be typed in, and the
-  pointer says so by becoming a hand. */
-
-  /* ---- the Changes pane -------------------------------------------------------------------- */
-
-  /* The list on the left and the comparison on the right, the same shape the import dialog uses:
-  choose a thing, see what it did. The comparison rows are dressed as the dialog's, because they
-  are the dialog's - one renderer, one idea of what a removed line looks like. */
 }

@@ -192,6 +192,56 @@ for (const match of allSf.matchAll(/@variant\s+([a-zA-Z0-9_-]+)/g)) {
   }
 }
 
+// 11. UserForm Designer split divider must carry a theme-bridged visible track and contrasting
+//     axis borders across both side-by-side and stacked layouts, readable collapse hover/focus,
+//     full-pane expansion and grip hiding when collapsed, Dark+ >= 3:1 control border contrast,
+//     and matching .dragging + grip promotion on SCM/Changes splitters (#633).
+assert.match(
+  blockFor(':root,\n  :root[data-theme="dark"]', baseSf),
+  /--xl-border\s*:\s*#6e6e73\s*;/,
+  "Dark+ must define --xl-border with >= 3:1 WCAG AA UI component contrast (#633)",
+);
+assert.match(
+  blockFor(".designer-splitter"),
+  /@include\s+xl-vsplitter-bar-rules\(\)\s*;/,
+  ".designer-splitter must include xl-vsplitter-bar-rules() for track background and ew-resize cursor (#633)",
+);
+assert.match(
+  blockFor(".designer-splitter"),
+  /border-inline\s*:\s*1px\s+solid\s+\$color\.xl-border\s*;/,
+  ".designer-splitter must draw contrasting inline borders in side-by-side layout (#633)",
+);
+assert.match(
+  blockFor(".designer-view.stacked .designer-splitter"),
+  /border-block\s*:\s*1px\s+solid\s+\$color\.xl-border\s*;/,
+  ".designer-view.stacked .designer-splitter must draw contrasting block borders in stacked layout (#633)",
+);
+assert.match(
+  blockFor(".designer-collapse:is(:hover, :focus-visible)"),
+  /color\s*:\s*\$color\.on-brand\s*;/,
+  ".designer-collapse:is(:hover, :focus-visible) must pair $color.brand fill with $color.on-brand foreground (#633)",
+);
+assert.match(
+  blockFor(".designer-view:is(.hide-markup, .hide-canvas) .designer-splitter-grip"),
+  /display\s*:\s*none\s*;/,
+  "collapsed designer splitter must hide its resize grip (#633)",
+);
+assert.match(
+  blockFor(".designer-view.hide-canvas .designer-markup-half"),
+  /flex\s*:\s*1\s+1\s+auto\s*;/,
+  "hiding the form canvas must let .designer-markup-half fill the designer view (#633)",
+);
+assert.match(
+  blockFor("#scm-splitter:is(:hover, :focus-visible, .dragging) #scm-grip"),
+  /background\s*:\s*\$color\.on-solid\s*;/,
+  "#scm-splitter must promote #scm-grip contrast on hover, focus, and drag (#633)",
+);
+assert.match(
+  allSf,
+  /#changes-full-splitter:is\(:hover,\s*:focus-visible,\s*\.dragging\)[\s\S]*?& #changes-full-grip\s*\{\s*background\s*:\s*\$color\.on-solid\s*;/,
+  "#changes-full-splitter must promote #changes-full-grip contrast on hover, focus, and drag (#633)",
+);
+
 // Note: Dead CSS class detection across both index.html and src/**/*.ts is enforced natively
 // by StarfallCSS 1.6 (`noDeadClasses` in starfall.config.json) inside test/starfall-metrics.mjs.
 
