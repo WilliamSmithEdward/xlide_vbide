@@ -1107,7 +1107,7 @@ export function openSettingsDialog(
       toggle.id = `setting-${option.key}`;
 
       toggle.addEventListener("change", () => {
-        writeUiPreference(option.key, toggle.checked ? "true" : "false");
+        writeUiPreference(option.key, toggle.checked ? "true" : "false", { notify: true });
       });
 
       refreshers.push(() => {

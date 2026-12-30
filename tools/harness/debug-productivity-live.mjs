@@ -56,8 +56,8 @@ try {
   const bpAfterClear = await api.ask(`document.querySelectorAll('#breakpoints-list .bookmark-row').length`);
   check("Breakpoints pane Clear All empties tracked breakpoints", bpAfterClear === 0, String(bpAfterClear));
 
-  // 2. Break-Mode inline variable values render .xlide-inline-value decorations and clear on resume.
-  const inlineCheck = await api.ask(`(() => {
+  // 2. Break-Mode inline variable values render .xlide-inline-value DOM spans and clear on resume.
+  const inlineCheck = await api.ask(`(async () => {
     const b = window.xlideBridge;
     b.handle({ type: 'setDebugState', mode: 'break' });
     b.handle({ type: 'setCurrentLine', line: 5 });
@@ -70,30 +70,52 @@ try {
         { expression: 'result', value: '42', kind: 'Long', depth: 0 },
       ],
     });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const model = b.hostActiveModel();
     const afters = model
       ? model
           .getAllDecorations()
           .filter((d) => d.options.after?.inlineClassName === 'xlide-inline-value')
-          .map((d) => ({ line: d.range.startLineNumber, content: d.options.after.content }))
+          .map((d) => ({
+            line: d.range.startLineNumber,
+            content: d.options.after.content,
+            showIfCollapsed: d.options.showIfCollapsed === true,
+          }))
       : [];
+    const domSpans = [...document.querySelectorAll('.monaco-editor .xlide-inline-value')].map(
+      (el) => ({
+        text: (el.textContent ?? '').replace(/\u00a0/g, ' '),
+        width: Math.round(el.getBoundingClientRect().width),
+      }),
+    );
     const csRows = [...document.querySelectorAll('#callstack-list .bookmark-row')]
       .map((r) => r.textContent?.trim() || '');
     b.handle({ type: 'setDebugState', mode: 'design' });
     b.handle({ type: 'setCurrentLine', line: null });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const afterLeave = model
       ? model.getAllDecorations().filter((d) => d.options.after?.inlineClassName === 'xlide-inline-value').length
       : -1;
+    const domAfterLeave = document.querySelectorAll('.monaco-editor .xlide-inline-value').length;
     const csAfterLeave = document.querySelectorAll('#callstack-list .bookmark-row').length;
-    return { afters, afterLeave, csRows, csAfterLeave };
+    return { afters, domSpans, afterLeave, domAfterLeave, csRows, csAfterLeave };
   })()`);
   check(
-    "Break-Mode renders .xlide-inline-value decorations for active locals and clears on resume",
+    "Break-Mode renders visible .xlide-inline-value DOM spans for active locals and clears on resume",
     Array.isArray(inlineCheck?.afters) &&
       inlineCheck.afters.some(
-        (a) => a.line === 5 && a.content.includes("result = 42") && a.content.includes("total = 32"),
+        (a) =>
+          a.line === 5 &&
+          a.showIfCollapsed === true &&
+          a.content.includes("result = 42") &&
+          a.content.includes("total = 32"),
       ) &&
-      inlineCheck.afterLeave === 0,
+      Array.isArray(inlineCheck?.domSpans) &&
+      inlineCheck.domSpans.some(
+        (s) => s.width > 0 && s.text.includes("result = 42") && s.text.includes("total = 32"),
+      ) &&
+      inlineCheck.afterLeave === 0 &&
+      inlineCheck.domAfterLeave === 0,
     JSON.stringify(inlineCheck),
   );
   check(
