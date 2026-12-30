@@ -798,6 +798,7 @@ export class DesignerView {
     }
 
     this.chrome.notice.hidden = true;
+    this.chrome.notice.textContent = "";
 
     const adopt = this.awaitingAdopt || !this.dirty;
     const first = this.canonical === null;

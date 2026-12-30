@@ -101,6 +101,29 @@ internal sealed partial class AddInSession
     }
 
     private bool _deferredPublishProperties;
+    private string? _lastShownPropertiesKey;
+
+    private static string ComponentKindLabel(int componentType) => componentType switch
+    {
+        1 => "Module",
+        2 => "Class Module",
+        3 => "UserForm",
+        11 => "ActiveX Designer",
+        DocumentComponent => "Document",
+        _ => "Component"
+    };
+
+    private void ShowPropertiesSnapshot(
+        EditorSurface surface,
+        string propertiesKey,
+        string component,
+        string kind,
+        SurfacePropertyEntry[] entries
+    )
+    {
+        _lastShownPropertiesKey = propertiesKey;
+        surface.ShowProperties(component, kind, entries);
+    }
 
     private void FlushDeferredProperties()
     {
@@ -138,12 +161,14 @@ internal sealed partial class AddInSession
             return;
         }
 
+        var fallbackKind = "Component";
+        var targetKey = $"{_propertiesProject ?? _shownProject ?? string.Empty}\0{target}";
+
         try
         {
             using var found = FindPropertiesComponent(target, out var foundIn);
-            using var properties = found?.GetObject("Properties");
 
-            if (found is null || properties is null)
+            if (found is null)
             {
                 // The component the panel is aimed at is not there any more. Republishing is what
                 // a removal does; noticing that the target went with it is THIS method's job,
@@ -158,24 +183,57 @@ internal sealed partial class AddInSession
                 return;
             }
 
+            targetKey = $"{foundIn ?? _propertiesProject ?? _shownProject ?? string.Empty}\0{target}";
             var componentType = found.GetInt32("Type");
+            fallbackKind = ComponentKindLabel(componentType);
 
             if (componentType is 3 or 11 && IsDesignerAccessBlocked())
             {
                 _deferredPublishProperties = true;
                 UpdatePolling();
+
+                if (!string.Equals(_lastShownPropertiesKey, targetKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowPropertiesSnapshot(
+                        surface,
+                        targetKey,
+                        target,
+                        fallbackKind,
+                        [new SurfacePropertyEntry("(Name)", target, true, false)]
+                    );
+                }
+
                 return;
             }
 
-            var count = properties.GetInt32("Count");
-
             // What the values MEAN, from the type library of the thing that owns them - and what
             // the library says is not the developer's business, which is how the panel knows to
-            // leave a row out rather than draw it as "[object]".
+            // leave a row out rather than draw it as "[object]". For UserForms, opening the
+            // designer first through TypeSourceOf also materialises unloaded .xlsb form property
+            // collections that otherwise answer Count = 0 or E_FAIL (#632).
             var typed = TypeSourceOf(found, target, foundIn);
 
             try
             {
+                using var properties = found.GetObject("Properties");
+
+                if (properties is null)
+                {
+                    if (!string.Equals(_lastShownPropertiesKey, targetKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ShowPropertiesSnapshot(
+                            surface,
+                            targetKey,
+                            target,
+                            fallbackKind,
+                            [new SurfacePropertyEntry("(Name)", target, true, false)]
+                        );
+                    }
+
+                    return;
+                }
+
+                var count = properties.GetInt32("Count");
                 var described = typed is null ? null : _propertyTypes.Describe(typed);
 
                 // Names first, values second. Enumerating names runs nothing; it is the value reads
@@ -242,14 +300,7 @@ internal sealed partial class AddInSession
 
                     else
                     {
-                        kind = componentType switch
-                        {
-                            1 => "Module",
-                            2 => "Class Module",
-                            3 => "UserForm",
-                            11 => "ActiveX Designer",
-                            _ => "Component"
-                        };
+                        kind = ComponentKindLabel(componentType);
                         allowed = null;
                     }
 
@@ -344,7 +395,7 @@ internal sealed partial class AddInSession
                     // Alphabetical, which puts "(Name)" first: the parenthesis sorts before any letter,
                     // and that is the point of the parenthesis.
                     entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-                    surface.ShowProperties(target, kind, [.. entries]);
+                    ShowPropertiesSnapshot(surface, targetKey, target, kind, [.. entries]);
                     Log.Info($"properties: {target} ({kind}), showing {entries.Count} of {count}");
                 }
 
@@ -375,6 +426,17 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             Log.Error($"properties: {target} could not be read", ex);
+
+            if (!string.Equals(_lastShownPropertiesKey, targetKey, StringComparison.OrdinalIgnoreCase))
+            {
+                ShowPropertiesSnapshot(
+                    surface,
+                    targetKey,
+                    target,
+                    fallbackKind,
+                    [new SurfacePropertyEntry("(Name)", target, true, false)]
+                );
+            }
         }
     }
 
@@ -408,7 +470,17 @@ internal sealed partial class AddInSession
 
             if (componentType != DocumentComponent)
             {
-                return componentType is 3 or 11 && !IsDesignerAccessBlocked() ? component.GetObject("Designer") : null;
+                if (IsDesignerAccessBlocked())
+                {
+                    return null;
+                }
+
+                return componentType switch
+                {
+                    3 => FormDesignService.OpenDesigner(component),
+                    11 => component.GetObject("Designer"),
+                    _ => null
+                };
             }
 
             if (DisplayFromProjectId(projectId) is not { Length: > 0 } display)
@@ -472,7 +544,11 @@ internal sealed partial class AddInSession
     /// been selected, and what it must go back to when the selection stops existing - a panel
     /// that keeps its last picture is a panel describing something that is not there.
     /// </summary>
-    private void ShowNoProperties() => _editorSurface?.ShowProperties(string.Empty, string.Empty, []);
+    private void ShowNoProperties()
+    {
+        _lastShownPropertiesKey = null;
+        _editorSurface?.ShowProperties(string.Empty, string.Empty, []);
+    }
 
     /// <summary>
     /// Drops an aim at a component that is no longer in the project. True when there is a
@@ -833,7 +909,13 @@ internal sealed partial class AddInSession
                     }
 
                     entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-                    surface.ShowProperties(controlName, kind, [.. entries]);
+                    ShowPropertiesSnapshot(
+                        surface,
+                        $"{_propertiesProject ?? _shownProject ?? string.Empty}\0{formName}.{controlName}",
+                        controlName,
+                        kind,
+                        [.. entries]
+                    );
                     Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
                 }
             }

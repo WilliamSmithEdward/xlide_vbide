@@ -409,6 +409,7 @@ internal sealed class CodePaneTracker : IDisposable
         if (
             string.Equals(className, "ThunderDFrame", StringComparison.Ordinal)
             && Diagnostics.DialogWatch.IsTopLevelRuntimeForm(windowEvent.Window)
+            && Win32.IsWindowVisible(windowEvent.Window)
         )
         {
             _seenRuntimeForms.Add(windowEvent.Window);
@@ -420,11 +421,7 @@ internal sealed class CodePaneTracker : IDisposable
         {
             Diagnostics.DialogWatch.NoteRunningFormSeen();
             isRuntimeFormEvent = true;
-
-            if (windowEvent.IsDestroy)
-            {
-                _seenRuntimeForms.Remove(windowEvent.Window);
-            }
+            _seenRuntimeForms.Remove(windowEvent.Window);
         }
 
         // Moves are logged only for the editor's own windows. The hook hears the whole

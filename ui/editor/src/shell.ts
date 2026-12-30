@@ -641,7 +641,7 @@ export class Shell {
       this.explorer.setActivePowerQuery(activeProject, active);
     } else {
       this.explorer.setActivePowerQuery(null, null);
-      this.explorer.setActive(active, activeProject ?? undefined);
+      this.explorer.setActive(active, activeProject ?? undefined, nextFace);
     }
 
     // A Current Module scope follows the tab, so the panel is rebuilt behind it - and the

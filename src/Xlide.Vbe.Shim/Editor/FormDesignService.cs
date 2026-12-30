@@ -578,11 +578,20 @@ internal static partial class FormDesignService
 
                 for (var i = 1; i <= count; i++)
                 {
-                    using var other = projects.GetItem(i);
-
-                    if (other is not null && other.GetInt32("Mode") != 2)
+                    try
                     {
-                        return true;
+                        using var other = projects.GetItem(i);
+
+                        if (other is not null && other.GetInt32("Mode") != 2)
+                        {
+                            return true;
+                        }
+                    }
+
+                    catch (COMException ex) when (!Core.Editor.DesignerRunGuard.IsComBusyHResult(ex.HResult))
+                    {
+                        // Ignore non-busy Mode errors on an unrelated add-in/extender project once
+                        // the target component's own project verified Mode == 2 (#632).
                     }
                 }
             }

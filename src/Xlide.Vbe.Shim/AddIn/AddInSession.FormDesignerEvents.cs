@@ -737,6 +737,7 @@ internal sealed partial class AddInSession
             var key = DesignerFingerprintKey(projectId, moduleName);
             _designerFingerprints.Remove(key);
             _deferredDesignerMarkup.Remove(key);
+            _designerMarkupPublished.Remove(key);
             Log.Info($"designer tab: closed {moduleName}");
             PublishModules();
         }
@@ -865,6 +866,7 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, (string Module, string? ProjectDisplay)> _deferredDesignerMarkup = new(
         StringComparer.OrdinalIgnoreCase
     );
+    private readonly HashSet<string> _designerMarkupPublished = new(StringComparer.OrdinalIgnoreCase);
 
     private void FlushDeferredDesignerMarkup()
     {
@@ -898,9 +900,25 @@ internal sealed partial class AddInSession
 
                 if (IsDesignerAccessBlocked())
                 {
+                    var firstDefer = !_deferredDesignerMarkup.ContainsKey(deferredKey);
                     _deferredDesignerMarkup[deferredKey] = (moduleName, projectDisplay);
                     UpdatePolling();
-                    Log.Verbose($"form markup: deferred {moduleName} while a project or UserForm is running");
+
+                    if (firstDefer)
+                    {
+                        Log.Info($"form markup: deferred {moduleName} while a project or UserForm is running");
+                    }
+
+                    if (!_designerMarkupPublished.Contains(deferredKey))
+                    {
+                        surface.PublishFormMarkup(
+                            moduleName,
+                            projectDisplay,
+                            null,
+                            "Cannot read form design while the project or a UserForm is running."
+                        );
+                    }
+
                     return;
                 }
 
@@ -988,6 +1006,10 @@ internal sealed partial class AddInSession
                         $"form markup: publishing {moduleName}, {(markup?.Length ?? 0)} char(s), "
                             + $"{spec?.Controls.Count ?? 0} control(s){(reason is null ? "" : $" ({reason})")}"
                     );
+                    var resolvedProjectId = owner ?? projectId ?? string.Empty;
+                    _designerMarkupPublished.Add(DesignerFingerprintKey(resolvedProjectId, moduleName));
+                    _designerMarkupPublished.Add(deferredKey);
+
                     surface.PublishFormMarkup(
                         moduleName,
                         DisplayFromProjectId(owner ?? projectId),
@@ -998,8 +1020,6 @@ internal sealed partial class AddInSession
 
                     if (shape is not null)
                     {
-                        var resolvedProjectId = owner ?? projectId ?? string.Empty;
-
                         foreach (var tab in _designerTabs)
                         {
                             if (

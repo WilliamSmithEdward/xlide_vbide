@@ -139,6 +139,7 @@
 
   .tree-item.active {
     background: $color.selection;
+    color: $color.on-selection;
   }
 
   .tree-item:focus-visible {

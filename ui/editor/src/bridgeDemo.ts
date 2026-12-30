@@ -121,36 +121,60 @@ export function demoTransport(): HostTransport {
   const DEMO_SUGGESTED_FOLDER =
     "C:\\Users\\Demo Developer\\OneDrive - Contoso\\Documents\\Finance\\Quarterly Close\\Book1";
   const historyTabs: { module: string; short: string }[] = [];
+  const designerTabs: { module: string; project: string }[] = [];
+  let activeProjectName: string = DEMO_PROJECT;
   let activeFace: string | null = null;
 
   const sendModules = (): void => {
+    const hasActiveDesigner =
+      activeModule !== null &&
+      activeFace === "design" &&
+      designerTabs.some(
+        (tab) =>
+          tab.module.toLowerCase() === activeModule!.toLowerCase() &&
+          tab.project.toLowerCase() === activeProjectName.toLowerCase(),
+      );
     if (
       activeModule !== null &&
       !openModules.includes(activeModule) &&
+      !hasActiveDesigner &&
       !historyTabs.some(
         (tab) => tab.module === activeModule && activeFace === `history:${tab.short}`,
       )
     ) {
       activeModule = openModules[0] ?? null;
+      activeProjectName = DEMO_PROJECT;
       activeFace = null;
     }
 
-    const modules = [...openModules, ...historyTabs.map((tab) => tab.module)];
+    const modules = [
+      ...openModules,
+      ...designerTabs.map((tab) => tab.module),
+      ...historyTabs.map((tab) => tab.module),
+    ];
+    const projects = [
+      ...openModules.map(() => DEMO_PROJECT),
+      ...designerTabs.map((tab) => tab.project),
+      ...historyTabs.map(() => DEMO_PROJECT),
+    ];
+    const hasNonCodeFaces = designerTabs.length > 0 || historyTabs.length > 0;
     send({
       type: "setModules",
       modules,
-      projects: modules.map(() => DEMO_PROJECT),
+      projects,
       active: activeModule,
-      activeProject: activeModule === null ? null : DEMO_PROJECT,
+      activeProject: activeModule === null ? null : activeProjectName,
       activeFace,
       dirty: [
         ...openModules.map((name) => dirtyModules.has(name)),
+        ...designerTabs.map(() => false),
         ...historyTabs.map(() => false),
       ],
-      ...(historyTabs.length > 0
+      ...(hasNonCodeFaces
         ? {
             faces: [
               ...openModules.map(() => null),
+              ...designerTabs.map(() => "design"),
               ...historyTabs.map((tab) => `history:${tab.short}`),
             ],
           }
@@ -544,6 +568,33 @@ export function demoTransport(): HostTransport {
         });
       }
       if (message.type === "activateModule") {
+        if (message.face === "design") {
+          const proj = message.project ?? DEMO_PROJECT;
+          if (
+            !designerTabs.some(
+              (tab) =>
+                tab.module.toLowerCase() === message.moduleName.toLowerCase() &&
+                tab.project.toLowerCase() === proj.toLowerCase(),
+            )
+          ) {
+            designerTabs.push({ module: message.moduleName, project: proj });
+          }
+          activeModule = message.moduleName;
+          activeProjectName = proj;
+          activeFace = "design";
+          sendModules();
+          send({
+            type: "setProperties",
+            component: message.moduleName,
+            kind: "UserForm",
+            properties: [
+              { name: "(Name)", value: message.moduleName, writable: true, boolean: false },
+              { name: "Caption", value: message.moduleName, writable: true, boolean: false },
+            ],
+          });
+          return;
+        }
+
         // Activating a CLOSED module opens it, the way the host does - it re-enters the open
         // list and its text is (re)sent - so a drag of a closed module's tree row lands a tab
         // that has content. A module the demo does not know is ignored rather than opened blank.
@@ -567,14 +618,37 @@ export function demoTransport(): HostTransport {
             : undefined;
         if (wantedHistory) {
           activeModule = message.moduleName;
+          activeProjectName = DEMO_PROJECT;
           activeFace = message.face ?? null;
         } else if (openModules.includes(message.moduleName)) {
           activeModule = message.moduleName;
+          activeProjectName = DEMO_PROJECT;
           activeFace = null;
         }
         sendModules();
       }
-      if (message.type === "closeModule" && message.face && message.face.startsWith("history:")) {
+      if (message.type === "closeModule" && message.face === "design") {
+        const proj = (message.project ?? DEMO_PROJECT).toLowerCase();
+        const at = designerTabs.findIndex(
+          (tab) =>
+            tab.module.toLowerCase() === message.name.toLowerCase() &&
+            tab.project.toLowerCase() === proj,
+        );
+        if (at >= 0) {
+          designerTabs.splice(at, 1);
+        }
+        if (activeFace === "design" && activeModule?.toLowerCase() === message.name.toLowerCase()) {
+          activeFace = null;
+          activeModule = openModules[0] ?? null;
+          activeProjectName = DEMO_PROJECT;
+        }
+        sendModules();
+        sendEmptyWhenNothingIsLeft();
+      } else if (
+        message.type === "closeModule" &&
+        message.face &&
+        message.face.startsWith("history:")
+      ) {
         const at = historyTabs.findIndex(
           (tab) => tab.module === message.name && `history:${tab.short}` === message.face,
         );
@@ -972,6 +1046,39 @@ export function demoTransport(): HostTransport {
       // The demo has no engine; answering the recase requests empty keeps a keystroke an
       // ordinary keystroke. Smart Enter, Smart Tab, and loop sync are page-local and need no
       // answers at all, which also makes the demo the place they can be exercised without a host.
+      if (message.type === "requestFormMarkup") {
+        const proj = message.project ?? DEMO_PROJECT;
+        send({
+          type: "formMarkup",
+          moduleName: message.module,
+          project: proj,
+          markup:
+            `<Form ${message.module} 240x180 "${message.module}">\n` +
+            `    <CommandButton cmdFind 156,12 72x24 "Find Next">\n`,
+          reason: null,
+          form: {
+            caption: message.module,
+            width: 240,
+            height: 180,
+            insideWidth: 234,
+            insideHeight: 156,
+          },
+          controls: [
+            {
+              type: "CommandButton",
+              name: "cmdFind",
+              caption: "Find Next",
+              left: 156,
+              top: 12,
+              width: 72,
+              height: 24,
+            },
+          ],
+        });
+      }
+      if (message.type === "requestFormMarkupVocabulary") {
+        send({ type: "formMarkupVocabulary", kinds: [] });
+      }
       if (message.type === "canonicalCase") {
         send({ type: "canonicalCaseResult", id: message.id, edits: [] });
       }

@@ -79,7 +79,7 @@ internal static class FormMarkupVocabulary
 
             try
             {
-                designer = form.GetObject("Designer");
+                designer = FormDesignService.OpenDesigner(form);
 
                 if (designer is not null)
                 {

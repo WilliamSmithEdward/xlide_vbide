@@ -9,11 +9,10 @@
     padding: 24px;
     font-size: 13px;
     color: $color.muted;
-    background: inherit;
-
-    &[hidden] {
-      display: none;
-    }
+    background: $color.editor-bg;
+    /* Explanation text wraps when narrow so the refusal or wait reason stays readable. */
+    text-align: center;
+    white-space: normal;
   }
 }
 
