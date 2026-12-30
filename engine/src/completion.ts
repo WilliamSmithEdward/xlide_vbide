@@ -26,6 +26,14 @@ import { engineUiT } from './engineI18n';
 import { resolveAssignmentValueCompletion } from '../../../xlide_vscode/src/analyzer/completion/assignmentValueCompletion';
 import { completionLineCursorContext } from '../../../xlide_vscode/src/analyzer/completion/cursorContext';
 import {
+    asNewDeclarationDetail,
+    isAsNewDeclarationContext,
+    isObjectIsComparisonContext,
+    isSetAssignmentValueContext,
+    rgbColorDetail,
+    statementPrefixBeforeCursor,
+} from '../../../xlide_vscode/src/analyzer/completion/specialValues';
+import {
     mergeImplicitMemberCompletions,
     type CompletionIdentifier,
 } from './implicitMemberCompletion';
@@ -63,16 +71,41 @@ export function completionsFor(
             : {}),
     };
 
-    // In a declaration's type position (after As / As New), type names are the whole answer:
-    // built-ins, the host model's objects, and the project's own classes and types. Run this
-    // before the dot-only member short-circuit so qualified type positions (`As Excel.`,
-    // `As ModTypes.`) return types instead of value members or empty lists.
+    const typeStmtIndex = cursor.partialToken
+        ? cursor.significantTokens.length - 2
+        : cursor.significantTokens.length - 1;
+    const typeStatementPrefix = statementPrefixBeforeCursor(
+        cursor.significantTokens,
+        typeStmtIndex,
+        cursor.statementStart,
+    );
+
+    // In a declaration's type position (after As / As New / TypeOf ... Is / Implements), type
+    // names are the whole answer: built-ins, the host model's objects, and the project's own
+    // classes and types. Run this before the dot-only member short-circuit so qualified type
+    // positions (`As Excel.`, `As VBA.`, `As ModTypes.`) return types instead of value members
+    // or empty lists.
     const types = resolveTypeCompletions(params.source, params.offset, {
         projectTypes: ctx.projectTypes,
         model: ctx.hostModel,
     });
-    if (types.length > 0) {
-        return types.map(typeItem);
+    const offerAsNew =
+        cursor.partial.length > 0 &&
+        'new'.startsWith(cursor.partial.toLowerCase()) &&
+        isAsNewDeclarationContext(typeStatementPrefix);
+    if (types.length > 0 || offerAsNew) {
+        const typeItems = types.map(typeItem);
+        if (offerAsNew) {
+            typeItems.unshift({
+                label: 'New',
+                kind: 'keyword',
+                detail: asNewDeclarationDetail(),
+                insertText: 'New',
+                filterText: 'New',
+                sortText: '0:New',
+            });
+        }
+        return typeItems;
     }
 
     // After a dot in a value position, only members of the receiver are valid; never fall through
@@ -96,16 +129,56 @@ export function completionsFor(
     }
 
     // A grammar position that admits only keywords shows only keywords (for example End, Exit,
-    // Option, On Error).
+    // Option, On Error, or line-start `#` conditional directives).
     const keywords = resolveKeywordCompletions(params.source, params.offset);
     if (keywords.exclusive) {
+        // When the user types a partial `#`-directive like `#Con` or `#El` and invokes completion,
+        // the lexer splits `#` (directive) and `Con` (partialToken) so keyword matching compares
+        // `#Const` against bare `Con` and yields empty. Recover by matching the `#` directive list
+        // against `#<partial>` so Ctrl+Space on `#Con`, `#El`, `#En`, `#If` completes cleanly.
+        if (
+            keywords.items.length === 0 &&
+            cursor.partialToken &&
+            typeStatementPrefix.length === 1 &&
+            typeStatementPrefix[0]!.kind === 'directive' &&
+            typeStatementPrefix[0]!.rawText === '#'
+        ) {
+            const allDirectives = resolveKeywordCompletions(
+                params.source,
+                typeStatementPrefix[0]!.end,
+            );
+            const partialWithHash = `#${cursor.partial.toLowerCase()}`;
+            const partialBare = cursor.partial.toLowerCase();
+            return allDirectives.items
+                .filter((item) => {
+                    const lower = item.label.toLowerCase();
+                    const compact = lower.replace(/\s+/g, '');
+                    return (
+                        lower.startsWith(partialWithHash) ||
+                        compact.startsWith(partialWithHash) ||
+                        lower.slice(1).startsWith(partialBare)
+                    );
+                })
+                .map(keywordItem);
+        }
         return keywords.items.map(keywordItem);
     }
 
-    // Spacebar only opens a popup when the cursor sits in an enum/Boolean/color value slot
-    // (types, members, labels, and exclusive keywords already returned above). Short-circuit
-    // before running the value-completion resolvers on ordinary spaces.
-    if (trigger === ' ' && !spaceOpensValueSlot(cursor)) {
+    // `#` only auto-triggers line-start conditional directives (handled above); date literals
+    // (`d = #`) and file numbers (`Print #`) stay quiet.
+    if (trigger === '#') {
+        return [];
+    }
+
+    const isSetValuePos = isSetAssignmentValueContext(typeStatementPrefix);
+    const isObjIsPos = isObjectIsComparisonContext(typeStatementPrefix);
+    const prioritizeNothing = isSetValuePos || isObjIsPos;
+
+    // Spacebar only opens a popup when the cursor sits in an enum/Boolean/color value slot,
+    // `Set <target> = `, or `If <obj> Is ` (types, members, labels, and exclusive keywords
+    // already returned above). Short-circuit before running the value-completion resolvers
+    // on ordinary spaces.
+    if (trigger === ' ' && !isSetValuePos && !isObjIsPos && !spaceOpensValueSlot(cursor)) {
         return [];
     }
 
@@ -135,6 +208,7 @@ export function completionsFor(
                 codeNameTypes: ctx.codeNames,
                 moduleName: ctx.current.name,
                 moduleKind: ctx.moduleKind,
+                meType: ctx.meType,
                 projectMemberSurfaces: ctx.projectClassMembers,
                 projectProcedures: ctx.projectProcedures,
                 projectSymbols: ctx.projectSymbols,
@@ -151,15 +225,15 @@ export function completionsFor(
     } => {
         const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
         const isSameEnumBinding = (id: CompletionIdentifier): boolean =>
-            (accepted.origin !== 'host' &&
-                accepted.origin !== 'runtime' &&
-                id.detail === `${accepted.enumName} member` &&
+            (accepted.origin === 'source' &&
+                id.kind === 'enumMember' &&
                 'enumOwner' in id &&
                 id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase()) ||
-            (id.kind === 'constant' &&
-                /^(VBA|.+\/Office) constant As /.test(id.detail) &&
-                id.detail.endsWith(` As ${accepted.enumName}`)) ||
-            id.detail === 'Boolean literal';
+            ((accepted.origin === 'runtime' || accepted.origin === 'host') &&
+                id.kind === 'constant' &&
+                'enumOwner' in id &&
+                id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase()) ||
+            (id.kind === 'value' && accepted.enumName === 'Boolean');
         return {
             valueItems: valueCompletionItems(accepted, identifiersByName, isSameEnumBinding),
             isSameEnumBinding,
@@ -167,8 +241,8 @@ export function completionsFor(
     };
 
     // Auto-trigger characters (",", "(", "=", "+", " ") only open the popup when the slot
-    // actually expects an enum/Boolean/color value (types, members, labels, and exclusive
-    // keywords already returned above). Non-enum slots stay quiet.
+    // expects an enum/Boolean/color value, `Set <target> = `, or `If <obj> Is ` (types, members,
+    // labels, and exclusive keywords already returned above). Other slots stay quiet.
     if (trigger === ',' || trigger === '(' || trigger === '=' || trigger === '+') {
         if (!valueCompletion) {
             return [];
@@ -176,6 +250,17 @@ export function completionsFor(
         return buildValueItemsWithShadowing(valueCompletion, resolveIdentifiers()).valueItems;
     }
     if (trigger === ' ') {
+        if (isSetValuePos) {
+            const nothingItems = resolveIdentifiers()
+                .filter((id) => id.name === 'Nothing' && id.kind === 'value')
+                .map((id) => identifierItem(id, true));
+            return [...nothingItems, ...keywords.items.map(keywordItem)];
+        }
+        if (isObjIsPos) {
+            return resolveIdentifiers()
+                .filter((id) => id.name === 'Nothing' && id.kind === 'value')
+                .map((id) => identifierItem(id, true));
+        }
         if (!valueCompletion || !spaceOpensValueSlot(cursor)) {
             return [];
         }
@@ -185,7 +270,10 @@ export function completionsFor(
     const identifiers = resolveIdentifiers();
 
     if (!valueCompletion) {
-        return [...identifiers.map(identifierItem), ...keywords.items.map(keywordItem)];
+        return [
+            ...identifiers.map((id) => identifierItem(id, prioritizeNothing)),
+            ...keywords.items.map(keywordItem),
+        ];
     }
 
     // Prioritize the expected enum/Boolean/color values at the top while keeping local variables
@@ -203,7 +291,7 @@ export function completionsFor(
             }
             return !preferred.has(lower) || !isSameEnumBinding(id);
         })
-        .map(identifierItem);
+        .map((id) => identifierItem(id, prioritizeNothing));
 
     return [...valueItems, ...remainingIdentifiers, ...keywords.items.map(keywordItem)];
 }
@@ -319,7 +407,7 @@ function valueCompletionItems(
         items.push({
             label: 'RGB',
             kind: 'color',
-            detail: 'RGB(Red, Green, Blue) As Long',
+            detail: rgbColorDetail(),
             insertText: 'RGB(${1:0}, ${2:0}, ${3:0})',
             filterText: 'RGB',
             sortText: '0:RGB',
@@ -329,7 +417,7 @@ function valueCompletionItems(
         const item = argumentValueItem(constant, accepted);
         if (identifiersByName && isSameEnumBinding) {
             const binding = identifiersByName.get(constant.name.toLowerCase());
-            if (binding && !isSameEnumBinding(binding)) {
+            if (binding && binding.kind !== 'library' && !isSameEnumBinding(binding)) {
                 const qualifier = accepted.qualifiedEnumName ?? accepted.enumName;
                 item.insertText = `${qualifier}.${constant.name}`;
             }
@@ -376,20 +464,36 @@ function typeItem(type: TypeCompletion): CompletionItemPayload {
 
 function memberItem(member: MemberCompletion): CompletionItemPayload {
     const needsBrackets =
-        !/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(member.name) &&
+        !/^[\p{L}_][\p{L}\p{M}\p{N}_]*\$?$/u.test(member.name) &&
         !(member.name.startsWith('[') && member.name.endsWith(']'));
+    const kind =
+        member.symbolKind === 'constant'
+            ? 'constant'
+            : member.symbolKind === 'module'
+              ? 'module'
+              : member.symbolKind === 'enum'
+                ? 'enum'
+                : member.symbolKind === 'enumMember'
+                  ? 'enumMember'
+                  : member.kind;
+    const detail = member.signature
+        ? member.signature
+        : member.returns && member.symbolKind !== 'enum' && member.symbolKind !== 'module'
+          ? `${member.owner}.${member.name} As ${member.declaredType ?? member.returns}`
+          : member.owner;
     return {
         label: member.name,
-        kind: member.kind,
-        detail:
-            member.signature ??
-            (member.returns ? `${member.owner}.${member.name} As ${member.returns}` : member.owner),
+        kind,
+        detail,
         documentation: member.documentation,
         ...(needsBrackets ? { insertText: `[${member.name}]` } : {}),
     };
 }
 
-function identifierItem(identifier: CompletionIdentifier): CompletionItemPayload {
+function identifierItem(
+    identifier: CompletionIdentifier,
+    prioritizeNothing = false,
+): CompletionItemPayload {
     return {
         label: identifier.name,
         kind: identifier.kind,
@@ -397,6 +501,9 @@ function identifierItem(identifier: CompletionIdentifier): CompletionItemPayload
         documentation: identifier.documentation,
         ...('insertText' in identifier && identifier.insertText
             ? { insertText: identifier.insertText }
+            : {}),
+        ...(prioritizeNothing && identifier.name === 'Nothing' && identifier.kind === 'value'
+            ? { sortText: '0:Nothing' }
             : {}),
     };
 }

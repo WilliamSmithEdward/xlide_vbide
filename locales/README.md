@@ -37,7 +37,7 @@ XLIDE supports localization across the VBA / Power Query analyzer and the Visual
 
 All locale catalogs live inside the top-level `locales/` folder and are bundled directly into `ui/editor/dist/locales/` during the editor build so localization works completely offline:
 
-1. **`locales/<bcp47>.json`** (shared analyzer catalog, 2,404 keys, synchronized with `WilliamSmithEdward/xlide_vscode`):
+1. **`locales/<bcp47>.json`** (shared analyzer catalog, 2,434 keys, synchronized with `WilliamSmithEdward/xlide_vscode`):
    - Covers `vba.diag.*`, `pq.diag.*`, `vba.fix.*`, `vba.hover.*`, `vba.refactor.*`, and `rule.*.title`.
    - Loaded by `xlide-engine` when the active language changes via `workspace/setLocale`.
 2. **`locales/ui.<bcp47>.json`** (Visual Basic Editor WebView2 UI and engine-synthesized quick-fix catalog, 3,626 keys):

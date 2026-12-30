@@ -231,6 +231,9 @@ export function implicitMemberCompletionPrefix(cursor: CompletionCursorContext):
 
     if (last >= 0) {
         const statementBefore = statementTokensUpTo(tokens, last, cursor.statementStart);
+        if (statementBefore.length > 0 && statementBefore[0]!.rawText === '#') {
+            return null;
+        }
         if (
             statementBefore.length > 0 &&
             DECLARATION_INTRODUCERS.has(statementBefore[0]!.rawText.toLowerCase()) &&
