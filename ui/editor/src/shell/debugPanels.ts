@@ -27,7 +27,13 @@ export interface WatchRow {
 
 export interface DebugPanelsHandlers {
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
-  toggleWatch?(index: number, expression: string, depth: number): void;
+  toggleWatch?(
+    index: number,
+    expression: string,
+    depth: number,
+    context?: string | null,
+    rootOrdinal?: number,
+  ): void;
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   notify?(text: string): void;
   runHostCommand(id: string): void;
@@ -112,7 +118,10 @@ export class DebugPanels {
         return;
       }
       const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
-      row?.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
+      if (!row || row.dataset.placeholder === "1") {
+        return;
+      }
+      row.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
     });
 
     this.watchTable.addEventListener("dblclick", (event) => {
@@ -121,7 +130,7 @@ export class DebugPanels {
         return;
       }
       const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
-      if (!row) {
+      if (!row || row.dataset.placeholder === "1") {
         return;
       }
       const depth = Number(row.dataset.depth ?? "0");
@@ -256,6 +265,9 @@ export class DebugPanels {
         (row.expression === "Loading members…" ||
           row.expression === "More members" ||
           row.expression === "Members");
+      if (isSyntheticPlaceholder) {
+        line.dataset.placeholder = "1";
+      }
       name.textContent = isSyntheticPlaceholder
         ? localizeHostMessage(row.expression, uiT)
         : row.expression;
@@ -541,6 +553,8 @@ export class DebugPanels {
       nameCell.dataset.sf = sfSlot("xl-subgrid-table", "@name");
       nameCell.setAttribute("role", "cell");
       nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
+      const rowRootOrdinal = rootIndex;
+      const rowContext = row.context;
       if (row.expandable && this.handlers.toggleWatch) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
@@ -556,7 +570,13 @@ export class DebugPanels {
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
         toggle.addEventListener("click", (event) => {
           event.stopPropagation();
-          this.handlers.toggleWatch?.(row.nativeIndex ?? index, row.expression, depth);
+          this.handlers.toggleWatch?.(
+            row.nativeIndex ?? index,
+            row.expression,
+            depth,
+            rowContext,
+            rowRootOrdinal,
+          );
         });
         toggle.dataset.watch = watchKey;
         nameCell.appendChild(toggle);
@@ -573,6 +593,9 @@ export class DebugPanels {
         (row.expression === "Loading members…" ||
           row.expression === "More members" ||
           row.expression === "Members");
+      if (isSyntheticPlaceholder) {
+        line.dataset.placeholder = "1";
+      }
       name.textContent = isSyntheticPlaceholder
         ? localizeHostMessage(row.expression, uiT)
         : row.expression;
@@ -643,7 +666,12 @@ export class DebugPanels {
   private installTableContextMenu(table: HTMLElement, isWatch: boolean): void {
     table.addEventListener("contextmenu", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]');
-      if (!row || row.classList.contains("debug-head") || row.classList.contains("locals-header")) {
+      if (
+        !row ||
+        row.dataset.placeholder === "1" ||
+        row.classList.contains("debug-head") ||
+        row.classList.contains("locals-header")
+      ) {
         return;
       }
       const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
@@ -724,6 +752,9 @@ export class DebugPanels {
         event.key.toLowerCase() === "c" &&
         !window.getSelection()?.toString().length
       ) {
+        if (row.dataset.placeholder === "1") {
+          return;
+        }
         const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
         const val = (row.dataset.rawValue ?? cells[1]?.textContent ?? "").trim();
         if (val) {
@@ -767,7 +798,12 @@ export class DebugPanels {
           }
         }
       }
-      if (isWatch && event.key === "Enter" && Number(row.dataset.depth ?? "0") === 0) {
+      if (
+        isWatch &&
+        event.key === "Enter" &&
+        Number(row.dataset.depth ?? "0") === 0 &&
+        row.dataset.placeholder !== "1"
+      ) {
         event.preventDefault();
         this.handlers.runHostCommand("editWatch");
         return;

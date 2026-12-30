@@ -464,6 +464,20 @@ internal sealed partial class AddInSession
                             _lastStationaryGhostPollAtMs = 0;
                             _ghostReaders?.Resume();
                             _ghostReaders?.RequestRead();
+
+                            var trimmedImmediate = text.TrimStart();
+
+                            if (
+                                !failed
+                                && caller is ImmediateCaller.Panel
+                                    or ImmediateCaller.Door
+                                    && trimmedImmediate.Length > 0
+                                    && !trimmedImmediate.StartsWith('?')
+                                    && !trimmedImmediate.StartsWith("Print ", StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                RefreshAllExpandedClassMembersAsync();
+                            }
                         }
                     }
 

@@ -17,7 +17,8 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
         string Context,
         int Depth = 0,
         bool Expandable = false,
-        bool Expanded = false
+        bool Expanded = false,
+        int? NativeIndex = null
     );
 
     private DebuggerRowParser.WatchRowHeaders? _liveHeaders;
@@ -50,6 +51,8 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
     public IReadOnlyList<WatchRow>? Read(long tailEpoch = 0, Func<bool>? shouldCancel = null) =>
         ReadTree(tailEpoch, shouldCancel)?.Rows;
 
+    protected override bool HasResolvedHeaders => _liveHeaders is not null;
+
     protected override void UpdateHeaders(IReadOnlyList<string>? headerNames)
     {
         if (headerNames is { Count: >= 3 })
@@ -75,6 +78,12 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
             Expandable = expandable,
             Expanded = expanded
         };
+
+    protected override WatchRow WithNativeIndex(WatchRow row, int? nativeIndex) =>
+        row with { NativeIndex = nativeIndex };
+
+    protected override WatchRow CreateTruncationPlaceholder(int depth) =>
+        new(TruncatedRowExpression, TruncatedRowValue, string.Empty, string.Empty, Depth: depth, NativeIndex: -1);
 
     // VBE7's Watches list reserves a 16px watch-type icon column (eyeglasses / break glyph) to
     // the left of the tree expander at 96 DPI, shifting every level's expander box right by 16px

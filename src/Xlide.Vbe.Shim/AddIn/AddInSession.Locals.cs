@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Editor;
 using Xlide.Vbe.Shim.Engine;
 
@@ -13,9 +14,9 @@ namespace Xlide.Vbe.Shim.AddIn;
 /// </summary>
 internal sealed partial class AddInSession
 {
-    private readonly record struct LocalKey(string? Context, int Index, string Expression, int Depth);
+    private readonly record struct LocalKey(string? Context, string Expression, int Depth);
 
-    private readonly record struct WatchKey(int Index, string Expression, int Depth);
+    private readonly record struct WatchKey(int RootOrdinal, string Context, string Expression, int Depth);
 
     private readonly record struct ClassMember(string Name, string Kind);
 
@@ -59,17 +60,28 @@ internal sealed partial class AddInSession
 
         if (
             snapshot is null
-                || index < 0
-                || index >= snapshot.Rows.Count
                 || !string.Equals(effectiveContext ?? string.Empty, context ?? string.Empty, StringComparison.Ordinal)
-                || snapshot.Rows[index].Expression != expression
-                || snapshot.Rows[index].Depth != depth
         )
         {
             return;
         }
 
-        var key = new LocalKey(effectiveContext, index, expression, depth);
+        var resolvedIndex = LocalsNestingResolver.ResolveShiftedRowIndex(
+            index,
+            snapshot.Rows.Count,
+            idx => (snapshot.Rows[idx].Expression, snapshot.Rows[idx].Depth),
+            expression,
+            depth
+        );
+
+        if (resolvedIndex < 0)
+        {
+            return;
+        }
+
+        index = resolvedIndex;
+
+        var key = new LocalKey(effectiveContext, expression, depth);
         bool collapsed;
 
         lock (_classLocalLock)
@@ -246,7 +258,7 @@ internal sealed partial class AddInSession
             for (var i = 0; i < snapshot.Rows.Count; i++)
             {
                 var native = snapshot.Rows[i];
-                var key = new LocalKey(context, i, native.Expression, native.Depth);
+                var key = new LocalKey(context, native.Expression, native.Depth);
                 var expanded = _classLocalRows.TryGetValue(key, out var members);
                 rows.Add(
                     new SurfaceLocalRow(
@@ -349,21 +361,25 @@ internal sealed partial class AddInSession
                     // without collapsing the object.
                     RefreshExpandedClassMember(trimmedExpression, epoch);
 
-                    // Wait briefly for the ghost reader thread to capture the updated native Locals
-                    // and Watches rows so the panel refreshes immediately when the reply arrives.
+                    // Wait for the ghost reader thread to capture the post-assignment Locals and
+                    // Watches snapshot (bounded to 2.8s so 250+ expanded rows finish refreshing
+                    // without flashing stale pre-edit values when the inline input closes, #639).
                     var readers = _ghostReaders;
 
                     if (readers is not null)
                     {
-                        var before = readers.CompletedReads;
-                        readers.InvalidateTail();
                         readers.Resume();
-                        readers.RequestRead();
-                        var deadline = Environment.TickCount64 + 400;
+                        var targetSeq = readers.RequestInvalidatedRead();
+                        var deadline = Environment.TickCount64 + 2800;
 
-                        while (Environment.TickCount64 < deadline && readers.CompletedReads == before)
+                        while (
+                            !_stopped
+                            && _inBreak
+                            && Environment.TickCount64 < deadline
+                            && !readers.IsRequestCompleted(targetSeq)
+                        )
                         {
-                            Thread.Sleep(20);
+                            Thread.Sleep(15);
                         }
                     }
 
@@ -408,7 +424,8 @@ internal sealed partial class AddInSession
 
         var parentExpr = expression[..dot];
         var memberName = expression[(dot + 1)..];
-        var matchingKeys = new List<(LocalKey Key, int Index)>();
+        var matchingLocalKeys = new List<(LocalKey Key, int Index)>();
+        var matchingWatchKeys = new List<(WatchKey Key, int Index)>();
 
         lock (_classLocalLock)
         {
@@ -428,13 +445,29 @@ internal sealed partial class AddInSession
                 {
                     if (string.Equals(rows[i].Expression, memberName, StringComparison.OrdinalIgnoreCase))
                     {
-                        matchingKeys.Add((key, i));
+                        matchingLocalKeys.Add((key, i));
+                    }
+                }
+            }
+
+            foreach (var (key, rows) in _classWatchRows)
+            {
+                if (!string.Equals(key.Expression, parentExpr, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    if (string.Equals(rows[i].Expression, memberName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchingWatchKeys.Add((key, i));
                     }
                 }
             }
         }
 
-        if (matchingKeys.Count == 0)
+        if (matchingLocalKeys.Count == 0 && matchingWatchKeys.Count == 0)
         {
             return;
         }
@@ -453,14 +486,211 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            foreach (var (key, index) in matchingKeys)
+            foreach (var (key, index) in matchingLocalKeys)
             {
                 if (_classLocalRows.TryGetValue(key, out var rows) && index < rows.Length)
                 {
                     rows[index] = rows[index] with { Value = answer.Text };
                 }
             }
+
+            foreach (var (key, index) in matchingWatchKeys)
+            {
+                if (_classWatchRows.TryGetValue(key, out var rows) && index < rows.Length)
+                {
+                    rows[index] = rows[index] with { Value = answer.Text };
+                }
+            }
         }
+    }
+
+    private void RefreshAllExpandedClassMembersAsync()
+    {
+        if (SyncNativeImmediateState() || _nativeVbeMode)
+        {
+            return;
+        }
+
+        int epoch;
+        List<(LocalKey Key, int Token, string[] Members)> localEntries = [];
+        List<(WatchKey Key, int Token, string[] Members)> watchEntries = [];
+
+        lock (_classLocalLock)
+        {
+            if (_classLocalRows.Count == 0 && _classWatchRows.Count == 0)
+            {
+                return;
+            }
+
+            epoch = _classLocalEpoch;
+
+            foreach (var (key, rows) in _classLocalRows)
+            {
+                if (!_classLocalTokens.TryGetValue(key, out var token))
+                {
+                    continue;
+                }
+
+                var names = rows
+                    .Where(row => row.Kind.Length > 0)
+                    .Select(row => row.Expression)
+                    .ToArray();
+
+                if (names.Length > 0)
+                {
+                    localEntries.Add((key, token, names));
+                }
+            }
+
+            foreach (var (key, rows) in _classWatchRows)
+            {
+                if (!_classWatchTokens.TryGetValue(key, out var token))
+                {
+                    continue;
+                }
+
+                var names = rows
+                    .Where(row => row.Kind.Length > 0)
+                    .Select(row => row.Expression)
+                    .ToArray();
+
+                if (names.Length > 0)
+                {
+                    watchEntries.Add((key, token, names));
+                }
+            }
+        }
+
+        if (localEntries.Count == 0 && watchEntries.Count == 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(
+            () =>
+            {
+                // Allow the triggering Immediate statement's host callback to unwind first.
+                Thread.Sleep(40);
+
+                if (_stopped || !_inBreak || SyncNativeImmediateState() || _nativeVbeMode)
+                {
+                    return;
+                }
+
+                var evaluated = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Interlocked.Increment(ref _silentImmediateReads);
+
+                try
+                {
+                    IEnumerable<(string Parent, string Member)> allQueries = localEntries
+                        .SelectMany(entry => entry.Members.Select(member => (entry.Key.Expression, member)))
+                        .Concat(
+                            watchEntries.SelectMany(
+                                entry => entry.Members.Select(member => (entry.Key.Expression, member))
+                            )
+                        );
+
+                    foreach (var (parent, member) in allQueries)
+                    {
+                        var fullExpr = $"{parent}.{member}";
+
+                        if (evaluated.ContainsKey(fullExpr))
+                        {
+                            continue;
+                        }
+
+                        lock (_classLocalLock)
+                        {
+                            if (_classLocalEpoch != epoch)
+                            {
+                                return;
+                            }
+                        }
+
+                        var answer = EvaluateImmediateAway($"? {fullExpr}", ImmediateCaller.Locals, 2000);
+
+                        if (answer.Ran && !answer.Failed)
+                        {
+                            evaluated[fullExpr] = answer.Text;
+                        }
+                    }
+                }
+
+                finally
+                {
+                    Thread.Sleep(350);
+                    Interlocked.Decrement(ref _silentImmediateReads);
+                }
+
+                if (evaluated.Count == 0)
+                {
+                    return;
+                }
+
+                _editorSurface?.RunOnHostThread(() =>
+                {
+                    if (_stopped || !_inBreak || _classLocalEpoch != epoch)
+                    {
+                        return;
+                    }
+
+                    var updatedLocals = false;
+                    var updatedWatches = false;
+
+                    lock (_classLocalLock)
+                    {
+                        if (_classLocalEpoch != epoch)
+                        {
+                            return;
+                        }
+
+                        foreach (var (key, token, _) in localEntries)
+                        {
+                            if (!_classLocalTokens.TryGetValue(key, out var currentToken) || currentToken != token || !_classLocalRows.TryGetValue(key, out var rows))
+                            {
+                                continue;
+                            }
+
+                            for (var i = 0; i < rows.Length; i++)
+                            {
+                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{key.Expression}.{rows[i].Expression}", out var nextValue) && !string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                {
+                                    rows[i] = rows[i] with { Value = nextValue };
+                                    updatedLocals = true;
+                                }
+                            }
+                        }
+
+                        foreach (var (key, token, _) in watchEntries)
+                        {
+                            if (!_classWatchTokens.TryGetValue(key, out var currentToken) || currentToken != token || !_classWatchRows.TryGetValue(key, out var rows))
+                            {
+                                continue;
+                            }
+
+                            for (var i = 0; i < rows.Length; i++)
+                            {
+                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{key.Expression}.{rows[i].Expression}", out var nextValue) && !string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                {
+                                    rows[i] = rows[i] with { Value = nextValue };
+                                    updatedWatches = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (updatedLocals)
+                    {
+                        PublishLocals(stopped: true);
+                    }
+
+                    if (updatedWatches)
+                    {
+                        PublishWatches(stopped: true);
+                    }
+                });
+            }
+        );
     }
 
     private SurfaceWatchRow[] SurfaceWatches(IReadOnlyList<WatchReader.WatchRow> reading)
@@ -469,10 +699,18 @@ internal sealed partial class AddInSession
 
         lock (_classLocalLock)
         {
+            var rootOrdinal = -1;
+
             for (var i = 0; i < reading.Count; i++)
             {
                 var native = reading[i];
-                var key = new WatchKey(i, native.Expression, native.Depth);
+
+                if (native.Depth == 0)
+                {
+                    rootOrdinal++;
+                }
+
+                var key = new WatchKey(Math.Max(0, rootOrdinal), native.Context, native.Expression, native.Depth);
                 var expanded = _classWatchRows.TryGetValue(key, out var members);
                 rows.Add(
                     new SurfaceWatchRow(
@@ -494,22 +732,42 @@ internal sealed partial class AddInSession
         return [.. rows];
     }
 
-    private void ToggleWatchFromPanel(int index, string expression, int depth)
+    private void ToggleWatchFromPanel(
+        int index,
+        string expression,
+        int depth,
+        string? context = null,
+        int? rootOrdinal = null
+    )
     {
         var reading = _ghostReaders?.Watches;
 
-        if (
-            reading is null
-                || index < 0
-                || index >= reading.Count
-                || reading[index].Expression != expression
-                || reading[index].Depth != depth
-        )
+        if (reading is null)
         {
             return;
         }
 
-        var key = new WatchKey(index, expression, depth);
+        var watchRootOrdinals = GhostReaderThread.BuildWatchRootOrdinals(reading);
+        var resolvedIndex = GhostReaderThread.ResolveWatchRowIndex(
+            reading,
+            watchRootOrdinals,
+            index,
+            expression,
+            depth,
+            context,
+            rootOrdinal
+        );
+
+        if (resolvedIndex < 0)
+        {
+            return;
+        }
+
+        index = resolvedIndex;
+        var resolvedRootOrdinal = watchRootOrdinals[index];
+
+        var watchRow = reading[index];
+        var key = new WatchKey(resolvedRootOrdinal, watchRow.Context, expression, depth);
         bool collapsed;
 
         lock (_classLocalLock)
@@ -525,14 +783,13 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var watchRow = reading[index];
         var members = depth == 0 && watchRow.Value.Length == 0 && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
             ? PublicClassMembers(watchRow.Type)
             : [];
 
         if (members.Length == 0)
         {
-            _ghostReaders?.ToggleWatch(index, expression, depth);
+            _ghostReaders?.ToggleWatch(index, expression, depth, watchRow.Context, resolvedRootOrdinal);
             return;
         }
 

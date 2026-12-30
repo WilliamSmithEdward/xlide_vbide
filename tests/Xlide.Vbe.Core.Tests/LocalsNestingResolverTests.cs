@@ -402,4 +402,146 @@ public class LocalsNestingResolverTests
         );
         Assert.Equal(0, followingLocal);
     }
+
+    [Fact]
+    public void TryResolveArrayChildDepthResolvesArraySlicesWithoutUiaParent()
+    {
+        var path = new List<LocalsNestingResolver.PathEntry>();
+        var counts = new List<int>();
+        Place(path, counts, 0, "ReadSQLData", "", LocalsNestingResolver.CollapsedState, 0);
+        Place(path, counts, 1, "myarray", "", LocalsNestingResolver.ExpandedState, 0);
+        Place(path, counts, 2, "myarray(0)", "", LeafState, 1);
+
+        Assert.True(
+            LocalsNestingResolver.TryResolveArrayChildDepth(path, reachableCount: 2, "myarray(0,18)", out var cellDepth)
+        );
+        Assert.Equal(2, cellDepth);
+
+        Assert.True(
+            LocalsNestingResolver.TryResolveArrayChildDepth(
+                path,
+                reachableCount: 2,
+                "myarray(1)",
+                out var nextSliceDepth
+            )
+        );
+        Assert.Equal(1, nextSliceDepth);
+
+        Assert.False(LocalsNestingResolver.TryResolveArrayChildDepth(path, reachableCount: 2, "otherVar", out _));
+    }
+
+    [Fact]
+    public void ResolveShiftedRowIndexFindsUniqueRowAfterPrecedingExpansionAndRejectsAmbiguity()
+    {
+        (string Expression, int Depth)[] rows =
+        [
+            ("ReadSQLData", 0),
+            ("myarray", 0),
+            ("myarray(0)", 1),
+            ("myarray(0,0)", 2),
+            ("myarray(0,1)", 2),
+            ("myarray(1)", 1),
+            ("itemA", 0),
+            ("Qty", 1),
+            ("itemB", 0),
+            ("Qty", 1)
+        ];
+
+        // Exact match at requested index returns immediately even when expression/depth is non-unique.
+        Assert.Equal(7, LocalsNestingResolver.ResolveShiftedRowIndex(7, rows.Length, i => rows[i], "Qty", 1));
+
+        // Stale requested index (3 -> shifted to 5 after myarray(0) expanded) resolves uniquely.
+        Assert.Equal(5, LocalsNestingResolver.ResolveShiftedRowIndex(3, rows.Length, i => rows[i], "myarray(1)", 1));
+
+        // Stale requested index for an ambiguous UDT field ("Qty" appears twice at depth 1) refuses to guess.
+        Assert.Equal(-1, LocalsNestingResolver.ResolveShiftedRowIndex(4, rows.Length, i => rows[i], "Qty", 1));
+
+        // Missing row returns -1.
+        Assert.Equal(-1, LocalsNestingResolver.ResolveShiftedRowIndex(2, rows.Length, i => rows[i], "myarray(99)", 1));
+    }
+
+    [Fact]
+    public void ResolveShiftedRowIndexDisambiguatesSameNamedWatchesByRootOrdinalOrContext()
+    {
+        (string Expression, int Depth, string Context, int RootOrdinal, bool Expandable)[] watches =
+        [
+            ("leadArr", 0, "Mod1.Inner", 0, true),
+            ("leadArr(0)", 1, "", 0, false),
+            ("leadArr(1)", 1, "", 0, false),
+            ("sharedArr", 0, "Mod1.Outer", 1, false),
+            ("sharedArr", 0, "Mod1.Inner", 2, true),
+            ("sharedArr(0)", 1, "", 2, true),
+            ("sharedArr", 0, "Mod1.Inner", 3, true),
+            ("sharedArr(0)", 1, "", 3, true)
+        ];
+
+        // Shifted top-level watch ("sharedArr" moved from index 2 -> 4 after leadArr expanded)
+        // resolves to rootOrdinal 2 even though rootOrdinal 1 and 3 also have Expression == "sharedArr".
+        var resolvedTop = LocalsNestingResolver.ResolveShiftedRowIndex(
+            requestedIndex: 2,
+            watches.Length,
+            i => (watches[i].Expression, watches[i].Depth),
+            "sharedArr",
+            depth: 0,
+            isPreferred: i => watches[i].RootOrdinal == 2
+        );
+        Assert.Equal(4, resolvedTop);
+
+        // Two identical expanded Watch subtrees ("sharedArr(0)" at depth 1 under root 2 vs root 3)
+        // disambiguate cleanly by rootOrdinal.
+        var resolvedChildRoot3 = LocalsNestingResolver.ResolveShiftedRowIndex(
+            requestedIndex: 3,
+            watches.Length,
+            i => (watches[i].Expression, watches[i].Depth),
+            "sharedArr(0)",
+            depth: 1,
+            isPreferred: i => watches[i].RootOrdinal == 3
+        );
+        Assert.Equal(7, resolvedChildRoot3);
+
+        // If isPreferred matches multiple rows (for example two expandable "sharedArr" watches in
+        // Mod1.Inner without a rootOrdinal), refuses to guess and returns -1.
+        var ambiguousContext = LocalsNestingResolver.ResolveShiftedRowIndex(
+            requestedIndex: 1,
+            watches.Length,
+            i => (watches[i].Expression, watches[i].Depth),
+            "sharedArr",
+            depth: 0,
+            isPreferred: i => watches[i].Expandable && watches[i].Context == "Mod1.Inner"
+        );
+        Assert.Equal(-1, ambiguousContext);
+
+        // If an earlier watch was removed so rootOrdinal shifted (isPreferred matches 0 rows),
+        // falls back when only one overall (Expression, Depth) match exists.
+        var uniqueFallback = LocalsNestingResolver.ResolveShiftedRowIndex(
+            requestedIndex: 5,
+            watches.Length,
+            i => (watches[i].Expression, watches[i].Depth),
+            "leadArr",
+            depth: 0,
+            isPreferred: i => watches[i].RootOrdinal == 99
+        );
+        Assert.Equal(0, uniqueFallback);
+    }
+
+    [Fact]
+    public void IsArrayChildExpressionAcceptsSingleStepIntegerSubscriptsAndRejectsCompoundOrSkippedDimensions()
+    {
+        // Valid single-step 1D, negative LBound, 2D, 3D, jagged, and call-result array children.
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray(0)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray(-5)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("myarray(0)", "myarray(0,18)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("myarray(0)", "myarray(0, -3)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("cube(1,2)", "cube(1,2,3)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("jagged(2)", "jagged(2)(0)"));
+        Assert.True(LocalsNestingResolver.IsArrayChildExpression("GetRows()", "GetRows()(0)"));
+
+        // Invalid: skipped dimensions or compound Watch expressions below an expanded array (#639).
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray(1, 0)"));
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray(1)", "myarray(1, 0, 2)"));
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray(1) + Foo(2)"));
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray(1)", "myarray(1, 0) + Bar(3)"));
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray()"));
+        Assert.False(LocalsNestingResolver.IsArrayChildExpression("myarray", "myarray(i)"));
+    }
 }

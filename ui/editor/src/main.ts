@@ -866,8 +866,14 @@ function boot(): void {
     evaluate: (text) => activeBridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
-    toggleWatch: (index, expression, depth) =>
-      activeBridge.hostAction("toggleWatch", [String(index), expression, String(depth)]),
+    toggleWatch: (index, expression, depth, context, rootOrdinal) =>
+      activeBridge.hostAction("toggleWatch", [
+        String(index),
+        expression,
+        String(depth),
+        context ?? null,
+        rootOrdinal !== undefined ? String(rootOrdinal) : null,
+      ]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),
