@@ -691,7 +691,7 @@ export class Shell {
       };
       this.immediatePanel.setPlaceholder(hint[host] ?? "? 1 + 1");
     }
-    this.explorer.setProjects(projects);
+    this.explorer.setProjects(projects, host);
     this.problemsPanel.onProjectsChanged();
 
     // And so does the change log's, for the stronger reason: a file that has closed must stop

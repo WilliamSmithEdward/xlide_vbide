@@ -545,7 +545,7 @@ ui.workspace.groups[0].recent;    // the MRU stack a close falls back through
 ui.explorer.projects;            // expanded, and each module's unfolded state, folder and procedures
 ui.explorer.projects[0].folders; // every folder the '@Folder annotations make: path, expanded, modules
 ui.explorer.unfolded;             // the accordion's one open module, and its workbook
-ui.explorer.view;                 // "tree" or "folders": which layout the pane is showing
+ui.explorer.view;                 // "tree", "type", or "folders": which layout the pane is showing
 ui.explorer.currentProcedure;     // the procedure row wearing the caret's mark, or null
 ui.statusProcedure;               // "Sub Recalculate", "(Declarations)", or "" - the bar's third readout
 ui.dialogs;                       // settings, help, sponsors, references, object browser

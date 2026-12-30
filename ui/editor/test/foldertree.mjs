@@ -10,11 +10,14 @@ import { importTsModule } from "./_bundle.mjs";
 const { buildFolderTree, allFolders, ancestorPaths, folderSegments } =
   await importTsModule("src/foldertree.ts");
 const {
+  buildTypeGroups,
   isPersonalWorkbook,
   moduleOrder,
   kindFolderName,
   kindFolderLabelKey,
   orderExplorerProjects,
+  typeGroupIdOf,
+  typeGroupLabelKey,
 } = await importTsModule("src/explorer.ts");
 
 const checks = [];
@@ -152,6 +155,96 @@ check("kindFolderName maps component kinds to default folder labels", () => {
   assert.equal(kindFolderLabelKey("Designers"), "ui.vbide.explorer.folder.designers");
   assert.equal(kindFolderLabelKey("UserCustomFolder"), null);
 });
+
+check("typeGroupIdOf and typeGroupLabelKey map component kinds and Office hosts (#631)", () => {
+  assert.equal(typeGroupIdOf(100), "documents");
+  assert.equal(typeGroupIdOf(3), "forms");
+  assert.equal(typeGroupIdOf(11), "designers");
+  assert.equal(typeGroupIdOf(1), "modules");
+  assert.equal(typeGroupIdOf(2), "classModules");
+  assert.equal(typeGroupIdOf(99), "modules");
+
+  assert.equal(typeGroupLabelKey("documents", "excel"), "ui.vbide.explorer.typeGroup.excelObjects");
+  assert.equal(typeGroupLabelKey("documents", "word"), "ui.vbide.explorer.typeGroup.wordObjects");
+  assert.equal(
+    typeGroupLabelKey("documents", "powerpoint"),
+    "ui.vbide.explorer.typeGroup.powerpointObjects",
+  );
+  assert.equal(
+    typeGroupLabelKey("documents", "access"),
+    "ui.vbide.explorer.typeGroup.accessObjects",
+  );
+  assert.equal(
+    typeGroupLabelKey("documents", "outlook"),
+    "ui.vbide.explorer.typeGroup.outlookObjects",
+  );
+  assert.equal(typeGroupLabelKey("documents", "visio"), "ui.vbide.explorer.typeGroup.visioObjects");
+  assert.equal(
+    typeGroupLabelKey("documents", "project"),
+    "ui.vbide.explorer.typeGroup.projectObjects",
+  );
+  assert.equal(
+    typeGroupLabelKey("documents", "other"),
+    "ui.vbide.explorer.typeGroup.documentObjects",
+  );
+  assert.equal(typeGroupLabelKey("documents", null), "ui.vbide.explorer.typeGroup.documentObjects");
+  assert.equal(typeGroupLabelKey("forms", "excel"), "ui.vbide.explorer.folder.forms");
+  assert.equal(typeGroupLabelKey("designers", "excel"), "ui.vbide.explorer.folder.designers");
+  assert.equal(typeGroupLabelKey("modules", "excel"), "ui.vbide.explorer.folder.modules");
+  assert.equal(typeGroupLabelKey("classModules", "excel"), "ui.vbide.explorer.folder.classModules");
+});
+
+check(
+  "buildTypeGroups arranges components in VBE type order and omits empty buckets (#631)",
+  () => {
+    const components = [
+      { name: "clsBeta", kind: 2, folder: "Domain.Models" },
+      { name: "modZebra", kind: 1, folder: "Core" },
+      { name: "Sheet2", kind: 100, caption: "Summary" },
+      { name: "frmLogin", kind: 3 },
+      { name: "ThisWorkbook", kind: 100 },
+      { name: "modAlpha", kind: 1 },
+      { name: "clsAlpha", kind: 2 },
+      { name: "Sheet1", kind: 100, caption: "Data" },
+    ];
+
+    const byCode = buildTypeGroups(components, "code");
+    assert.deepEqual(
+      byCode.map((g) => [g.id, names(g.components)]),
+      [
+        ["documents", ["Sheet1", "Sheet2", "ThisWorkbook"]],
+        ["forms", ["frmLogin"]],
+        ["modules", ["modAlpha", "modZebra"]],
+        ["classModules", ["clsAlpha", "clsBeta"]],
+      ],
+    );
+
+    // Even under "name" sort, type buckets stay in canonical VBE order while members sort A-Z inside each bucket.
+    const byNameSort = buildTypeGroups(components, "name");
+    assert.deepEqual(
+      byNameSort.map((g) => [g.id, names(g.components)]),
+      [
+        ["documents", ["Sheet1", "Sheet2", "ThisWorkbook"]],
+        ["forms", ["frmLogin"]],
+        ["modules", ["modAlpha", "modZebra"]],
+        ["classModules", ["clsAlpha", "clsBeta"]],
+      ],
+    );
+
+    // Empty buckets (such as forms, designers, classModules) are omitted.
+    const docsAndModsOnly = buildTypeGroups(
+      [
+        { name: "Helpers", kind: 1 },
+        { name: "ThisWorkbook", kind: 100 },
+      ],
+      "code",
+    );
+    assert.deepEqual(
+      docsAndModsOnly.map((g) => g.id),
+      ["documents", "modules"],
+    );
+  },
+);
 
 check("orderExplorerProjects places ignored projects after active projects (#562)", () => {
   const projects = [

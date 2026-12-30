@@ -101,13 +101,17 @@ public class ProductSettingsTests
     [Theory]
     [InlineData("folders", "folders")]
     [InlineData("FOLDERS", "folders")]
+    [InlineData("type", "type")]
+    [InlineData("TYPE", "type")]
     [InlineData("tree", "tree")]
     [InlineData("whatever", "tree")]
-    public void TheExplorerViewIsOneOfTwoAndAnythingElseIsTheTree(string asked, string kept)
+    public void TheExplorerViewIsOneOfThreeAndAnythingElseIsTheTree(string asked, string kept)
     {
         var settings = ProductSettings.Parse($"{{ \"explorer.view\": \"{asked}\" }}");
 
         Assert.Equal(kept, settings.ExplorerView);
+        var roundTripped = ProductSettings.Parse(settings.ToJson());
+        Assert.Equal(kept, roundTripped.ExplorerView);
     }
 
     [Theory]

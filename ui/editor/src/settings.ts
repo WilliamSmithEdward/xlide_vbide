@@ -77,7 +77,7 @@ export interface EditorSettings {
    * How the explorer lays a project out: "tree" is the flat list by kind, "folders" groups
    * modules by their '@Folder("Parent.Child") annotation. The tabs at the top of the pane.
    */
-  explorerView: "tree" | "folders";
+  explorerView: "tree" | "type" | "folders";
   /**
    * How an unfolded module lists its members: "code" as written, "name" alphabetically, "kind"
    * by kind then name, or "visibility" (Public, Friend, Private). A property's Get, Let and Set
@@ -460,6 +460,13 @@ export function currentSettings(): EditorSettings {
  */
 export type IncomingSettings = Partial<EditorSettings>;
 
+const normalizeExplorerView = (value: unknown): "tree" | "type" | "folders" => {
+  const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (normalized === "type") return "type";
+  if (normalized === "folders") return "folders";
+  return "tree";
+};
+
 /** Adopts settings the host sent, and tells everyone who asked to hear about it. */
 export function applySettings(next: IncomingSettings): void {
   const nextAutoAlign =
@@ -556,7 +563,10 @@ export function applySettings(next: IncomingSettings): void {
     mirrorCommentSpacing: next.mirrorCommentSpacing !== false,
     insertOptionExplicit: next.insertOptionExplicit !== false,
     treeFollowsEditor: next.treeFollowsEditor !== false,
-    explorerView: next.explorerView === "folders" ? "folders" : "tree",
+    explorerView:
+      next.explorerView !== undefined
+        ? normalizeExplorerView(next.explorerView)
+        : current.explorerView,
     explorerSort:
       next.explorerSort === "name"
         ? "name"

@@ -214,6 +214,12 @@ export class OutlinePane {
   private buildToolbar(): void {
     this.actions.textContent = "";
 
+    const sortLabel = document.createElement("label");
+    sortLabel.className = "explorer-sort";
+    const sortText = document.createElement("span");
+    sortText.className = "explorer-sort-label";
+    sortText.textContent = uiT("ui.vbide.explorer.sortLabel");
+
     const sort = document.createElement("select");
     sort.id = "outline-sort";
     sort.dataset.sf = sf("xl-select", "compact");
@@ -237,6 +243,7 @@ export class OutlinePane {
       saveOutlineSort(this.sort);
       this.render();
     });
+    sortLabel.append(sortText, sort);
     this.sortSelect = sort;
 
     const filter = document.createElement("input");
@@ -312,9 +319,23 @@ export class OutlinePane {
     modLabel.id = "outline-module";
     modLabel.className = "outline-module";
     modLabel.dataset.sf = sfSlot("xl-panel-bar", "@summary");
+    modLabel.hidden = true;
     this.moduleLabel = modLabel;
 
-    this.actions.append(sort, filter, expandAll, collapseAll, modLabel);
+    const topRow = document.createElement("div");
+    topRow.className = "explorer-views-top";
+    topRow.append(sortLabel, expandAll, collapseAll);
+
+    const filterRow = document.createElement("div");
+    filterRow.className = "explorer-views-top";
+    filterRow.append(filter, modLabel);
+
+    this.actions.append(topRow, filterRow);
+  }
+
+  private setModuleLabel(text: string): void {
+    this.moduleLabel.textContent = text;
+    this.moduleLabel.hidden = text.length === 0;
   }
 
   private applyFilter(next: string): void {
@@ -487,7 +508,7 @@ export class OutlinePane {
         ? new Set(match.ancestorKeys)
         : new Set<string>();
 
-    this.moduleLabel.textContent = moduleName ?? "";
+    this.setModuleLabel(moduleName ?? "");
     this.render();
 
     if (this.activeKey && !this.list.matches(":hover")) {
@@ -731,9 +752,9 @@ export class OutlinePane {
       ? ordered.filter((item) => this.matchesFilter(item.sym, needle))
       : ordered;
 
-    this.moduleLabel.textContent = needle
-      ? `${visible.length}/${this.symbols.length}`
-      : (this.moduleName ?? "");
+    this.setModuleLabel(
+      needle ? `${visible.length}/${this.symbols.length}` : (this.moduleName ?? ""),
+    );
 
     if (visible.length === 0) {
       const empty = document.createElement("div");
