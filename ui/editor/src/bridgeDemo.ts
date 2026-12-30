@@ -1,5 +1,6 @@
 import type { HostLocation, HostMessage, HostSemanticToken, HostTransport } from "./bridgeTypes.js";
 import type { ExplorerProject } from "./explorer.js";
+import { isPseudolocaleEnabled } from "./i18n.js";
 import type { MenuItem } from "./menubar.js";
 import { currentSettings, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -681,15 +682,16 @@ export function demoTransport(): HostTransport {
       }
       if (message.type === "analysisRules") {
         const isJa = currentSettings().language === "ja";
+        const demoTitle = isJa
+          ? "外側の宣言をシャドウしている変数"
+          : "Variable shadows outer declaration";
         send({
           type: "analysisRulesResult",
           id: message.id,
           rules: [
             {
               code: "XL0101",
-              title: isJa
-                ? "外側の宣言をシャドウしている変数"
-                : "Variable shadows outer declaration",
+              title: isPseudolocaleEnabled() ? `⟪${demoTitle}⟫` : demoTitle,
               category: "semantic",
               defaultSeverity: "warning",
               allowed: ["off"],
