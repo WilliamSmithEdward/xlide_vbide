@@ -365,15 +365,18 @@ try {
         start: unusedOffset,
         end: unusedOffset + 'unusedCount'.length,
     });
-    check('Japanese suppression quick fix includes localized rule title alongside variable-never-read (#606)', () => {
-        const titles = (jaUnusedActions.actions ?? []).map((a) => a.title);
-        assert.ok(
-            titles.some((t) =>
-                t.includes('代入されたが一度も読み取られない変数 (variable-never-read)'),
-            ),
-            `expected localized rule title in ${JSON.stringify(titles)}`,
-        );
-    });
+    check(
+        'Japanese suppression quick fix includes localized rule title alongside variable-never-read (#606)',
+        () => {
+            const titles = (jaUnusedActions.actions ?? []).map((a) => a.title);
+            assert.ok(
+                titles.some((t) =>
+                    t.includes('代入されたが一度も読み取られない変数 (variable-never-read)'),
+                ),
+                `expected localized rule title in ${JSON.stringify(titles)}`,
+            );
+        },
+    );
 
     // Regional alias, Object.prototype keys, and unknown locale normalization.
     const aliasZh = await call('workspace/setLocale', { locale: 'zh-Hans-CN' });
