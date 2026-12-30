@@ -109,6 +109,11 @@ add-in in a real host whenever the host is available:
 - **Visual and localization checks:** For UI changes, inspect live rendered screenshots in
   headless Edge across Dark/Light themes, narrow viewports, and LTR/RTL locales alongside
   `starfall-ui-audit.mjs` and `localization-page-probe.mjs`.
+- **Avoid SendKeys and foreground-focus dependencies in automated tests:** Prefer door/API
+  routes, DOM interactions, and unit tests rather than SendKeys, `keybd_event`, or raw OS
+  keystrokes that require desktop foreground focus (which are fragile when the user is working
+  on the machine). Gate any raw Win32 keystroke/focus edge-case probes behind an opt-in flag
+  (such as `--win32-keys`), disabled by default in `tools\verify.ps1`.
 - **Isolation, cleanup, and regression tests:** Use a disposable workbook or module,
   isolate preferences via `XLIDE_TEST_PREFERENCES_ROOT` when verifying default-baseline
   behavior so machine-local settings do not skew results, clean up all harness-owned state,

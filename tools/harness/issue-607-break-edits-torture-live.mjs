@@ -4174,12 +4174,17 @@ try {
   }
 
   // =========================================================================
-  // T63: Real Win32 keyboard F5 -> F5 -> F8 -> typing without clicking Monaco
-  //      (VBE7 steals Win32 focus onto covered VbaWindow on Stop; XLIDE must
-  //       reclaim focus automatically so subsequent F5/F8 and typing route
-  //       through XLIDE and advance the yellow execution arrow every time)
+  // T63-T67: Raw Win32 keystroke/focus reclamation probes are opt-in
+  //          (--win32-keys or XLIDE_LIVE_WIN32_KEYS=1) so the default live
+  //          gate never sends raw OS keystrokes or requires desktop focus.
+  //          Pure API regressions (T63h step-latch, T66b rapid StepInto+Run
+  //          bursts, T67 cross-workbook stepping) always run.
   // =========================================================================
-  console.log("\n=== T63: Real Win32 F5 -> F5 -> F8 focus reclamation and yellow-line advancement ===");
+  const ENABLE_WIN32_KEYS =
+    process.argv.includes("--win32-keys") || process.env.XLIDE_LIVE_WIN32_KEYS === "1";
+
+  if (ENABLE_WIN32_KEYS) {
+    console.log("\n=== T63: Real Win32 F5 -> F5 -> F8 focus reclamation and yellow-line advancement ===");
   const bringFrameForeground63 = (frameHex) => {
     const hex = frameHex.replace(/^0x/i, "");
     const cs = [
@@ -4402,7 +4407,12 @@ try {
     ry2_63 === 14 && ry3_63 === 15 && ry4_63 === 16,
     JSON.stringify({ ry2_63, ry3_63, ry4_63 }),
   );
-  await assertFullParity("T63g 4-way parity after real Win32 F5/F8/typing session", MOD_A);
+    await assertFullParity("T63g 4-way parity after real Win32 F5/F8/typing session", MOD_A);
+  } else {
+    console.log(
+      "\n=== Skipping opt-in Win32 keystroke/focus edge-case probes T63a-g/T64/T65/T66a (pass --win32-keys to enable) ===",
+    );
+  }
 
   // T63h: 10 consecutive Stop -> comment Stop -> StepInto (188) -> Continue (186) cycles
   // with zero sleeps between steps to guard against GhostReaderThread UIA reads overlapping
@@ -4712,6 +4722,7 @@ public static class W32T64 {
     await api.pane("open", { module: MOD_GAP, project });
     await waitFor("T64 MOD_GAP open", async () => (await api.state()).shownModule === MOD_GAP, { budgetMs: 6000 });
 
+    if (ENABLE_WIN32_KEYS) {
     // ---- T64: Native VBE Modal Dialogs + Ghost Watches Palette Focus Reclamation ----
     console.log("\n=== T64: Native VBE Modal Dialogs (Add Watch, Quick Watch, References, MsgBox) ===");
     await api.caret(7, { module: MOD_GAP, project });
@@ -5046,6 +5057,7 @@ public static class W32T64 {
         outHeavy66 === "heavy=12",
       JSON.stringify({ modeHeld66, yellowHeld66, xHeld66, expectedX66, focusHeld66, doneHeld66, outHeavy66 }),
     );
+    }
 
     let stuck66b = 0;
     let wrongOut66b = 0;
@@ -5058,7 +5070,7 @@ public static class W32T64 {
       await wait(80);
       await api.command("run");
       await waitFor(`T66b cycle ${i} paused`, async () => (await currentYellowLine()) === 40, { budgetMs: 6000 });
-      if (i <= 5) {
+      if (ENABLE_WIN32_KEYS && i <= 5) {
         sendKeys64([0x77, 0x74], { downMs: 10, gapMs: 8 });
       } else {
         await Promise.all([api.command("stepInto"), wait(5).then(() => api.command("run"))]);
@@ -5075,13 +5087,17 @@ public static class W32T64 {
       }
     }
     check(
-      "T66b 10 rapid mixed F8+F5 bursts (5-8ms apart) under heavy Locals+Watches UIA load all completed cleanly (0 stuck, 0 wrong output)",
+      "T66b 10 rapid StepInto+Run bursts (5-8ms apart) under heavy Locals UIA load all completed cleanly (0 stuck, 0 wrong output)",
       stuck66b === 0 && wrongOut66b === 0,
       `stuck=${stuck66b}/10, wrongOut=${wrongOut66b}/10`,
     );
 
     // ---- T67: Cross-Workbook Live Stepping Across Two Open Workbooks With Identical Module Name ----
     console.log("\n=== T67: Cross-Workbook Break Mode Stepping (Same Module Name in 2 Workbooks) ===");
+    if ((await api.state()).debugMode !== "design") {
+      await api.command("reset").catch(() => {});
+      await waitFor("T67 pre-design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+    }
     const escapedPeer67 = peerFilePath67.replace(/"/g, '""');
     await api.immediate(
       `Application.DisplayAlerts = False: Workbooks.Add.SaveAs "${escapedPeer67}", 52: Application.DisplayAlerts = True`,
@@ -5097,6 +5113,13 @@ public static class W32T64 {
       { budgetMs: 8000 },
     );
     peerProjectId67 = peerProj67.projectId ?? peerProj67.project;
+    // Wait for VBE project mode to return to design after Workbooks.Add.SaveAs via Immediate
+    // (or reset if any lingering break state remained from T66b's rapid F8+F5 bursts).
+    if ((await api.state()).debugMode !== "design") {
+      await api.command("reset").catch(() => {});
+    }
+    await waitFor("T67 design mode settled", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+    await wait(250);
 
     const BOOK_A_67 = [
       "Option Explicit",
@@ -5137,9 +5160,13 @@ public static class W32T64 {
     }, { budgetMs: 6000 });
     await api.caret(6, { module: CROSS_MOD, project });
     await wait(150);
-    bringFg64(frameHex64);
-    await waitFor("T67 preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
-    sendKeys64([0x74]);
+    if (ENABLE_WIN32_KEYS) {
+      bringFg64(frameHex64);
+      await waitFor("T67 preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+      sendKeys64([0x74]);
+    } else {
+      await api.command("run");
+    }
     const pausedPeer67 = await waitFor(
       "T67 paused inside PeerBreakBook!CrossBookMod line 6",
       async () => {
@@ -5153,13 +5180,15 @@ public static class W32T64 {
       },
       { budgetMs: 10000 },
     );
-    const focusPeer67 = await waitFor(
-      "T67 focus reclaimed after cross-workbook Stop",
-      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
-      { budgetMs: 3000 },
-    ).catch(() => false);
+    const focusPeer67 = ENABLE_WIN32_KEYS
+      ? await waitFor(
+          "T67 focus reclaimed after cross-workbook Stop",
+          async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+          { budgetMs: 3000 },
+        ).catch(() => false)
+      : true;
     check(
-      "T67a Cross-workbook F5 switched tab to PeerBreakBook!CrossBookMod line 6 and automatically reclaimed Win32 focus",
+      "T67a Cross-workbook Run switched tab to PeerBreakBook!CrossBookMod line 6",
       Boolean(pausedPeer67) && focusPeer67 === true,
       JSON.stringify({ shownProj: pausedPeer67?.shownProject, focusPeer67 }),
     );
@@ -5191,13 +5220,21 @@ public static class W32T64 {
       JSON.stringify({ peerYellow8, bookAYellow67, peerYellowStill8 }),
     );
 
-    bringFg64(frameHex64);
-    await waitFor("T67c focus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
-    sendKeys64([0x77]);
-    const peerStepped9 = await waitFor("T67c F8 stepped 8 -> 9", async () => ((await currentYellowLine()) === 9 ? 9 : null), {
+    if (ENABLE_WIN32_KEYS) {
+      bringFg64(frameHex64);
+      await waitFor("T67c focus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+      sendKeys64([0x77]);
+    } else {
+      await api.command("stepInto");
+    }
+    const peerStepped9 = await waitFor("T67c StepInto stepped 8 -> 9", async () => ((await currentYellowLine()) === 9 ? 9 : null), {
       budgetMs: 6000,
     }).catch(() => currentYellowLine());
-    sendKeys64([0x74]);
+    if (ENABLE_WIN32_KEYS) {
+      sendKeys64([0x74]);
+    } else {
+      await api.command("run");
+    }
     await waitFor("T67c design", async () => (await api.state()).debugMode === "design", { budgetMs: 8000 });
     // Switch active tab back to DebugFixture!CrossBookMod before reading DebugFixture's CrossBookMod.gCrossOut!
     await api.pane("open", { module: CROSS_MOD, project });
@@ -5208,7 +5245,7 @@ public static class W32T64 {
     const bookANative67 = (await api.readModule(CROSS_MOD, project)).text ?? "";
     const bookBNative67 = (await api.readModule(CROSS_MOD, peerProjectId67)).text ?? "";
     check(
-      "T67c Real Win32 F8 -> F5 committed safe deferred edits in BOTH workbooks and computed patched cross-workbook result (cross=155)",
+      "T67c StepInto -> Continue committed safe deferred edits in BOTH workbooks and computed patched cross-workbook result (cross=155)",
       peerStepped9 === 9 &&
         !(await hasBreakModal()) &&
         crossOut67 === "cross=155" &&
@@ -5272,7 +5309,7 @@ public static class W32T64 {
       JSON.stringify({ step67eRan: step67e.ran, flushedBoth67 }),
     );
   } finally {
-    dismissStandingDialogs64();
+    if (ENABLE_WIN32_KEYS) dismissStandingDialogs64();
     if (await hasBreakModal()) await clickKeepDebugging().catch(() => {});
     if ((await api.state()).debugMode !== "design") {
       await api.command("reset").catch(() => {});
@@ -5280,7 +5317,9 @@ public static class W32T64 {
     }
     if (peerBookName67) {
       await api.pane("close", { module: CROSS_MOD, project: peerProjectId67, answer: "discard" }).catch(() => {});
-      await api.immediate(`Workbooks("${peerBookName67}").Close False`).catch(() => {});
+      await api.file("close", { project: peerProjectId67 || peerBookName67, saveChanges: 0 }).catch(async () => {
+        await api.file("close", { project: peerBookName67, saveChanges: 0 }).catch(() => {});
+      });
     }
     try {
       rmSync(peerFilePath67, { force: true });

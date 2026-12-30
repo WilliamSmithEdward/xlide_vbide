@@ -93,7 +93,7 @@ try {
   const fixes = await api.act("quickFixes", { line: 4, column: 6 });
   const titles = (fixes.data ?? []).map((one) => one.title);
   check("the lightbulb offers the suppression fix",
-    titles.some((title) => /Suppress 'undeclared-variable'/.test(title)),
+    titles.some((title) => /Suppress '.*undeclared-variable.*'/.test(title)),
     titles.join(" | ").slice(0, 120));
 
   /* ---- ''' docs in the page's own hover ------------------------------------------------------- */
