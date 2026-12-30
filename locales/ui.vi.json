@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Kích thước thụt lề",
   "ui.vbide.settings.language.description": "Ngôn ngữ hiển thị cho giao diện XLIDE và các thông báo phân tích VBA/Power Query. Các bản dịch khác tiếng Anh được tạo bằng AI.",
   "ui.vbide.settings.minimap.description": "Bản thu nhỏ của toàn bộ mô-đun ở bên phải mỗi trình soạn thảo mã, đánh dấu phần đang hiển thị trên màn hình. Áp dụng cho mọi nhóm trình soạn thảo. Toggle Minimap trong bảng lệnh (F1) dùng để bật/tắt từ trình soạn thảo.",
+  "ui.vbide.settings.highlightOccurrences.label": "Tô sáng các vị trí trùng khớp",
+  "ui.vbide.settings.highlightOccurrences.description": "Tô sáng các lần xuất hiện khác của từ dưới con trỏ hoặc vùng chọn trong mô-đun hiện tại. Tô sáng của Tìm kiếm (Ctrl+F) không bị ảnh hưởng.",
   "ui.vbide.settings.minimap.label": "Hiển thị bản đồ thu nhỏ",
   "ui.vbide.settings.mirrorComment.description": "Chú thích tiếp nối cũng lặp lại các khoảng trắng sau dấu nháy đơn để văn bản thẳng hàng.",
   "ui.vbide.settings.mirrorComment.label": "Sao chép khoảng trắng chú thích",

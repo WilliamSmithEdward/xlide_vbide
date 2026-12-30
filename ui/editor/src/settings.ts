@@ -129,6 +129,8 @@ export interface EditorSettings {
   updateCheckOnStart: boolean;
   /** The minimap at the right of every code editor (#283). One switch for every group. */
   minimap: boolean;
+  /** Highlight matching occurrences of the word under the cursor or selection (#609). */
+  highlightOccurrences: boolean;
   /** Projects excluded from linting, Problems, and the Tests pane (#344). */
   ignoredProjects: string[];
   /** Explicit display/analyzer language code (`""` until chosen by the developer). */
@@ -414,6 +416,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   toolPaneFontSize: DEFAULT_TOOL_PANE_FONT_SIZE,
   updateCheckOnStart: true,
   minimap: true,
+  highlightOccurrences: true,
   ignoredProjects: [],
   outlineAutoExpand: true,
   language: "",
@@ -618,6 +621,10 @@ export function applySettings(next: IncomingSettings): void {
     })(),
     updateCheckOnStart: next.updateCheckOnStart !== false,
     minimap: next.minimap !== false,
+    highlightOccurrences:
+      next.highlightOccurrences !== undefined
+        ? next.highlightOccurrences !== false
+        : current.highlightOccurrences,
     ignoredProjects: Array.isArray(next.ignoredProjects)
       ? next.ignoredProjects
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)

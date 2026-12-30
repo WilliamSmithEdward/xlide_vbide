@@ -390,7 +390,9 @@ public sealed record SetSettingsMessage(
     /// <summary>VBA Code Style configuration (presets, rule overrides, auto-style triggers) (#570).</summary>
     [property: JsonPropertyName("codeStyle")] CodeStyleSettings? CodeStyle = null,
     /// <summary>Whether the startup Code Style welcome popup has been dismissed.</summary>
-    [property: JsonPropertyName("codeStyleWelcomeDismissed")] bool CodeStyleWelcomeDismissed = false
+    [property: JsonPropertyName("codeStyleWelcomeDismissed")] bool CodeStyleWelcomeDismissed = false,
+    /// <summary>Whether clicking or selecting a word highlights other matching occurrences (#609).</summary>
+    [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true
 );
 
 /// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>

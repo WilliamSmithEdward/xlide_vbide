@@ -84,6 +84,7 @@ type SettingRowDefinition =
         | "outlineAutoExpand"
         | "codeLens"
         | "minimap"
+        | "highlightOccurrences"
         | "vimMode"
         | "applyAttributesOnSave"
         | "updateCheckOnStart";
@@ -214,6 +215,13 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.codeLens.label"),
       description: uiT("ui.vbide.settings.codeLens.description"),
+    },
+    {
+      key: "highlightOccurrences",
+      category: "appearance",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.highlightOccurrences.label"),
+      description: uiT("ui.vbide.settings.highlightOccurrences.description"),
     },
 
     // Editor (Code Style formatting, auto-styling & Smart Enter style live in the Code Style modal)
@@ -772,6 +780,15 @@ export function openSettingsDialog(
       parts.push("explorer.folderAutoCollapse", "folders");
     } else if (option.key === "explorerModuleAutoCollapse") {
       parts.push("explorer.moduleAutoCollapse", "modules", "procedures", "accordion");
+    } else if (option.key === "highlightOccurrences") {
+      parts.push(
+        "editor.highlightOccurrences",
+        "occurrencesHighlight",
+        "selectionHighlight",
+        "word",
+        "click",
+        "highlight",
+      );
     }
     return parts.join(" ").toLowerCase();
   };

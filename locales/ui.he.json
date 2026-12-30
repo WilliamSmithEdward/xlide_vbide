@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "גודל הזחה",
   "ui.vbide.settings.language.description": "שפת התצוגה עבור ממשק XLIDE והודעות המנתח של VBA/Power Query. תרגומים שאינם לאנגלית נוצרו באמצעות AI.",
   "ui.vbide.settings.minimap.description": "מתאר מוקטן של המודול כולו בצד כל עורך קוד, עם סימון החלק המוצג על המסך. חל על כל קבוצת עורכים. הפקודה להחלפת המפה הממוזערת בלוח הפקודות (F1) מחליפה זאת מהעורך.",
+  "ui.vbide.settings.highlightOccurrences.label": "הדגש מופעים תואמים",
+  "ui.vbide.settings.highlightOccurrences.description": "מדגיש מופעים אחרים של המילה שתחת הסמן או הבחירה במודול הנוכחי. הדגשות החיפוש (Ctrl+F) אינן מושפעות.",
   "ui.vbide.settings.minimap.label": "הצג מפה ממוזערת",
   "ui.vbide.settings.mirrorComment.description": "הערה מתמשכת חוזרת גם על הרווחים שאחרי הגרש כדי שהטקסט יתיישר.",
   "ui.vbide.settings.mirrorComment.label": "שיקוף ריווח בהערות",

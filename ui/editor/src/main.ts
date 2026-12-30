@@ -82,6 +82,11 @@ import {
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
 import { markNotTyped, registerFormatting, syncModelEolToOutput } from "./format.js";
+import {
+  clearAllModelOccurrenceHighlights,
+  highlightOccurrencesOptions,
+  syncHighlightOccurrences,
+} from "./highlightOccurrences.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -303,6 +308,7 @@ function boot(): void {
     // The developer's switch (Settings). The lenses' own provider answers nothing when it is off,
     // and this takes the feature's line of space away with them.
     codeLens: currentSettings().codeLens,
+    ...highlightOccurrencesOptions(currentSettings().highlightOccurrences),
     guides: {
       indentation: currentSettings().indentGuideStyle !== "off",
       highlightActiveIndentation: currentSettings().indentGuideStyle !== "off",
@@ -431,10 +437,13 @@ function boot(): void {
       highlightActiveIndentation: next.indentGuideStyle !== "off",
     };
 
+    const highlightOptions = highlightOccurrencesOptions(next.highlightOccurrences);
     editorOptions.tabSize = next.formatIndentSize;
     editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
     editorOptions.guides = guidesOption;
+    editorOptions.occurrencesHighlight = highlightOptions.occurrencesHighlight;
+    editorOptions.selectionHighlight = highlightOptions.selectionHighlight;
     // The minimap the same way (#283): hidden in one group is hidden in every group, and in each
     // one split off afterwards, because they are all built from these options.
     editorOptions.minimap = { ...editorOptions.minimap, enabled: next.minimap };
@@ -445,14 +454,20 @@ function boot(): void {
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
         guides: guidesOption,
+        ...highlightOptions,
       });
+      syncHighlightOccurrences(editor, next.highlightOccurrences);
     }
     views.updateHistoryEditorOptions({
       fontFamily: nextFontCss,
       fontSize: editorFontPixels(next),
       minimap: { enabled: next.minimap },
       guides: guidesOption,
+      ...highlightOptions,
     });
+    if (!next.highlightOccurrences) {
+      clearAllModelOccurrenceHighlights(monaco.editor.getModels());
+    }
     if (fontChanged) {
       monaco.editor.remeasureFonts();
     }

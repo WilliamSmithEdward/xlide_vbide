@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "ఇండెంట్ పరిమాణం",
   "ui.vbide.settings.language.description": "XLIDE ఇంటర్ ఫేస్ మరియు VBA/Power Query విశ్లేషణ సందేశాల ప్రదర్శన భాష. ఇంగ్లీష్ మినహా ఇతర అనువాదాలు AI ద్వారా రూపొందించబడ్డాయి.",
   "ui.vbide.settings.minimap.description": "ప్రతి కోడ్ ఎడిటర్ కుడి వైపున మొత్తం మాడ్యూల్ యొక్క రూపురేఖ, స్క్రీన్ పై కనిపించే భాగం గుర్తించబడి ఉంటుంది. ప్రతి ఎడిటర్ సమూహానికి వర్తిస్తుంది. కమాండ్ ప్యాలెట్ (F1) లో మినీమ్యాప్ టోగుల్ ద్వారా ఎడిటర్ నుండి దీన్ని మార్చవచ్చు.",
+  "ui.vbide.settings.highlightOccurrences.label": "సరిపోలే పదాలను హైలైట్ చేయి",
+  "ui.vbide.settings.highlightOccurrences.description": "ప్రస్తుత మాడ్యూల్ లో కర్సర్ లేదా ఎంపిక కింద ఉన్న పదం యొక్క ఇతర స్థానాలను హైలైట్ చేస్తుంది. వెతుకు (Ctrl+F) హైలైట్లపై ప్రభావం ఉండదు.",
   "ui.vbide.settings.minimap.label": "మినీమ్యాప్ చూపు",
   "ui.vbide.settings.mirrorComment.description": "కొనసాగించిన కామెంట్ అపాస్ట్రఫీ తర్వాత ఉన్న స్పేసులను కూడా పునరావృతం చేస్తుంది, కాబట్టి టెక్స్ట్ ఒకే వరుసలో ఉంటుంది.",
   "ui.vbide.settings.mirrorComment.label": "కామెంట్ స్పేసింగ్ అనుకరించు",

@@ -27,6 +27,7 @@ const SAFE_SCALAR_KEYS: ReadonlyArray<readonly [keyof EditorSettings, string]> =
   ["codeLens", "editor.codeLens"],
   ["vimMode", "editor.vimMode"],
   ["minimap", "editor.minimap"],
+  ["highlightOccurrences", "editor.highlightOccurrences"],
   ["editorFontFamily", "editor.fontFamily"],
   ["indentGuideStyle", "editor.indentGuideStyle"],
   ["editorZoom", "editor.zoom"],

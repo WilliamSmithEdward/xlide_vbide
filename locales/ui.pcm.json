@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Indent size",
   "ui.vbide.settings.language.description": "Language wey XLIDE interface and VBA/Power Query analyzer messages go show for. Na AI generate di translations wey no be English.",
   "ui.vbide.settings.minimap.description": "Di small picture of di whole module for right side of each code editor, with di part wey dey screen marked. E dey work for every editor group. Toggle Minimap inside command palette (F1) dey switch am from di editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Highlight words wey match",
+  "ui.vbide.settings.highlightOccurrences.description": "Highlight oda places wey di word under cursor or selection show inside dis current module. Find (Ctrl+F) highlights no go change.",
   "ui.vbide.settings.minimap.label": "Show di minimap",
   "ui.vbide.settings.mirrorComment.description": "Comment wey continue go repeat di spaces after di apostrophe too, so di text go line up.",
   "ui.vbide.settings.mirrorComment.label": "Copy comment spacing",

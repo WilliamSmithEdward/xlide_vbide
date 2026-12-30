@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "حجم المسافة البادئة",
   "ui.vbide.settings.language.description": "لغة العرض لواجهة XLIDE ورسايل محلل VBA/Power Query. الترجمات غير الإنجليزية متولدة بالذكاء الاصطناعي.",
   "ui.vbide.settings.minimap.description": "مخطط مصغر للموديول كله على جنب كل محرر كود، ومتعلم فيه على الجزء الظاهر على الشاشة. بيطبق على كل مجموعات المحرر، وتقدر تبدله من لوحة الأوامر (F1).",
+  "ui.vbide.settings.highlightOccurrences.label": "تمييز التكرارات المطابقة",
+  "ui.vbide.settings.highlightOccurrences.description": "بيميز باقي تكرارات الكلمة اللي تحت المؤشر أو التحديد في الموديول الحالي. تمييزات البحث (Ctrl+F) مش بتتأثر.",
   "ui.vbide.settings.minimap.label": "إظهار الخريطة المصغرة",
   "ui.vbide.settings.mirrorComment.description": "التعليق المتكمل بيكرر نفس المسافات اللي بعد علامة التنصيص المفردة عشان الكلام ييجي على خط واحد.",
   "ui.vbide.settings.mirrorComment.label": "مطابقة مسافات التعليق",

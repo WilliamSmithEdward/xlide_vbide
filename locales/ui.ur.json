@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "انڈینٹ کا سائز",
   "ui.vbide.settings.language.description": "XLIDE انٹرفیس اور VBA/Power Query تجزیہ کار کے پیغامات کے لیے ڈسپلے زبان۔ غیر انگریزی تراجم AI کے ذریعے تیار کیے گئے ہیں۔",
   "ui.vbide.settings.minimap.description": "ہر کوڈ ایڈیٹر کے دائیں جانب پورے ماڈیول کا مختصر خاکہ دکھاتا ہے جس میں اسکرین پر موجود حصہ نشان زد ہوتا ہے۔ ہر ایڈیٹر گروپ پر لاگو ہوتا ہے، اور کمانڈ پیلیٹ (F1) سے بھی بدلا جا سکتا ہے۔",
+  "ui.vbide.settings.highlightOccurrences.label": "ملتے جلتے الفاظ نمایاں کریں",
+  "ui.vbide.settings.highlightOccurrences.description": "موجودہ ماڈیول میں کرسر یا انتخاب کے نیچے موجود لفظ کی دیگر مثالوں کو نمایاں کرتا ہے۔ تلاش (Ctrl+F) کی نمایاں کشی متاثر نہیں ہوتی۔",
   "ui.vbide.settings.minimap.label": "منی میپ دکھائیں",
   "ui.vbide.settings.mirrorComment.description": "جاری رکھا گیا تبصرہ سنگل کوٹ کے بعد کے خالی فاصلے بھی دہراتا ہے تاکہ متن سیدھ میں رہے۔",
   "ui.vbide.settings.mirrorComment.label": "تبصرے کا فاصلہ برقرار رکھیں",

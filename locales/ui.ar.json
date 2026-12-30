@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "حجم المسافة البادئة",
   "ui.vbide.settings.language.description": "لغة العرض لواجهة XLIDE ورسائل محلل VBA/Power Query. الترجمات غير الإنجليزية مُنشأة بالذكاء الاصطناعي.",
   "ui.vbide.settings.minimap.description": "يعرض مخططًا مصغرًا للوحدة النمطية بأكملها على جانب محرر الشيفرة مع تمييز الجزء الظاهر على الشاشة. ينطبق على جميع مجموعات المحرر، ويمكن تبديله من لوحة الأوامر (F1).",
+  "ui.vbide.settings.highlightOccurrences.label": "تمييز التكرارات المطابقة",
+  "ui.vbide.settings.highlightOccurrences.description": "يميز التكرارات الأخرى للكلمة الواقعة تحت المؤشر أو التحديد في الوحدة النمطية الحالية. لا تتأثر تمييزات البحث (Ctrl+F).",
   "ui.vbide.settings.minimap.label": "إظهار الخريطة المصغرة",
   "ui.vbide.settings.mirrorComment.description": "يكرر التعليق المتابع أيضًا المسافات التي تلي الفاصلة العليا ليصطف النص.",
   "ui.vbide.settings.mirrorComment.label": "محاكاة مسافات التعليق",

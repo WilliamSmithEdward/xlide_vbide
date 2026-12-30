@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "ইন্ডেন্টের আকার",
   "ui.vbide.settings.language.description": "XLIDE ইন্টারফেস এবং VBA/Power Query অ্যানালাইজার বার্তার প্রদর্শনের ভাষা। ইংরেজি ব্যতীত অন্যান্য অনুবাদ AI দ্বারা তৈরি।",
   "ui.vbide.settings.minimap.description": "প্রতিটি কোড এডিটরের ডানদিকে পুরো মডিউলের সংক্ষিপ্ত রূপরেখা, যেখানে পর্দায় দৃশ্যমান অংশ চিহ্নিত থাকে। প্রতিটি এডিটর গ্রুপে প্রযোজ্য। কমান্ড প্যালেটে (F1) মিনিম্যাপ টগল দিয়ে এডিটর থেকে এটি পরিবর্তন করা যায়।",
+  "ui.vbide.settings.highlightOccurrences.label": "মিল থাকা পুনরাবৃত্তি হাইলাইট করুন",
+  "ui.vbide.settings.highlightOccurrences.description": "বর্তমান মডিউলে কার্সর বা নির্বাচনের নিচে থাকা শব্দের অন্যান্য পুনরাবৃত্তি হাইলাইট করে। খুঁজুন (Ctrl+F)-এর হাইলাইট অপরিবর্তিত থাকে।",
   "ui.vbide.settings.minimap.label": "মিনিম্যাপ দেখান",
   "ui.vbide.settings.mirrorComment.description": "চলমান কমেন্টে অ্যাপোস্ট্রফির পরের স্পেসগুলোও পুনরাবৃত্তি হয়, যাতে টেক্সট একই সারিতে থাকে।",
   "ui.vbide.settings.mirrorComment.label": "কমেন্টের স্পেসিং অনুকরণ করুন",

@@ -259,3 +259,105 @@ assert.ok(
 console.log(
   "ok   applySettings normalizes codeStyle, customPresets, master toggle, and legacy migrations (#570)",
 );
+
+assert.equal(settings.DEFAULT_SETTINGS.highlightOccurrences, true);
+assert.equal(settings.currentSettings().highlightOccurrences, true);
+settings.applySettings({ highlightOccurrences: false });
+assert.equal(settings.currentSettings().highlightOccurrences, false);
+// Unrelated partial update preserves highlightOccurrences.
+settings.applySettings({ minimap: true });
+assert.equal(settings.currentSettings().highlightOccurrences, false);
+settings.applySettings({ highlightOccurrences: true });
+assert.equal(settings.currentSettings().highlightOccurrences, true);
+console.log("ok   applySettings toggles and preserves highlightOccurrences (#609)");
+
+const highlightMod = await importTsModule("src/highlightOccurrences.ts");
+assert.deepEqual(highlightMod.highlightOccurrencesOptions(true), {
+  occurrencesHighlight: "singleFile",
+  selectionHighlight: true,
+});
+assert.deepEqual(highlightMod.highlightOccurrencesOptions(false), {
+  occurrencesHighlight: "off",
+  selectionHighlight: false,
+});
+
+{
+  class FakeWordHighlighter {
+    static query = { modelInfo: { modelURI: "inmemory://module1" } };
+    static storedDecorationIDs = new Map([["inmemory://helper", ["d1"]]]);
+    delayerCancels = 0;
+    runDelayer = {
+      cancel: () => {
+        this.delayerCancels++;
+      },
+    };
+    stopAllCalls = 0;
+    restoreCalls = [];
+    _stopAll() {
+      this.stopAllCalls++;
+    }
+    restore(delay) {
+      this.restoreCalls.push(delay);
+    }
+  }
+  const fakeWord = new FakeWordHighlighter();
+  let selectionUpdates = 0;
+  let focused = true;
+  const fakeEditor = {
+    hasTextFocus: () => focused,
+    getContribution: (id) => {
+      if (id === "editor.contrib.selectionHighlighter") {
+        return { _update: () => selectionUpdates++ };
+      }
+      if (id === "editor.contrib.wordHighlighter") {
+        return { wordHighlighter: fakeWord };
+      }
+      return null;
+    },
+  };
+
+  // Disabling cancels pending runDelayer, clears Monaco's static WordHighlighter.query and
+  // storedDecorationIDs (preventing stale highlights on tab switch or split editor creation),
+  // stops word highlights, and refreshes SelectionHighlighter.
+  highlightMod.syncHighlightOccurrences(fakeEditor, false);
+  assert.equal(fakeWord.delayerCancels, 1);
+  assert.equal(FakeWordHighlighter.query, null);
+  assert.equal(FakeWordHighlighter.storedDecorationIDs.size, 0);
+  assert.equal(fakeWord.stopAllCalls, 1);
+  assert.equal(selectionUpdates, 1);
+  assert.deepEqual(fakeWord.restoreCalls, []);
+
+  // clearAllModelOccurrenceHighlights strips stale word/selection decorations from background
+  // models while preserving Find match and unrelated decorations.
+  const removed = [];
+  const fakeBackgroundModel = {
+    getAllDecorations: () => [
+      { id: "w1", options: { className: "wordHighlight" } },
+      { id: "w2", options: { className: "wordHighlightStrong" } },
+      { id: "w3", options: { className: "wordHighlightText" } },
+      { id: "s1", options: { className: "selectionHighlight" } },
+      { id: "f1", options: { className: "findMatch" } },
+      { id: "b1", options: { className: "xlide-bookmark" } },
+    ],
+    deltaDecorations: (oldIds) => {
+      removed.push(...oldIds);
+      return [];
+    },
+  };
+  highlightMod.clearAllModelOccurrenceHighlights([fakeBackgroundModel]);
+  assert.deepEqual(removed, ["w1", "w2", "w3", "s1"]);
+
+  // Re-enabling in a focused editor nudges both SelectionHighlighter and WordHighlighter.
+  highlightMod.syncHighlightOccurrences(fakeEditor, true);
+  assert.equal(selectionUpdates, 2);
+  assert.deepEqual(fakeWord.restoreCalls, [0]);
+
+  // Re-enabling in an unfocused editor skips immediate WordHighlighter restore.
+  focused = false;
+  highlightMod.syncHighlightOccurrences(fakeEditor, true);
+  assert.equal(selectionUpdates, 3);
+  assert.deepEqual(fakeWord.restoreCalls, [0]);
+}
+console.log(
+  "ok   syncHighlightOccurrences and clearAllModelOccurrenceHighlights clear stale Monaco highlights across active and background tabs (#609)",
+);

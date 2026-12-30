@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { highlightOccurrencesOptions, syncHighlightOccurrences } from "../highlightOccurrences.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
@@ -908,14 +909,20 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       parameterHints: { enabled: true },
       hover: { enabled: "on", delay: 180 },
       fixedOverflowWidgets: true,
+      ...highlightOccurrencesOptions(settings.highlightOccurrences),
     });
 
     unsubSettings = onSettingsApplied((next) => {
-      editor?.updateOptions({
+      if (!editor) {
+        return;
+      }
+      editor.updateOptions({
         fontFamily: editorFontFamilyCss(next),
         fontSize: editorFontPixels(next),
         tabSize: next.formatIndentSize,
+        ...highlightOccurrencesOptions(next.highlightOccurrences),
       });
+      syncHighlightOccurrences(editor, next.highlightOccurrences);
     });
 
     // Scope modal shortcuts to this editor instance via a context key and dispose them on close

@@ -95,6 +95,7 @@ public class ProductSettingsTests
         Assert.Equal("xlide", settings.SyncEngine);
         Assert.Equal("tree", settings.ExplorerView);
         Assert.Equal("system", settings.Theme);
+        Assert.True(settings.HighlightOccurrences);
     }
 
     [Theory]
@@ -772,5 +773,21 @@ public class ProductSettingsTests
         Assert.Contains("\"codeStyle.welcomeDismissed\": true", dismissedJson, StringComparison.Ordinal);
         var roundTripped = ProductSettings.Parse(dismissedJson);
         Assert.True(roundTripped.CodeStyleWelcomeDismissed);
+    }
+
+    [Fact]
+    public void HighlightOccurrencesDefaultsToTrueAndRoundTrips()
+    {
+        Assert.True(ProductSettings.Default.HighlightOccurrences);
+
+        var disabled = ProductSettings.Parse("{ \"editor.highlightOccurrences\": false }");
+        Assert.False(disabled.HighlightOccurrences);
+
+        var json = disabled.ToJson();
+        Assert.Contains("\"editor.highlightOccurrences\": false", json, StringComparison.Ordinal);
+        Assert.False(ProductSettings.Parse(json).HighlightOccurrences);
+
+        var enabled = ProductSettings.Parse("{ \"editor.highlightOccurrences\": true }");
+        Assert.True(enabled.HighlightOccurrences);
     }
 }

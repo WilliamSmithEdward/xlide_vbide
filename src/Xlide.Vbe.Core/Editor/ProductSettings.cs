@@ -82,6 +82,14 @@ public sealed record ProductSettings
     public bool Minimap { get; set; } = true;
 
     /// <summary>
+    /// Highlights other matching occurrences of the word under the cursor or selection in the
+    /// current module (#609). On by default; off disables automatic word and selection
+    /// occurrence highlighting while leaving explicit Find (Ctrl+F) highlights unaffected.
+    /// </summary>
+    [JsonPropertyName("editor.highlightOccurrences")]
+    public bool HighlightOccurrences { get; set; } = true;
+
+    /// <summary>
     /// Custom monospace font family for code editors (#462). Empty uses XLIDE's default stack
     /// ("Cascadia Mono", Consolas, "Courier New", monospace).
     /// </summary>

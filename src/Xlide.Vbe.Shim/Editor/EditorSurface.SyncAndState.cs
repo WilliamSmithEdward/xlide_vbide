@@ -1239,7 +1239,8 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.ExplorerModuleAutoCollapse ?? "always",
                     settings.CallStackMode ?? "current",
                     settings.CodeStyle,
-                    settings.CodeStyleWelcomeDismissed
+                    settings.CodeStyleWelcomeDismissed,
+                    settings.HighlightOccurrences
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )
