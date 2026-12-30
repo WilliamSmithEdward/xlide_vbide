@@ -516,11 +516,12 @@ public sealed record SetDebugStateMessage(
     [property: JsonPropertyName("blockingReason")] string? BlockingReason = null
 );
 
-/// <summary>The Watch panel's rows, replaced whole; stopped false is the idle state.</summary>
+/// <summary>The Watch panel's rows, replaced whole, with the active paused context when stopped (#636).</summary>
 public sealed record SetWatchesMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows
+    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows,
+    [property: JsonPropertyName("context")] string? Context = null
 );
 
 /// <summary>

@@ -232,6 +232,18 @@
     &:not(.locals-header):hover {
       background: $color.hover;
     }
+
+    &.watch-selected {
+      background: $color.accent | alpha(14%);
+    }
+
+    & .watch-value-sentinel {
+      color: $color.muted;
+    }
+
+    & .watch-context-mismatch {
+      color: $color.warning;
+    }
   }
 
   @slot header {

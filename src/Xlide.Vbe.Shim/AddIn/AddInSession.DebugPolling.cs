@@ -49,13 +49,23 @@ internal sealed partial class AddInSession
             {
                 Interlocked.Exchange(ref _ghostPublishScheduled, 0);
 
-                if (_stopped || _nativeVbeMode || !_inBreak || IsResetPending)
+                if (_stopped || _nativeVbeMode || IsResetPending)
                 {
                     return;
                 }
 
-                PublishLocals(stopped: true, requestRead: false);
-                PublishWatches(stopped: true, requestRead: false);
+                var modeNow = EffectiveProjectMode();
+
+                if (_inBreak && modeNow == BreakMode)
+                {
+                    PublishLocals(stopped: true, requestRead: false);
+                    PublishWatches(stopped: true, requestRead: false);
+                }
+
+                else if (!_inBreak && modeNow == DesignMode)
+                {
+                    PublishWatches(stopped: false, requestRead: false);
+                }
             }))
         {
             Interlocked.Exchange(ref _ghostPublishScheduled, 0);
@@ -93,6 +103,7 @@ internal sealed partial class AddInSession
         // whatever it said before the break.
         if (requestRead && !IsResetPending)
         {
+            _ghostReaders?.SetLocalsEnabled(true);
             _ghostReaders?.Resume();
             _ghostReaders?.RequestRead();
         }
@@ -265,32 +276,19 @@ internal sealed partial class AddInSession
             return;
         }
 
-        if (!stopped)
+        if (requestRead && !IsResetPending && (stopped || EffectiveProjectMode() == DesignMode))
         {
-            if (_lastWatchesKey is not null)
-            {
-                _lastWatchesKey = null;
-                _editorSurface.ShowWatches(stopped: false, []);
-            }
-
-            return;
-        }
-
-        // The same stand-in discipline as the Locals mirror above: an empty reading until the
-        // reading thread's first answer lands.
-        if (requestRead && !IsResetPending)
-        {
+            _ghostReaders?.SetLocalsEnabled(stopped);
             _ghostReaders?.Resume();
             _ghostReaders?.RequestRead();
         }
 
         var reading = _ghostReaders?.Watches ?? [];
         var rows = SurfaceWatches(reading);
+        var context = stopped ? EffectiveLocalsContext(_ghostReaders?.Locals) : null;
 
-        var key = string.Join(
-            '\u0001',
-            rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}@{r.Context}:{r.Expandable}:{r.Expanded}")
-        );
+        var key =
+            $"{(stopped ? "1" : "0")}\u0001{context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}@{r.Context}:{r.Expandable}:{r.Expanded}"))}";
 
         if (key == _lastWatchesKey)
         {
@@ -298,8 +296,38 @@ internal sealed partial class AddInSession
         }
 
         _lastWatchesKey = key;
-        _editorSurface.ShowWatches(stopped: true, rows);
-        Log.Info($"watch: {rows.Length} row(s)");
+        _editorSurface.ShowWatches(stopped, rows, context);
+        Log.Info($"watch: {rows.Length} row(s) (stopped={stopped})");
+    }
+
+    private void ScheduleDesignModeWatchRefresh()
+    {
+        var surface = _editorSurface;
+
+        if (surface is null)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task
+                .Delay(140)
+                .ConfigureAwait(false);
+
+            surface.RunOnHostThread(() =>
+            {
+                if (_stopped || _nativeVbeMode || _inBreak || IsResetPending || EffectiveProjectMode() != DesignMode)
+                {
+                    return;
+                }
+
+                _ghostReaders?.InvalidateTail();
+                _ghostReaders?.SetLocalsEnabled(false);
+                _ghostReaders?.Resume();
+                _ghostReaders?.RequestRead();
+            });
+        });
     }
 
     private void UpdateDebugState()
@@ -465,6 +493,11 @@ internal sealed partial class AddInSession
                 _lastNativeImmediateTailInvalidateAtMs = 0;
                 _lastGhostStopSignature = null;
 
+                if (mode == RunMode)
+                {
+                    _ghostReaders?.PauseAndCancel();
+                }
+
                 if (_inBreak)
                 {
                     _inBreak = false;
@@ -481,11 +514,11 @@ internal sealed partial class AddInSession
                     _immediateResetAsked = false;
                     _immediateResetRefused = false;
 
-                    // Forgotten at exit so the NEXT break starts empty: the readings outlive
-                    // the break otherwise, and the previous break's variables are exactly
-                    // stale enough to mislead.
+                    // Locals are forgotten at exit so the NEXT break starts empty rather than
+                    // showing the previous break's variables; configured Watches persist across
+                    // Design Mode and refresh to their Design-Mode state once settled (#636).
                     _ghostReaders?.PauseAndCancel();
-                    _ghostReaders?.ClearReadings();
+                    _ghostReaders?.ClearLocalsReadings();
                     ClearClassLocalExpansions();
                     ClearBreakHoverCache();
 
@@ -499,21 +532,30 @@ internal sealed partial class AddInSession
                     }
 
                     PublishLocals(stopped: false);
-                    PublishWatches(stopped: false);
+                    PublishWatches(stopped: false, requestRead: false);
                     ClearCallStackState(notifySurface: true);
 
                     if (mode == DesignMode)
                     {
                         ReclaimStolenFocusIfNeeded();
+                        ScheduleDesignModeWatchRefresh();
                     }
 
                     Log.Info($"debug: mode {mode}, not stopped");
                 }
 
-                else if (mode == DesignMode && _editorSurface?.HasDeferredBreakEdits == true)
+                else
                 {
-                    ClearBreakEditCaches();
-                    _editorSurface.FlushEdits(includeDeferredBreak: true);
+                    if (mode == DesignMode && _editorSurface?.HasDeferredBreakEdits == true)
+                    {
+                        ClearBreakEditCaches();
+                        _editorSurface.FlushEdits(includeDeferredBreak: true);
+                    }
+
+                    if (mode == DesignMode && _lastWatchesKey is null)
+                    {
+                        PublishWatches(stopped: false, requestRead: false);
+                    }
                 }
 
                 return;
@@ -533,6 +575,7 @@ internal sealed partial class AddInSession
             {
                 if (!_breakStop.PendingStep && _deferredDebugCommands.Count == 0)
                 {
+                    _ghostReaders?.SetLocalsEnabled(true);
                     _ghostReaders?.Resume();
                     _ghostReaders?.RequestRead();
                 }
@@ -652,6 +695,7 @@ internal sealed partial class AddInSession
 
             if (!_breakStop.PendingStep && _deferredDebugCommands.Count == 0 && !IsResetPending)
             {
+                _ghostReaders?.SetLocalsEnabled(true);
                 _ghostReaders?.Resume();
 
                 if (stopMoved || _ghostReaders?.Locals is null || nowTick - _lastStationaryGhostPollAtMs >= 1000)
@@ -997,9 +1041,13 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Starts watching the execution state, for a while.</summary>
-    private void WatchDebugState(bool immediate = true)
+    private void WatchDebugState(bool immediate = true, bool clearClassExpansions = true)
     {
-        ClearClassLocalExpansions();
+        if (clearClassExpansions)
+        {
+            ClearClassLocalExpansions();
+        }
+
         // Twenty seconds of watching. Long enough for a procedure that does some work before it
         // reaches a breakpoint, short enough that a run which never stops does not poll all day.
         _pollsRemaining = (int)(20_000 / DebugPollMilliseconds);

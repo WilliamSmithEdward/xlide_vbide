@@ -1,7 +1,13 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
-import { buildLocalExpression, isLocalRowEditable, normalizeLocalEditInput } from "../localedit.js";
+import {
+  buildLocalExpression,
+  isLocalRowEditable,
+  isSentinelDebuggerValue,
+  isWatchOutOfActiveContext,
+  normalizeLocalEditInput,
+} from "../localedit.js";
 import { sfSlot } from "../sf.js";
 
 export interface LocalRow {
@@ -28,6 +34,8 @@ export interface WatchRow {
 export interface DebugPanelsHandlers {
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
   toggleWatch?(index: number, expression: string, depth: number): void;
+  editWatch?(index: number, expression: string, context: string): void;
+  deleteWatch?(index: number, expression: string, context: string): void;
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   notify?(text: string): void;
   runHostCommand(id: string): void;
@@ -52,7 +60,11 @@ export class DebugPanels {
   private readonly handlers: DebugPanelsHandlers;
   private readonly localsContext: HTMLElement;
   private readonly localsTable: HTMLElement;
+  private readonly watchContext: HTMLElement | null;
+  private readonly watchEditButton: HTMLButtonElement | null;
+  private readonly watchDeleteButton: HTMLButtonElement | null;
   private readonly watchTable: HTMLElement;
+  private selectedWatchRootIndex = 0;
   private lastLocalsSignature: string | null = null;
   private lastWatchesSignature: string | null = null;
   private lastLocalsState: {
@@ -62,8 +74,9 @@ export class DebugPanels {
   } = { stopped: false, context: null, rows: [] };
   private lastWatchesState: {
     stopped: boolean;
+    context: string | null;
     rows: WatchRow[];
-  } = { stopped: false, rows: [] };
+  } = { stopped: false, context: null, rows: [] };
   private activeLocalEdit: ActiveLocalEdit | null = null;
   private pendingLocalsAfterEdit: {
     stopped: boolean;
@@ -75,12 +88,16 @@ export class DebugPanels {
     this.handlers = handlers;
     this.localsBodyElement = root.querySelector("#locals") as HTMLElement;
     this.watchBodyElement = root.querySelector("#watch") as HTMLElement;
+    this.watchContext = root.querySelector("#watch-context");
+    this.watchEditButton = root.querySelector("#watch-edit");
+    this.watchDeleteButton = root.querySelector("#watch-delete");
     this.watchTable = root.querySelector("#watch-table") as HTMLElement;
     this.localsContext = root.querySelector("#locals-context") as HTMLElement;
     this.localsTable = root.querySelector("#locals-table") as HTMLElement;
 
     this.installWatchActions(root);
     this.setLocals(false, null, []);
+    this.setWatches(false, [], null);
 
     this.installTableContextMenu(this.localsTable, false);
     this.installTableContextMenu(this.watchTable, true);
@@ -115,6 +132,30 @@ export class DebugPanels {
       row?.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
     });
 
+    this.watchTable.addEventListener("click", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(
+        '[role="row"]:not(.locals-header)',
+      );
+      if (row) {
+        const rootIdx = Number(row.dataset.rootIndex ?? "-1");
+        if (rootIdx >= 0) {
+          this.selectWatchRoot(rootIdx);
+        }
+      }
+    });
+
+    this.watchTable.addEventListener("focusin", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(
+        '[role="row"]:not(.locals-header)',
+      );
+      if (row) {
+        const rootIdx = Number(row.dataset.rootIndex ?? "-1");
+        if (rootIdx >= 0) {
+          this.selectWatchRoot(rootIdx);
+        }
+      }
+    });
+
     this.watchTable.addEventListener("dblclick", (event) => {
       const target = event.target as HTMLElement;
       if (target.closest(".locals-toggle")) {
@@ -129,7 +170,8 @@ export class DebugPanels {
         row.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
         return;
       }
-      this.handlers.runHostCommand("editWatch");
+      const rootIdx = Number(row.dataset.rootIndex ?? "0");
+      this.triggerEditWatch(rootIdx);
     });
   }
 
@@ -140,6 +182,14 @@ export class DebugPanels {
    */
   setLocals(stopped: boolean, context: string | null, rows: LocalRow[]): void {
     this.lastLocalsState = { stopped, context, rows };
+    if (
+      stopped &&
+      context !== null &&
+      this.lastWatchesState.stopped &&
+      this.lastWatchesState.context === null
+    ) {
+      this.setWatches(true, this.lastWatchesState.rows, context);
+    }
 
     // Keep an active inline value editor alive while debug polling ticks in Break Mode (#549).
     // If Break Mode ended, cancel immediately so stale inputs never linger in Design/Run Mode.
@@ -468,19 +518,104 @@ export class DebugPanels {
     }
   }
 
+  private topLevelWatchRows(): Array<{ rootIndex: number; nativeIndex: number; row: WatchRow }> {
+    const out: Array<{ rootIndex: number; nativeIndex: number; row: WatchRow }> = [];
+    let rootIndex = 0;
+    for (const [index, row] of this.lastWatchesState.rows.entries()) {
+      if ((row.depth ?? 0) === 0) {
+        out.push({ rootIndex, nativeIndex: row.nativeIndex ?? index, row });
+        rootIndex++;
+      }
+    }
+    return out;
+  }
+
+  private selectWatchRoot(rootIndex: number): void {
+    const topRows = this.topLevelWatchRows();
+    if (topRows.length === 0) {
+      this.selectedWatchRootIndex = 0;
+      return;
+    }
+    const clamped = Math.max(0, Math.min(rootIndex, topRows.length - 1));
+    this.selectedWatchRootIndex = clamped;
+    for (const el of this.watchTable.querySelectorAll<HTMLElement>(
+      '.watch-row:not(.locals-header)[data-depth="0"]',
+    )) {
+      const isSelected = Number(el.dataset.rootIndex ?? "-1") === clamped;
+      el.classList.toggle("watch-selected", isSelected);
+      el.setAttribute("aria-selected", isSelected ? "true" : "false");
+    }
+  }
+
+  private triggerEditWatch(rootIndex?: number): void {
+    const topRows = this.topLevelWatchRows();
+    if (topRows.length === 0) {
+      this.handlers.runHostCommand("editWatch");
+      return;
+    }
+    const targetIdx = Math.max(
+      0,
+      Math.min(rootIndex ?? this.selectedWatchRootIndex, topRows.length - 1),
+    );
+    this.selectWatchRoot(targetIdx);
+    const target = topRows[targetIdx]!;
+    if (this.handlers.editWatch) {
+      this.handlers.editWatch(target.nativeIndex, target.row.expression, target.row.context);
+    } else {
+      this.handlers.runHostCommand("editWatch");
+    }
+  }
+
+  private triggerDeleteWatch(rootIndex?: number): void {
+    const topRows = this.topLevelWatchRows();
+    if (topRows.length === 0 || !this.handlers.deleteWatch) {
+      return;
+    }
+    const targetIdx = Math.max(
+      0,
+      Math.min(rootIndex ?? this.selectedWatchRootIndex, topRows.length - 1),
+    );
+    const target = topRows[targetIdx]!;
+    if (targetIdx >= topRows.length - 1 && targetIdx > 0) {
+      this.selectedWatchRootIndex = targetIdx - 1;
+    }
+    this.handlers.deleteWatch(target.nativeIndex, target.row.expression, target.row.context);
+  }
+
   /**
-   * Replaces the Watch panel content. Not stopped is the idle state; stopped with no rows
-   * means no watches are set.
+   * Replaces the Watch panel content. Configured watches render in both Design Mode and Break
+   * Mode; when stopped in Break Mode, the active paused procedure context is displayed and
+   * watches scoped to another procedure are highlighted (#636).
    */
-  setWatches(stopped: boolean, rows: WatchRow[]): void {
-    this.lastWatchesState = { stopped, rows };
-    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.context}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
+  setWatches(stopped: boolean, rows: WatchRow[], context: string | null = null): void {
+    const effectiveContext = stopped ? (context ?? this.lastLocalsState.context) : null;
+    this.lastWatchesState = { stopped, context: effectiveContext, rows };
+
+    const topLevelCount = rows.reduce((acc, r) => acc + ((r.depth ?? 0) === 0 ? 1 : 0), 0);
+    if (topLevelCount === 0) {
+      this.selectedWatchRootIndex = 0;
+    } else if (this.selectedWatchRootIndex >= topLevelCount) {
+      this.selectedWatchRootIndex = topLevelCount - 1;
+    }
+
+    if (this.watchEditButton) {
+      this.watchEditButton.disabled = topLevelCount === 0;
+    }
+    if (this.watchDeleteButton) {
+      this.watchDeleteButton.disabled = topLevelCount === 0 || !this.handlers.deleteWatch;
+    }
+    if (this.watchContext) {
+      this.watchContext.textContent = effectiveContext ?? "";
+      this.watchContext.hidden = effectiveContext === null;
+    }
+
+    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${effectiveContext ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.context}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastWatchesSignature) {
       return;
     }
     this.lastWatchesSignature = signature;
 
-    const scrollTop = stopped ? this.watchTable.scrollTop : 0;
+    const scrollTop = rows.length > 0 ? this.watchTable.scrollTop : 0;
     const at = document.activeElement;
     const focused =
       at instanceof HTMLElement && this.watchTable.contains(at) ? (at.dataset.watch ?? null) : null;
@@ -529,9 +664,15 @@ export class DebugPanels {
 
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
+      if (depth === 0) {
+        const isSelected = rootIndex === this.selectedWatchRootIndex;
+        line.classList.toggle("watch-selected", isSelected);
+        line.setAttribute("aria-selected", isSelected ? "true" : "false");
+      }
       line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.watch = watchKey;
+      line.dataset.rootIndex = String(Math.max(0, rootIndex));
       line.dataset.local = localKey;
       line.dataset.depth = String(depth);
       line.setAttribute("role", "row");
@@ -583,12 +724,34 @@ export class DebugPanels {
         row.value === "<unavailable>" || row.value === "Not read (time limit)"
           ? localizeHostMessage(row.value, uiT)
           : row.value;
-      for (const text of [displayValue, row.kind, row.context]) {
-        const cell = document.createElement("span");
-        cell.setAttribute("role", "cell");
-        cell.textContent = text;
-        line.appendChild(cell);
+      const valueCell = document.createElement("span");
+      valueCell.setAttribute("role", "cell");
+      valueCell.textContent = displayValue;
+      if (isSentinelDebuggerValue(row.value)) {
+        valueCell.className = "watch-value-sentinel";
       }
+      line.appendChild(valueCell);
+
+      const kindCell = document.createElement("span");
+      kindCell.setAttribute("role", "cell");
+      kindCell.textContent = row.kind;
+      line.appendChild(kindCell);
+
+      const contextCell = document.createElement("span");
+      contextCell.setAttribute("role", "cell");
+      contextCell.textContent = row.context;
+      if (
+        depth === 0 &&
+        effectiveContext !== null &&
+        isWatchOutOfActiveContext(row.context, effectiveContext, stopped)
+      ) {
+        contextCell.className = "watch-context-mismatch";
+        contextCell.title = uiT("ui.vbide.watch.contextMismatchHint", {
+          watchContext: row.context,
+          activeContext: effectiveContext,
+        });
+      }
+      line.appendChild(contextCell);
 
       fragment.appendChild(line);
     }
@@ -608,6 +771,7 @@ export class DebugPanels {
   }
 
   refreshLocalization(): void {
+    const savedWatchContext = this.lastWatchesState.context;
     this.cancelLocalEdit(false);
     this.lastLocalsSignature = null;
     this.setLocals(
@@ -617,7 +781,7 @@ export class DebugPanels {
     );
 
     this.lastWatchesSignature = null;
-    this.setWatches(this.lastWatchesState.stopped, this.lastWatchesState.rows);
+    this.setWatches(this.lastWatchesState.stopped, this.lastWatchesState.rows, savedWatchContext);
   }
 
   /**
@@ -632,8 +796,11 @@ export class DebugPanels {
       this.handlers.runHostCommand("addWatch"),
     );
     (root.querySelector("#watch-edit") as HTMLButtonElement).addEventListener("click", () =>
-      this.handlers.runHostCommand("editWatch"),
+      this.triggerEditWatch(),
     );
+    root
+      .querySelector<HTMLButtonElement>("#watch-delete")
+      ?.addEventListener("click", () => this.triggerDeleteWatch());
     (root.querySelector("#watch-quick") as HTMLButtonElement).addEventListener("click", () =>
       this.handlers.runHostCommand("quickWatch"),
     );
@@ -660,7 +827,21 @@ export class DebugPanels {
       }
       event.preventDefault();
       const items: ContextMenuItem[] = [];
-      if (!isWatch && row.dataset.editable === "1" && this.handlers.setLocalValue) {
+      if (isWatch) {
+        const rootIdx = Number(row.dataset.rootIndex ?? "0");
+        this.selectWatchRoot(rootIdx);
+        items.push({
+          label: uiT("ui.vbide.watch.editWatch"),
+          run: () => this.triggerEditWatch(rootIdx),
+        });
+        if (this.handlers.deleteWatch) {
+          items.push({
+            label: uiT("ui.vbide.watch.deleteWatch"),
+            run: () => this.triggerDeleteWatch(rootIdx),
+          });
+        }
+        items.push({});
+      } else if (row.dataset.editable === "1" && this.handlers.setLocalValue) {
         items.push({
           label: uiT("ui.vbide.locals.editValue"),
           run: () => this.beginLocalEdit(row),
@@ -767,9 +948,14 @@ export class DebugPanels {
           }
         }
       }
+      if (isWatch && event.key === "Delete") {
+        event.preventDefault();
+        this.triggerDeleteWatch(Number(row.dataset.rootIndex ?? "0"));
+        return;
+      }
       if (isWatch && event.key === "Enter" && Number(row.dataset.depth ?? "0") === 0) {
         event.preventDefault();
-        this.handlers.runHostCommand("editWatch");
+        this.triggerEditWatch(Number(row.dataset.rootIndex ?? "0"));
         return;
       }
       if (

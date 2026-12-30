@@ -429,7 +429,11 @@ internal sealed partial class AddInSession
     /// two of these is exactly how the toolbar's toggle came to set a breakpoint that was never
     /// drawn: the bookkeeping was on the key path and the button went straight at the command.
     /// </summary>
-    private VbeCommands.CommandRun ExecuteEditorCommand(int command, bool skipDesignerApply = false)
+    private VbeCommands.CommandRun ExecuteEditorCommand(
+        int command,
+        bool skipDesignerApply = false,
+        bool forceEditorCaret = false
+    )
     {
         if (command == 0)
         {
@@ -489,7 +493,7 @@ internal sealed partial class AddInSession
                 if (command == VbeCommands.Command.Reset)
                 {
                     _resetPendingUntilMs = Environment.TickCount64 + 1500;
-                    _ghostReaders?.ClearReadings();
+                    _ghostReaders?.ClearLocalsReadings();
                 }
             }
         }
@@ -609,27 +613,26 @@ internal sealed partial class AddInSession
         // stepping baseline against the pre-command selection (#573).
         var preStepObservedPane = isExecutionStep ? (_breakStop.LastObservedPane ?? _breakStop.TrueStop) : null;
 
-        var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
+        var isWatchDialogCommand = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
 
         if (
-            inBreakNow && needsSelection && _editorSurface?.Module is { } watchModule
+            inBreakNow && isWatchDialogCommand && _editorSurface?.Module is { } watchModule
             && _editorSurface.HasUnwritten(watchModule, _editorSurface.Project)
         )
         {
             TryCommitDeferredBreakEditsForModule(watchModule, _editorSurface.Project);
         }
 
-        var needsCaret = needsSelection
-            || command is VbeCommands.Command.RunToCursor
-                or VbeCommands.Command.SetNextStatement
-                || (command is VbeCommands.Command.Run
-                    or VbeCommands.Command.StepInto
-                    or VbeCommands.Command.StepOver
-                    && !_inBreak);
+        var needsCaret = command is VbeCommands.Command.RunToCursor
+            or VbeCommands.Command.SetNextStatement
+            || (command is VbeCommands.Command.Run
+                or VbeCommands.Command.StepInto
+                or VbeCommands.Command.StepOver
+                && !_inBreak);
 
         if (needsCaret)
         {
-            SyncCaretToPane(useSelection: needsSelection, preserveBreakSelection: needsSelection);
+            SyncCaretToPane();
         }
 
         // Run with a designer tab holding the active slot runs THE FORM - the editor's own F5
@@ -898,11 +901,29 @@ internal sealed partial class AddInSession
         {
             _resetPendingUntilMs = Environment.TickCount64 + 1500;
             _ghostReaders?.PauseAndCancel();
-            _ghostReaders?.ClearReadings();
+            _ghostReaders?.ClearLocalsReadings();
         }
+
+        var standingDialogsBeforeWatch = command is VbeCommands.Command.AddWatch
+            or VbeCommands.Command.EditWatch
+            or VbeCommands.Command.QuickWatch
+            ? DialogWatch
+                .Dialogs()
+                .Select(row => row.Window)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+        var watchPaneRestore = isWatchDialogCommand
+            ? PreparePaneForWatchCommand(command, inBreakNow, forceEditorCaret)
+            : null;
 
         var outcome = VbeCommands.Execute(_editor, command);
         var ran = outcome.Ran;
+
+        if (!ran && watchPaneRestore is not null)
+        {
+            watchPaneRestore.Dispose();
+            watchPaneRestore = null;
+        }
 
         if (ran && isExecutionStep)
         {
@@ -1109,27 +1130,25 @@ internal sealed partial class AddInSession
             }
         }
 
-        // Native modal dialogs (Add Watch, Edit Watch, Quick Watch, References) return here once
-        // dismissed. Confirming Add Watch activates VBE7's invisible ghosted Watches floating
-        // palette, so schedule immediate focus reclamation back to XLIDE's surface.
-        if (
-            command is VbeCommands.Command.AddWatch
-                or VbeCommands.Command.EditWatch
-                or VbeCommands.Command.QuickWatch
-                or VbeCommands.Command.References
-        )
+        // VBE7's Add Watch, Edit Watch, and Quick Watch commands post WM_COMMAND and return
+        // before the modal opens, whereas References runs synchronously. Watch off-thread for
+        // the Watch dialog to open and close before restoring the Break-Mode selection, refreshing
+        // GhostReaderThread (in both Design Mode and Break Mode), and reclaiming focus (#636).
+        if (command is VbeCommands.Command.AddWatch or VbeCommands.Command.EditWatch or VbeCommands.Command.QuickWatch)
         {
-            if (command != VbeCommands.Command.References)
+            if (ran && standingDialogsBeforeWatch is not null)
             {
-                _ghostReaders?.InvalidateTail();
-
-                if (_inBreak && !IsResetPending)
-                {
-                    _ghostReaders?.Resume();
-                    _ghostReaders?.RequestRead();
-                }
+                WatchModalWatchDialogOutcome(standingDialogsBeforeWatch, watchPaneRestore);
             }
 
+            else
+            {
+                watchPaneRestore?.Dispose();
+            }
+        }
+
+        else if (command == VbeCommands.Command.References)
+        {
             ScheduleReclaimStolenFocus();
         }
 
@@ -1152,7 +1171,13 @@ internal sealed partial class AddInSession
         // Defer the immediate debug-state read after posting Run/Step/SetNextStatement/Reset so we
         // neither synchronously probe VBE7's modal Call Stack dialog on the OLD stop (#560) nor
         // wake GhostReaderThread while a posted Reset is still in VBE7's message queue (#638).
-        WatchDebugState(immediate: !(ran && (isExecutionStep || endsBreakSession)));
+        var isWatchCommand = command is VbeCommands.Command.AddWatch
+            or VbeCommands.Command.EditWatch
+            or VbeCommands.Command.QuickWatch;
+        WatchDebugState(
+            immediate: !(ran && (isExecutionStep || endsBreakSession)),
+            clearClassExpansions: !isWatchCommand
+        );
 
         // A command can change the native window landscape - the Object Browser above all -
         // and no event the tracker recognises announces it. The menu route always re-derived
@@ -1397,6 +1422,120 @@ internal sealed partial class AddInSession
             Log.Info($"pane: the active code pane would not say where it is ({ex.GetType().Name})");
             return null;
         }
+    }
+
+    /// <summary>
+    /// Waits off the host thread for a posted native Watch modal (<c>Add Watch</c>,
+    /// <c>Edit Watch</c>, or <c>Quick Watch</c>) to appear and then close, after which the
+    /// Break-Mode pane selection is restored, <see cref="GhostReaderThread"/> refreshes Watches
+    /// (in both Design Mode and Break Mode), and focus returns to XLIDE's surface (#636).
+    /// </summary>
+    private void WatchModalWatchDialogOutcome(HashSet<string> standingBefore, WatchPaneRestoreScope? restoreScope)
+    {
+        var surface = _editorSurface;
+
+        if (surface is null)
+        {
+            restoreScope?.Dispose();
+            return;
+        }
+
+        _ = Task.Run(
+            async () =>
+            {
+                var appearDeadline = Environment.TickCount64 + 1500;
+                string? watchDialogWindow = null;
+
+                while (!_stopped && Environment.TickCount64 < appearDeadline)
+                {
+                    await Task
+                        .Delay(35)
+                        .ConfigureAwait(false);
+
+                    try
+                    {
+                        foreach (var dialog in DialogWatch.Dialogs())
+                        {
+                            if (!standingBefore.Contains(dialog.Window))
+                            {
+                                watchDialogWindow = dialog.Window;
+                                break;
+                            }
+                        }
+                    }
+
+                    catch
+                    {
+                        // Best-effort poll while dialog appears.
+                    }
+
+                    if (watchDialogWindow is not null)
+                    {
+                        break;
+                    }
+                }
+
+                if (watchDialogWindow is not null)
+                {
+                    var closeDeadline = Environment.TickCount64 + 600_000;
+
+                    while (!_stopped && Environment.TickCount64 < closeDeadline)
+                    {
+                        await Task
+                            .Delay(45)
+                            .ConfigureAwait(false);
+
+                        var stillOpen = false;
+
+                        try
+                        {
+                            foreach (var dialog in DialogWatch.Dialogs())
+                            {
+                                if (string.Equals(dialog.Window, watchDialogWindow, StringComparison.Ordinal))
+                                {
+                                    stillOpen = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        catch
+                        {
+                            stillOpen = false;
+                        }
+
+                        if (!stillOpen)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (!surface.RunOnHostThread(() =>
+                    {
+                        restoreScope?.Dispose();
+
+                        if (_stopped || _nativeVbeMode)
+                        {
+                            return;
+                        }
+
+                        _ghostReaders?.InvalidateTail();
+
+                        if (!IsResetPending && (_inBreak || EffectiveProjectMode() == DesignMode))
+                        {
+                            _ghostReaders?.SetLocalsEnabled(_inBreak);
+                            _ghostReaders?.Resume();
+                            _ghostReaders?.RequestRead();
+                        }
+
+                        ScheduleReclaimStolenFocus();
+                    }))
+                {
+                    restoreScope?.Dispose();
+                }
+            }
+        );
     }
 
     /// <summary>

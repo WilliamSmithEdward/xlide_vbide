@@ -868,6 +868,10 @@ function boot(): void {
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
     toggleWatch: (index, expression, depth) =>
       activeBridge.hostAction("toggleWatch", [String(index), expression, String(depth)]),
+    editWatch: (index, expression, context) =>
+      activeBridge.hostAction("editWatchRow", [String(index), expression, context]),
+    deleteWatch: (index, expression, context) =>
+      activeBridge.hostAction("deleteWatchRow", [String(index), expression, context]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),

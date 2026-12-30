@@ -463,6 +463,13 @@ export function demoTransport(): HostTransport {
     }
   };
 
+  const demoWatchesStopped = true;
+  const demoWatchesContext: string | null = "VBAProject.Module1.Demo";
+  let demoWatches = [
+    { expression: "counter > 40", value: "True", kind: "Boolean", context: "Module1.Demo" },
+    { expression: "label", value: '"hello"', kind: "String", context: "Module1.Demo" },
+  ];
+
   const sendProjects = (): void => {
     const shown = soleProject ? demoProjects.slice(0, 1) : demoProjects;
     send({ type: "setProjects", projects: shown.map((one) => ({ ...one })) });
@@ -517,11 +524,9 @@ export function demoTransport(): HostTransport {
         });
         send({
           type: "setWatches",
-          stopped: true,
-          rows: [
-            { expression: "counter > 40", value: "True", kind: "Boolean", context: "Module1.Demo" },
-            { expression: "label", value: '"hello"', kind: "String", context: "Module1.Demo" },
-          ],
+          stopped: demoWatchesStopped,
+          context: demoWatchesContext,
+          rows: demoWatches,
         });
         sendProjects();
         send({
@@ -1078,6 +1083,19 @@ export function demoTransport(): HostTransport {
       }
       if (message.type === "requestFormMarkupVocabulary") {
         send({ type: "formMarkupVocabulary", kinds: [] });
+      }
+      if (message.type === "hostAction" && message.command === "deleteWatchRow") {
+        const targetExpr = message.arguments[1] ?? "";
+        const targetCtx = message.arguments[2] ?? "";
+        demoWatches = demoWatches.filter(
+          (w) => !(w.expression === targetExpr && (!targetCtx || w.context === targetCtx)),
+        );
+        send({
+          type: "setWatches",
+          stopped: demoWatchesStopped,
+          context: demoWatchesContext,
+          rows: demoWatches,
+        });
       }
       if (message.type === "canonicalCase") {
         send({ type: "canonicalCaseResult", id: message.id, edits: [] });

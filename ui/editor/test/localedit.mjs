@@ -1,22 +1,107 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { buildLocalExpression, isLocalRowEditable, normalizeLocalEditInput } =
-  await importTsModule("src/localedit.ts");
+const {
+  buildLocalExpression,
+  isLocalRowEditable,
+  isSentinelDebuggerValue,
+  isWatchOutOfActiveContext,
+  normalizeLocalEditInput,
+} = await importTsModule("src/localedit.ts");
 
-// Expression qualification across scalars, Unicode/Japanese, arrays, UDTs, nested arrays, and modules (#549).
+// Expression qualification across scalars, Unicode/Japanese, arrays, UDTs, nested arrays, Collections, and modules (#549, #636).
 assert.equal(buildLocalExpression("counter", "counter"), "counter");
 assert.equal(buildLocalExpression("合計", "合計"), "合計");
 assert.equal(buildLocalExpression("arr\0arr(1)", "arr(1)"), "arr(1)");
 assert.equal(buildLocalExpression("arr\0arr(1)\0arr(1, 2)", "arr(1, 2)"), "arr(1, 2)");
 assert.equal(buildLocalExpression("pt\0X", "X"), "pt.X");
 assert.equal(buildLocalExpression("pts\0pts(1)\0X", "X"), "pts(1).X");
-// Nested array inside UDT or module preserves parent prefix instead of dropping it!
+// Nested 1D and 2D+ arrays inside UDTs or modules preserve parent prefix instead of dropping it (#636)!
 assert.equal(buildLocalExpression("rec\0Items\0Items(2)", "Items(2)"), "rec.Items(2)");
+assert.equal(
+  buildLocalExpression("rec\0Items\0Items(0)\0Items(0, 2)", "Items(0, 2)"),
+  "rec.Items(0, 2)",
+);
 assert.equal(buildLocalExpression("Module1\0mArr\0mArr(1)", "mArr(1)"), "Module1.mArr(1)");
+assert.equal(
+  buildLocalExpression("ReadSQLData\0mArr\0mArr(0)\0mArr(0, 1)", "mArr(0, 1)"),
+  "ReadSQLData.mArr(0, 1)",
+);
+assert.equal(
+  buildLocalExpression("pts\0pts(1)\0Items\0Items(0)\0Items(0, 2)", "Items(0, 2)"),
+  "pts(1).Items(0, 2)",
+);
+// Expanded VBA Collection items qualify to `.Item(N)` for Evaluate in Immediate (#636).
+assert.equal(buildLocalExpression("c\0Item 1", "Item 1"), "c.Item(1)");
+assert.equal(buildLocalExpression("rec\0coll\0Item 12", "Item 12"), "rec.coll.Item(12)");
 assert.equal(buildLocalExpression("Module1\0合計値", "合計値"), "Module1.合計値");
 assert.equal(buildLocalExpression("obj\0Count", "Count"), "obj.Count");
 assert.equal(buildLocalExpression(undefined, "  x  "), "x");
+
+// Debugger sentinel and Watch scope-mismatch detection (#636).
+assert.equal(isSentinelDebuggerValue("<Expression not defined in context>"), true);
+assert.equal(isSentinelDebuggerValue("<Out of context>"), true);
+assert.equal(isSentinelDebuggerValue("<No Variables>"), true);
+assert.equal(isSentinelDebuggerValue("<unavailable>"), true);
+assert.equal(isSentinelDebuggerValue("Not read (time limit)"), true);
+assert.equal(isSentinelDebuggerValue('"<literal>"'), false);
+assert.equal(isSentinelDebuggerValue("424"), false);
+assert.equal(isSentinelDebuggerValue('"Object required"'), false);
+
+assert.equal(
+  isWatchOutOfActiveContext("ReadSQLData.GetTableData", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  true,
+);
+assert.equal(
+  isWatchOutOfActiveContext("ReadSQLData.test999", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  false,
+);
+assert.equal(
+  isWatchOutOfActiveContext(
+    "ReadSQLData.(All Procedures)",
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    true,
+  ),
+  false,
+);
+// VBE7 formats module-wide watches (`Procedure = (All Procedures)`) as `<Module>` without a dot.
+assert.equal(
+  isWatchOutOfActiveContext("ReadSQLData", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  false,
+);
+assert.equal(isWatchOutOfActiveContext("Helper", "Bank_7_1.xlsm.ReadSQLData.test999", true), true);
+assert.equal(
+  isWatchOutOfActiveContext("(All Modules)", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  false,
+);
+assert.equal(
+  isWatchOutOfActiveContext("(すべてのモジュール)", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  false,
+);
+assert.equal(
+  isWatchOutOfActiveContext("Helper.(All Procedures)", "Bank_7_1.xlsm.ReadSQLData.test999", true),
+  true,
+);
+assert.equal(
+  isWatchOutOfActiveContext(
+    "(All Modules).(All Procedures)",
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    true,
+  ),
+  false,
+);
+assert.equal(
+  isWatchOutOfActiveContext(
+    "(すべてのモジュール).(すべてのプロシージャ)",
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    true,
+  ),
+  false,
+);
+assert.equal(
+  isWatchOutOfActiveContext("ReadSQLData.GetTableData", "Bank_7_1.xlsm.ReadSQLData.test999", false),
+  false,
+);
 
 // Editability checks: only non-expandable scalar values in Break Mode are editable.
 assert.equal(isLocalRowEditable({ expression: "x", value: "10", kind: "Long" }, true), true);

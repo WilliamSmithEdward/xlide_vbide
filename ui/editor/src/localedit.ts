@@ -14,6 +14,7 @@ export interface EditableLocalRowLike {
 }
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u;
+const COLLECTION_ITEM_RE = /^item\s+(\d+)$/i;
 const PLACEHOLDER_NAMES = new Set(["Loading members…", "More members", "Members"]);
 
 function hasControlChar(text: string): boolean {
@@ -26,18 +27,24 @@ function hasControlChar(text: string): boolean {
   return false;
 }
 
+function arrayBaseName(segment: string): string {
+  const paren = segment.indexOf("(");
+  return (paren > 0 ? segment.slice(0, paren) : segment).trim();
+}
+
 /**
- * Qualifies a Locals tree path (joined with `\0` from root to leaf) into a valid VBA l-value
+ * Qualifies a Locals or Watch tree path (joined with `\0` from root to leaf) into a valid VBA
  * expression suitable for assignment or Immediate evaluation (`? expr`).
  *
  * Handles:
  *  - Simple scalars & Unicode/Japanese identifiers (`["合計"]` -> `"合計"`)
  *  - Local arrays (`["arr", "arr(1)"]` -> `"arr(1)"`, `["arr", "arr(1)", "arr(1, 2)"]` -> `"arr(1, 2)"`)
+ *  - Multi-dimensional arrays inside UDTs or modules (`["rec", "Items", "Items(0)", "Items(0, 1)"]` -> `"rec.Items(0, 1)"`,
+ *    `["Module1", "mArr", "mArr(0)", "mArr(0, 1)"]` -> `"Module1.mArr(0, 1)"`)
  *  - UDT fields (`["pt", "X"]` -> `"pt.X"`)
- *  - Arrays inside UDTs or modules (`["rec", "Items", "Items(1)"]` -> `"rec.Items(1)"`,
- *    `["Module1", "mArr", "mArr(1)"]` -> `"Module1.mArr(1)"`)
  *  - Arrays of UDTs (`["pts", "pts(1)", "X"]` -> `"pts(1).X"`)
  *  - Expanded user-class fields/properties (`["obj", "Count"]` -> `"obj.Count"`)
+ *  - Expanded VBA Collection items (`["coll", "Item 1"]` -> `"coll.Item(1)"`, #636)
  */
 export function buildLocalExpression(
   localPath: string | undefined,
@@ -63,16 +70,25 @@ export function buildLocalExpression(
     const seg = parts[i]!;
     const segLower = seg.toLowerCase();
     const qualLower = qualified.toLowerCase();
+    const prevBase = arrayBaseName(prevSegment);
+    const prevBaseLower = prevBase.toLowerCase();
     const prevLower = prevSegment.toLowerCase();
+    const itemMatch = COLLECTION_ITEM_RE.exec(seg);
 
     if (segLower.startsWith(`${qualLower}(`)) {
       // VBE often repeats the full indexed root (`arr` -> `arr(1)` -> `arr(1, 2)`).
       qualified = seg;
-    } else if (segLower.startsWith(`${prevLower}(`)) {
-      // Nested array inside a UDT or module (`rec` -> `Items` -> `Items(1)` => `rec.Items(1)`).
-      qualified += seg.slice(prevSegment.length);
+    } else if (
+      prevBaseLower.length > 0 &&
+      segLower.startsWith(`${prevBaseLower}(`) &&
+      qualLower.endsWith(prevLower)
+    ) {
+      // Nested 1D/2D+ array inside a UDT or module (`rec` -> `Items` -> `Items(0)` -> `Items(0, 1)`).
+      qualified = qualified.slice(0, qualified.length - prevSegment.length) + seg;
     } else if (seg.startsWith("(")) {
       qualified += seg;
+    } else if (itemMatch) {
+      qualified += `.Item(${itemMatch[1]})`;
     } else if (IDENTIFIER_RE.test(seg)) {
       qualified += `.${seg}`;
     } else {
@@ -83,6 +99,85 @@ export function buildLocalExpression(
   }
 
   return qualified;
+}
+
+/**
+ * True when a Locals or Watch value cell carries a VBE status sentinel (such as `<Out of context>`,
+ * `<Expression not defined in context>`, `<No Variables>`, or `<unavailable>`) rather than a live value.
+ */
+export function isSentinelDebuggerValue(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    trimmed === "Not read (time limit)" ||
+    (trimmed.length >= 3 && trimmed.startsWith("<") && trimmed.endsWith(">"))
+  );
+}
+
+function isWildcardWatchContextSegment(segment: string): boolean {
+  const trimmed = segment.trim();
+  return (
+    (trimmed.startsWith("(") && trimmed.endsWith(")")) ||
+    (trimmed.startsWith("（") && trimmed.endsWith("）"))
+  );
+}
+
+function trailingModuleAndProcedure(context: string): [string, string] | null {
+  const parts = context
+    .split(".")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (parts.length < 2) {
+    return null;
+  }
+  return [parts[parts.length - 2]!, parts[parts.length - 1]!];
+}
+
+/**
+ * True while paused in Break Mode when a top-level Watch row's `Module.Procedure` (or VBE7's
+ * 1-segment `Module` / `(All Modules)` when Procedure is `(All Procedures)`) context targets a
+ * different module or procedure than the currently paused frame (#636).
+ *
+ * Handles dotted workbook project prefixes (`Bank_7_1.xlsm.ReadSQLData.test999`) as well as
+ * localized VBE wildcard scopes (`(All Procedures)`, `(All Modules)`, `(すべてのプロシージャ)`).
+ */
+export function isWatchOutOfActiveContext(
+  watchContext: string,
+  activeLocalsContext: string | null | undefined,
+  stopped: boolean,
+): boolean {
+  if (!stopped) {
+    return false;
+  }
+
+  const activePair = trailingModuleAndProcedure(activeLocalsContext ?? "");
+  if (!activePair) {
+    return false;
+  }
+
+  const watchParts = watchContext
+    .split(".")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (watchParts.length === 0) {
+    return false;
+  }
+
+  const [activeMod, activeProc] = activePair;
+  if (watchParts.length === 1) {
+    const watchMod = watchParts[0]!;
+    const moduleMatches =
+      isWildcardWatchContextSegment(watchMod) || watchMod.toLowerCase() === activeMod.toLowerCase();
+    return !moduleMatches;
+  }
+
+  const watchMod = watchParts[watchParts.length - 2]!;
+  const watchProc = watchParts[watchParts.length - 1]!;
+  const moduleMatches =
+    isWildcardWatchContextSegment(watchMod) || watchMod.toLowerCase() === activeMod.toLowerCase();
+  const procedureMatches =
+    isWildcardWatchContextSegment(watchProc) ||
+    watchProc.toLowerCase() === activeProc.toLowerCase();
+  return !(moduleMatches && procedureMatches);
 }
 
 /**

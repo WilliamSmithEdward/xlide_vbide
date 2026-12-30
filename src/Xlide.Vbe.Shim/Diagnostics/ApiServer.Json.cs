@@ -307,7 +307,8 @@ public sealed record DebugLocalsReply(
 /// <summary>The Watch ghost's feed as data.</summary>
 public sealed record DebugWatchesReply(
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] Editor.SurfaceWatchRow[] Rows
+    [property: JsonPropertyName("rows")] Editor.SurfaceWatchRow[] Rows,
+    [property: JsonPropertyName("context")] string? Context = null
 );
 
 /// <summary>One analyzer finding, as GET problems lists them.</summary>

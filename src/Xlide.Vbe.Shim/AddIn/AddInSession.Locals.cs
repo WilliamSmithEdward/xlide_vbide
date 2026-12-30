@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Editor;
 using Xlide.Vbe.Shim.Engine;
 
@@ -612,6 +613,149 @@ internal sealed partial class AddInSession
                 PublishWatches(stopped: true);
             });
         });
+    }
+
+    private void EditWatchFromPanel(int index, string expression, string? context)
+    {
+        var readers = _ghostReaders;
+        var surface = _editorSurface;
+
+        if (readers is null || surface is null || IsResetPending || (!_inBreak && EffectiveProjectMode() != DesignMode))
+        {
+            return;
+        }
+
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    _ = await readers
+                        .SelectWatchAsync(index, expression, string.IsNullOrEmpty(context) ? null : context)
+                        .ConfigureAwait(false);
+                }
+
+                catch
+                {
+                    // Fall back to invoking EditWatch directly on the host thread below.
+                }
+
+                surface.RunOnHostThread(() =>
+                {
+                    if (!_stopped && !_nativeVbeMode && !IsResetPending)
+                    {
+                        RunCommand("editWatch", null);
+                    }
+                });
+            }
+        );
+    }
+
+    private void DeleteWatchFromPanel(int index, string expression, string? context)
+    {
+        var readers = _ghostReaders;
+        var surface = _editorSurface;
+
+        if (readers is null || surface is null || IsResetPending || (!_inBreak && EffectiveProjectMode() != DesignMode))
+        {
+            return;
+        }
+
+        lock (_classLocalLock)
+        {
+            _classWatchRows.Clear();
+            _classWatchTokens.Clear();
+        }
+
+        _ = Task.Run(
+            async () =>
+            {
+                bool selected;
+
+                try
+                {
+                    selected = await readers
+                        .SelectWatchAsync(index, expression, string.IsNullOrEmpty(context) ? null : context)
+                        .ConfigureAwait(false);
+                }
+
+                catch
+                {
+                    selected = false;
+                }
+
+                if (!selected)
+                {
+                    Log.Info($"watch: delete skipped because '{expression}' at index {index} could not be selected");
+                    return;
+                }
+
+                WatchPaneRestoreScope? restorePane = null;
+                var executed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                if (!surface.RunOnHostThread(() =>
+                    {
+                        if (_stopped || _nativeVbeMode || IsResetPending)
+                        {
+                            executed.TrySetResult(false);
+                            return;
+                        }
+
+                        restorePane = _inBreak ? PreparePaneForWatchCommand(VbeCommands.Command.EditWatch, inBreakNow: true, forceEditorCaret: false) : null;
+                        _holdGhostFocusReclaimUntilMs = Environment.TickCount64 + 150;
+                        var outcome = VbeCommands.ExecuteDeleteWatch(_editor, _watchPalette);
+                        Log.Info($"watch: delete '{expression}' -> ran={outcome.Ran} ({outcome.Detail})");
+                        executed.TrySetResult(outcome.Ran);
+                    }))
+                {
+                    _holdGhostFocusReclaimUntilMs = 0;
+                    restorePane?.Dispose();
+                    return;
+                }
+
+                if (!await executed.Task.ConfigureAwait(false))
+                {
+                    surface.RunOnHostThread(() =>
+                    {
+                        _holdGhostFocusReclaimUntilMs = 0;
+                        restorePane?.Dispose();
+                        ScheduleReclaimStolenFocus();
+                    });
+                    return;
+                }
+
+                // VBE7 posts WM_COMMAND from CommandBarControl.Execute; give the host message pump a
+                // short beat to remove the row while Watches VbaWindow still holds focus before
+                // restoring ActiveCodePane, reclaiming WebView2 focus, and re-walking Watches.
+                await Task
+                    .Delay(60)
+                    .ConfigureAwait(false);
+
+                if (!surface.RunOnHostThread(() =>
+                    {
+                        _holdGhostFocusReclaimUntilMs = 0;
+                        restorePane?.Dispose();
+                        ScheduleReclaimStolenFocus();
+
+                        if (_stopped || _nativeVbeMode || IsResetPending)
+                        {
+                            return;
+                        }
+
+                        _ghostReaders?.InvalidateTail();
+
+                        if (_inBreak || EffectiveProjectMode() == DesignMode)
+                        {
+                            _ghostReaders?.SetLocalsEnabled(_inBreak);
+                            _ghostReaders?.Resume();
+                            _ghostReaders?.RequestRead();
+                        }
+                    }))
+                {
+                    restorePane?.Dispose();
+                }
+            }
+        );
     }
 
     private void ClearClassLocalExpansions()

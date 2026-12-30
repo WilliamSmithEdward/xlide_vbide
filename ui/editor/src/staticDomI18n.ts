@@ -115,6 +115,12 @@ export function translateStaticShellDom(): void {
     "ui.vbide.shell.watchEditTitle",
   );
   setButtonLabelKeepIcon(
+    "#watch-delete",
+    "span:last-child",
+    "ui.vbide.shell.watchDelete",
+    "ui.vbide.shell.watchDeleteTitle",
+  );
+  setButtonLabelKeepIcon(
     "#watch-quick",
     "span:last-child",
     "ui.vbide.shell.watchQuick",

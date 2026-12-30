@@ -41,16 +41,27 @@ internal sealed class GhostReaderThread : IDisposable
     private long _cancelEpoch;
     private long _tailEpoch = 1;
     private int _paused;
+    private int _readLocals;
     private int _reading;
     private long _lastRequestAtMs = Environment.TickCount64;
     private long _readStartedAtMs;
+    private long _holdWatchReadsUntilMs;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
 
     private sealed record ToggleRequest(int Index, string Expression, int Depth, string? Context);
 
+    private sealed record WatchActionRequest(
+        int Index,
+        string Expression,
+        string? Context,
+        bool Delete,
+        TaskCompletionSource<bool>? Completion
+    );
+
     private ToggleRequest? _pendingToggle;
     private ToggleRequest? _pendingWatchToggle;
+    private WatchActionRequest? _pendingWatchAction;
 
     private GhostReaderThread(nint localsWindow, nint watchWindow, Action? onReadingUpdated)
     {
@@ -102,10 +113,20 @@ internal sealed class GhostReaderThread : IDisposable
     /// Marks any cached recovered tail rows dirty so the next read re-walks rows below expanded
     /// nodes (for example after a step, Immediate evaluation, call-stack jump, or value edit).
     /// </summary>
-    public void InvalidateTail() => Interlocked.Increment(ref _tailEpoch);
+    public void InvalidateTail()
+    {
+        Volatile.Write(ref _holdWatchReadsUntilMs, 0);
+        Interlocked.Increment(ref _tailEpoch);
+    }
 
     /// <summary>Signals any in-flight UIA walk or tail recovery to abort at its next iteration.</summary>
     public void CancelInFlight() => Interlocked.Increment(ref _cancelEpoch);
+
+    /// <summary>
+    /// Controls whether <see cref="LocalsReader"/> is polled alongside <see cref="WatchReader"/>.
+    /// Locals only exist while paused in Break Mode, whereas configured Watches also live in Design Mode (#636).
+    /// </summary>
+    public void SetLocalsEnabled(bool enabled) => Volatile.Write(ref _readLocals, enabled ? 1 : 0);
 
     /// <summary>
     /// Pauses background ghost reads and cancels any in-flight UIA walk so host debugger
@@ -115,9 +136,13 @@ internal sealed class GhostReaderThread : IDisposable
     public void PauseAndCancel()
     {
         Volatile.Write(ref _paused, 1);
+        Volatile.Write(ref _holdWatchReadsUntilMs, 0);
         Interlocked.Increment(ref _cancelEpoch);
         Interlocked.Exchange(ref _pendingToggle, null);
         Interlocked.Exchange(ref _pendingWatchToggle, null);
+        Interlocked
+            .Exchange(ref _pendingWatchAction, null)
+            ?.Completion?.TrySetResult(false);
     }
 
     /// <summary>Allows background ghost reads to run again once Break Mode is stationary.</summary>
@@ -218,6 +243,85 @@ internal sealed class GhostReaderThread : IDisposable
         }
     }
 
+    public Task<bool> SelectWatchAsync(int index, string expression, string? context)
+    {
+        if (_stopping || _disposed || _watchWindow == 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Volatile.Write(ref _paused, 0);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked
+            .Exchange(
+                ref _pendingWatchAction,
+                new WatchActionRequest(index, expression, context, Delete: false, completion)
+            )
+            ?.Completion?.TrySetResult(false);
+        Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
+        Interlocked.Increment(ref _requestedSeq);
+
+        try
+        {
+            _wake.Set();
+        }
+
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
+            completion.TrySetResult(false);
+        }
+
+        return completion.Task;
+    }
+
+    public void DeleteWatch(int index, string expression, string? context)
+    {
+        if (_stopping || _disposed || _watchWindow == 0)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _paused, 0);
+        Interlocked
+            .Exchange(
+                ref _pendingWatchAction,
+                new WatchActionRequest(index, expression, context, Delete: true, Completion: null)
+            )
+            ?.Completion?.TrySetResult(false);
+        Interlocked.Increment(ref _tailEpoch);
+        Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
+        Interlocked.Increment(ref _requestedSeq);
+
+        try
+        {
+            _wake.Set();
+        }
+
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
+        }
+    }
+
+    /// <summary>
+    /// Clears only the Break-Mode Locals reading on break exit so the next break starts clean
+    /// without wiping configured Watches in Design Mode (#636).
+    /// </summary>
+    public void ClearLocalsReadings()
+    {
+        lock (_stateGate)
+        {
+            Volatile.Write(ref _readLocals, 0);
+            Volatile.Write(ref _holdWatchReadsUntilMs, 0);
+            _generation++;
+            Interlocked.Increment(ref _cancelEpoch);
+            Interlocked.Increment(ref _tailEpoch);
+            Volatile.Write(ref _locals, null);
+            Interlocked.Exchange(ref _pendingToggle, null);
+        }
+    }
+
     /// <summary>
     /// Forgets both readings. Called at break exit: the next break must start with nothing
     /// rather than with the previous break's variables, which are exactly stale enough to
@@ -227,6 +331,8 @@ internal sealed class GhostReaderThread : IDisposable
     {
         lock (_stateGate)
         {
+            Volatile.Write(ref _readLocals, 0);
+            Volatile.Write(ref _holdWatchReadsUntilMs, 0);
             _generation++;
             Interlocked.Increment(ref _cancelEpoch);
             Interlocked.Increment(ref _tailEpoch);
@@ -234,6 +340,9 @@ internal sealed class GhostReaderThread : IDisposable
             Volatile.Write(ref _watches, null);
             Interlocked.Exchange(ref _pendingToggle, null);
             Interlocked.Exchange(ref _pendingWatchToggle, null);
+            Interlocked
+                .Exchange(ref _pendingWatchAction, null)
+                ?.Completion?.TrySetResult(false);
         }
     }
 
@@ -285,6 +394,9 @@ internal sealed class GhostReaderThread : IDisposable
 
                 if (Volatile.Read(ref _paused) != 0)
                 {
+                    Interlocked
+                        .Exchange(ref _pendingWatchAction, null)
+                        ?.Completion?.TrySetResult(false);
                     Interlocked.Exchange(ref _completedSeq, targetSeq);
                     continue;
                 }
@@ -293,6 +405,7 @@ internal sealed class GhostReaderThread : IDisposable
                     targetSeq == Interlocked.Read(ref _completedSeq)
                     && Volatile.Read(ref _pendingToggle) is null
                     && Volatile.Read(ref _pendingWatchToggle) is null
+                    && Volatile.Read(ref _pendingWatchAction) is null
                 )
                 {
                     continue;
@@ -327,8 +440,12 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
+                    var updatedAny = false;
+                    var readLocals = Volatile.Read(ref _readLocals) != 0;
+
                     if (
-                        Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
+                        readLocals
+                        && Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
                         && Volatile.Read(ref _locals) is { } previous
                         && string.Equals(
                             previous.Context ?? string.Empty,
@@ -354,10 +471,13 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
-                    var updatedAny = false;
                     var readStarted = Environment.TickCount64;
 
-                    if (locals?.Read(tailEpoch, IsCancelled) is { } snapshot && !IsCancelled())
+                    if (
+                        readLocals && Volatile.Read(ref _readLocals) != 0 && locals?.Read(tailEpoch, IsCancelled) is {
+                        } snapshot
+                        && !IsCancelled()
+                    )
                     {
                         var elapsed = Environment.TickCount64 - readStarted;
 
@@ -365,11 +485,43 @@ internal sealed class GhostReaderThread : IDisposable
 
                         lock (_stateGate)
                         {
-                            if (_generation == generation && !IsCancelled())
+                            if (_generation == generation && Volatile.Read(ref _readLocals) != 0 && !IsCancelled())
                             {
                                 Volatile.Write(ref _locals, snapshot);
                                 updatedAny = true;
                             }
+                        }
+                    }
+
+                    if (IsCancelled())
+                    {
+                        continue;
+                    }
+
+                    if (Interlocked.Exchange(ref _pendingWatchAction, null) is { } watchAction)
+                    {
+                        var ok = !IsCancelled() && watches?.SelectTopLevelRow(
+                            watchAction.Index,
+                            watchAction.Expression,
+                            watchAction.Context,
+                            deleteSelected: watchAction.Delete,
+                            IsCancelled
+                        )
+                            == true;
+
+                        if (ok && !watchAction.Delete && !IsCancelled())
+                        {
+                            // Hold periodic Watch reads briefly so RecoverTail does not step VK_DOWN
+                            // off the selected top-level Watch row before EditWatch (940) or
+                            // DeleteWatch (1083) executes on the host UI thread (#636).
+                            Volatile.Write(ref _holdWatchReadsUntilMs, Environment.TickCount64 + 800);
+                        }
+
+                        watchAction.Completion?.TrySetResult(ok && !IsCancelled());
+
+                        if (watchAction.Delete && ok)
+                        {
+                            tailEpoch = Interlocked.Increment(ref _tailEpoch);
                         }
                     }
 
@@ -388,6 +540,7 @@ internal sealed class GhostReaderThread : IDisposable
                         && watchRow.Depth == watchToggle.Depth
                     )
                     {
+                        Volatile.Write(ref _holdWatchReadsUntilMs, 0);
                         var toggleStarted = Environment.TickCount64;
                         watches?.Toggle(watchToggle.Index, watchToggle.Expression, watchToggle.Depth, IsCancelled);
                         Log.Verbose(
@@ -400,7 +553,13 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
-                    if (watches?.Read(tailEpoch, IsCancelled) is { } reading && !IsCancelled())
+                    if (
+                        Environment.TickCount64 >= Volatile.Read(ref _holdWatchReadsUntilMs) && watches?.Read(
+                            tailEpoch,
+                            IsCancelled
+                        ) is { } reading
+                        && !IsCancelled()
+                    )
                     {
                         lock (_stateGate)
                         {
@@ -436,6 +595,9 @@ internal sealed class GhostReaderThread : IDisposable
 
         finally
         {
+            Interlocked
+                .Exchange(ref _pendingWatchAction, null)
+                ?.Completion?.TrySetResult(false);
             Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
             Volatile.Write(ref _reading, 0);
             locals?.Dispose();

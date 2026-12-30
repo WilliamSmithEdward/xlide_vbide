@@ -688,7 +688,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       });
       return;
     case "setWatches":
-      shell?.setWatches(message.stopped, message.rows ?? []);
+      shell?.setWatches(message.stopped, message.rows ?? [], message.context ?? null);
       return;
     case "setCallStack":
       ctx.setCallStack(
