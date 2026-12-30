@@ -34,7 +34,7 @@
     tall inside a half of 37, its parent clipped the difference, and every gesture aimed by
     coordinates trusted the unclipped rect (2026-08-16). A margin belongs to the content and
     scrolls with it, which is also what it looked like all along. */
-    margin: 24px;
+    margin: 22px 24px 24px;
     position: relative;
     background: #ece9d8;
     color: #000;
@@ -84,10 +84,6 @@
     padding: 0 14px;
     font-size: 13px;
     color: #444;
-  }
-
-  .dc-form {
-    margin-top: 22px;
   }
 
   .dc-form.chromed {

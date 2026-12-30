@@ -177,7 +177,7 @@
   }
 
   @slot markup-half {
-    flex: 0 0 46%;
+    flex: 0 0 var(--designer-markup-size, 46%);
     min-width: 160px;
     min-height: 0;
     display: flex;
