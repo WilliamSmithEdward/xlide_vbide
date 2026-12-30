@@ -4,6 +4,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
     groups:
       actions:
         patterns: ['*']
@@ -20,6 +21,7 @@ updates:
         update-types: [version-update:semver-major]
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
     groups:
       npm:
         patterns: ['*']
@@ -30,6 +32,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
     groups:
       nuget:
         patterns: ['*']
@@ -40,6 +43,7 @@ updates:
     directory: /.github/requirements
     schedule:
       interval: daily
+    open-pull-requests-limit: 0
     groups:
       minor-and-patch:
         patterns: ["*"]
@@ -54,6 +58,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
     groups:
       minor-and-patch:
         patterns: ['*']
