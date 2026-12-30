@@ -47,6 +47,22 @@ try {
   );
   assert.deepEqual(shared, [["paneLayout", "newer shared value from Word"]]);
   console.log("ok   a reused process profile cannot overwrite a newer shared preference");
+
+  const live = await prefMod.load("live-notify");
+  const seen = [];
+  live.watchUiPreference("debugInlineValues", (value) => {
+    seen.push(value);
+    // Re-entrant write inside a listener must not loop.
+    live.writeUiPreference("debugInlineValues", value, { notify: true });
+  });
+  live.restoreUiPreferences({}, () => {});
+  live.writeUiPreference("debugInlineValues", "false");
+  assert.deepEqual(seen, []);
+  live.writeUiPreference("debugInlineValues", "false", { notify: true });
+  assert.deepEqual(seen, ["false"]);
+  live.writeUiPreference("debugInlineValues", "true", { notify: true });
+  assert.deepEqual(seen, ["false", "true"]);
+  console.log("ok   writeUiPreference notifies watchers only when opt-in notify:true is passed");
 } finally {
   if (previousStorage === undefined) delete globalThis.localStorage;
   else globalThis.localStorage = previousStorage;

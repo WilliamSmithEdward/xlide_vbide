@@ -239,6 +239,7 @@ internal sealed partial class AddInSession : IDisposable
     private void OnResetAllSettings()
     {
         ResetUiLayout();
+        UserPreferences.RemoveValue(UserStateStore.UiFile, "debugInlineValues");
         OnSettingsChanged(
             ProductSettings.Default with
             {
@@ -1170,6 +1171,10 @@ internal sealed partial class AddInSession : IDisposable
             _lastModulesKey = null;
             _lastLanguageFactsKey = null;
             _lastPublishedSeedEdition = _analysis?.SeedEdition ?? 0;
+            _lastPublishedDebugStatus = default;
+            _lastLocalsKey = null;
+            _lastWatchesKey = null;
+            _lastCallStackStopKey = null;
 
             lock (_tagsSeen)
             {

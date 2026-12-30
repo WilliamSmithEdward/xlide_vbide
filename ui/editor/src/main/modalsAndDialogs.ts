@@ -12,6 +12,7 @@ import { uiT, type XlideLanguage } from "../i18n.js";
 import { openLanguageDialog } from "../languagedialog.js";
 import type { WelcomeStepIndicator } from "../welcomequeue.js";
 import { openQuickOpenDialog } from "../quickopen.js";
+import { writeUiPreference } from "../preferences.js";
 import { openReferenceMapDialog } from "../referencemapdialog.js";
 import { currentSettings } from "../settings.js";
 import { openPanesMenu, openSettingsDialog } from "../settingsdialog.js";
@@ -160,6 +161,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
       focusActiveEditor,
       () => {
         bridge.resetAllSettings();
+        writeUiPreference("debugInlineValues", "true", { notify: true });
         getShell()?.restorePaneDefaultsNow();
       },
       () =>

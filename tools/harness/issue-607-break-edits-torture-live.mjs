@@ -2773,36 +2773,33 @@ try {
     },
     { budgetMs: 6000 },
   );
-  const readModelInlineValues = () =>
-    api.ask(`(() => {
-      const m = window.xlideBridge.workspace.activeEditor()?.getModel();
-      if (!m) return [];
-      return m
-        .getAllDecorations()
-        .filter((d) => d.options?.after?.inlineClassName === "xlide-inline-value")
-        .map((d) => String(d.options.after.content ?? "").trim());
-    })()`);
+  const readDomInlineValues = () =>
+    api.ask(`(() =>
+      [...document.querySelectorAll(".monaco-editor .xlide-inline-value")]
+        .filter((el) => el.getBoundingClientRect().width > 0)
+        .map((el) => String(el.textContent ?? "").replace(/\u00a0/g, " ").trim())
+    )()`);
   const inlineDecorBefore = await waitFor(
-    "Monaco Inline Values ghost decorations render y = 12 while paused",
+    "Monaco Inline Values DOM spans render y = 12 while paused",
     async () => {
-      const texts = await readModelInlineValues();
+      const texts = await readDomInlineValues();
       return Array.isArray(texts) && texts.some((t) => t.includes("y = 12")) ? texts.join(" | ") : null;
     },
     { budgetMs: 5000 },
   );
-  check("T51a Monaco Inline Values ghost decorations show live y = 12 while paused", inlineDecorBefore.includes("y = 12"), inlineDecorBefore);
+  check("T51a Monaco Inline Values DOM spans show live y = 12 while paused", inlineDecorBefore.includes("y = 12"), inlineDecorBefore);
 
   // Fix wrong live variable value `y` from 12 -> 50 via Locals inline edit!
   await postHostMessage({ type: "setLocalValue", id: 9511, expression: "y", value: "50" });
   const inlineDecorAfter = await waitFor(
-    "Locals & Monaco Inline Values updated to y = 50",
+    "Locals & Monaco Inline Values DOM spans updated to y = 50",
     async () => {
-      const texts = await readModelInlineValues();
+      const texts = await readDomInlineValues();
       return Array.isArray(texts) && texts.some((t) => t.includes("y = 50")) ? texts.join(" | ") : null;
     },
     { budgetMs: 6000 },
   );
-  check("T51b Monaco Inline Values immediately refreshed to y = 50 after Locals inline edit", inlineDecorAfter.includes("y = 50"), inlineDecorAfter);
+  check("T51b Monaco Inline Values DOM spans immediately refreshed to y = 50 after Locals inline edit", inlineDecorAfter.includes("y = 50"), inlineDecorAfter);
   // Fix buggy formula below Stop (`y = y + 100` -> `y = y * 3`, skip +1000 cap) and Continue without restarting!
   await setActiveModelText(
     BASE_A.replace("    Stop", "    'Stop")

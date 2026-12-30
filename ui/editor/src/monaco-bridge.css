@@ -211,9 +211,13 @@ html.drag-live * {
   text-decoration: underline;
 }
 
-/* Break-mode inline variable values rendered at end-of-line via Monaco after-injections. */
-.xlide-inline-value {
-  color: var(--vscode-editorInlayHint-foreground, var(--vscode-descriptionForeground, #8c8c8c));
+/* Break-mode inline variable values rendered at end-of-line via Monaco after-injections.
+   Use !important on color so Monaco's .mtk1 token class does not override muted ghost text. */
+.monaco-editor .xlide-inline-value {
+  color: var(
+    --vscode-editorInlayHint-foreground,
+    var(--vscode-descriptionForeground, #8c8c8c)
+  ) !important;
   opacity: 0.78;
   font-style: italic;
   margin-left: 1.5em;

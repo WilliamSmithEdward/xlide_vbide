@@ -40,6 +40,7 @@ const legacyKeys: Record<PreferenceKey, string> = {
 const values = new Map<PreferenceKey, string>();
 const foundOnLoad = new Set<PreferenceKey>();
 const listeners = new Map<PreferenceKey, (value: string) => void>();
+const notifying = new Set<PreferenceKey>();
 let hydrated = false;
 let save: ((key: PreferenceKey, value: string) => void) | null = null;
 
@@ -57,7 +58,11 @@ export function readUiPreference(key: PreferenceKey): string | null {
   }
 }
 
-export function writeUiPreference(key: PreferenceKey, value: string): void {
+export function writeUiPreference(
+  key: PreferenceKey,
+  value: string,
+  options?: { notify?: boolean },
+): void {
   values.set(key, value);
   try {
     localStorage.setItem(legacyKeys[key], value);
@@ -65,6 +70,17 @@ export function writeUiPreference(key: PreferenceKey, value: string): void {
     console.warn("[xlide] UI preference cache could not be written", error);
   }
   if (hydrated) save?.(key, value);
+  if (options?.notify && !notifying.has(key)) {
+    const listener = listeners.get(key);
+    if (listener) {
+      notifying.add(key);
+      try {
+        listener(value);
+      } finally {
+        notifying.delete(key);
+      }
+    }
+  }
 }
 
 /** Reads a raw WebView-local storage key safely (returns null when storage is unavailable). */

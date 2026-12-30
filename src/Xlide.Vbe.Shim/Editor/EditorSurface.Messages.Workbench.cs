@@ -29,19 +29,35 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "uiStateChanged":
                 if (
-                    root.GetOptionalString("key") is "paneLayout"
-                        or "sourceControl"
-                        or "editorGroups"
-                        or "snippets"
-                        or "referencesDialog"
-                        && root.GetOptionalString("value") is { Length: <= 65536 } jsonState
+                    root.GetOptionalString("key") is { } uiStateKey
+                    && root.GetOptionalString("value") is { Length: <= 65536 } jsonState
                 )
                 {
-                    using var checkedState = JsonDocument.Parse(jsonState);
-
-                    if (checkedState.RootElement.ValueKind == JsonValueKind.Object)
+                    var expectedKind = uiStateKey switch
                     {
-                        UiStateChangeRequested?.Invoke(root.GetOptionalString("key")!, jsonState);
+                        "paneLayout" or "sourceControl" or "editorGroups" or "snippets" or "referencesDialog" =>
+                            "object",
+                        "debugInlineValues" => "boolean",
+                        "profilerTimeout" => "number",
+                        _ => null
+                    };
+
+                    if (expectedKind is not null)
+                    {
+                        using var checkedState = JsonDocument.Parse(jsonState);
+                        var kind = checkedState.RootElement.ValueKind;
+                        var valid = expectedKind switch
+                        {
+                            "object" => kind == JsonValueKind.Object,
+                            "boolean" => kind is JsonValueKind.True or JsonValueKind.False,
+                            "number" => kind == JsonValueKind.Number,
+                            _ => false
+                        };
+
+                        if (valid)
+                        {
+                            UiStateChangeRequested?.Invoke(uiStateKey, jsonState);
+                        }
                     }
                 }
 

@@ -207,6 +207,24 @@ public sealed class UserStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void ScalarUiPreferencesRoundTripAndRemoveCleanly()
+    {
+        var store = new UserStateStore(_temporary);
+        store.WriteValue(UserStateStore.UiFile, "debugInlineValues", "false");
+        store.WriteValue(UserStateStore.UiFile, "profilerTimeout", "15000");
+
+        Assert.Equal("false", store.ReadValue(UserStateStore.UiFile, "debugInlineValues"));
+        Assert.Equal("15000", store.ReadValue(UserStateStore.UiFile, "profilerTimeout"));
+
+        store.WriteValue(UserStateStore.UiFile, "debugInlineValues", "true");
+        Assert.Equal("true", store.ReadValue(UserStateStore.UiFile, "debugInlineValues"));
+
+        store.RemoveValue(UserStateStore.UiFile, "debugInlineValues");
+        Assert.Null(store.ReadValue(UserStateStore.UiFile, "debugInlineValues"));
+        Assert.Equal("15000", store.ReadValue(UserStateStore.UiFile, "profilerTimeout"));
+    }
+
+    [Fact]
     public void WindowBoundsFitTheAvailableMonitorWithoutLosingMaximizedState()
     {
         var geometry = new WindowGeometry(-2000, -1000, 3000, 2000, true);

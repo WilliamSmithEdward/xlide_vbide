@@ -551,6 +551,10 @@ export class BridgeDebugger {
             inlineClassName: "xlide-inline-value",
             cursorStops: monaco.editor.InjectedTextCursorStops.None,
           },
+          // LOAD-BEARING: Monaco drops `after` injected text on empty (collapsed) ranges unless
+          // `showIfCollapsed: true` is set (textModel.getInjectedTextInInterval). Without it,
+          // decorations attach to the model while rendering zero DOM spans on screen.
+          showIfCollapsed: true,
           hoverMessage: { value: "```vba\n" + spec.hoverTitle + "\n```" },
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
         },
