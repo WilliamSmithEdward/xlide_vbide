@@ -376,6 +376,12 @@ export class Shell {
     this.debugPanels = new DebugPanels(root, {
       toggleLocal: (index, expression, depth, context) =>
         handlers.toggleLocal(index, expression, depth, context),
+      ...(handlers.toggleWatch
+        ? {
+            toggleWatch: (index, expression, depth) =>
+              handlers.toggleWatch!(index, expression, depth),
+          }
+        : {}),
       ...(handlers.setLocalValue
         ? { setLocalValue: (expression, value) => handlers.setLocalValue!(expression, value) }
         : {}),

@@ -329,6 +329,25 @@ internal partial interface IUIAutomationSelectionItemPattern
     int Select();
 }
 
+/// <summary>IUIAutomationExpandCollapsePattern. Expanding or collapsing a tree-list row.</summary>
+[GeneratedComInterface]
+[Guid("619be086-1f4e-4ee4-bafa-210128738730")]
+internal partial interface IUIAutomationExpandCollapsePattern
+{
+    // 1..4
+    [PreserveSig]
+    int Expand();
+
+    [PreserveSig]
+    int Collapse();
+
+    [PreserveSig]
+    int GetCurrentExpandCollapseState(out int state);
+
+    [PreserveSig]
+    int GetCachedExpandCollapseState(out int state);
+}
+
 /// <summary>IUIAutomationScrollPattern. Moving a list by a line, and putting it back.</summary>
 [GeneratedComInterface]
 [Guid("88f4d42a-e881-459d-a77c-73bbbb7e02dc")]
@@ -571,10 +590,13 @@ internal static class UiAutomationIds
     public const int BoundingRectangleProperty = 30001;
     public const int NativeWindowHandleProperty = 30020;
 
-    /// <summary>UIA_ExpandCollapsePatternId, its state property, and the state's Expanded value.</summary>
+    /// <summary>UIA_ExpandCollapsePatternId, its interface, its state property, and its state values.</summary>
     public const int ExpandCollapsePatternId = 10005;
+    public static readonly Guid ExpandCollapsePattern = new("619be086-1f4e-4ee4-bafa-210128738730");
     public const int ExpandCollapseStateProperty = 30070;
+    public const int Collapsed = 0;
     public const int Expanded = 1;
+    public const int LeafNode = 3;
 
     /// <summary>UIA_ControlTypePropertyId.</summary>
     public const int ControlTypeProperty = 30003;

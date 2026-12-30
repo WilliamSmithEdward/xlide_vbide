@@ -894,6 +894,21 @@ internal sealed partial class AddInSession
                     break;
                 }
 
+            case "toggleWatch":
+                {
+                    if (
+                        _inBreak
+                        && int.TryParse(Arg(0), out var index)
+                        && Arg(1) is { Length: > 0 } expression
+                        && int.TryParse(Arg(2), out var depth)
+                    )
+                    {
+                        ToggleWatchFromPanel(index, expression, depth);
+                    }
+
+                    break;
+                }
+
             case "applyAttributes":
                 {
                     var refused = ApplyAttributes(Arg(0) ?? string.Empty, Arg(1), out var changes, out var skipped);

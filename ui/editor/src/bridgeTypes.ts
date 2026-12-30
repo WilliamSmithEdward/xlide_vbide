@@ -303,7 +303,16 @@ export type HostMessage =
   | {
       type: "setWatches";
       stopped: boolean;
-      rows: { expression: string; value: string; kind: string; context: string }[];
+      rows: {
+        expression: string;
+        value: string;
+        kind: string;
+        context: string;
+        depth?: number;
+        expandable?: boolean;
+        expanded?: boolean;
+        nativeIndex?: number;
+      }[];
     }
   | {
       type: "setCallStack";

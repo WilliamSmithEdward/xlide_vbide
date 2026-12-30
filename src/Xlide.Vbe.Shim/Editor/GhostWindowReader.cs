@@ -58,6 +58,7 @@ internal abstract class GhostWindowReader : IDisposable
 
     protected IUIAutomation? Automation => _automation?.Target;
     protected nint WindowHandle => _window;
+    protected string Who => _who;
 
     private bool _win32HeaderProbed;
     private string[]? _win32HeaderNames;

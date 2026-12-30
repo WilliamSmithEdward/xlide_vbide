@@ -303,4 +303,103 @@ public class LocalsNestingResolverTests
         );
         Assert.Equal(2, jagged);
     }
+
+    [Theory]
+    [InlineData(0, 0, LocalsNestingResolver.CollapsedState, false)]
+    [InlineData(2, 0, LocalsNestingResolver.CollapsedState, false)]
+    [InlineData(2, 0, LeafState, false)]
+    [InlineData(2, 0, LocalsNestingResolver.ExpandedState, true)]
+    [InlineData(1, 0, LocalsNestingResolver.ExpandedState, true)]
+    [InlineData(4, 1, LeafState, true)]
+    [InlineData(4, 2, LocalsNestingResolver.CollapsedState, true)]
+    public void DetectsTruncationWhenLastRowIsNestedOrExpandedAtTopLevel(
+        int rowCount,
+        int lastDepth,
+        int lastState,
+        bool expected
+    ) => Assert.Equal(expected, LocalsNestingResolver.IsReadingTruncated(rowCount, lastDepth, lastState));
+
+    [Theory]
+    [InlineData(false, "", "Variant(0 to 12, 0 to 18)", true)]
+    [InlineData(false, "", "Variant/Variant(0 to 12, 0 to 18)", true)]
+    [InlineData(false, "", "Long(0 to 3)", true)]
+    [InlineData(false, "", "Collection/Collection", true)]
+    [InlineData(false, "", "ReadSQLData/ReadSQLData", true)]
+    [InlineData(false, "", "Variant()", false)]
+    [InlineData(false, "", "Long()", false)]
+    [InlineData(false, "", "Variant/String()", false)]
+    [InlineData(false, "42", "Long", false)]
+    [InlineData(false, "<Out of context>", "Variant/Empty", false)]
+    [InlineData(true, "", "Variant()", true)]
+    public void ComputesExpandabilityExcludingUnallocatedArrays(
+        bool expanded,
+        string value,
+        string type,
+        bool expected
+    ) => Assert.Equal(expected, LocalsNestingResolver.IsRowExpandable(expanded, value, type));
+
+    [Fact]
+    public void ExpandedLastRowArrayAndExpandedEmptyModuleRecoverAtExpectedDepths()
+    {
+        // Case 1 (#608): `myarray` is the last row at depth 0 (Expanded, reachable = 2), so
+        // `myarray(0)` -> `myarray(0,0)` -> `myarray(1)` all arrive through RecoverTail.
+        var path = new List<LocalsNestingResolver.PathEntry>();
+        var counts = new List<int>();
+        const int reachable = 2;
+
+        Place(path, counts, 0, "ReadSQLData", "", LocalsNestingResolver.CollapsedState, 0);
+        Place(path, counts, 1, "myarray", "", LocalsNestingResolver.ExpandedState, 0);
+
+        var slice0 = LocalsNestingResolver.ResolveRecoveredDepth(
+            path,
+            reachable,
+            "myarray(0)",
+            parentAvailable: true,
+            parentIsListItem: true,
+            parentPlace: 1,
+            isChainContinuation: false
+        );
+        Assert.Equal(1, slice0);
+        Place(path, counts, 2, "myarray(0)", "", LeafState, slice0);
+
+        var cell00 = LocalsNestingResolver.ResolveRecoveredDepth(
+            path,
+            reachable,
+            "myarray(0,0)",
+            parentAvailable: true,
+            parentIsListItem: true,
+            parentPlace: 0,
+            isChainContinuation: true
+        );
+        Assert.Equal(2, cell00);
+        Place(path, counts, 3, "myarray(0,0)", "\"A0\"", LeafState, cell00);
+
+        var slice1 = LocalsNestingResolver.ResolveRecoveredDepth(
+            path,
+            reachable,
+            "myarray(1)",
+            parentAvailable: true,
+            parentIsListItem: true,
+            parentPlace: 1,
+            isChainContinuation: true
+        );
+        Assert.Equal(1, slice1);
+
+        // Case 2 (#608): Expanding an empty module row (`ReadSQLData`, depth 0, Expanded, reachable = 1)
+        // recovers following top-level locals at depth 0 instead of dropping them.
+        var emptyModPath = new List<LocalsNestingResolver.PathEntry>();
+        var emptyModCounts = new List<int>();
+        Place(emptyModPath, emptyModCounts, 0, "ReadSQLData", "", LocalsNestingResolver.ExpandedState, 0);
+
+        var followingLocal = LocalsNestingResolver.ResolveRecoveredDepth(
+            emptyModPath,
+            reachableCount: 1,
+            "myarray",
+            parentAvailable: true,
+            parentIsListItem: false,
+            parentPlace: null,
+            isChainContinuation: false
+        );
+        Assert.Equal(0, followingLocal);
+    }
 }

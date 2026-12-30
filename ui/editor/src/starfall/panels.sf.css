@@ -216,7 +216,7 @@
   }
 
   @variant cols4 {
-    grid-template-columns: fit-content(25%) fit-content(35%) fit-content(15%) fit-content(25%) 1fr;
+    grid-template-columns: fit-content(25%) fit-content(30%) fit-content(25%) fit-content(20%) 1fr;
   }
 
   @slot row {

@@ -15,23 +15,53 @@ internal sealed partial class AddInSession
 {
     private readonly record struct LocalKey(string? Context, int Index, string Expression, int Depth);
 
+    private readonly record struct WatchKey(int Index, string Expression, int Depth);
+
     private readonly record struct ClassMember(string Name, string Kind);
 
     private readonly object _classLocalLock = new();
     private readonly Dictionary<LocalKey, SurfaceLocalRow[]> _classLocalRows = [];
     private readonly Dictionary<LocalKey, int> _classLocalTokens = [];
+    private readonly Dictionary<WatchKey, SurfaceWatchRow[]> _classWatchRows = [];
+    private readonly Dictionary<WatchKey, int> _classWatchTokens = [];
     private int _classLocalSerial;
     private int _classLocalEpoch;
+
+    private string? EffectiveLocalsContext(LocalsReader.LocalsSnapshot? snapshot)
+    {
+        if (snapshot?.Context is { Length: > 0 } nativeContext)
+        {
+            return nativeContext;
+        }
+
+        if (!_inBreak || _callStackFrames.Count == 0)
+        {
+            return null;
+        }
+
+        var idx = Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+        var frame = _callStackFrames[idx];
+        var parts = new List<string>(3);
+
+        if (!string.IsNullOrWhiteSpace(frame.Project)) parts.Add(frame.Project.Trim());
+
+        if (!string.IsNullOrWhiteSpace(frame.Module)) parts.Add(frame.Module.Trim());
+
+        if (!string.IsNullOrWhiteSpace(frame.Procedure)) parts.Add(frame.Procedure.Trim());
+
+        return parts.Count > 0 ? string.Join('.', parts) : (string.IsNullOrWhiteSpace(frame.Raw) ? null : frame.Raw);
+    }
 
     private void ToggleLocalFromPanel(int index, string expression, int depth, string? context)
     {
         var snapshot = _ghostReaders?.Locals;
+        var effectiveContext = EffectiveLocalsContext(snapshot);
 
         if (
             snapshot is null
                 || index < 0
                 || index >= snapshot.Rows.Count
-                || !string.Equals(snapshot.Context ?? string.Empty, context ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(effectiveContext ?? string.Empty, context ?? string.Empty, StringComparison.Ordinal)
                 || snapshot.Rows[index].Expression != expression
                 || snapshot.Rows[index].Depth != depth
         )
@@ -39,7 +69,7 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var key = new LocalKey(context, index, expression, depth);
+        var key = new LocalKey(effectiveContext, index, expression, depth);
         bool collapsed;
 
         lock (_classLocalLock)
@@ -61,7 +91,7 @@ internal sealed partial class AddInSession
 
         if (members.Length == 0)
         {
-            _ghostReaders?.ToggleLocal(index, expression, depth, context);
+            _ghostReaders?.ToggleLocal(index, expression, depth, snapshot.Context);
             return;
         }
 
@@ -207,7 +237,7 @@ internal sealed partial class AddInSession
         return [.. members.Take(24)];
     }
 
-    private SurfaceLocalRow[] SurfaceLocals(LocalsReader.LocalsSnapshot snapshot)
+    private SurfaceLocalRow[] SurfaceLocals(LocalsReader.LocalsSnapshot snapshot, string? context)
     {
         var rows = new List<SurfaceLocalRow>(snapshot.Rows.Count);
 
@@ -216,7 +246,7 @@ internal sealed partial class AddInSession
             for (var i = 0; i < snapshot.Rows.Count; i++)
             {
                 var native = snapshot.Rows[i];
-                var key = new LocalKey(snapshot.Context, i, native.Expression, native.Depth);
+                var key = new LocalKey(context, i, native.Expression, native.Depth);
                 var expanded = _classLocalRows.TryGetValue(key, out var members);
                 rows.Add(
                     new SurfaceLocalRow(
@@ -431,6 +461,170 @@ internal sealed partial class AddInSession
         }
     }
 
+    private SurfaceWatchRow[] SurfaceWatches(IReadOnlyList<WatchReader.WatchRow> reading)
+    {
+        var rows = new List<SurfaceWatchRow>(reading.Count);
+
+        lock (_classLocalLock)
+        {
+            for (var i = 0; i < reading.Count; i++)
+            {
+                var native = reading[i];
+                var key = new WatchKey(i, native.Expression, native.Depth);
+                var expanded = _classWatchRows.TryGetValue(key, out var members);
+                rows.Add(
+                    new SurfaceWatchRow(
+                        native.Expression,
+                        native.Value,
+                        native.Type,
+                        native.Context,
+                        native.Depth,
+                        native.Expandable,
+                        expanded || native.Expanded,
+                        i
+                    )
+                );
+
+                if (expanded) rows.AddRange(members!);
+            }
+        }
+
+        return [.. rows];
+    }
+
+    private void ToggleWatchFromPanel(int index, string expression, int depth)
+    {
+        var reading = _ghostReaders?.Watches;
+
+        if (
+            reading is null
+                || index < 0
+                || index >= reading.Count
+                || reading[index].Expression != expression
+                || reading[index].Depth != depth
+        )
+        {
+            return;
+        }
+
+        var key = new WatchKey(index, expression, depth);
+        bool collapsed;
+
+        lock (_classLocalLock)
+        {
+            collapsed = _classWatchRows.Remove(key);
+
+            if (collapsed) _classWatchTokens.Remove(key);
+        }
+
+        if (collapsed)
+        {
+            PublishWatches(stopped: true);
+            return;
+        }
+
+        var watchRow = reading[index];
+        var members =
+            depth == 0
+                && watchRow.Value.Length == 0
+                && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
+            ? PublicClassMembers(watchRow.Type)
+            : [];
+
+        if (members.Length == 0)
+        {
+            _ghostReaders?.ToggleWatch(index, expression, depth);
+            return;
+        }
+
+        if (SyncNativeImmediateState() || _nativeVbeMode)
+        {
+            lock (_classLocalLock)
+            {
+                _classWatchTokens[key] = ++_classLocalSerial;
+                _classWatchRows[key] = [new SurfaceWatchRow("Members", "<unavailable>", "", "", depth + 1)];
+            }
+
+            PublishWatches(stopped: true);
+            return;
+        }
+
+        var epoch = _classLocalEpoch;
+        int token;
+
+        lock (_classLocalLock)
+        {
+            token = ++_classLocalSerial;
+            _classWatchTokens[key] = token;
+            _classWatchRows[key] = [new SurfaceWatchRow("Loading members…", "", "", "", depth + 1)];
+        }
+
+        PublishWatches(stopped: true);
+
+        _ = Task.Run(
+            () =>
+            {
+                var rows = new List<SurfaceWatchRow>(members.Length);
+                var started = Environment.TickCount64;
+                Interlocked.Increment(ref _silentImmediateReads);
+
+                try
+                {
+                    foreach (var member in members)
+                    {
+                        lock (_classLocalLock)
+                        {
+                            if (
+                                _classLocalEpoch != epoch
+                                || !_classWatchTokens.TryGetValue(key, out var current)
+                                || current != token
+                            ) return;
+                        }
+
+                        if (Environment.TickCount64 - started > 15_000)
+                        {
+                            rows.Add(new SurfaceWatchRow("More members", "Not read (time limit)", "", "", depth + 1));
+                            break;
+                        }
+
+                        var answer = EvaluateImmediateAway(
+                            $"? {expression}.{member.Name}",
+                            ImmediateCaller.Locals,
+                            3000
+                        );
+                        var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
+                        rows.Add(new SurfaceWatchRow(member.Name, value, member.Kind, "", depth + 1));
+                    }
+                }
+
+                catch
+                {
+                    rows.Add(new SurfaceWatchRow("Members", "<unavailable>", "", "", depth + 1));
+                }
+
+                finally
+                {
+                    Thread.Sleep(500);
+                    Interlocked.Decrement(ref _silentImmediateReads);
+                }
+
+                _editorSurface?.RunOnHostThread(() =>
+                {
+                    if (!_inBreak || _classLocalEpoch != epoch) return;
+
+                    lock (_classLocalLock)
+                    {
+                        if (!_classWatchTokens.TryGetValue(key, out var current) || current != token) return;
+
+                        _classWatchRows[key] = [.. rows];
+                    }
+
+                    PublishWatches(stopped: true);
+                });
+            }
+        );
+    }
+
     private void ClearClassLocalExpansions()
     {
         lock (_classLocalLock)
@@ -438,6 +632,8 @@ internal sealed partial class AddInSession
             _classLocalEpoch++;
             _classLocalRows.Clear();
             _classLocalTokens.Clear();
+            _classWatchRows.Clear();
+            _classWatchTokens.Clear();
         }
     }
 }
