@@ -1040,6 +1040,19 @@ internal sealed partial class AddInSession
             _analysis?.Reanalyse();
         }
 
+        // Native modal dialogs (Add Watch, Edit Watch, Quick Watch, References) return here once
+        // dismissed. Confirming Add Watch activates VBE7's invisible ghosted Watches floating
+        // palette, so schedule immediate focus reclamation back to XLIDE's surface.
+        if (
+            command is VbeCommands.Command.AddWatch
+                or VbeCommands.Command.EditWatch
+                or VbeCommands.Command.QuickWatch
+                or VbeCommands.Command.References
+        )
+        {
+            ScheduleReclaimStolenFocus();
+        }
+
         // A save just cleaned the workbook - but the flag flips a beat AFTER the command
         // returns, so one immediate republish read the old value and the dot lingered. The
         // next few polls re-derive it; the change-key keeps the repeats free.

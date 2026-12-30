@@ -31,4 +31,51 @@ assert.equal(appended.nextValue, "? 1 + 1\n2\nhello\n");
 const nl = insertPlainNewline("Debug.Print 1", 5, 5);
 assert.deepEqual(nl, { nextValue: "Debug\n.Print 1", nextCaret: 6 });
 
-console.log("immediate-buffer: 5/5 passed");
+// 6. shouldPreserveControlFocus keeps focus in Immediate, Find, and panel inputs on passive step follow
+const { shouldPreserveControlFocus } = await importTsModule("src/bridge/focusGuard.ts");
+const mainEditorDom = {
+  nodes: new Set(),
+  contains(node) {
+    return this.nodes.has(node);
+  },
+};
+const mainEditorInput = { tagName: "DIV", isContentEditable: true, closest: () => null };
+mainEditorDom.nodes.add(mainEditorInput);
+const findInput = { tagName: "TEXTAREA", closest: (s) => (s.includes(".find-widget") ? {} : null) };
+mainEditorDom.nodes.add(findInput);
+const immediateInput = {
+  tagName: "DIV",
+  isContentEditable: true,
+  closest: (s) => (s.includes("#immediate-input") ? {} : null),
+};
+const panelFilter = { tagName: "INPUT", closest: () => null };
+const toolbarBtn = { tagName: "BUTTON", closest: () => null };
+
+assert.equal(
+  shouldPreserveControlFocus(immediateInput, mainEditorDom),
+  true,
+  "preserves Immediate input",
+);
+assert.equal(
+  shouldPreserveControlFocus(findInput, mainEditorDom),
+  true,
+  "preserves Monaco Find widget",
+);
+assert.equal(
+  shouldPreserveControlFocus(panelFilter, mainEditorDom),
+  true,
+  "preserves external panel input",
+);
+assert.equal(
+  shouldPreserveControlFocus(mainEditorInput, mainEditorDom),
+  false,
+  "does not block main code editor focus",
+);
+assert.equal(
+  shouldPreserveControlFocus(toolbarBtn, mainEditorDom),
+  false,
+  "returns focus to editor after toolbar click",
+);
+assert.equal(shouldPreserveControlFocus(null, mainEditorDom), false, "handles null activeElement");
+
+console.log("immediate-buffer: 6/6 passed");

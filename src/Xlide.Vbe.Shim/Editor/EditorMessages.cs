@@ -274,7 +274,10 @@ public sealed record SetCaretMessage(
     )] string? Module = null,
     [property: JsonPropertyName("project"), JsonIgnore(
         Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string? Project = null
+    )] string? Project = null,
+    [property: JsonPropertyName("preserveFocus"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] bool? PreserveFocus = null
 );
 
 /// <summary>

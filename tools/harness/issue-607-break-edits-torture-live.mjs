@@ -23,6 +23,9 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { open, reporter, wait, waitFor } from "./xlide-api.mjs";
 
 const api = await open({});
@@ -4437,6 +4440,860 @@ try {
     `stuck=${stepContinueFails}/10`,
   );
 
+  // =========================================================================
+  // T64-T67: Exhaustive Win32 modal focus reclamation, XLMAIN <-> VBE Alt+F11,
+  //          non-Monaco DOM focus preservation (Immediate & Find), held-key F8
+  //          auto-repeat + mixed F8/F5 chords under heavy Locals+Watches UIA,
+  //          and cross-workbook live stepping across identically named modules.
+  // =========================================================================
+  const excelPid64 = Number(process.env.XLIDE_PID || (await api.state()).pid || 0);
+  const frameHex64 = (await api.state()).frame;
+  const MOD_GAP = "BreakTortureGap";
+  const CROSS_MOD = "CrossBookMod";
+  const peerFilePath67 = join(tmpdir(), `PeerBreakBook-${Date.now()}.xlsm`);
+  let peerProjectId67 = null;
+  let peerBookName67 = null;
+
+  const WIN32_CS_64 = `
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class W32T64 {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct GUITHREADINFO {
+    public uint cbSize;
+    public uint flags;
+    public IntPtr hwndActive;
+    public IntPtr hwndFocus;
+    public IntPtr hwndCapture;
+    public IntPtr hwndMenuOwner;
+    public IntPtr hwndMoveSize;
+    public IntPtr hwndCaret;
+    public int rcLeft, rcTop, rcRight, rcBottom;
+  }
+
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool f);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO lpgui);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+  public static string ClassOf(IntPtr h) {
+    if (h == IntPtr.Zero) return "";
+    var sb = new StringBuilder(256);
+    GetClassName(h, sb, sb.Capacity);
+    return sb.ToString();
+  }
+
+  public static string TitleOf(IntPtr h) {
+    if (h == IntPtr.Zero) return "";
+    var sb = new StringBuilder(512);
+    GetWindowText(h, sb, sb.Capacity);
+    return sb.ToString();
+  }
+
+  public static string InspectPid(uint targetPid, IntPtr frameHwnd) {
+    IntPtr fg = GetForegroundWindow();
+    uint fgPid = 0;
+    uint fgTid = GetWindowThreadProcessId(fg, out fgPid);
+    var gti = new GUITHREADINFO();
+    gti.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+    bool hasGti = fgTid != 0 && GetGUIThreadInfo(fgTid, ref gti);
+    var dialogs = new List<string>();
+    IntPtr xlMain = IntPtr.Zero;
+    EnumWindows((h, lp) => {
+      if (!IsWindowVisible(h)) return true;
+      uint p = 0;
+      GetWindowThreadProcessId(h, out p);
+      if (p != targetPid) return true;
+      string cls = ClassOf(h);
+      if (cls == "XLMAIN" && xlMain == IntPtr.Zero) xlMain = h;
+      if (cls == "#32770") dialogs.Add(string.Format("0x{0:X}|{1}", h.ToInt64(), TitleOf(h).Replace("|", " ")));
+      return true;
+    }, IntPtr.Zero);
+
+    bool frameEnabled = frameHwnd != IntPtr.Zero && IsWindowEnabled(frameHwnd);
+    IntPtr focusHwnd = hasGti ? gti.hwndFocus : IntPtr.Zero;
+    return string.Join("\\n", new[] {
+      "fg=0x" + fg.ToInt64().ToString("X"),
+      "fgPid=" + fgPid,
+      "fgClass=" + ClassOf(fg),
+      "fgTitle=" + TitleOf(fg),
+      "focus=0x" + focusHwnd.ToInt64().ToString("X"),
+      "focusClass=" + ClassOf(focusHwnd),
+      "frameEnabled=" + (frameEnabled ? "1" : "0"),
+      "xlMain=0x" + xlMain.ToInt64().ToString("X"),
+      "dialogs=" + string.Join(";;", dialogs)
+    });
+  }
+
+  public static IntPtr ForceForeground(IntPtr h) {
+    IntPtr fg = GetForegroundWindow();
+    uint d = 0;
+    uint fgTid = GetWindowThreadProcessId(fg, out d);
+    uint targetTid = GetWindowThreadProcessId(h, out d);
+    uint curTid = GetCurrentThreadId();
+    keybd_event(0x12, 0, 0, UIntPtr.Zero);
+    keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    if (fgTid != 0 && fgTid != curTid) AttachThreadInput(curTid, fgTid, true);
+    if (targetTid != 0 && targetTid != curTid) AttachThreadInput(curTid, targetTid, true);
+    ShowWindow(h, 5);
+    BringWindowToTop(h);
+    SetForegroundWindow(h);
+    if (targetTid != 0 && targetTid != curTid) AttachThreadInput(curTid, targetTid, false);
+    if (fgTid != 0 && fgTid != curTid) AttachThreadInput(curTid, fgTid, false);
+    return GetForegroundWindow();
+  }
+}
+`;
+  const runPsW32 = (body) =>
+    execFileSync("powershell.exe", ["-NoProfile", "-Command", `Add-Type -TypeDefinition @'\n${WIN32_CS_64}\n'@\n${body}`], {
+      encoding: "utf8",
+      timeout: 20000,
+    }).trim();
+  const inspectW32 = () => {
+    const hex = (frameHex64 || "0").replace(/^0x/i, "");
+    const out = runPsW32(
+      `$h = [IntPtr]::new([Convert]::ToInt64('${hex}', 16)); Write-Output ([W32T64]::InspectPid([uint32]${excelPid64}, $h))`,
+    );
+    const res = {};
+    for (const line of out.split(/\r?\n/)) {
+      const idx = line.indexOf("=");
+      if (idx > 0) res[line.slice(0, idx)] = line.slice(idx + 1);
+    }
+    res.frameEnabled = res.frameEnabled === "1";
+    res.fgPid = Number(res.fgPid || 0);
+    res.dialogs = res.dialogs
+      ? res.dialogs
+          .split(";;")
+          .filter(Boolean)
+          .map((s) => {
+            const [hwnd, ...rest] = s.split("|");
+            return { hwnd, title: rest.join("|") };
+          })
+      : [];
+    return res;
+  };
+  const bringFg64 = (hwndHex) => {
+    const hex = hwndHex.replace(/^0x/i, "");
+    return runPsW32(
+      `$h = [IntPtr]::new([Convert]::ToInt64('${hex}', 16)); $after = [W32T64]::ForceForeground($h); Start-Sleep -Milliseconds 120; Write-Output ("fg=0x" + $after.ToInt64().ToString("X"))`,
+    );
+  };
+  const sendKeys64 = (vks, { downMs = 25, gapMs = 40 } = {}) => {
+    const list = vks.map((v) => String(v)).join(",");
+    runPsW32(
+      `foreach ($vk in @(${list})) { [W32T64]::keybd_event([byte]$vk, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds ${downMs}; [W32T64]::keybd_event([byte]$vk, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds ${gapMs}; }`,
+    );
+  };
+  const sendChord64 = (modVk, keyVk) => {
+    runPsW32(
+      `[W32T64]::keybd_event([byte]${modVk}, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 20; ` +
+        `[W32T64]::keybd_event([byte]${keyVk}, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 25; ` +
+        `[W32T64]::keybd_event([byte]${keyVk}, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 20; ` +
+        `[W32T64]::keybd_event([byte]${modVk}, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40;`,
+    );
+  };
+  const sendHeld64 = (vk, count, intervalMs = 35) => {
+    runPsW32(
+      `for ($i = 0; $i -lt ${count}; $i++) { [W32T64]::keybd_event([byte]${vk}, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds ${intervalMs}; } ` +
+        `[W32T64]::keybd_event([byte]${vk}, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40;`,
+    );
+  };
+  const sendAscii64 = (str) => {
+    const steps = [];
+    for (const ch of str) {
+      if (ch === "?") {
+        steps.push(
+          `[W32T64]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 12; ` +
+            `[W32T64]::keybd_event(0xBF, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 15; ` +
+            `[W32T64]::keybd_event(0xBF, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 12; ` +
+            `[W32T64]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 15`,
+        );
+      } else {
+        let vk = 0;
+        if (ch === " ") vk = 0x20;
+        else if (ch === "+") vk = 0x6b;
+        else {
+          const code = ch.toUpperCase().charCodeAt(0);
+          if ((code >= 65 && code <= 90) || (code >= 48 && code <= 57)) vk = code;
+        }
+        if (vk) {
+          steps.push(
+            `[W32T64]::keybd_event(${vk}, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 12; ` +
+              `[W32T64]::keybd_event(${vk}, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 15`,
+          );
+        }
+      }
+    }
+    if (steps.length > 0) runPsW32(steps.join("; "));
+  };
+  const dismissStandingDialogs64 = () => {
+    for (let i = 0; i < 4; i++) {
+      const info = inspectW32();
+      if (info.dialogs.length === 0) break;
+      bringFg64(info.dialogs[0].hwnd);
+      sendKeys64([0x1b]);
+      execFileSync("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 150"], { stdio: "pipe" });
+    }
+  };
+
+  const GAP_CODE_64 = [
+    "Option Explicit",
+    "Public gGapOut As String",
+    "",
+    "Public Sub RunGapDemo()",
+    "    Dim subtotal As Long",
+    "    Dim bonus As Long",
+    "    subtotal = 120",
+    "    bonus = 5",
+    "    Stop",
+    "    subtotal = subtotal + bonus",
+    "    subtotal = subtotal + 10",
+    "    subtotal = subtotal + 20",
+    '    gGapOut = "gap=" & subtotal',
+    "End Sub",
+    "",
+    "Public Sub RunMsgBoxDemo()",
+    "    Dim v As Long",
+    "    v = 77",
+    '    MsgBox "Hello from macro", vbOKOnly, "XLIDE_TEST_MSGBOX"',
+    "    Stop",
+    "    v = v + 3",
+    '    gGapOut = "msg=" & v',
+    "End Sub",
+    "",
+    "Public Sub RunSheetDemo()",
+    '    ThisWorkbook.Worksheets(1).Range("Z99").Value = 42',
+    "    Stop",
+    '    ThisWorkbook.Worksheets(1).Range("Z99").Value = 99',
+    '    gGapOut = "sheet=99"',
+    "End Sub",
+    "",
+    "Public Sub RunHeavyLocals()",
+    "    Dim x As Long, v1 As Long, v2 As Long, v3 As Long, v4 As Long, v5 As Long",
+    "    Dim v6 As Long, v7 As Long, v8 As Long, v9 As Long, v10 As Long",
+    "    Dim s1 As String, s2 As String",
+    "    v1 = 1: v2 = 2: v3 = 3: v4 = 4: v5 = 5",
+    "    v6 = 6: v7 = 7: v8 = 8: v9 = 9: v10 = 10",
+    '    s1 = "alpha": s2 = "beta"',
+    "    x = 0",
+    "    Stop",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    "    x = x + 1",
+    '    gGapOut = "heavy=" & x',
+    "End Sub",
+  ].join("\r\n");
+
+  try {
+    await api.component("remove", { name: MOD_GAP, project }).catch(() => {});
+    await api.component("add", { kind: "standard", name: MOD_GAP, project });
+    await api.writeModule(MOD_GAP, GAP_CODE_64, project);
+    await api.pane("open", { module: MOD_GAP, project });
+    await waitFor("T64 MOD_GAP open", async () => (await api.state()).shownModule === MOD_GAP, { budgetMs: 6000 });
+
+    // ---- T64: Native VBE Modal Dialogs + Ghost Watches Palette Focus Reclamation ----
+    console.log("\n=== T64: Native VBE Modal Dialogs (Add Watch, Quick Watch, References, MsgBox) ===");
+    await api.caret(7, { module: MOD_GAP, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T64a preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    await waitFor("T64a paused on 9", async () => (await currentYellowLine()) === 9, { budgetMs: 8000 });
+    await waitFor("T64a focus after Stop", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+
+    const addWatchP64 = api.command("addWatch");
+    const addWatchDlg64 = await waitFor(
+      "T64a Add Watch dialog",
+      async () => {
+        const info = inspectW32();
+        return info.fgClass === "#32770" && info.fgPid === excelPid64 ? info : null;
+      },
+      { budgetMs: 6000, pollMs: 80 },
+    );
+    await wait(400);
+    const addWatchStill64 = inspectW32();
+    sendAscii64("subtotal");
+    sendKeys64([0x0d]);
+    await addWatchP64;
+    const focusAfterAdd64 = await waitFor(
+      "T64a focus reclaimed from ghost Watches palette after Add Watch",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 4000 },
+    ).catch(() => false);
+    sendKeys64([0x77]);
+    const lineAfterAddF8_64 = await waitFor(
+      "T64a F8 stepped 9 -> 10 after Add Watch",
+      async () => ((await currentYellowLine()) === 10 ? 10 : null),
+      { budgetMs: 6000 },
+    ).catch(() => currentYellowLine());
+    const watches64 = await waitFor(
+      "T64a Watches received subtotal",
+      async () => {
+        const w = await api.watches();
+        const rows = w?.watches ?? w?.rows ?? [];
+        return rows.some((r) => String(r.expression ?? "").toLowerCase().includes("subtotal")) ? rows : null;
+      },
+      { budgetMs: 5000 },
+    ).catch(() => []);
+    check(
+      "T64a Add Watch modal: stayed foreground w/o focus fight, accepted Win32 typing, reclaimed focus off ghost Watches palette on Enter, and immediate F8 stepped 9 -> 10",
+      addWatchDlg64.frameEnabled === false &&
+        addWatchStill64.fg === addWatchDlg64.fg &&
+        focusAfterAdd64 === true &&
+        lineAfterAddF8_64 === 10 &&
+        watches64.length > 0,
+      JSON.stringify({ focusAfterAdd64, lineAfterAddF8_64, watchCount: watches64.length }),
+    );
+
+    // T64b: Quick Watch via real Shift+F9 -> Esc -> immediate F8
+    await api.caret(10, { module: MOD_GAP, project, column: 7 });
+    await wait(150);
+    sendChord64(0x10, 0x78);
+    const qwDlg64 = await waitFor(
+      "T64b Quick Watch dialog",
+      async () => {
+        const info = inspectW32();
+        return info.fgClass === "#32770" && info.fgPid === excelPid64 ? info : null;
+      },
+      { budgetMs: 6000, pollMs: 80 },
+    );
+    await wait(350);
+    const qwStill64 = inspectW32();
+    sendKeys64([0x1b]);
+    const focusAfterQw64 = await waitFor(
+      "T64b focus reclaimed after Quick Watch Esc",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 4000 },
+    ).catch(() => false);
+    sendKeys64([0x77]);
+    const lineAfterQw64 = await waitFor(
+      "T64b F8 stepped 10 -> 11 after Quick Watch",
+      async () => ((await currentYellowLine()) === 11 ? 11 : null),
+      { budgetMs: 6000 },
+    ).catch(() => currentYellowLine());
+    check(
+      "T64b Quick Watch (Shift+F9): stayed foreground w/o focus fight, reclaimed focus on Esc, and immediate F8 stepped 10 -> 11",
+      qwDlg64.frameEnabled === false && qwStill64.fg === qwDlg64.fg && focusAfterQw64 === true && lineAfterQw64 === 11,
+      JSON.stringify({ focusAfterQw64, lineAfterQw64 }),
+    );
+    await api.command("reset");
+    await waitFor("T64 design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+
+    // T64c: Tools -> References modal -> Esc -> immediate F5
+    bringFg64(frameHex64);
+    await waitFor("T64c preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    const refP64 = api.command("references");
+    const refDlg64 = await waitFor(
+      "T64c References dialog",
+      async () => {
+        const info = inspectW32();
+        return info.fgClass === "#32770" && info.fgPid === excelPid64 ? info : null;
+      },
+      { budgetMs: 6000, pollMs: 80 },
+    );
+    await wait(350);
+    const refStill64 = inspectW32();
+    sendKeys64([0x1b]);
+    await refP64;
+    const focusAfterRef64 = await waitFor(
+      "T64c focus reclaimed after References Esc",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 4000 },
+    ).catch(() => false);
+    await api.caret(7, { module: MOD_GAP, project });
+    await wait(150);
+    sendKeys64([0x74]);
+    const pausedAfterRef64 = await waitFor(
+      "T64c F5 paused on 9 after References",
+      async () => ((await currentYellowLine()) === 9 ? 9 : null),
+      { budgetMs: 6000 },
+    ).catch(() => currentYellowLine());
+    check(
+      "T64c Tools -> References modal: stayed foreground w/o focus fight, reclaimed focus on Esc, and immediate F5 entered Break Mode",
+      refDlg64.frameEnabled === false && refStill64.fg === refDlg64.fg && focusAfterRef64 === true && pausedAfterRef64 === 9,
+      JSON.stringify({ focusAfterRef64, pausedAfterRef64 }),
+    );
+    await api.command("reset");
+    await waitFor("T64c design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+
+    // T64d: Running macro MsgBox -> Enter -> Stop -> automatic focus reclaim -> F8 -> F5
+    await api.caret(18, { module: MOD_GAP, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T64d preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    const msgDlg64 = await waitFor(
+      "T64d MsgBox dialog",
+      async () => {
+        const info = inspectW32();
+        return info.fgClass === "#32770" && info.fgTitle.includes("XLIDE_TEST_MSGBOX") ? info : null;
+      },
+      { budgetMs: 8000, pollMs: 80 },
+    );
+    await wait(350);
+    const msgStill64 = inspectW32();
+    sendKeys64([0x0d]);
+    await waitFor("T64d paused on 20", async () => (await currentYellowLine()) === 20, { budgetMs: 8000 });
+    const focusAfterMsg64 = await waitFor(
+      "T64d focus reclaimed after MsgBox -> Stop",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 4000 },
+    ).catch(() => false);
+    sendKeys64([0x77]);
+    const lineAfterMsg64 = await waitFor(
+      "T64d F8 stepped 20 -> 21",
+      async () => ((await currentYellowLine()) === 21 ? 21 : null),
+      { budgetMs: 6000 },
+    ).catch(() => currentYellowLine());
+    sendKeys64([0x74]);
+    await waitFor("T64d design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+    const outMsg64 = await evalImmediate("? BreakTortureGap.gGapOut");
+    check(
+      "T64d Macro MsgBox -> Stop: kept foreground, Enter -> Stop reclaimed focus, F8 stepped 20 -> 21, F5 completed (msg=80)",
+      msgStill64.fg === msgDlg64.fg && focusAfterMsg64 === true && lineAfterMsg64 === 21 && outMsg64 === "msg=80",
+      JSON.stringify({ focusAfterMsg64, lineAfterMsg64, outMsg64 }),
+    );
+
+    // ---- T65: Excel XLMAIN <-> VBE Alt+F11 Round-Trip & Non-Monaco DOM Focus ----
+    console.log("\n=== T65: Excel XLMAIN <-> VBE Alt+F11 & Non-Monaco DOM Focus (Immediate, Toolbar, Find) ===");
+    await api.caret(26, { module: MOD_GAP, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T65a preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    await waitFor("T65a paused on 27", async () => (await currentYellowLine()) === 27, { budgetMs: 8000 });
+    const wInfo65 = inspectW32();
+    bringFg64(wInfo65.xlMain);
+    await wait(450);
+    const excelStill65 = inspectW32();
+    sendChord64(0x12, 0x7a); // Alt + F11
+    const backVbe65 = await waitFor(
+      "T65a Alt+F11 returned to VBE",
+      async () => {
+        const info = inspectW32();
+        return info.fg.toLowerCase() === frameHex64.toLowerCase() ? info : null;
+      },
+      { budgetMs: 4000, pollMs: 80 },
+    ).catch(() => inspectW32());
+    const focusAltF11_65 = await waitFor(
+      "T65a focus reclaimed after Alt+F11",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 4000 },
+    ).catch(() => false);
+    sendKeys64([0x77]);
+    const lineAltF11_65 = await waitFor(
+      "T65a F8 stepped 27 -> 28 after Alt+F11",
+      async () => ((await currentYellowLine()) === 28 ? 28 : null),
+      { budgetMs: 6000 },
+    ).catch(() => currentYellowLine());
+    sendKeys64([0x74]);
+    await waitFor("T65a design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+    check(
+      "T65a Excel XLMAIN <-> VBE Alt+F11 round-trip in Break Mode kept Excel foreground, returned via Alt+F11, reclaimed focus, and stepped 27 -> 28",
+      excelStill65.fgClass === "XLMAIN" &&
+        backVbe65.fg.toLowerCase() === frameHex64.toLowerCase() &&
+        focusAltF11_65 === true &&
+        lineAltF11_65 === 28,
+      JSON.stringify({ excelClass: excelStill65.fgClass, focusAltF11_65, lineAltF11_65 }),
+    );
+
+    // T65b: Immediate input focus preserved across F8 AND real Win32 typing evaluates in Immediate without touching code!
+    await api.caret(7, { module: MOD_GAP, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T65b preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    await waitFor("T65b paused on 9", async () => (await currentYellowLine()) === 9, { budgetMs: 8000 });
+    // Press real Win32 Ctrl+G (just like a VBA developer) to reveal & focus Immediate's real Monaco EditContext!
+    sendChord64(0x11, 0x47);
+    await waitFor("T65b Immediate focused", async () => ((await api.ask(`!!document.activeElement?.closest("#immediate-input")`)) ? true : null), {
+      budgetMs: 4000,
+    });
+    const codeBeforeImmF8 = await activeModelText();
+    sendKeys64([0x77]); // F8 while focused in Immediate!
+    const lineImmF8 = await waitFor("T65b F8 stepped 9 -> 10", async () => ((await currentYellowLine()) === 10 ? 10 : null), {
+      budgetMs: 6000,
+    }).catch(() => currentYellowLine());
+    await wait(200);
+    const inImmAfterF8 = await api.ask(`document.hasFocus() && !!document.activeElement?.closest("#immediate-input")`);
+    // Type "? subtotal" via real Win32 keys right into Immediate -> if IntelliSense suggest widget
+    // opened for `subtotal`, dismiss it with Esc so Enter submits the line (not the suggestion).
+    const immLenBefore = Number(await api.ask(`(document.getElementById("immediate-log")?.textContent ?? "").length`));
+    sendAscii64("? subtotal");
+    await wait(250);
+    if (await api.ask(`!!document.querySelector(".suggest-widget.visible")`)) {
+      sendKeys64([0x1b]);
+      await wait(100);
+    }
+    sendKeys64([0x0d]);
+    const immGot120 = await waitFor(
+      "T65b Immediate evaluated real Win32 '? subtotal' -> 120",
+      async () => {
+        const txt = String(await api.ask(`document.getElementById("immediate-log")?.textContent ?? ""`));
+        return txt.slice(immLenBefore).includes("120") ? true : null;
+      },
+      { budgetMs: 5000 },
+    ).catch(() => false);
+    const codeAfterImmType = await activeModelText();
+    check(
+      "T65b Stepping F8 while focused in Immediate panel advanced 9 -> 10, preserved Immediate focus, and real Win32 '? subtotal' evaluated 120 without touching code",
+      lineImmF8 === 10 && inImmAfterF8 === true && immGot120 === true && norm(codeAfterImmType) === norm(codeBeforeImmF8),
+      JSON.stringify({ lineImmF8, inImmAfterF8, immGot120, codeUntouched: norm(codeAfterImmType) === norm(codeBeforeImmF8) }),
+    );
+
+    // T65c: Debug toolbar Step Into click -> immediate real Win32 F8
+    await api.ask(`(() => { const b = document.querySelector('button[data-command="stepInto"]'); b?.focus(); b?.click(); return !!b; })()`);
+    const lineToolbar11 = await waitFor("T65c toolbar -> 11", async () => ((await currentYellowLine()) === 11 ? 11 : null), {
+      budgetMs: 6000,
+    }).catch(() => currentYellowLine());
+    await wait(150);
+    sendKeys64([0x77]);
+    const lineToolbarF8_12 = await waitFor("T65c F8 -> 12", async () => ((await currentYellowLine()) === 12 ? 12 : null), {
+      budgetMs: 6000,
+    }).catch(() => currentYellowLine());
+    check(
+      "T65c Toolbar Step Into click followed immediately by real Win32 F8 advanced 10 -> 11 -> 12",
+      lineToolbar11 === 11 && lineToolbarF8_12 === 12,
+      JSON.stringify({ lineToolbar11, lineToolbarF8_12 }),
+    );
+
+    // T65d: Monaco Find widget focus preserved across F8
+    await api.ask(`(() => { const ed = window.xlideBridge.workspace.activeEditor(); ed.focus(); ed.getAction("actions.find")?.run(); return true; })()`);
+    await waitFor("T65d Find focused", async () => ((await api.ask(`!!document.activeElement?.closest(".find-widget")`)) ? true : null), {
+      budgetMs: 4000,
+    });
+    sendKeys64([0x77]);
+    const lineFind13 = await waitFor("T65d F8 -> 13", async () => ((await currentYellowLine()) === 13 ? 13 : null), {
+      budgetMs: 6000,
+    }).catch(() => currentYellowLine());
+    await wait(200);
+    const findIntact65 = await api.ask(`document.hasFocus() && !!document.activeElement?.closest(".find-widget") && !!document.querySelector(".find-widget.visible")`);
+    sendKeys64([0x1b]);
+    await api.command("reset");
+    await waitFor("T65d design", async () => (await api.state()).debugMode === "design", { budgetMs: 6000 });
+    check(
+      "T65d Stepping F8 while Monaco Find widget focused advanced 12 -> 13 and kept Find widget focused and visible",
+      lineFind13 === 13 && findIntact65 === true,
+      JSON.stringify({ lineFind13, findIntact65 }),
+    );
+
+    // ---- T66: Held-Key Auto-Repeat F8 & Rapid Mixed F8+F5 Bursts Under Heavy Locals + Watches UIA ----
+    console.log("\n=== T66: Held-Key Auto-Repeat F8 & Rapid Mixed F8+F5 Bursts ===");
+    for (const expr of ["x", "v1 + v2"]) {
+      const p = api.command("addWatch");
+      await waitFor(
+        `T66 Add Watch (${expr})`,
+        async () => {
+          const info = inspectW32();
+          return info.fgClass === "#32770" && info.fgPid === excelPid64 ? info : null;
+        },
+        { budgetMs: 5000, pollMs: 80 },
+      );
+      sendAscii64(expr);
+      sendKeys64([0x0d]);
+      await p;
+      await wait(120);
+    }
+
+    await api.caret(36, { module: MOD_GAP, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T66a preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    await waitFor("T66a paused on 40", async () => (await currentYellowLine()) === 40, { budgetMs: 8000 });
+    await wait(200);
+    sendHeld64(0x77, 8, 35);
+    await wait(850);
+    const yellowHeld66 = await currentYellowLine();
+    const modeHeld66 = (await api.state()).debugMode;
+    const focusHeld66 = await api.ask(`document.hasFocus()`);
+    const xHeld66 = modeHeld66 === "break" ? await evalImmediate("? x") : "N/A";
+    const expectedX66 = yellowHeld66 >= 41 && yellowHeld66 <= 53 ? String(yellowHeld66 - 41) : null;
+    if (modeHeld66 === "break") sendKeys64([0x74]);
+    const doneHeld66 = await waitFor("T66a F5 finishes", async () => (await api.state()).debugMode === "design", {
+      budgetMs: 6000,
+    }).then(() => true, () => false);
+    const outHeavy66 = await evalImmediate("? BreakTortureGap.gGapOut");
+    check(
+      "T66a Held-key auto-repeat F8 (8x WM_KEYDOWN @ 35ms under 13 Locals + 3 Watches): synced yellow arrow with exact live x and F5 finished cleanly (heavy=12)",
+      modeHeld66 === "break" &&
+        yellowHeld66 >= 42 &&
+        yellowHeld66 <= 53 &&
+        xHeld66 === expectedX66 &&
+        focusHeld66 === true &&
+        doneHeld66 === true &&
+        outHeavy66 === "heavy=12",
+      JSON.stringify({ modeHeld66, yellowHeld66, xHeld66, expectedX66, focusHeld66, doneHeld66, outHeavy66 }),
+    );
+
+    let stuck66b = 0;
+    let wrongOut66b = 0;
+    for (let i = 1; i <= 10; i++) {
+      if ((await api.state()).debugMode !== "design") {
+        await api.command("reset");
+        await waitFor("T66b reset", async () => (await api.state()).debugMode === "design", { budgetMs: 5000 });
+      }
+      await api.caret(36, { module: MOD_GAP, project });
+      await wait(80);
+      await api.command("run");
+      await waitFor(`T66b cycle ${i} paused`, async () => (await currentYellowLine()) === 40, { budgetMs: 6000 });
+      if (i <= 5) {
+        sendKeys64([0x77, 0x74], { downMs: 10, gapMs: 8 });
+      } else {
+        await Promise.all([api.command("stepInto"), wait(5).then(() => api.command("run"))]);
+      }
+      const okDesign = await waitFor(
+        `T66b cycle ${i} design`,
+        async () => ((await api.state()).debugMode === "design" ? true : null),
+        { budgetMs: 3500 },
+      ).then(() => true, () => false);
+      if (!okDesign) {
+        stuck66b++;
+      } else if ((await evalImmediate("? BreakTortureGap.gGapOut")) !== "heavy=12") {
+        wrongOut66b++;
+      }
+    }
+    check(
+      "T66b 10 rapid mixed F8+F5 bursts (5-8ms apart) under heavy Locals+Watches UIA load all completed cleanly (0 stuck, 0 wrong output)",
+      stuck66b === 0 && wrongOut66b === 0,
+      `stuck=${stuck66b}/10, wrongOut=${wrongOut66b}/10`,
+    );
+
+    // ---- T67: Cross-Workbook Live Stepping Across Two Open Workbooks With Identical Module Name ----
+    console.log("\n=== T67: Cross-Workbook Break Mode Stepping (Same Module Name in 2 Workbooks) ===");
+    const escapedPeer67 = peerFilePath67.replace(/"/g, '""');
+    await api.immediate(
+      `Application.DisplayAlerts = False: Workbooks.Add.SaveAs "${escapedPeer67}", 52: Application.DisplayAlerts = True`,
+    );
+    peerBookName67 = peerFilePath67.split(/[\\/]/).pop();
+    const peerProj67 = await waitFor(
+      "T67 peer workbook in api.projects()",
+      async () => {
+        const res = await api.projects();
+        const list = res?.projects ?? res ?? [];
+        return list.find((p) => String(p.project ?? p.projectId ?? "").toLowerCase().includes(peerBookName67.toLowerCase())) ?? null;
+      },
+      { budgetMs: 8000 },
+    );
+    peerProjectId67 = peerProj67.projectId ?? peerProj67.project;
+
+    const BOOK_A_67 = [
+      "Option Explicit",
+      "Public gCrossOut As String",
+      "",
+      "Public Sub StartCrossBook()",
+      "    Dim res As Long",
+      `    res = Application.Run("'${peerBookName67}'!${CROSS_MOD}.PeerHelper", 100)`,
+      '    gCrossOut = "cross=" & res',
+      "End Sub",
+    ].join("\r\n");
+    const BOOK_B_67 = [
+      "Option Explicit",
+      "",
+      "Public Function PeerHelper(ByVal seed As Long) As Long",
+      "    Dim acc As Long",
+      "    acc = seed + 5",
+      "    Stop",
+      "    acc = acc + 10",
+      "    PeerHelper = acc",
+      "End Function",
+    ].join("\r\n");
+
+    await api.component("remove", { name: CROSS_MOD, project }).catch(() => {});
+    await api.component("add", { kind: "standard", name: CROSS_MOD, project });
+    await api.writeModule(CROSS_MOD, BOOK_A_67, project);
+    await api.component("remove", { name: CROSS_MOD, project: peerProjectId67 }).catch(() => {});
+    await api.component("add", { kind: "standard", name: CROSS_MOD, project: peerProjectId67 });
+    await api.writeModule(CROSS_MOD, BOOK_B_67, peerProjectId67);
+
+    const isProj67 = (shownProj, wantName) =>
+      String(shownProj ?? "").toLowerCase().includes(String(wantName ?? "").toLowerCase());
+
+    await api.pane("open", { module: CROSS_MOD, project });
+    await waitFor("T67 BookA active", async () => {
+      const s = await api.state();
+      return s.shownModule === CROSS_MOD && isProj67(s.shownProject, projectName);
+    }, { budgetMs: 6000 });
+    await api.caret(6, { module: CROSS_MOD, project });
+    await wait(150);
+    bringFg64(frameHex64);
+    await waitFor("T67 preFocus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x74]);
+    const pausedPeer67 = await waitFor(
+      "T67 paused inside PeerBreakBook!CrossBookMod line 6",
+      async () => {
+        const s = await api.state();
+        return s.debugMode === "break" &&
+          s.shownModule === CROSS_MOD &&
+          isProj67(s.shownProject, peerBookName67) &&
+          (await currentYellowLine()) === 6
+          ? s
+          : null;
+      },
+      { budgetMs: 10000 },
+    );
+    const focusPeer67 = await waitFor(
+      "T67 focus reclaimed after cross-workbook Stop",
+      async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null),
+      { budgetMs: 3000 },
+    ).catch(() => false);
+    check(
+      "T67a Cross-workbook F5 switched tab to PeerBreakBook!CrossBookMod line 6 and automatically reclaimed Win32 focus",
+      Boolean(pausedPeer67) && focusPeer67 === true,
+      JSON.stringify({ shownProj: pausedPeer67?.shownProject, focusPeer67 }),
+    );
+
+    await setActiveModelText(
+      BOOK_B_67.replace("    Stop", "    ' peer shift 1\r\n    ' peer shift 2\r\n    Stop").replace(
+        "    acc = acc + 10",
+        "    acc = acc + 50",
+      ),
+    );
+    const peerYellow8 = await waitFor("T67b PeerBreakBook yellow shifted 6 -> 8", async () => ((await currentYellowLine()) === 8 ? 8 : null), {
+      budgetMs: 4000,
+    }).catch(() => currentYellowLine());
+    await api.pane("open", { module: CROSS_MOD, project });
+    await waitFor("T67b BookA open", async () => isProj67((await api.state()).shownProject, projectName), { budgetMs: 6000 });
+    const bookAYellow67 = await currentYellowLine();
+    await setActiveModelText(BOOK_A_67 + "\r\n' safe deferred comment in BookA");
+    await wait(250);
+    await api.pane("open", { module: CROSS_MOD, project: peerProjectId67 });
+    await waitFor("T67b back to PeerBreakBook", async () => isProj67((await api.state()).shownProject, peerBookName67), {
+      budgetMs: 6000,
+    });
+    const peerYellowStill8 = await waitFor("T67b PeerBreakBook yellow still 8", async () => ((await currentYellowLine()) === 8 ? 8 : null), {
+      budgetMs: 4000,
+    }).catch(() => currentYellowLine());
+    check(
+      "T67b Identically named CrossBookMod in 2 workbooks: yellow arrow shifted 6 -> 8 ONLY on PeerBreakBook (null on DebugFixture) with deferred edits in both",
+      peerYellow8 === 8 && !bookAYellow67 && peerYellowStill8 === 8 && !(await hasBreakModal()),
+      JSON.stringify({ peerYellow8, bookAYellow67, peerYellowStill8 }),
+    );
+
+    bringFg64(frameHex64);
+    await waitFor("T67c focus", async () => ((await api.ask(`document.hasFocus()`)) === true ? true : null), { budgetMs: 3000 });
+    sendKeys64([0x77]);
+    const peerStepped9 = await waitFor("T67c F8 stepped 8 -> 9", async () => ((await currentYellowLine()) === 9 ? 9 : null), {
+      budgetMs: 6000,
+    }).catch(() => currentYellowLine());
+    sendKeys64([0x74]);
+    await waitFor("T67c design", async () => (await api.state()).debugMode === "design", { budgetMs: 8000 });
+    // Switch active tab back to DebugFixture!CrossBookMod before reading DebugFixture's CrossBookMod.gCrossOut!
+    await api.pane("open", { module: CROSS_MOD, project });
+    await waitFor("T67c BookA open for result read", async () => isProj67((await api.state()).shownProject, projectName), {
+      budgetMs: 5000,
+    });
+    const crossOut67 = await evalImmediate("? CrossBookMod.gCrossOut");
+    const bookANative67 = (await api.readModule(CROSS_MOD, project)).text ?? "";
+    const bookBNative67 = (await api.readModule(CROSS_MOD, peerProjectId67)).text ?? "";
+    check(
+      "T67c Real Win32 F8 -> F5 committed safe deferred edits in BOTH workbooks and computed patched cross-workbook result (cross=155)",
+      peerStepped9 === 9 &&
+        !(await hasBreakModal()) &&
+        crossOut67 === "cross=155" &&
+        bookANative67.includes("' safe deferred comment in BookA") &&
+        bookBNative67.includes("acc = acc + 50"),
+      JSON.stringify({
+        peerStepped9,
+        crossOut67,
+        bookAHasEdit: bookANative67.includes("' safe deferred comment in BookA"),
+        bookBHasEdit: bookBNative67.includes("acc = acc + 50"),
+      }),
+    );
+
+    await assertFullParity("T67d 4-way parity on DebugFixture!CrossBookMod", CROSS_MOD);
+    await api.pane("open", { module: CROSS_MOD, project: peerProjectId67 });
+    await waitFor("T67d2 PeerBreakBook open", async () => isProj67((await api.state()).shownProject, peerBookName67), {
+      budgetMs: 5000,
+    });
+    const pAll67 = await api.parityAll();
+    const peerSurface67 = await activeModelText();
+    check(
+      "T67d2 4-way parity on PeerBreakBook!CrossBookMod",
+      norm(bookBNative67) === norm(peerSurface67) && pAll67.agreed === true,
+      `surfaceMatch=${norm(bookBNative67) === norm(peerSurface67)}, parityAll=${pAll67.agreed}`,
+    );
+
+    // T67e: Reset-required edit in caller BookA while paused in BookB -> Reset and Apply flushes BOTH workbooks!
+    await api.pane("open", { module: CROSS_MOD, project });
+    await waitFor("T67e BookA open", async () => isProj67((await api.state()).shownProject, projectName), { budgetMs: 5000 });
+    await api.caret(6, { module: CROSS_MOD, project });
+    await wait(150);
+    await api.command("run");
+    await waitFor(
+      "T67e paused in PeerBreakBook",
+      async () => (await api.state()).debugMode === "break" && isProj67((await api.state()).shownProject, peerBookName67),
+      { budgetMs: 8000 },
+    );
+    const bCurr67 = await activeModelText();
+    await setActiveModelText(bCurr67 + "\r\n' peer post-reset comment");
+    await api.pane("open", { module: CROSS_MOD, project });
+    await waitFor("T67e BookA active", async () => isProj67((await api.state()).shownProject, projectName), { budgetMs: 5000 });
+    const aCurr67 = await activeModelText();
+    await setActiveModelText(aCurr67 + "\r\n\r\nPublic Sub AddedWhilePeerPaused()\r\nEnd Sub");
+    await wait(250);
+    const step67e = await api.command("stepOver");
+    await waitFor("T67e Reset modal", hasBreakModal, { budgetMs: 5000 });
+    await clickResetAndApply();
+    await waitFor("T67e design", async () => (await api.state()).debugMode === "design", { budgetMs: 8000 });
+    const flushedBoth67 = await waitFor(
+      "T67e both workbooks flushed",
+      async () => {
+        const a = (await api.readModule(CROSS_MOD, project)).text ?? "";
+        const b = (await api.readModule(CROSS_MOD, peerProjectId67)).text ?? "";
+        return a.includes("AddedWhilePeerPaused") && b.includes("' peer post-reset comment") ? true : null;
+      },
+      { budgetMs: 6000 },
+    ).catch(() => false);
+    check(
+      "T67e Reset-required edit in caller BookA while paused in BookB prompted Reset modal and 'Reset and Apply' flushed BOTH workbooks",
+      step67e.ran === false && flushedBoth67 === true,
+      JSON.stringify({ step67eRan: step67e.ran, flushedBoth67 }),
+    );
+  } finally {
+    dismissStandingDialogs64();
+    if (await hasBreakModal()) await clickKeepDebugging().catch(() => {});
+    if ((await api.state()).debugMode !== "design") {
+      await api.command("reset").catch(() => {});
+      await wait(300);
+    }
+    if (peerBookName67) {
+      await api.pane("close", { module: CROSS_MOD, project: peerProjectId67, answer: "discard" }).catch(() => {});
+      await api.immediate(`Workbooks("${peerBookName67}").Close False`).catch(() => {});
+    }
+    try {
+      rmSync(peerFilePath67, { force: true });
+    } catch {}
+    await api.pane("close", { module: CROSS_MOD, project, answer: "discard" }).catch(() => {});
+    await api.pane("close", { module: MOD_GAP, project, answer: "discard" }).catch(() => {});
+    await api.component("remove", { name: CROSS_MOD, project }).catch(() => {});
+    await api.component("remove", { name: MOD_GAP, project }).catch(() => {});
+  }
+
   // Clean up scratch modules before deterministic COM wrapper count check
   await api.pane("close", { module: MOD_A, project, answer: "discard" }).catch(() => {});
   await api.pane("close", { module: MOD_B, project, answer: "discard" }).catch(() => {});
@@ -4445,7 +5302,7 @@ try {
   await wait(500);
   const comAfter = (await api.stats()).comWrappersLive;
   check(
-    "T63i COM wrappers remain balanced after all 63 break-mode torture suites",
+    "T68 COM wrappers remain balanced after all 67 break-mode torture suites",
     Math.abs(comAfter - comBefore) <= 10,
     `before=${comBefore}, after=${comAfter}`,
   );

@@ -700,7 +700,8 @@ internal sealed partial class AddInSession
                     surfaceCaretLine,
                     column,
                     surfaceCaretLine,
-                    column
+                    column,
+                    preserveFocus: true
                 );
             }
 

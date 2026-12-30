@@ -150,6 +150,7 @@ export type HostMessage =
       endColumn?: number;
       module?: string;
       project?: string;
+      preserveFocus?: boolean;
     }
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }

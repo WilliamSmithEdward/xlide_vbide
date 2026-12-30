@@ -133,4 +133,25 @@ public sealed class FocusReclaimPolicyTests
         );
         Assert.True(FocusReclaimPolicy.ShouldReclaim(in differentWindow));
     }
+
+    [Fact]
+    public void ReclaimsFromOffScreenGhostPaletteOnlyWhenSafe()
+    {
+        // Confirming Add Watch activates VBE7's invisible off-screen Watches VBFloatingPalette,
+        // so FrameIsForeground and FocusTrappedInFrame are both false while ForegroundOnGhostPalette
+        // is true. XLIDE must reclaim focus back to the frame and surface.
+        var ghostPaletteForeground = BaselineStolen(focusedWindow: 0x9999) with
+        {
+            FrameIsForeground = false,
+            FocusTrappedInFrame = false,
+            ForegroundOnGhostPalette = true
+        };
+        Assert.True(FocusReclaimPolicy.ShouldReclaim(in ghostPaletteForeground));
+
+        // Never fight a modal dialog that disabled the frame, or Native VBE Mode where the
+        // floating Watch/Locals palette is visible and user-interactive.
+        Assert.False(FocusReclaimPolicy.ShouldReclaim(ghostPaletteForeground with { FrameEnabled = false }));
+        Assert.False(FocusReclaimPolicy.ShouldReclaim(ghostPaletteForeground with { NativeVbeMode = true }));
+        Assert.False(FocusReclaimPolicy.ShouldReclaim(ghostPaletteForeground with { FrameVisible = false }));
+    }
 }

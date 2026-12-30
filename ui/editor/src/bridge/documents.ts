@@ -17,6 +17,7 @@ import { visualColumnAt } from "../visualcolumn.js";
 import type { Workspace } from "../workspace.js";
 import { fromMonacoRange, MARKER_OWNER, markersEqual, SEVERITY } from "../bridgeHelpers.js";
 import type { HostLocation, HostMarker, HostTextChange, HostTransport } from "../bridgeTypes.js";
+import { shouldPreserveControlFocus } from "./focusGuard.js";
 
 export interface PendingCaret {
   module: string;
@@ -25,6 +26,7 @@ export interface PendingCaret {
   column: number;
   selectLine: boolean;
   end?: { line: number; column: number };
+  preserveFocus?: boolean;
 }
 
 export interface DocumentSyncHooks {
@@ -254,7 +256,12 @@ export class BridgeDocumentSync {
       editor.setPosition({ lineNumber: line, column });
     }
     editor.revealLineInCenterIfOutsideViewport(line);
-    editor.focus();
+    if (
+      !pending.preserveFocus ||
+      !shouldPreserveControlFocus(document.activeElement, editor.getDomNode())
+    ) {
+      editor.focus();
+    }
   }
 
   /** The model a host location names, or null when that module has no tab open. */

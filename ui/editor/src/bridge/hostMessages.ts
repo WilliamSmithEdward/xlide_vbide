@@ -138,6 +138,7 @@ export interface HostMessageContext {
     column: number;
     selectLine: boolean;
     end?: { line: number; column: number };
+    preserveFocus?: boolean;
   }): void;
   applyPendingCaret(): void;
   navigate(
@@ -414,6 +415,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
           ...(message.endLine !== undefined && message.endColumn !== undefined
             ? { end: { line: message.endLine, column: message.endColumn } }
             : {}),
+          ...(message.preserveFocus ? { preserveFocus: true } : {}),
         });
         ctx.applyPendingCaret();
         return;

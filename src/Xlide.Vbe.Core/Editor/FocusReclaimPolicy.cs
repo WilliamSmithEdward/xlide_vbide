@@ -28,7 +28,8 @@ public readonly record struct FocusReclaimSnapshot(
     nint FocusedWindow,
     long NowMs,
     long LastReclaimAtMs,
-    nint LastReclaimedFrom
+    nint LastReclaimedFrom,
+    bool ForegroundOnGhostPalette = false
 );
 
 /// <summary>
@@ -47,8 +48,10 @@ public static class FocusReclaimPolicy
     public const long RepeatStolenWindowCooldownMs = 50;
 
     /// <summary>
-    /// Returns true when Win32 keyboard focus is trapped on the covered native frame or one of its
-    /// covered child windows and should be moved back to XLIDE's WebView2 surface.
+    /// Returns true when Win32 keyboard focus is trapped on the covered native frame, one of its
+    /// covered child windows, or an off-screen ghosted <c>VBFloatingPalette</c> (for example
+    /// Watches activated after confirming Add Watch) and should be moved back to XLIDE's WebView2
+    /// surface.
     /// </summary>
     public static bool ShouldReclaim(in FocusReclaimSnapshot state)
     {
@@ -57,7 +60,12 @@ public static class FocusReclaimPolicy
             return false;
         }
 
-        if (!state.FrameVisible || !state.FrameEnabled || !state.FrameIsForeground)
+        if (!state.FrameVisible || !state.FrameEnabled)
+        {
+            return false;
+        }
+
+        if (!state.FrameIsForeground && !state.ForegroundOnGhostPalette)
         {
             return false;
         }
@@ -79,7 +87,7 @@ public static class FocusReclaimPolicy
             return false;
         }
 
-        if (state.FocusInsideOverlay || !state.FocusTrappedInFrame)
+        if (state.FocusInsideOverlay || (!state.FocusTrappedInFrame && !state.ForegroundOnGhostPalette))
         {
             return false;
         }

@@ -39,10 +39,22 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
+    /// Returns true when <paramref name="hwnd"/> is one of XLIDE's invisible off-screen ghosted
+    /// <c>VBFloatingPalette</c> windows (Locals or Watches) or a child control inside one. VBE7
+    /// programmatically activates the Watches floating palette when confirming Add Watch or Edit
+    /// Watch, which otherwise traps foreground and keyboard focus off-screen until the user clicks
+    /// back into XLIDE.
+    /// </summary>
+    private bool IsGhostPaletteWindow(nint hwnd) =>
+        hwnd != 0
+            && ((_localsPalette != 0 && (hwnd == _localsPalette || Win32.IsChild(_localsPalette, hwnd)))
+                || (_watchPalette != 0 && (hwnd == _watchPalette || Win32.IsChild(_watchPalette, hwnd))));
+
+    /// <summary>
     /// Reacts to <c>EVENT_OBJECT_FOCUS</c> inside the host process: resets reclaim cooldown when
     /// focus enters XLIDE's WebView2 overlay, and schedules immediate focus reclamation when VBE7
-    /// moves keyboard focus onto the covered native frame or a hidden child pane (<c>VbaWindow</c>,
-    /// <c>MDIClient</c>) while XLIDE is covering the canvas.
+    /// moves keyboard focus onto the covered native frame, a hidden child pane (<c>VbaWindow</c>,
+    /// <c>MDIClient</c>), or an invisible off-screen ghost palette while XLIDE is covering the canvas.
     /// </summary>
     private void OnProcessFocusMoved(nint focusedWindow)
     {
@@ -59,7 +71,10 @@ internal sealed partial class AddInSession
             return;
         }
 
-        if (_frame != 0 && (focusedWindow == _frame || Win32.IsChild(_frame, focusedWindow)))
+        if (
+            (_frame != 0 && (focusedWindow == _frame || Win32.IsChild(_frame, focusedWindow)))
+            || IsGhostPaletteWindow(focusedWindow)
+        )
         {
             ScheduleReclaimStolenFocus();
         }
@@ -99,10 +114,10 @@ internal sealed partial class AddInSession
 
     /// <summary>
     /// Returns Win32 keyboard focus to XLIDE's WebView2 surface when VBE7 has focused the covered
-    /// frame or a covered native child (such as <c>VbaWindow</c> on entering Break Mode, stepping,
-    /// leaving Break Mode, or returning from a native modal dialog). Leaves modal dialogs,
-    /// UserForms, system menus, resize drags, Native VBE Mode, and already-focused WebView2
-    /// controls untouched.
+    /// frame, a covered native child (such as <c>VbaWindow</c> on entering Break Mode, stepping,
+    /// leaving Break Mode, or returning from a native modal dialog), or an off-screen ghosted
+    /// floating palette (such as Watches after Add Watch). Leaves modal dialogs, UserForms,
+    /// system menus, resize drags, Native VBE Mode, and already-focused WebView2 controls untouched.
     /// </summary>
     private unsafe void ReclaimStolenFocusIfNeeded()
     {
@@ -134,7 +149,14 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var focusTrappedInFrame = focused == 0 || focused == frame || Win32.IsChild(frame, focused);
+        var foreground = Win32.GetForegroundWindow();
+        var foregroundOnGhostPalette = IsGhostPaletteWindow(foreground);
+        var focusTrappedInFrame = focused == 0
+            || focused == frame
+            || Win32.IsChild(frame, focused)
+            || IsGhostPaletteWindow(focused)
+            || foregroundOnGhostPalette;
+        var trackedSource = focused != 0 ? focused : foreground;
         var nowMs = Environment.TickCount64;
         var snapshot = new Core.Editor.FocusReclaimSnapshot(
             Stopped: _stopped,
@@ -143,7 +165,7 @@ internal sealed partial class AddInSession
             SurfaceReady: surface.IsReady,
             FrameVisible: Win32.IsWindowVisible(frame),
             FrameEnabled: Win32.IsWindowEnabled(frame),
-            FrameIsForeground: Win32.GetForegroundWindow() == frame,
+            FrameIsForeground: foreground == frame,
             NativeUnlockActive: _nativeExplorerUnlockProject is not null,
             NativeImmediateOpen: _nativeImmediateOpen,
             SelectingCallStackFrame: _selectingCallStackFrame,
@@ -155,10 +177,11 @@ internal sealed partial class AddInSession
             InMenuOrMoveSize: inMenuOrMoveSize,
             FocusInsideOverlay: false,
             FocusTrappedInFrame: focusTrappedInFrame,
-            FocusedWindow: focused,
+            FocusedWindow: trackedSource,
             NowMs: nowMs,
             LastReclaimAtMs: _lastFocusReclaimAtMs,
-            LastReclaimedFrom: _lastFocusReclaimedFrom
+            LastReclaimedFrom: _lastFocusReclaimedFrom,
+            ForegroundOnGhostPalette: foregroundOnGhostPalette
         );
 
         if (!Core.Editor.FocusReclaimPolicy.ShouldReclaim(in snapshot))
@@ -167,10 +190,17 @@ internal sealed partial class AddInSession
         }
 
         _lastFocusReclaimAtMs = nowMs;
-        _lastFocusReclaimedFrom = focused;
+        _lastFocusReclaimedFrom = trackedSource;
         Log.Verbose(
-            $"focus: reclaiming keyboard focus from covered {Win32.ReadClassName(focused)} {focused:X} to surface"
+            $"focus: reclaiming keyboard focus from {(foregroundOnGhostPalette ? "ghost palette" : "covered")} "
+                + $"{Win32.ReadClassName(trackedSource)} {trackedSource:X} to surface"
         );
+
+        if (foregroundOnGhostPalette)
+        {
+            Win32.SetForegroundWindow(frame);
+        }
+
         surface.Focus();
     }
 

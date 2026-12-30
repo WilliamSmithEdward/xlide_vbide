@@ -1581,7 +1581,15 @@ internal sealed partial class EditorSurface : IDisposable
     /// compile error points at. The page activates documents on its own time, so the landing is
     /// named with its module and waits for it rather than hitting whichever editor is active.
     /// </summary>
-    public void Select(string module, string? project, int line, int column, int endLine, int endColumn)
+    public void Select(
+        string module,
+        string? project,
+        int line,
+        int column,
+        int endLine,
+        int endColumn,
+        bool preserveFocus = false
+    )
     {
         if (!_loaded || line < 1 || endLine < line)
         {
@@ -1597,7 +1605,8 @@ internal sealed partial class EditorSurface : IDisposable
                     endLine,
                     Math.Max(1, endColumn),
                     module,
-                    project
+                    project,
+                    preserveFocus ? true : null
                 ),
                 EditorMessageContext.Default.SetCaretMessage
             )
