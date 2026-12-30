@@ -30,6 +30,7 @@ import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   debugTestTitle,
   planLenses,
+  referencesLensClickable,
   referencesTitle,
   runTestTitle,
   type PlannedLens,
@@ -79,6 +80,21 @@ export interface LensReading {
 export interface LensDrawn {
   line: number | null;
   titles: string[];
+}
+
+/**
+ * Direct lens title elements drawn inside a Monaco `.codelens-decoration` container: clickable
+ * commands render as `<a>`, non-clickable lenses (such as `no references`) render as `<span>`,
+ * and Monaco separates adjacent lenses with `\u00a0|\u00a0` `<span>` nodes that are excluded here.
+ */
+function lensElementsIn(node: HTMLElement): HTMLElement[] {
+  return [...node.children].filter((child): child is HTMLElement => {
+    if (child.tagName !== "A" && child.tagName !== "SPAN") {
+      return false;
+    }
+    const text = (child.textContent ?? "").trim();
+    return text.length > 0 && text !== "|";
+  });
 }
 
 export class Lenses {
@@ -291,11 +307,16 @@ export class Lenses {
       }
     }
 
+    const clickable = referencesLensClickable(count);
     lens.command = {
-      id: SHOW_REFERENCES_COMMAND,
+      id: clickable ? SHOW_REFERENCES_COMMAND : "",
       title: referencesTitle(count),
-      tooltip: uiT("ui.vbide.lens.referencesTooltip", { procedure: planned.procedure }),
-      arguments: [model.uri.toString(), planned.line, planned.column],
+      ...(clickable
+        ? {
+            tooltip: uiT("ui.vbide.lens.referencesTooltip", { procedure: planned.procedure }),
+            arguments: [model.uri.toString(), planned.line, planned.column],
+          }
+        : {}),
     };
     return lens;
   }
@@ -324,7 +345,7 @@ export class Lenses {
   drawnIn(editor: monaco.editor.ICodeEditor): LensDrawn[] {
     return this.decorationsIn(editor).map(({ line, node }) => ({
       line,
-      titles: [...node.querySelectorAll("a")].map((anchor) => anchor.textContent ?? ""),
+      titles: lensElementsIn(node).map((element) => element.textContent ?? ""),
     }));
   }
 
@@ -348,9 +369,13 @@ export class Lenses {
       anchors.find((one) => (one.textContent ?? "") === title) ??
       anchors.find((one) => (one.textContent ?? "").toLowerCase().includes(title.toLowerCase()));
     if (!anchor) {
+      const shown = lensElementsIn(row.node)
+        .map((one) => `"${one.textContent}"`)
+        .join(", ");
+      const clickable = anchors.map((one) => `"${one.textContent}"`).join(", ");
       return {
         did: false,
-        detail: `line ${line} shows ${anchors.map((one) => `"${one.textContent}"`).join(", ")}, not "${title}"`,
+        detail: `line ${line} shows ${shown || "nothing"} (clickable: ${clickable || "none"}), not clickable "${title}"`,
       };
     }
 
@@ -405,7 +430,7 @@ export class Lenses {
 
     return [...host.querySelectorAll<HTMLElement>(".codelens-decoration")]
       .map((node) => ({ node, rect: node.getBoundingClientRect() }))
-      .filter(({ node, rect }) => rect.height > 0 && node.querySelector("a") !== null)
+      .filter(({ node, rect }) => rect.height > 0 && lensElementsIn(node).length > 0)
       .map(({ node, rect }) => ({ node, top: rect.top - origin.top }))
       .sort((a, b) => a.top - b.top)
       .map(({ node, top }) => ({

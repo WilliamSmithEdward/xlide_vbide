@@ -433,6 +433,14 @@ export function suggestUniqueIdentifier(
   return `${prefix}${number}`;
 }
 
+/** Options controlling which sites a references lookup includes (#614). */
+export interface ReferencesRequestOptions {
+  /** Include the declaration itself (true for Shift+F12, false for CodeLens). */
+  includeDeclaration?: boolean;
+  /** Exclude self return-value slot writes inside a Function or Property Get (true for CodeLens). */
+  excludeReturnAssignments?: boolean;
+}
+
 /**
  * Every use of the symbol at the caret, in xlide's own list. One function, so the key and the
  * right-click entry cannot show two different things.
@@ -442,6 +450,7 @@ export async function referencesAt(
   model: monaco.editor.ITextModel,
   position: monaco.Position,
   named?: DocumentId | null,
+  options?: ReferencesRequestOptions,
 ): Promise<{ word: string; found: HostLocation[] } | null> {
   // The same refusal every language provider opens with: this answers for the module the host
   // believes is active and for no other, because that is what the menu entry does.
@@ -456,7 +465,13 @@ export async function referencesAt(
 
   return {
     word: model.getWordAtPosition(position)?.word ?? "",
-    found: await bridge.requestNavigation(model.getOffsetAt(position), true, true, named),
+    found: await bridge.requestNavigation(
+      model.getOffsetAt(position),
+      true,
+      options?.includeDeclaration ?? true,
+      named,
+      options?.excludeReturnAssignments ?? false,
+    ),
   };
 }
 
@@ -484,8 +499,9 @@ export async function showReferencesAt(
   model: monaco.editor.ITextModel,
   position: monaco.Position,
   named?: DocumentId | null,
+  options?: ReferencesRequestOptions,
 ): Promise<boolean> {
-  const answer = await referencesAt(bridge, model, position, named);
+  const answer = await referencesAt(bridge, model, position, named, options);
   if (!answer) {
     return false;
   }

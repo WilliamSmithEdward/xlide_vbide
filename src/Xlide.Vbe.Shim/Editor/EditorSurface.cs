@@ -419,11 +419,11 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>
     /// Raised when the page asks where a symbol is declared or used:
-    /// (requestId, offset, wantsReferences, includeDeclaration, moduleName or null, workbook or
-    /// null). A named module is the one asked about, whichever is showing; unnamed, it is the
-    /// shown one.
+    /// (requestId, offset, wantsReferences, includeDeclaration, excludeReturnAssignments,
+    /// moduleName or null, workbook or null). A named module is the one asked about, whichever
+    /// is showing; unnamed, it is the shown one.
     /// </summary>
-    public Action<int, int, bool, bool, string?, string?>? NavigationRequested { get; set; }
+    public Action<int, int, bool, bool, bool, string?, string?>? NavigationRequested { get; set; }
 
     /// <summary>
     /// Raised when a lens asks how many places use a symbol: (requestId, moduleName, workbook or

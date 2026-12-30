@@ -212,7 +212,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         int offset,
         bool references,
         bool includeDeclaration,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        bool excludeReturnAssignments = false
     )
     {
         if (RequireRunningEngine() is not { } engine)
@@ -233,7 +234,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 home.ModuleType,
                 offset,
                 includeDeclaration,
-                cancellation
+                cancellation,
+                excludeReturnAssignments: excludeReturnAssignments
             )
             .ConfigureAwait(false);
 
@@ -250,7 +252,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         int offset,
         bool references,
         bool includeDeclaration,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        bool excludeReturnAssignments = false
     )
     {
         if (RequireRunningEngine() is not { } engine)
@@ -271,7 +274,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 home.ModuleType,
                 offset,
                 includeDeclaration,
-                cancellation
+                cancellation,
+                excludeReturnAssignments: excludeReturnAssignments
             )
             .ConfigureAwait(false);
 
@@ -280,8 +284,9 @@ internal sealed partial class AnalysisService : IAsyncDisposable
 
     /// <summary>
     /// How many places in the workbook use the symbol at an offset of a named module, its
-    /// declaration aside. Null when there is no engine, no address for the module, or no answer,
-    /// which is a different fact from a symbol nothing uses.
+    /// declaration and self return-value slot assignments aside (#614). Null when there is no
+    /// engine, no address for the module, or no answer, which is a different fact from a symbol
+    /// nothing uses.
     /// </summary>
     public async Task<int?> CountReferencesAsync(
         string moduleName,
@@ -309,7 +314,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 offset,
                 false,
                 cancellation,
-                waiting: false
+                waiting: false,
+                excludeReturnAssignments: true
             )
             .ConfigureAwait(false);
 

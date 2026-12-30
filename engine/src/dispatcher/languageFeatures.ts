@@ -530,6 +530,7 @@ export function references(state: DispatcherState, params: NavigationParams): Na
             source,
             params.offset,
             params.includeDeclaration ?? true,
+            params.excludeReturnAssignments === true,
         ),
     };
 }

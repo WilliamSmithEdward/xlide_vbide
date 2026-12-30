@@ -329,6 +329,7 @@ internal sealed partial class EditorSurface : IDisposable
                     // The declaration counts as a use unless the page says otherwise, which
                     // is what the editor's own "find all references" means by the word.
                     var includeDeclaration = root.GetOptionalBoolean("includeDeclaration") != false;
+                    var excludeReturnAssignments = root.GetOptionalBoolean("excludeReturnAssignments") == true;
 
                     // Named by the page when it knows which module it means: a lens in
                     // the other half of a split. Unnamed, the shown module is the one asked.
@@ -337,6 +338,7 @@ internal sealed partial class EditorSurface : IDisposable
                         navOffset,
                         messageType == "references",
                         includeDeclaration,
+                        excludeReturnAssignments,
                         root.GetNonEmptyString("module"),
                         root.GetOptionalString("project")
                     );

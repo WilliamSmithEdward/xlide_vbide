@@ -371,7 +371,10 @@ function boot(): void {
     runTest: (id, file) => activeBridge.testsAction("runOne", id, file),
     debugTest: (id, file) => activeBridge.testsAction("debug", id, file),
     showReferences: (model, position) =>
-      void showReferencesAt(activeBridge, model, position, documents.idOf(model)),
+      void showReferencesAt(activeBridge, model, position, documents.idOf(model), {
+        includeDeclaration: false,
+        excludeReturnAssignments: true,
+      }),
   });
 
   // The blame layer asks the source control brain through the same channel the pane does, and

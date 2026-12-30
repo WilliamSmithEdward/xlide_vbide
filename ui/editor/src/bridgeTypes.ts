@@ -936,6 +936,7 @@ export type ClientMessage =
       id: number;
       offset: number;
       includeDeclaration: boolean;
+      excludeReturnAssignments?: boolean;
       module?: string;
       project?: string;
     }

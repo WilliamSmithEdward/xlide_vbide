@@ -585,6 +585,7 @@ export class BridgeLanguageAndDesigner {
     references: boolean,
     includeDeclaration = true,
     of?: DocumentId | null,
+    excludeReturnAssignments = false,
   ): Promise<HostLocation[]> {
     // NAMED, when the asker knows which module it means. Unnamed, the host answers for the
     // module it is showing, which is right for a key pressed in the focused editor and wrong for
@@ -597,7 +598,14 @@ export class BridgeLanguageAndDesigner {
       (id) =>
         this.hooks.transport.post(
           references
-            ? { type: "references", id, offset, includeDeclaration, ...named }
+            ? {
+                type: "references",
+                id,
+                offset,
+                includeDeclaration,
+                ...(excludeReturnAssignments ? { excludeReturnAssignments: true } : {}),
+                ...named,
+              }
             : { type: "definition", id, offset },
         ),
     );

@@ -590,6 +590,13 @@ export interface NavigationParams {
     documentType?: string;
     /** references only: whether the declaration itself is one of the answers. */
     includeDeclaration?: boolean;
+    /**
+     * references only: when true and the target offset is on a Function or Property Get header,
+     * exclude return-value slot writes (`FuncName = ...`, `Set FuncName = ...`) inside that
+     * procedure's own body. CodeLens uses this so every function is not counted as self-referenced
+     * while recursive reads, Find All References (Shift+F12), and Rename stay untouched (#614).
+     */
+    excludeReturnAssignments?: boolean;
 }
 
 /** One place in the workbook: which module, and a 1-based line and column into its live text. */

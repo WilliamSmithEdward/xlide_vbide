@@ -121,19 +121,28 @@ try {
       `drawn ${JSON.stringify(drawnAt(lenses, line))}, planned ${JSON.stringify(planned)}`);
   }
 
-  // ---- a count is the references list's number ----
-  // The list counts the declaration; the lens does not. Everything else must be the same set.
-  const listFor = async (word, headerLine) => {
-    const answer = await api.act("references", { word });
-    return (answer.data ?? []).filter((one) => !(one.module === probe && one.line === headerLine));
-  };
-  const twiceUses = await listFor(TWICE, 9);
-  check("the function's count is the number of uses the references list shows for it",
-    titleOf(lenses, 9, "references") === `${twiceUses.length} references` && twiceUses.length >= 2,
-    `lens ${JSON.stringify(titleOf(lenses, 9, "references"))}, list ${twiceUses.length}: ${twiceUses.map((one) => `${one.module}:${one.line}`).join(", ")}`);
+  // ---- a count excludes declaration and self return-slot writes (#614) ----
+  // Shift+F12 (act("references")) keeps declaration (line 9) and self return-slot assignment
+  // (line 10, `Twice = value * 2`). CodeLens counts only actual call sites (the 2 calls on line 6).
+  const shiftF12Twice = (await api.act("references", { word: TWICE })).data ?? [];
+  const twiceCallSites = shiftF12Twice.filter(
+    (one) => !(one.module === probe && (one.line === 9 || (one.line === 10 && one.kind === "write"))),
+  );
+  check("Shift+F12 still lists declaration, return-slot write, and both call sites",
+    shiftF12Twice.length === 4 && twiceCallSites.length === 2,
+    `Shift+F12 ${shiftF12Twice.length} (${shiftF12Twice.map((o) => `${o.module}:${o.line}:${o.kind ?? ""}`).join(", ")})`);
+  check("the function's CodeLens count excludes declaration and self return-slot write",
+    titleOf(lenses, 9, "references") === `${twiceCallSites.length} references` && twiceCallSites.length === 2,
+    `lens ${JSON.stringify(titleOf(lenses, 9, "references"))}, callers ${twiceCallSites.length}`);
   check("a procedure nothing uses says so in words",
     titleOf(lenses, 13, "references") === "no references", String(titleOf(lenses, 13, "references")));
   check("a test nothing calls says so too", titleOf(lenses, 4, "references") === "no references", String(titleOf(lenses, 4, "references")));
+
+  // Zero-reference lenses are plain status text (non-clickable) and do not open an empty dialog.
+  const pressedZero = await api.act("lens", { line: 13, title: "no references" });
+  check("a zero-reference lens is non-clickable", pressedZero.did === false, pressedZero.detail);
+  check("pressing a zero-reference lens opens no dialog",
+    !(await api.ui()).dialogs.some((row) => row.id === "references-card"));
 
   // ---- what it costs ----
   const askedOnce = lenses.countsAsked;
@@ -152,7 +161,7 @@ try {
   const showingBefore = (await api.ui()).statusModule;
   const versionBefore = await versionNow();
   await api.writeModule(user, USER_AFTER, project.projectId);
-  const wanted = `${twiceUses.length + 1} references`;
+  const wanted = `${twiceCallSites.length + 1} references`;
   const moved = await settled("the count to follow a use added elsewhere", (now) => titleOf(now, 9, "references") === wanted)
     .catch(async () => lensesNow());
   check("a use added in another module is counted here, though this module's text never changed",
@@ -165,12 +174,26 @@ try {
   check("and its text version never moved, so nothing but the analysis moving asked again",
     versionAfter === versionBefore, `${versionBefore} then ${versionAfter}`);
 
-  // ---- pressing a count opens the list ----
+  // ---- pressing a count opens the list with the exact same count and rows (#614) ----
   const pressedCount = await api.act("lens", { line: 9, title: "references" });
   check("the count is pressed where it is drawn", pressedCount.did === true, pressedCount.detail);
   const listUp = await waitFor("the references list to open", async () =>
     (await api.ui()).dialogs.some((row) => row.id === "references-card"), { budgetMs: 8000 }).then(() => true, () => false);
   check("and that opens xlide's references list", listUp, (await api.ui()).dialogs.map((row) => row.id).join(", "));
+  const openedList = await api.ask(`JSON.stringify({
+    heading: document.querySelector("#references-title")?.textContent ?? "",
+    rows: [...document.querySelectorAll("#references-body .references-row")].map((row) => ({
+      module: row.dataset.module,
+      line: Number(row.dataset.line),
+      text: row.textContent?.trim() ?? "",
+    })),
+  })`);
+  const parsedList = typeof openedList === "string" ? JSON.parse(openedList) : openedList;
+  check("the opened references dialog matches the CodeLens count 1:1 (excluding declaration and return write)",
+    parsedList.heading === `${twiceCallSites.length + 1} references to ${TWICE}` &&
+      parsedList.rows.length === twiceCallSites.length + 1 &&
+      !parsedList.rows.some((r) => r.module === probe && (r.line === 9 || r.line === 10)),
+    `heading=${JSON.stringify(parsedList.heading)}, rows=${JSON.stringify(parsedList.rows)}`);
   await api.act("closeDialogs");
 
   // ---- pressing Run test runs that test ----
