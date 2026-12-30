@@ -170,6 +170,20 @@ console.log(
   "ok   applySettings normalizes explorerModuleAutoCollapse (always/onEditorFollow/keepOpen) (#579)",
 );
 
+assert.equal(settings.DEFAULT_SETTINGS.explorerView, "tree");
+settings.applySettings({ explorerView: "type" });
+assert.equal(settings.currentSettings().explorerView, "type");
+// Unrelated partial update must preserve explorerView rather than resetting to "tree" (#631).
+settings.applySettings({ minimap: false });
+assert.equal(settings.currentSettings().explorerView, "type");
+settings.applySettings({ explorerView: "TYPE" });
+assert.equal(settings.currentSettings().explorerView, "type");
+settings.applySettings({ explorerView: "folders" });
+assert.equal(settings.currentSettings().explorerView, "folders");
+settings.applySettings({ explorerView: "invalid" });
+assert.equal(settings.currentSettings().explorerView, "tree");
+console.log("ok   applySettings normalizes and preserves explorerView (tree/type/folders) (#631)");
+
 assert.equal(settings.DEFAULT_SETTINGS.callStackMode, "current");
 settings.applySettings({ callStackMode: "fullChain" });
 assert.equal(settings.currentSettings().callStackMode, "fullChain");

@@ -41,7 +41,7 @@ import {
   type ExplorerModuleAutoCollapse,
   type PersonalWorkbookMode,
 } from "./settings.js";
-import { compareLocaleStrings, onDidChangeUiLanguage } from "./i18n.js";
+import { compareLocaleStrings, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import {
   allFolders,
@@ -53,6 +53,8 @@ import {
 } from "./foldertree.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import {
+  TYPE_GROUP_ORDER,
+  buildTypeGroups,
   countModules,
   countsDelta,
   diffExcerpt,
@@ -63,6 +65,8 @@ import {
   moduleOrder,
   orderExplorerProjects,
   problemCountKey,
+  typeGroupIdOf,
+  typeGroupLabelKey,
   type ExplorerComponent,
   type ExplorerHandlers,
   type ExplorerPowerQueryHandlers,
@@ -71,6 +75,7 @@ import {
   type ExplorerSnapshot,
   type ExplorerSort,
   type ExplorerView,
+  type TypeGroupId,
 } from "./explorer/model.js";
 import {
   createExplorerHeader,
@@ -84,6 +89,8 @@ import { bindExplorerEvents } from "./explorer/events.js";
 
 export {
   ComponentKind,
+  TYPE_GROUP_ORDER,
+  buildTypeGroups,
   componentOrder,
   isPersonalWorkbook,
   kindFolderLabelKey,
@@ -91,6 +98,8 @@ export {
   moduleOrder,
   orderExplorerProjects,
   problemCountKey,
+  typeGroupIdOf,
+  typeGroupLabelKey,
   type ExplorerComponent,
   type ExplorerHandlers,
   type ExplorerPowerQueryHandlers,
@@ -99,6 +108,7 @@ export {
   type ExplorerSnapshot,
   type ExplorerSort,
   type ExplorerView,
+  type TypeGroupId,
 } from "./explorer/model.js";
 
 export class Explorer {
@@ -140,6 +150,12 @@ export class Explorer {
   /** The folder the attention is in (project and path), so folding the others happens only when it moves. */
   private attentionFolder: string | null = null;
 
+  /** The Type view bucket the attention is in (project and group id), independent of Folders view (#631). */
+  private attentionTypeGroup: string | null = null;
+
+  /** Host application token (`excel`, `word`, `powerpoint`, `access`, etc.) for host-appropriate Type group labels (#631). */
+  private hostApp: string | null = null;
+
   /** Fetched procedures by module, dropped whenever the project set is republished. */
   private readonly outlines = new Map<string, ExplorerProcedure[]>();
 
@@ -151,6 +167,9 @@ export class Explorer {
 
   /** Folded folders, by project and path. Folders start OPEN. */
   private readonly collapsedFolders = new Set<string>();
+
+  /** Folded Type view groups, by project and group id. Type groups start OPEN (#631). */
+  private readonly collapsedTypeGroups = new Set<string>();
 
   /** The procedure row wearing the caret's mark. See setCaret. */
   private currentProcedure: {
@@ -315,6 +334,7 @@ export class Explorer {
       },
       toggleModule: (name, project) => this.toggleModule(name, project),
       toggleFolder: (project, path) => this.toggleFolder(project, path),
+      toggleTypeGroup: (project, group) => this.toggleTypeGroup(project, group),
       openProcedure: (module, line, project) => {
         this.noteManualOpen(module, project);
         this.unfoldingByHand = true;
@@ -435,9 +455,17 @@ export class Explorer {
     return [...this.projects];
   }
 
-  setProjects(projects: ExplorerProject[]): void {
+  setProjects(projects: ExplorerProject[], host?: string): void {
+    const hostChanged = host !== undefined && host !== this.hostApp;
+    if (host !== undefined) {
+      this.hostApp = host;
+    }
+
     const key = JSON.stringify(projects);
     if (key === this.projectsKey) {
+      if (hostChanged) {
+        this.render();
+      }
       return;
     }
 
@@ -460,6 +488,12 @@ export class Explorer {
       const sep = folderKeyEntry.indexOf("\0");
       if (sep >= 0 && !liveProjectsLower.has(folderKeyEntry.slice(0, sep))) {
         this.collapsedFolders.delete(folderKeyEntry);
+      }
+    }
+    for (const typeGroupKeyEntry of [...this.collapsedTypeGroups]) {
+      const sep = typeGroupKeyEntry.indexOf("\0");
+      if (sep >= 0 && !liveProjectsLower.has(typeGroupKeyEntry.slice(0, sep))) {
+        this.collapsedTypeGroups.delete(typeGroupKeyEntry);
       }
     }
 
@@ -804,6 +838,13 @@ export class Explorer {
 
     if (owner && !ownerHidden) {
       this.followFolders(owner, name, shouldCollapseOthers, shouldUpdateAttention, forceCollapse);
+      this.followTypeGroups(
+        owner,
+        name,
+        shouldCollapseOthers,
+        shouldUpdateAttention,
+        forceCollapse,
+      );
       if (shouldUpdateAttention && this.attentionProject !== owner.name) {
         if (
           this.attentionProject !== null &&
@@ -849,7 +890,39 @@ export class Explorer {
     }
   }
 
-  /** Folds the tree all the way back: every module's procedures, folders, and projects. */
+  private followTypeGroups(
+    owner: ExplorerProject,
+    name: string,
+    shouldCollapseOthers: boolean,
+    shouldUpdateAttention: boolean,
+    forceCollapse = false,
+  ): void {
+    const lower = name.toLowerCase();
+    const component = owner.components.find((one) => one.name.toLowerCase() === lower);
+    if (!component) {
+      return;
+    }
+    const groupId = typeGroupIdOf(component.kind);
+    const attention = this.typeGroupStateKey(owner.name, groupId);
+    const groupChanged = this.attentionTypeGroup !== attention;
+    if (shouldUpdateAttention && groupChanged) {
+      this.attentionTypeGroup = attention;
+    }
+    if (
+      currentSettings().explorerView === "type" &&
+      shouldCollapseOthers &&
+      ((shouldUpdateAttention && groupChanged) || forceCollapse)
+    ) {
+      for (const id of TYPE_GROUP_ORDER) {
+        if (id !== groupId) {
+          this.collapsedTypeGroups.add(this.typeGroupStateKey(owner.name, id));
+        }
+      }
+    }
+    this.collapsedTypeGroups.delete(attention);
+  }
+
+  /** Folds the tree all the way back: every module's procedures, folders/type groups, and projects. */
   collapseAll(force = false): void {
     if (!force && !currentSettings().treeFollowsEditor) {
       return;
@@ -861,11 +934,16 @@ export class Explorer {
     );
     const soleProject = visibleProjects.length <= 1;
     const hasOpenPq = this.pq.hasExpanded();
-    const inFoldersView = currentSettings().explorerView === "folders";
+    const view = currentSettings().explorerView;
+    const inFoldersView = view === "folders";
+    const inTypeView = view === "type";
     const shouldCollapseFolders =
       inFoldersView && (force || currentSettings().explorerFolderAutoCollapse !== "keepOpen");
+    const shouldCollapseTypeGroups =
+      inTypeView && (force || currentSettings().explorerFolderAutoCollapse !== "keepOpen");
     const shouldCollapseModules =
       force || currentSettings().explorerModuleAutoCollapse !== "keepOpen";
+    const sort = currentSettings().explorerSort;
 
     const wasUnfolded =
       (shouldCollapseModules && this.expandedModules.size > 0) ||
@@ -875,6 +953,12 @@ export class Explorer {
         visibleProjects.some((project) =>
           allFolders(this.folderTreeOf(project)).some((folder) =>
             this.isFolderExpanded(project.name, folder.path),
+          ),
+        )) ||
+      (shouldCollapseTypeGroups &&
+        visibleProjects.some((project) =>
+          buildTypeGroups(project.components, sort).some((group) =>
+            this.isTypeGroupExpanded(project.name, group.id),
           ),
         ));
 
@@ -897,6 +981,15 @@ export class Explorer {
         }
       }
       this.attentionFolder = null;
+    }
+
+    if (shouldCollapseTypeGroups) {
+      for (const project of this.projects) {
+        for (const group of buildTypeGroups(project.components, sort)) {
+          this.collapsedTypeGroups.add(this.typeGroupStateKey(project.name, group.id));
+        }
+      }
+      this.attentionTypeGroup = null;
     }
 
     if (!soleProject) {
@@ -934,6 +1027,14 @@ export class Explorer {
           expanded: this.isFolderExpanded(project.name, folder.path),
           modules: countModules(folder),
         })),
+        typeGroups: buildTypeGroups(project.components, currentSettings().explorerSort).map(
+          (group) => ({
+            id: group.id,
+            label: uiT(typeGroupLabelKey(group.id, this.hostApp)),
+            expanded: this.isTypeGroupExpanded(project.name, group.id),
+            modules: group.components.length,
+          }),
+        ),
         modules: project.components.map((component) => ({
           name: component.name,
           kind: kindMeta(component.kind).type,
@@ -967,6 +1068,30 @@ export class Explorer {
       this.collapsedFolders.delete(key);
     } else {
       this.collapsedFolders.add(key);
+    }
+    this.render();
+    return true;
+  }
+
+  /** Opens or shuts a Type view bucket row the way a click does (#631). False when absent. */
+  setTypeGroupExpanded(named: string, group: string, open: boolean): boolean {
+    const project = this.projects.find((one) => one.name === named);
+    if (!project) {
+      return false;
+    }
+    const lower = group.trim().toLowerCase();
+    const matched = buildTypeGroups(project.components, currentSettings().explorerSort).find(
+      (one) => one.id.toLowerCase() === lower,
+    );
+    if (!matched) {
+      return false;
+    }
+
+    const key = this.typeGroupStateKey(project.name, matched.id);
+    if (open) {
+      this.collapsedTypeGroups.delete(key);
+    } else {
+      this.collapsedTypeGroups.add(key);
     }
     this.render();
     return true;
@@ -1039,6 +1164,18 @@ export class Explorer {
 
   private toggleFolder(project: string, path: string): void {
     this.setFolderExpanded(project, path, !this.isFolderExpanded(project, path));
+  }
+
+  private typeGroupStateKey(project: string, group: TypeGroupId): string {
+    return `${project.toLowerCase()}\0${group}`;
+  }
+
+  private isTypeGroupExpanded(project: string, group: TypeGroupId): boolean {
+    return !this.collapsedTypeGroups.has(this.typeGroupStateKey(project, group));
+  }
+
+  private toggleTypeGroup(project: string, group: TypeGroupId): void {
+    this.setTypeGroupExpanded(project, group, !this.isTypeGroupExpanded(project, group));
   }
 
   /** True when at least one module in the project declares an '@Folder annotation. */
@@ -1307,8 +1444,10 @@ export class Explorer {
       problemCounts: this.problemCounts,
       outlines: this.outlines,
       pq: this.pq,
+      hostApp: this.hostApp,
       isProjectExpanded: (project) => this.expandedProjects.get(project) ?? false,
       isFolderExpanded: (project, path) => this.isFolderExpanded(project, path),
+      isTypeGroupExpanded: (project, group) => this.isTypeGroupExpanded(project, group),
       hasExplicitFolders: (project) => this.hasExplicitFolders(project),
       folderTreeOf: (project) => this.folderTreeOf(project),
       isUnfolded: (module, project) => this.isUnfolded(module, project),

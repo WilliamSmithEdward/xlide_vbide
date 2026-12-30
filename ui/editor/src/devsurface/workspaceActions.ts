@@ -290,8 +290,8 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
      */
     explorerView: (args) => {
       const view = String(args.view ?? "");
-      if (view !== "tree" && view !== "folders") {
-        return { did: false, detail: `view must be tree or folders, not "${view}"` };
+      if (view !== "tree" && view !== "type" && view !== "folders") {
+        return { did: false, detail: `view must be tree, type, or folders, not "${view}"` };
       }
       return parts.changeSetting("explorerView", view)
         ? {
@@ -358,6 +358,19 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
       return explorer.setFolderExpanded(project, path, open)
         ? { did: true, detail: `${project}: ${path} ${open ? "expanded" : "collapsed"}` }
         : { did: false, detail: `no folder ${path} in ${project}` };
+    },
+
+    /**
+     * Opens or shuts a Type view bucket row the way a click does:
+     * `act("expandTypeGroup", { project, group, open })` (#631).
+     */
+    expandTypeGroup: (args) => {
+      const project = String(args.project ?? "");
+      const group = String(args.group ?? "");
+      const open = flag(args.open, true);
+      return explorer.setTypeGroupExpanded(project, group, open)
+        ? { did: true, detail: `${project}: ${group} ${open ? "expanded" : "collapsed"}` }
+        : { did: false, detail: `no type group ${group} in ${project}` };
     },
 
     /**

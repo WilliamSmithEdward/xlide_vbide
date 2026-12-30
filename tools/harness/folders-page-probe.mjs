@@ -45,8 +45,8 @@ const DRIVE = `(async () => {
 
   // ---- the tabs ----
   const tabsDrawn = [...document.querySelectorAll('#explorer-views .explorer-view')];
-  check('two layout tabs sit above the tree, Tree first',
-    tabsDrawn.map((tab) => tab.textContent).join(',') === 'Tree,Folders', tabsDrawn.map((tab) => tab.textContent).join(','));
+  check('three layout tabs sit above the tree: Tree, Type, Folders (#631)',
+    tabsDrawn.map((tab) => tab.textContent).join(',') === 'Tree,Type,Folders', tabsDrawn.map((tab) => tab.textContent).join(','));
   check('the tree layout is the one showing and its tab says so',
     state().explorer.view === 'tree' && tabsDrawn[0].getAttribute('aria-selected') === 'true',
     state().explorer.view + ' / ' + tabsDrawn[0].getAttribute('aria-selected'));
@@ -60,7 +60,7 @@ const DRIVE = `(async () => {
   check('explorerView asks for the layout', asked.did, asked.detail);
   check('the folder layout lands on the echo', await waitFor('view', () => state().explorer.view === 'folders'), state().explorer.view);
   check('the Folders tab is now the selected one',
-    tabsDrawn[1].getAttribute('aria-selected') === 'true' && tabsDrawn[0].getAttribute('aria-selected') === 'false');
+    tabsDrawn[2].getAttribute('aria-selected') === 'true' && tabsDrawn[0].getAttribute('aria-selected') === 'false');
 
   // ---- the shape ----
   const book1 = () => {

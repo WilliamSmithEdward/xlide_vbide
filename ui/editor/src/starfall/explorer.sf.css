@@ -40,14 +40,11 @@
     border-bottom: 1px solid $color.border-subtle;
   }
 
-  #explorer-views[hidden] {
-    display: none;
-  }
-
   .explorer-view-tabs {
     display: flex;
-    flex-shrink: 0;
+    min-width: 0;
     gap: 2px;
+    border-bottom: 1px solid $color.border-subtle;
   }
 
   /* A sheet's tab name beside its code name (#98), quieter than the name itself. */
@@ -56,13 +53,13 @@
     white-space: pre;
   }
 
-  /* How an unfolded module lists its members (#92), at the row's far end. */
+  /* How an unfolded module lists its members (#92), across the controls row ahead of Collapse All. */
   .explorer-sort {
     @include xl-flex-center-rules;
     gap: 4px;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
-    margin-inline-start: auto;
     font-size: 12px;
     color: $color.muted;
     white-space: nowrap;
