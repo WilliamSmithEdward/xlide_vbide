@@ -46,6 +46,7 @@
   "overrides": {
     "monaco-editor": {
       "dompurify": "$dompurify"
-    }
+    },
+    "minimatch": "11.0.31"
   }
 }
