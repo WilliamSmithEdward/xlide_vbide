@@ -1065,7 +1065,16 @@ const COMPLETION_KINDS: Record<string, monaco.languages.CompletionItemKind> = {
   function: monaco.languages.CompletionItemKind.Function,
   runtime: monaco.languages.CompletionItemKind.Function,
   module: monaco.languages.CompletionItemKind.Module,
+  library: monaco.languages.CompletionItemKind.Module,
   type: monaco.languages.CompletionItemKind.Struct,
+  primitive: monaco.languages.CompletionItemKind.Struct,
+  userType: monaco.languages.CompletionItemKind.Struct,
+  ambiguous: monaco.languages.CompletionItemKind.Struct,
+  external: monaco.languages.CompletionItemKind.Interface,
+  host: monaco.languages.CompletionItemKind.Class,
+  class: monaco.languages.CompletionItemKind.Class,
+  document: monaco.languages.CompletionItemKind.Class,
+  userform: monaco.languages.CompletionItemKind.Class,
   object: monaco.languages.CompletionItemKind.Class,
   collection: monaco.languages.CompletionItemKind.Class,
   keyword: monaco.languages.CompletionItemKind.Keyword,
@@ -1127,6 +1136,9 @@ export function linePrefixIsInComment(prefix: string): boolean {
 export function shouldSkipAutoTrigger(linePrefix: string, triggerCharacter: string): boolean {
   if (linePrefixIsInStringOrComment(linePrefix)) {
     return true;
+  }
+  if (triggerCharacter === "#") {
+    return !/^[ \t]*#$/.test(linePrefix);
   }
   if (triggerCharacter === " ") {
     const trimmed = linePrefix.replace(/[ \t]+$/, "");

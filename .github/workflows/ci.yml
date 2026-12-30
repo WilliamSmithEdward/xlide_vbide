@@ -130,7 +130,7 @@ jobs:
         working-directory: xlide_vbide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
-          if ($pin.commit -ne '2bbafe135306d2788d92faf450c64ec51dc0ffc0') {
+          if ($pin.commit -ne '92abfb6931ce4560af17df67dda0e8cf434e66e8') {
             throw 'Update the CI analyzer checkout when .github/analyzer.json changes.'
           }
 
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WilliamSmithEdward/xlide_vscode
-          ref: 2bbafe135306d2788d92faf450c64ec51dc0ffc0 # xlide_vscode v14.1.6
+          ref: 92abfb6931ce4560af17df67dda0e8cf434e66e8 # xlide_vscode v14.1.7
           path: xlide_vscode
           persist-credentials: false
 
