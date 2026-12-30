@@ -682,6 +682,7 @@ internal sealed partial class EditorSurface : IDisposable
                 UiFontSize = root.GetOptionalInt32("uiFontSize") ?? held.UiFontSize,
                 ToolPaneFontSize = root.GetOptionalInt32("toolPaneFontSize") ?? held.ToolPaneFontSize,
                 Minimap = root.GetOptionalBoolean("minimap") ?? held.Minimap,
+                HighlightOccurrences = root.GetOptionalBoolean("highlightOccurrences") ?? held.HighlightOccurrences,
                 IgnoredProjects = ignoredProjects,
                 OutlineAutoExpand = root.GetOptionalBoolean("outlineAutoExpand") ?? held.OutlineAutoExpand,
                 Language = root.GetOptionalString("language") ?? held.Language,

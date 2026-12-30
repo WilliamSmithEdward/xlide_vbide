@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Ukubwa wa kusogeza ndani",
   "ui.vbide.settings.language.description": "Lugha ya kuonyesha kwa kiolesura cha XLIDE na jumbe za kichanganuzi cha VBA/Power Query. Tafsiri zisizo za Kiingereza zimetolewa na AI.",
   "ui.vbide.settings.minimap.description": "Muhtasari wa moduli nzima upande wa kulia wa kila kihariri cha msimbo, huku sehemu inayoonekana kwenye skrini ikiwa imewekewa alama. Hutumika kwa kila kikundi cha vihariri. Geuza Ramani Ndogo kwenye orodha ya amri (F1) huibadilisha kutoka kwenye kihariri.",
+  "ui.vbide.settings.highlightOccurrences.label": "Angazia maneno yanayolingana",
+  "ui.vbide.settings.highlightOccurrences.description": "Huangazia sehemu nyingine ambapo neno lililo chini ya kielekezi au uteuzi linajitokeza kwenye moduli ya sasa. Uangaziaji wa Tafuta (Ctrl+F) hauathiriwi.",
   "ui.vbide.settings.minimap.label": "Onyesha ramani ndogo",
   "ui.vbide.settings.mirrorComment.description": "Maoni yanayoendelezwa hurudia pia nafasi zilizo baada ya apostrofi ili maandishi yalingane.",
   "ui.vbide.settings.mirrorComment.label": "Akisi nafasi za maoni",

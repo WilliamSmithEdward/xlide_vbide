@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Ukuran indentasi",
   "ui.vbide.settings.language.description": "Bahasa tampilan untuk antarmuka XLIDE dan pesan penganalisis VBA/Power Query. Terjemahan selain bahasa Inggris dihasilkan oleh AI.",
   "ui.vbide.settings.minimap.description": "Gambaran keseluruhan modul di sisi kanan setiap editor kode, dengan bagian yang sedang tampil ditandai. Berlaku untuk setiap grup editor. Alihkan Peta Mini di palet perintah (F1) mengubahnya dari editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Sorot kemunculan yang cocok",
+  "ui.vbide.settings.highlightOccurrences.description": "Menyorot kemunculan lain dari kata di bawah kursor atau pilihan dalam modul saat ini. Sorotan Cari (Ctrl+F) tidak terpengaruh.",
   "ui.vbide.settings.minimap.label": "Tampilkan peta mini",
   "ui.vbide.settings.mirrorComment.description": "Komentar yang dilanjutkan juga mengulangi spasi setelah tanda petik tunggal agar teks sejajar.",
   "ui.vbide.settings.mirrorComment.label": "Cerminkan spasi komentar",

@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Tamanho do recuo",
   "ui.vbide.settings.language.description": "Idioma de exibição da interface do XLIDE e das mensagens do analisador de VBA/Power Query. As traduções para outros idiomas além do inglês são geradas por IA.",
   "ui.vbide.settings.minimap.description": "A visão geral de todo o módulo à direita de cada editor de código, com a parte visível na tela marcada. Aplica-se a todos os grupos de editores. Toggle Minimap na paleta de comandos (F1) alterna a opção pelo editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Realçar ocorrências correspondentes",
+  "ui.vbide.settings.highlightOccurrences.description": "Realça outras ocorrências da palavra sob o cursor ou a seleção no módulo atual. Os realces de Localizar (Ctrl+F) não são afetados.",
   "ui.vbide.settings.minimap.label": "Mostrar o minimapa",
   "ui.vbide.settings.mirrorComment.description": "Um comentário continuado também repete os espaços após o apóstrofo, mantendo o texto alinhado.",
   "ui.vbide.settings.mirrorComment.label": "Espelhar espaçamento do comentário",

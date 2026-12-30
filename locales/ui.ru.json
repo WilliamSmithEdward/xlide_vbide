@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Размер отступа",
   "ui.vbide.settings.language.description": "Язык интерфейса XLIDE и сообщений анализатора VBA/Power Query. Переводы на языки, отличные от английского, созданы с помощью ИИ.",
   "ui.vbide.settings.minimap.description": "Обзор всего модуля справа от каждого редактора кода с отметкой видимой на экране части. Применяется ко всем группам редакторов. Команда Toggle Minimap в палитре команд (F1) переключает её из редактора.",
+  "ui.vbide.settings.highlightOccurrences.label": "Подсвечивать совпадения слова",
+  "ui.vbide.settings.highlightOccurrences.description": "Подсвечивает другие вхождения слова под курсором или выделением в текущем модуле. Подсветка поиска (Ctrl+F) не затрагивается.",
   "ui.vbide.settings.minimap.label": "Показывать миникарту",
   "ui.vbide.settings.mirrorComment.description": "Продолженный комментарий также повторяет пробелы после апострофа, чтобы текст выравнивался.",
   "ui.vbide.settings.mirrorComment.label": "Повторять отступ в комментариях",

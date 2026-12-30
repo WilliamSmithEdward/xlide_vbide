@@ -707,6 +707,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.minimap.label": "Show the minimap",
   "ui.vbide.settings.minimap.description":
     "The outline of the whole module at the right of each code editor, with the part on screen marked. Applies to every editor group. Toggle Minimap in the command palette (F1) switches it from the editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Highlight matching occurrences",
+  "ui.vbide.settings.highlightOccurrences.description":
+    "Highlight other occurrences of the word under the cursor or selection in the current module. Find (Ctrl+F) highlights are unaffected.",
   "ui.vbide.settings.vimMode.label": "Vim mode",
   "ui.vbide.settings.vimMode.description":
     "Vim's modes and keys in the code editors, with the mode shown in the status bar. Ctrl shortcuts and the function keys keep their usual meaning.",

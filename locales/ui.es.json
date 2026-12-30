@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Tamaño de sangría",
   "ui.vbide.settings.language.description": "Idioma de visualización de la interfaz de XLIDE y de los mensajes del analizador de VBA/Power Query. Las traducciones a idiomas distintos del inglés se generan mediante IA.",
   "ui.vbide.settings.minimap.description": "La vista general de todo el módulo a la derecha de cada editor de código, con la parte visible marcada. Se aplica a todos los grupos de editores. Alternar minimapa en la paleta de comandos (F1) permite cambiarlo desde el editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Resaltar coincidencias",
+  "ui.vbide.settings.highlightOccurrences.description": "Resalta otras apariciones de la palabra bajo el cursor o la selección en el módulo actual. Los resaltados de Buscar (Ctrl+F) no se ven afectados.",
   "ui.vbide.settings.minimap.label": "Mostrar el minimapa",
   "ui.vbide.settings.mirrorComment.description": "Un comentario continuado repite también los espacios tras el apóstrofo para que el texto quede alineado.",
   "ui.vbide.settings.mirrorComment.label": "Replicar espaciado de comentarios",

@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "들여쓰기 크기",
   "ui.vbide.settings.language.description": "XLIDE 인터페이스 및 VBA/Power Query 분석기 메시지의 표시 언어입니다. 영어 외 번역은 AI로 생성되었습니다.",
   "ui.vbide.settings.minimap.description": "각 코드 편집기 오른쪽에 현재 화면 위치가 표시된 모듈 전체 축소판을 보여줍니다. 모든 편집기 그룹에 적용됩니다. 명령 팔레트(F1)의 미니맵 전환으로도 켜고 끌 수 있습니다.",
+  "ui.vbide.settings.highlightOccurrences.label": "일치하는 항목 강조 표시",
+  "ui.vbide.settings.highlightOccurrences.description": "현재 모듈에서 커서 위치나 선택 영역에 있는 단어의 다른 일치 항목을 강조 표시합니다. 찾기(Ctrl+F) 강조 표시에는 영향을 주지 않습니다.",
   "ui.vbide.settings.minimap.label": "미니맵 표시",
   "ui.vbide.settings.mirrorComment.description": "이어지는 주석에서 작은따옴표 뒤의 공백도 그대로 반복해 텍스트 정렬을 맞춥니다.",
   "ui.vbide.settings.mirrorComment.label": "주석 공백 맞추기",

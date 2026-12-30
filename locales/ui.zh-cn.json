@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "缩进大小",
   "ui.vbide.settings.language.description": "XLIDE 界面以及 VBA/Power Query 分析器消息的显示语言。非英语翻译由 AI 生成。",
   "ui.vbide.settings.minimap.description": "在每个代码编辑器右侧显示整个模块的缩略图，并标出当前屏幕可视区域。适用于所有编辑器组。也可通过命令面板 (F1) 中的“切换缩略图”在编辑器内开关。",
+  "ui.vbide.settings.highlightOccurrences.label": "高亮显示匹配项",
+  "ui.vbide.settings.highlightOccurrences.description": "高亮显示当前模块中光标所在或选中单词的其他出现位置。不影响查找 (Ctrl+F) 的高亮显示。",
   "ui.vbide.settings.minimap.label": "显示缩略图",
   "ui.vbide.settings.mirrorComment.description": "延续注释时同时重复单引号后面的空格，使注释文本保持对齐。",
   "ui.vbide.settings.mirrorComment.label": "镜像注释空格对齐",

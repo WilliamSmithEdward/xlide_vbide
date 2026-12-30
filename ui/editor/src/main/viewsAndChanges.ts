@@ -11,6 +11,7 @@ import {
   type DocumentId,
 } from "../documents.js";
 import { addZoomActions } from "../editorzoom.js";
+import { syncHighlightOccurrences } from "../highlightOccurrences.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import type { EditorSettings } from "../settings.js";
@@ -312,6 +313,9 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
   const updateHistoryEditorOptions = (options: monaco.editor.IEditorOptions): void => {
     for (const view of historyViews.values()) {
       view.editor.updateOptions(options);
+      if (typeof options.selectionHighlight === "boolean") {
+        syncHighlightOccurrences(view.editor, options.selectionHighlight);
+      }
     }
   };
 

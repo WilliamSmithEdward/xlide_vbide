@@ -50,6 +50,7 @@ assert.deepEqual(aihelp.nonDefaultSafeSettings(defaults), {});
 const customized = {
   ...defaults,
   theme: "dracula",
+  highlightOccurrences: false,
   toolPaneFontSize: 14,
   explorerPersonalWorkbookMode: "hidden",
   ignoredProjects: ["C:\\Secret\\Payroll.xlsm"],
@@ -63,6 +64,7 @@ const customized = {
 
 const safe = aihelp.nonDefaultSafeSettings(customized);
 assert.equal(safe["appearance.theme"], "dracula");
+assert.equal(safe["editor.highlightOccurrences"], false);
 assert.equal(safe["ui.toolPaneFontSize"], 14);
 assert.equal(safe["explorer.personalWorkbookMode"], "hidden");
 assert.deepEqual(safe["toolbar.pinnedCommands"], ["nativeVbeOptions"]);

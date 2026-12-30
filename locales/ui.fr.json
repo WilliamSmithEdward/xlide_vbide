@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Taille d'indentation",
   "ui.vbide.settings.language.description": "Langue d'affichage de l'interface XLIDE et des messages de l'analyseur VBA/Power Query. Les traductions autres que l'anglais sont générées par IA.",
   "ui.vbide.settings.minimap.description": "L'aperçu de l'ensemble du module à droite de chaque éditeur de code, avec la partie visible marquée. S'applique à tous les groupes d'éditeurs. Basculer la mini-carte dans la palette de commandes (F1) permet de l'activer ou désactiver depuis l'éditeur.",
+  "ui.vbide.settings.highlightOccurrences.label": "Surligner les occurrences correspondantes",
+  "ui.vbide.settings.highlightOccurrences.description": "Surligne les autres occurrences du mot sous le curseur ou la sélection dans le module actuel. Les surlignages de la recherche (Ctrl+F) ne sont pas affectés.",
   "ui.vbide.settings.minimap.label": "Afficher la mini-carte",
   "ui.vbide.settings.mirrorComment.description": "Un commentaire poursuivi reprend aussi les espaces après l'apostrophe afin que le texte reste aligné.",
   "ui.vbide.settings.mirrorComment.label": "Reproduire l'espacement des commentaires",

@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "Dimensione rientro",
   "ui.vbide.settings.language.description": "Lingua di visualizzazione per l'interfaccia di XLIDE e i messaggi dell'analizzatore VBA/Power Query. Le traduzioni non in inglese sono generate tramite IA.",
   "ui.vbide.settings.minimap.description": "La panoramica dell'intero modulo sul lato destro di ogni editor di codice, con la porzione visibile evidenziata. Si applica a ogni gruppo di editor. Attiva/disattiva minimappa nel riquadro comandi (F1) consente di cambiarla dall'editor.",
+  "ui.vbide.settings.highlightOccurrences.label": "Evidenzia occorrenze corrispondenti",
+  "ui.vbide.settings.highlightOccurrences.description": "Evidenzia le altre occorrenze della parola sotto il cursore o la selezione nel modulo corrente. Le evidenziazioni di Trova (Ctrl+F) non sono interessate.",
   "ui.vbide.settings.minimap.label": "Mostra la minimappa",
   "ui.vbide.settings.mirrorComment.description": "Un commento proseguito ripete anche gli spazi dopo l'apostrofo in modo che il testo resti allineato.",
   "ui.vbide.settings.mirrorComment.label": "Mantieni spaziatura dei commenti",

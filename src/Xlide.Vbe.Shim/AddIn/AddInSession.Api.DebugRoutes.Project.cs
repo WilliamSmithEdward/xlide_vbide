@@ -311,6 +311,7 @@ internal sealed partial class AddInSession
                                 ? toolPaneSizeAsked
                                 : settings.ToolPaneFontSize,
                             Minimap = Flag("minimap", settings.Minimap),
+                            HighlightOccurrences = Flag("highlightOccurrences", settings.HighlightOccurrences),
                             IgnoredProjects = request.Query.TryGetValue("ignoredProjects", out var ignoredRaw)
                                 ?
                                 [
@@ -385,7 +386,8 @@ internal sealed partial class AddInSession
                             settings.ExplorerModuleAutoCollapse ?? "always",
                             settings.CallStackMode ?? "current",
                             settings.CodeStyle,
-                            settings.CodeStyleWelcomeDismissed
+                            settings.CodeStyleWelcomeDismissed,
+                            settings.HighlightOccurrences
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

@@ -3005,6 +3005,8 @@
   "ui.vbide.settings.indentSize.label": "इंडेंटचा आकार",
   "ui.vbide.settings.language.description": "XLIDE इंटरफेस आणि VBA/Power Query विश्लेषक संदेशांसाठी प्रदर्शन भाषा. इंग्रजीव्यतिरिक्त भाषांतरे AI द्वारे तयार केली आहेत.",
   "ui.vbide.settings.minimap.description": "प्रत्येक कोड एडिटरच्या उजव्या बाजूला संपूर्ण मॉड्यूलची रूपरेषा, ज्यामध्ये स्क्रीनवरील भाग चिन्हांकित असतो. प्रत्येक एडिटर गटाला लागू होते. कमांड पॅलेटमधील (F1) मिनीमॅप टॉगल एडिटरमधून हे बदलते.",
+  "ui.vbide.settings.highlightOccurrences.label": "जुळणाऱ्या शब्दांच्या नोंदी हायलाइट करा",
+  "ui.vbide.settings.highlightOccurrences.description": "सध्याच्या मॉड्यूलमध्ये कर्सर किंवा निवडीखालील शब्दाच्या इतर नोंदी हायलाइट करते. शोधा (Ctrl+F) मधील हायलाइटवर परिणाम होत नाही.",
   "ui.vbide.settings.minimap.label": "मिनीमॅप दाखवा",
   "ui.vbide.settings.mirrorComment.description": "पुढे सुरू ठेवलेल्या कमेंटमध्ये ॲपॉस्ट्रॉफीनंतरच्या स्पेसेसही पुन्हा येतात, ज्यामुळे मजकूर एका ओळीत राहतो.",
   "ui.vbide.settings.mirrorComment.label": "कमेंटमधील अंतर तसेच ठेवा",
