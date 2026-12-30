@@ -2335,5 +2335,108 @@ await runPageProbe({
         rtlAndScmParity,
       }),
     );
+
+    // Verify #bp-rule-card (Breakpoint Condition / Hit Count / Logpoint modal, #637) keeps >= 14px
+    // inset padding, single-line nowrap labels/title/buttons without overflow clipping, static header,
+    // and viewport containment across Dark, Light, Dark RTL, and Narrow 480x720.
+    const bpRuleAudit = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      const openRuleModal = async () => {
+        document.querySelector('.panel-tab[data-panel="breakpoints"]')?.click();
+        await pause(40);
+        const editBtn = document.querySelector('#breakpoints [data-bp-edit="0"]');
+        editBtn?.click();
+        await pause(40);
+        return document.getElementById("bp-rule-card");
+      };
+      const measureEnv = async (theme, rtl) => {
+        window.xlideUi.act("settings", { key: "theme", value: theme });
+        if (rtl) document.documentElement.setAttribute("dir", "rtl");
+        else document.documentElement.removeAttribute("dir");
+        await pause(40);
+        const card = await openRuleModal();
+        if (!card) return { ok: false, reason: "no-card" };
+        const cr = card.getBoundingClientRect();
+        const cs = getComputedStyle(card);
+        const head = card.querySelector(".modal-head");
+        const headPos = head ? getComputedStyle(head).position : "";
+        const title = card.querySelector(".health-title, .modal-title");
+        const tr = title?.getBoundingClientRect();
+        const labels = [...card.querySelectorAll(".bp-rule-field label")];
+        const btns = [...card.querySelectorAll(".modal-button")];
+        const nowrapOk =
+          Boolean(title) &&
+          getComputedStyle(title).whiteSpace === "nowrap" &&
+          labels.every((l) => getComputedStyle(l).whiteSpace === "nowrap") &&
+          btns.every((b) => getComputedStyle(b).whiteSpace === "nowrap");
+        const padOk =
+          Number.parseFloat(cs.paddingTop) >= 14 &&
+          Number.parseFloat(cs.paddingRight) >= 14 &&
+          Number.parseFloat(cs.paddingBottom) >= 14 &&
+          Number.parseFloat(cs.paddingLeft) >= 14;
+        const insetOk =
+          Boolean(tr) &&
+          tr.top - cr.top >= 12 &&
+          (rtl ? cr.right - tr.right >= 12 : tr.left - cr.left >= 12);
+        const fitsViewport =
+          cr.left >= -1 &&
+          cr.top >= -1 &&
+          cr.right <= window.innerWidth + 1 &&
+          cr.bottom <= window.innerHeight + 1;
+        const cond = document.getElementById("bp-rule-condition");
+        cond?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await pause(30);
+        const closedOnEnter = !document.getElementById("bp-rule-card");
+        return {
+          ok: nowrapOk && padOk && insetOk && fitsViewport && headPos === "static" && closedOnEnter,
+          headPos,
+          nowrapOk,
+          padOk,
+          insetOk,
+          fitsViewport,
+          closedOnEnter,
+          w: Math.round(cr.width),
+          h: Math.round(cr.height),
+        };
+      };
+      const dark = await measureEnv("dark", false);
+      const light = await measureEnv("light", false);
+      const rtl = await measureEnv("dark", true);
+      document.documentElement.removeAttribute("dir");
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      return { dark, light, rtl };
+    })()`);
+
+    await send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 480, height: 720, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    const bpRuleNarrow = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('.panel-tab[data-panel="breakpoints"]')?.click();
+      await pause(40);
+      document.querySelector('#breakpoints [data-bp-edit="0"]')?.click();
+      await pause(50);
+      const card = document.getElementById("bp-rule-card");
+      if (!card) return { ok: false, reason: "no-card-narrow" };
+      const cr = card.getBoundingClientRect();
+      const fits = cr.left >= 0 && cr.right <= window.innerWidth + 1 && cr.bottom <= window.innerHeight + 1;
+      document.getElementById("bp-rule-close")?.click();
+      await pause(30);
+      return { ok: fits && !document.getElementById("bp-rule-card"), w: Math.round(cr.width), vw: window.innerWidth };
+    })()`);
+    await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+
+    check(
+      "Breakpoint Rule modal (#bp-rule-card) preserves >= 14px inset padding, static header, single-line nowrap, Enter submit, and viewport fit across Dark, Light, RTL, and 480x720 (#637)",
+      Boolean(
+        bpRuleAudit?.dark?.ok &&
+        bpRuleAudit?.light?.ok &&
+        bpRuleAudit?.rtl?.ok &&
+        bpRuleNarrow?.ok,
+      ),
+      JSON.stringify({ bpRuleAudit, bpRuleNarrow }),
+    );
   },
 });

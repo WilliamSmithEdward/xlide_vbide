@@ -157,7 +157,10 @@ export interface HostMessageContext {
   scheduleSemanticsMoved(): void;
   onAnalysisMoved(): void;
   setCurrentLine(line: number | null): void;
-  setBreakpoints(lines: number[]): void;
+  setBreakpoints(
+    lines: number[],
+    target?: { module?: string | null; project?: string | null; clearAll?: boolean },
+  ): void;
   dispatchFormMarkup(moduleName: string, project: string | null, payload: FormMarkupPayload): void;
   dispatchFormMarkupApplied(
     moduleName: string,
@@ -331,7 +334,11 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       ctx.setCurrentLine(message.line);
       return;
     case "setBreakpoints":
-      ctx.setBreakpoints(message.lines);
+      ctx.setBreakpoints(message.lines, {
+        module: message.module ?? null,
+        project: message.project ?? null,
+        clearAll: message.clearAll === true,
+      });
       return;
     case "confirmClose":
       shell?.confirmClose(message.name, message.project ?? null);

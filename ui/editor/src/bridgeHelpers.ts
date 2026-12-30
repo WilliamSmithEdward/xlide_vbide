@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { scanBreakableLines } from "./breakpoints.js";
 import type {
   HostMarker,
   HostMessage,
@@ -211,22 +212,20 @@ export function safeParse(text: string): unknown {
 
 export interface GlyphHoverState {
   active: boolean;
-  kind: "none" | "drag" | "breakpoint";
+  kind: "none" | "drag" | "hover" | "refused";
   line: number;
   model: monaco.editor.ITextModel | null;
   version: number;
-  breakable: boolean;
 }
 
-const declBlockCache = new WeakMap<
+const breakableCache = new WeakMap<
   monaco.editor.ITextModel,
-  { version: number; blocks: [number, number][] }
+  { version: number; flags: Uint8Array }
 >();
 
 /**
- * Whether a line in `model` can carry a breakpoint, without copying the whole document on every
- * mousemove pixel. `Type` and `Enum` block intervals are cached per `(model, versionId)` so each
- * hover query does an O(blocks) interval check plus a single-line inspection.
+ * Whether a line in `model` can carry a breakpoint, cached per `(model, versionId)` so every
+ * mousemove query is an O(1) lookup matching C# `Core.Editor.Breakpoints.CanCarry` 1:1.
  */
 export function modelCanCarryBreakpoint(model: monaco.editor.ITextModel, line: number): boolean {
   const count = model.getLineCount();
@@ -235,96 +234,13 @@ export function modelCanCarryBreakpoint(model: monaco.editor.ITextModel, line: n
   }
 
   const version = model.getVersionId();
-  let cached = declBlockCache.get(model);
+  let cached = breakableCache.get(model);
   if (!cached || cached.version !== version) {
-    const blocks: [number, number][] = [];
-    let openAt = -1;
-    for (let at = 1; at <= count; at++) {
-      const code = model.getLineContent(at).trim();
-      if (openAt >= 0) {
-        if (/^end\s+(type|enum)\b/i.test(code)) {
-          blocks.push([openAt, at]);
-          openAt = -1;
-        }
-        continue;
-      }
-
-      if (opensDeclarationBlock(code)) {
-        openAt = at;
-      }
-    }
-    if (openAt >= 0) {
-      blocks.push([openAt, count]);
-    }
-    cached = { version, blocks };
-    declBlockCache.set(model, cached);
+    cached = { version, flags: scanBreakableLines(model.getLinesContent()) };
+    breakableCache.set(model, cached);
   }
 
-  for (const [start, end] of cached.blocks) {
-    if (line < start) {
-      break;
-    }
-    if (line <= end) {
-      return false;
-    }
-  }
-
-  return lineCanCarryAlone(model.getLineContent(line).trim());
-}
-
-/** True for a line that opens a `Type` or `Enum` block, with or without modifiers. */
-function opensDeclarationBlock(code: string): boolean {
-  let rest = code;
-  for (const modifier of ["Public", "Private", "Friend", "Global"]) {
-    if (startsWithWord(rest, modifier)) {
-      rest = rest.slice(modifier.length).trimStart();
-      break;
-    }
-  }
-
-  return startsWithWord(rest, "Type", "Enum");
-}
-
-/** What the line says about itself, ignoring where it sits. */
-function lineCanCarryAlone(code: string): boolean {
-  if (code.length === 0 || code.startsWith("'") || startsWithWord(code, "Rem")) {
-    return false;
-  }
-
-  if (
-    startsWithWord(code, "Option", "Attribute", "Declare", "Dim", "Const", "Type", "Enum") ||
-    /^end\s+(type|enum)\b/i.test(code)
-  ) {
-    return false;
-  }
-
-  for (const modifier of ["Public", "Private", "Friend", "Static", "Global"]) {
-    if (startsWithWord(code, modifier)) {
-      let rest = code.slice(modifier.length).trimStart();
-      if (
-        (modifier === "Public" || modifier === "Private" || modifier === "Friend") &&
-        startsWithWord(rest, "Static")
-      ) {
-        rest = rest.slice(6).trimStart();
-      }
-      return startsWithWord(rest, "Sub", "Function", "Property");
-    }
-  }
-
-  return true;
-}
-
-function startsWithWord(text: string, ...words: string[]): boolean {
-  for (const word of words) {
-    if (!text.toLowerCase().startsWith(word.toLowerCase())) {
-      continue;
-    }
-    const next = text[word.length];
-    if (next === undefined || !/[A-Za-z0-9_]/.test(next)) {
-      return true;
-    }
-  }
-  return false;
+  return cached.flags[line] === 1;
 }
 
 export function isHostMessage(value: unknown): value is HostMessage {

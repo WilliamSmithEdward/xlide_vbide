@@ -9,6 +9,8 @@ export interface ListKeyboardNavOptions {
   indexAttr: string;
   getCount: () => number;
   onActivate: (index: number) => void;
+  /** Optional handler for Space on a row (defaults to `onActivate` when omitted). */
+  onSpace?: (index: number) => void;
   onEscape?: () => void;
   onDelete?: (index: number) => void;
   /** Optional handler for extra keys (such as ArrowLeft/ArrowRight in trees); return true if handled. */
@@ -54,6 +56,12 @@ export function wireListKeyboardNav(
     if (ignoreButtons && event.target instanceof HTMLElement && event.target.closest("button")) {
       return;
     }
+    if (
+      event.key === " " &&
+      (event.target as { tagName?: string } | null)?.tagName?.toUpperCase() === "INPUT"
+    ) {
+      return;
+    }
     const row = (event.target as HTMLElement | null)?.closest<HTMLElement>(selector);
     if (!row) return;
     const raw = row.getAttribute(options.indexAttr);
@@ -63,8 +71,10 @@ export function wireListKeyboardNav(
 
     if (event.key === "Escape") {
       options.onEscape?.();
-    } else if (event.key === "Enter" || event.key === " ") {
+    } else if (event.key === "Enter") {
       options.onActivate(index);
+    } else if (event.key === " ") {
+      (options.onSpace ?? options.onActivate)(index);
     } else if (event.key === "Delete" && options.onDelete) {
       options.onDelete(index);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {

@@ -160,6 +160,10 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `stepOut` | debug | `Ctrl+Shift+F8` | Step Out | `ui.vbide.hotkeys.cmd.stepOut` |
 | `runToCursor` | debug | `Ctrl+F8` | Run to Cursor | `ui.vbide.action.runToCursor` |
 | `toggleBreakpoint` | debug | `F9` | Toggle Breakpoint | `ui.vbide.action.toggleBreakpoint` |
+| `xlide.breakpoint.editCondition` | debug | `Shift+Alt+F9` | Edit Condition / Logpoint... | `ui.vbide.breakpoints.editCondition` |
+| `xlide.breakpoint.addLogpoint` | debug | `(unbound)` | Add Logpoint... | `ui.vbide.breakpoints.addLogpoint` |
+| `xlide.breakpoint.next` | debug | `(unbound)` | Next Breakpoint | `ui.vbide.breakpoints.next` |
+| `xlide.breakpoint.previous` | debug | `(unbound)` | Previous Breakpoint | `ui.vbide.breakpoints.previous` |
 | `setNextStatement` | debug | `Ctrl+F9` | Set Next Statement | `ui.vbide.hotkeys.cmd.setNextStatement` |
 | `showNextStatement` | debug | `(unbound)` | Show Next Statement | `ui.vbide.toolbar.cmd.showNextStatement` |
 | `clearAllBreakpoints` | debug | `Ctrl+Shift+F9` | Clear All Breakpoints | `ui.vbide.margin.clearAllBreakpoints` |

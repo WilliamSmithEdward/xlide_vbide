@@ -175,7 +175,7 @@ try {
     const scriptPath = resolveKnownSuite(tokens[0]);
     const scriptArgs = tokens.slice(1).filter((arg) => /^[\w.-]+$/.test(arg));
     console.log(`\n==================== RUNNING ${entry} ====================`);
-    const res = spawnSync("node", [scriptPath, ...scriptArgs], {
+    const res = spawnSync(process.execPath, [scriptPath, ...scriptArgs], {
       cwd: repoRoot,
       env: childEnv,
       stdio: "inherit",

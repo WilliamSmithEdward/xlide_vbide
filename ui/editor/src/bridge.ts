@@ -105,6 +105,7 @@ import type {
   SetTestsState,
   TestRow,
 } from "./bridgeTypes.js";
+import type { BreakpointEntry, BreakpointRule } from "./breakpoints.js";
 import { BridgeDebugger } from "./bridge/debugging.js";
 import { BridgeDocumentSync } from "./bridge/documents.js";
 import {
@@ -158,12 +159,32 @@ export class EditorBridge {
         module: string,
         lines: number[],
         model: monaco.editor.ITextModel | null,
+        lineShifts?: ReadonlyMap<number, number>,
       ) => void)
     | null = null;
+
+  /** Fired when all breakpoints across the session are cleared. */
+  breakpointsClearedAll: (() => void) | null = null;
+
+  /** Fired when the user toggles a single breakpoint's enabled/disabled state. */
+  toggleBreakpointEnabledRequested:
+    ((project: string | null, module: string, line: number) => void) | null = null;
+
+  /** Fired when the user toggles Disable All / Enable All across tracked breakpoints. */
+  toggleAllBreakpointsEnabledRequested: (() => void) | null = null;
+
+  /** Queries current tracked breakpoint counts for margin menus. */
+  breakpointSummaryLookup: (() => { total: number; anyEnabled: boolean }) | null = null;
+
+  /** Steps caret/tab to the next (`1`) or previous (`-1`) tracked breakpoint. */
+  stepBreakpointRequested: ((direction: 1 | -1) => void) | null = null;
 
   /** Break-mode context updated; the Call Stack pane updates its active frame. */
   breakContextChanged:
     ((stopped: boolean, context: string | null, line: number | null) => void) | null = null;
+
+  /** Fired when an execution command resumes or steps out of the current paused statement. */
+  executionStepped: (() => void) | null = null;
 
   /** Host-pushed full native Call Stack snapshot (#560). */
   callStackChanged:
@@ -273,15 +294,22 @@ export class EditorBridge {
       getWorkspace: () => this.workspace,
       activeEditor: () => this.ed(),
       hostActiveModel: () => this.hostActiveModel(),
+      hostActiveCodeModel: () => this.hostActiveCodeModel(),
+      hostActiveDocument: () => this.hostActive,
+      resolveModel: (module, project) => this.documents.get(module, project),
       onSelectionChanged: () => this.announceCaret(true),
       runCommand: (command) => this.runCommand(command),
-      onBreakpointsChanged: (lines, model) => {
-        if (this.hostActive) {
-          this.breakpointsChanged?.(this.hostActive.project, this.hostActive.module, lines, model);
-        }
+      onBreakpointsChanged: (project, module, lines, model, lineShifts) => {
+        this.breakpointsChanged?.(project, module, lines, model, lineShifts);
+      },
+      onBreakpointsClearedAll: () => {
+        this.breakpointsClearedAll?.();
       },
       onBreakContextChanged: (stopped, context, line) => {
         this.breakContextChanged?.(stopped, context, line);
+      },
+      onExecutionStepped: () => {
+        this.executionStepped?.();
       },
     });
 
@@ -300,7 +328,7 @@ export class EditorBridge {
         this.lang.clearCaches();
         this.refactorings.clearUndoable();
         this.debug.setCurrentLine(null);
-        this.debug.setBreakpoints([]);
+        this.debug.setBreakpoints([], { clearAll: true });
         this.hostActive = null;
       },
     });
@@ -333,6 +361,7 @@ export class EditorBridge {
       setHostActive: (active, revision) => {
         this.hostActive = active;
         this.modulesRevision = revision;
+        this.debug.onHostActiveChanged();
       },
       setAnalysisStatus: (status, detail) => {
         const previous = this.analysisStatusState;
@@ -351,7 +380,7 @@ export class EditorBridge {
       scheduleSemanticsMoved: () => this.lang.scheduleSemanticsMoved(),
       onAnalysisMoved: () => this.lang.onAnalysisMoved(),
       setCurrentLine: (line) => this.debug.setCurrentLine(line),
-      setBreakpoints: (lines) => this.debug.setBreakpoints(lines),
+      setBreakpoints: (lines, target) => this.debug.setBreakpoints(lines, target),
       dispatchFormMarkup: (moduleName, project, payload) =>
         this.lang.dispatchFormMarkup(moduleName, project, payload),
       dispatchFormMarkupApplied: (moduleName, project, outcome) =>
@@ -728,6 +757,85 @@ export class EditorBridge {
     this.transport.post({ type: "breakpointToggleRequested", line });
   }
 
+  /** Toggles a breakpoint on `model` at `line`, deferring cleanly if `model` is activating in a split pane. */
+  toggleBreakpointForModel(model: monaco.editor.ITextModel, line: number): void {
+    this.debug.toggleBreakpointOnModel(model, line);
+  }
+
+  /** True when `line` on the current host-active module carries a breakpoint. */
+  hasBreakpointOnLine(line: number): boolean {
+    return this.debug.hasBreakpointOnLine(line);
+  }
+
+  /** True when `line` on `model` currently carries a live breakpoint decoration. */
+  hasBreakpointOnModelLine(model: monaco.editor.ITextModel | null, line: number): boolean {
+    return this.debug.hasBreakpointOnModelLine(model, line);
+  }
+
+  /** True when `line` on `model` carries an enabled (armed) breakpoint rather than a muted one. */
+  isBreakpointEnabledOnModelLine(model: monaco.editor.ITextModel | null, line: number): boolean {
+    return this.debug.isBreakpointEnabledOnModelLine(model, line);
+  }
+
+  /** Disarms all native VBE breakpoints in one shot while keeping muted entries in `BreakpointStore`. */
+  disarmAllHostBreakpointsForMute(): void {
+    this.debug.disarmAllHostBreakpointsForMute();
+  }
+
+  /** Toggles Enabled <-> Disabled (muted) on an existing breakpoint. */
+  toggleBreakpointEnabled(project: string | null, module: string, line: number): void {
+    this.toggleBreakpointEnabledRequested?.(project, module, line);
+  }
+
+  /** Toggles Disable All <-> Enable All across tracked breakpoints. */
+  toggleAllBreakpointsEnabled(): void {
+    this.toggleAllBreakpointsEnabledRequested?.();
+  }
+
+  /** Returns summary counts of tracked breakpoints for context menus. */
+  breakpointSummary(): { total: number; anyEnabled: boolean } {
+    return this.breakpointSummaryLookup?.() ?? { total: 0, anyEnabled: false };
+  }
+
+  /** Navigates to the next (`1`) or previous (`-1`) tracked breakpoint across modules. */
+  stepBreakpoint(direction: 1 | -1): void {
+    this.stepBreakpointRequested?.(direction);
+  }
+
+  /** Wires conditional/logpoint rule lookup and modal opener into gutter decorations (#637). */
+  setBreakpointRuleHandlers(
+    lookup: (project: string | null, module: string, line: number) => BreakpointRule | null,
+    editRule: (
+      project: string | null,
+      module: string,
+      line: number,
+      initialFocus?: "condition" | "hitCount" | "logMessage",
+    ) => void,
+    linesLookup?: (project: string | null, module: string) => readonly number[],
+    extras?: {
+      entriesLookup?: (project: string | null, module: string) => readonly BreakpointEntry[];
+      toggleEnabled?: (project: string | null, module: string, line: number) => void;
+      removeDisabled?: (project: string | null, module: string, line: number) => void;
+    },
+  ): void {
+    this.debug.setRuleHandlers(lookup, editRule, linesLookup, extras);
+  }
+
+  /** Opens the Condition / Hit Count / Logpoint modal for `(project, module, line)`. */
+  openBreakpointRuleEditor(
+    project: string | null,
+    module: string,
+    line: number,
+    initialFocus?: "condition" | "hitCount" | "logMessage",
+  ): void {
+    this.debug.openRuleEditor(project, module, line, initialFocus);
+  }
+
+  /** Re-applies active breakpoint decorations after a rule change or locale change. */
+  refreshBreakpointDecorations(): void {
+    this.debug.refreshBreakpointDecorations();
+  }
+
   /** Tells the host the developer is back in the editor: a sheet tab renamed meanwhile shows (#98). */
   surfaceFocused(): void {
     this.transport.post({ type: "surfaceFocused" });
@@ -1012,6 +1120,25 @@ export class EditorBridge {
 
   runCommand(command: CommandRef): void {
     if (command.target === "host") {
+      if (command.id === "toggleBreakpoint") {
+        const model = this.hostActiveCodeModel();
+        const ed = this.ed();
+        const pos = ed?.getPosition();
+        if (
+          model &&
+          pos &&
+          ed?.getModel() === model &&
+          this.debug.hasBreakpointOnModelLine(model, pos.lineNumber) &&
+          !this.debug.isBreakpointEnabledOnModelLine(model, pos.lineNumber)
+        ) {
+          this.debug.toggleBreakpointOnModel(model, pos.lineNumber);
+          return;
+        }
+      }
+      if (command.id === "clearAllBreakpoints") {
+        this.breakpointsClearedAll?.();
+      }
+      this.debug.noteExecutionCommand(command.id);
       this.transport.post({
         type: "command",
         name: command.id,
@@ -1211,6 +1338,13 @@ export class EditorBridge {
   /** The host-active document's model, which is what engine answers are computed against. */
   hostActiveModel(): monaco.editor.ITextModel | null {
     return this.hostActive && !isPowerQueryFace(this.hostActive)
+      ? this.documents.get(this.hostActive.module, this.hostActive.project)
+      : null;
+  }
+
+  /** The host-active live VBA code face model (null when a designer, history, or PQ tab holds focus). */
+  hostActiveCodeModel(): monaco.editor.ITextModel | null {
+    return this.hostActive && !this.hostActive.face
       ? this.documents.get(this.hostActive.module, this.hostActive.project)
       : null;
   }

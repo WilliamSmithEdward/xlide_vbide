@@ -1,3 +1,4 @@
+import { linesCanCarryBreakpoint } from "./breakpoints.js";
 import type { HostLocation, HostMessage, HostSemanticToken, HostTransport } from "./bridgeTypes.js";
 import type { ExplorerProject } from "./explorer.js";
 import { isPseudolocaleEnabled } from "./i18n.js";
@@ -88,6 +89,28 @@ export function demoTransport(): HostTransport {
   const openModules = ["Module1", "Module2"];
   const dirtyModules = new Set(openModules);
   let activeModule: string | null = openModules[0] ?? null;
+  const DEMO_PROJECT = "Book1.xlsm";
+  const demoBreakpoints = new Map<string, Set<number>>([["Module1", new Set([17, 30])]]);
+  const sendActiveBreakpoints = (clearAll = false): void => {
+    if (!activeModule || activeFace !== null) {
+      send({
+        type: "setBreakpoints",
+        lines: [],
+        module: null,
+        project: null,
+        ...(clearAll ? { clearAll: true } : {}),
+      });
+      return;
+    }
+    const set = demoBreakpoints.get(activeModule);
+    send({
+      type: "setBreakpoints",
+      lines: set ? [...set].sort((a, b) => a - b) : [],
+      module: activeModule,
+      project: DEMO_PROJECT,
+      ...(clearAll ? { clearAll: true } : {}),
+    });
+  };
 
   // What the Properties panel was last aimed at, so a removal can empty it the way the host does.
   let propertiesComponent: string | null = null;
@@ -103,7 +126,6 @@ export function demoTransport(): HostTransport {
   // as the same document. A tree-row drag of an OPEN module then found no tab to move (found
   // 2026-08-12 while building the drag targets, where the demo's own inconsistency masqueraded
   // as a feature bug).
-  const DEMO_PROJECT = "Book1.xlsm";
 
   /*
    * A REPOSITORY ON REQUEST, with `?scm=1`.
@@ -556,7 +578,7 @@ export function demoTransport(): HostTransport {
             },
           ],
         });
-        send({ type: "setBreakpoints", lines: [17, 30] });
+        sendActiveBreakpoints();
         send({ type: "setCurrentLine", line: 17 });
         send({ type: "revealLine", line: 17 });
         send({ type: "setDebugState", mode: "break" });
@@ -583,6 +605,7 @@ export function demoTransport(): HostTransport {
           activeProjectName = proj;
           activeFace = "design";
           sendModules();
+          sendActiveBreakpoints();
           send({
             type: "setProperties",
             component: message.moduleName,
@@ -626,6 +649,7 @@ export function demoTransport(): HostTransport {
           activeFace = null;
         }
         sendModules();
+        sendActiveBreakpoints();
       }
       if (message.type === "closeModule" && message.face === "design") {
         const proj = (message.project ?? DEMO_PROJECT).toLowerCase();
@@ -660,6 +684,7 @@ export function demoTransport(): HostTransport {
           activeModule = openModules[0] ?? null;
         }
         sendModules();
+        sendActiveBreakpoints();
       } else if (message.type === "closeModule") {
         if (!message.action && dirtyModules.has(message.name)) {
           // The host holds a dirty close and asks; the page's modal answers.
@@ -678,6 +703,9 @@ export function demoTransport(): HostTransport {
           }
 
           sendModules();
+          if (openModules.length > 0) {
+            sendActiveBreakpoints();
+          }
           sendEmptyWhenNothingIsLeft();
         }
       }
@@ -732,9 +760,45 @@ export function demoTransport(): HostTransport {
       if (message.type === "editProperty") {
         send({ type: "notice", text: `${message.name} set to '${message.value}'` });
       }
+      if (message.type === "navigate") {
+        if (!openModules.includes(message.module) && moduleTexts[message.module]) {
+          openModules.push(message.module);
+          send({
+            type: "openDocument",
+            moduleName: message.module,
+            project: DEMO_PROJECT,
+            text: moduleTexts[message.module]!,
+          });
+        }
+        if (openModules.includes(message.module)) {
+          activeModule = message.module;
+          activeProjectName = DEMO_PROJECT;
+          activeFace = null;
+          sendModules();
+          sendActiveBreakpoints();
+        }
+      }
+      if (message.type === "command" && message.name === "clearAllBreakpoints") {
+        demoBreakpoints.clear();
+        sendActiveBreakpoints(true);
+      }
       if (message.type === "breakpointToggleRequested") {
-        // The real host owns the breakpoint set; the demo just echoes the single line back.
-        send({ type: "setBreakpoints", lines: [message.line] });
+        const mod = activeModule ?? "Module1";
+        let set = demoBreakpoints.get(mod);
+        if (!set) {
+          set = new Set();
+          demoBreakpoints.set(mod, set);
+        }
+        if (set.has(message.line)) {
+          set.delete(message.line);
+          sendActiveBreakpoints();
+        } else {
+          const src = mod === "Module2" ? DEMO_MODULE_2 : DEMO_MODULE;
+          if (linesCanCarryBreakpoint(src.split("\n"), message.line)) {
+            set.add(message.line);
+            sendActiveBreakpoints();
+          }
+        }
       }
       if (message.type === "menu") {
         send({ type: "setMenu", path: message.path, items: demoMenuItems(message.path) });

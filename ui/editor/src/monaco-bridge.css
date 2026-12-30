@@ -86,11 +86,19 @@
   justify-content: center;
 }
 
+/* When a bookmark shares a line with a breakpoint or execution indicator, offset the bookmark
+   slightly left so both glyphs stay readable without overlapping dead-center (#637). */
+.xlide-bookmark.xlide-breakpoint-glyph::before,
+.xlide-bookmark.xlide-breakpoint-hover::before,
+.xlide-bookmark.xlide-current-line-glyph::before {
+  transform: translateX(-4px) scale(0.85);
+}
+
 .xlide-current-line {
   background: var(--xl-execution-line-bg, rgb(255 210 74 / 16%));
 }
 
-.xlide-current-line-glyph::before {
+.xlide-current-line-glyph:not(.xlide-bookmark)::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -101,10 +109,15 @@
   border-top: 5px solid transparent;
   border-bottom: 5px solid transparent;
   border-left: 8px solid var(--xl-execution-line-color, #ffd24a);
-  z-index: 1;
+  z-index: 2;
 }
 
-.xlide-current-line-drag::before {
+/* Avoid colliding with .xlide-bookmark's codicon ::before when execution pauses on a bookmarked line. */
+.xlide-current-line-glyph.xlide-bookmark {
+  box-shadow: inset 3px 0 0 var(--xl-execution-line-color, #ffd24a);
+}
+
+.xlide-current-line-drag:not(.xlide-bookmark)::before {
   opacity: 0.5;
 }
 
@@ -117,7 +130,7 @@
   color: inherit;
 }
 
-.xlide-breakpoint-hover::after {
+.xlide-breakpoint-hover:not(.xlide-breakpoint-glyph)::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -138,6 +151,13 @@
   justify-content: center;
 }
 
+/* While hovering a bookmarked non-breakable line, ensure the refused cross glyph wins over the
+   bookmark codicon on ::before so the refusal cue is visible under the pointer (#637). */
+.xlide-bookmark.xlide-breakpoint-refused::before {
+  content: "\ea76" !important;
+  transform: none;
+}
+
 .xlide-breakpoint-glyph::after {
   content: "";
   position: absolute;
@@ -148,6 +168,68 @@
   margin-top: -5px;
   border-radius: 50%;
   background: var(--xl-breakpoint-color, #e51400);
+  opacity: 1;
+  z-index: 1;
+}
+
+.xlide-bookmark.xlide-breakpoint-glyph::after,
+.xlide-bookmark.xlide-breakpoint-hover:not(.xlide-breakpoint-glyph)::after {
+  left: 8px;
+}
+
+/* Conditional / hit-count breakpoint: crisp inner '=' mark inside the breakpoint circle. */
+.xlide-breakpoint-glyph.xlide-breakpoint-conditional::after {
+  background-color: var(--xl-breakpoint-color, #e51400);
+  background-image: linear-gradient(#ffffff, #ffffff), linear-gradient(#ffffff, #ffffff);
+  background-size:
+    6px 1.5px,
+    6px 1.5px;
+  background-position:
+    center 3.25px,
+    center 5.5px;
+  background-repeat: no-repeat;
+}
+
+/* Logpoint: rotated diamond in the glyph margin matching IDE logpoint conventions. */
+.xlide-breakpoint-glyph.xlide-breakpoint-logpoint::after {
+  width: 9px;
+  height: 9px;
+  left: 5.5px;
+  margin-top: -4.5px;
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+}
+
+.xlide-bookmark.xlide-breakpoint-glyph.xlide-breakpoint-logpoint::after {
+  left: 8.5px;
+}
+
+/* Disabled (muted) breakpoint: hollow grey ring/diamond preserving conditional/logpoint shape. */
+.xlide-breakpoint-glyph.xlide-breakpoint-disabled::after {
+  box-sizing: border-box;
+  background-color: transparent;
+  background-image: none;
+  border: 2px solid var(--vscode-debugIcon-breakpointDisabledForeground, #848484);
+  opacity: 0.9;
+}
+
+.xlide-breakpoint-glyph.xlide-breakpoint-disabled.xlide-breakpoint-conditional::after {
+  background-image: linear-gradient(
+    var(--vscode-debugIcon-breakpointDisabledForeground, #848484),
+    var(--vscode-debugIcon-breakpointDisabledForeground, #848484)
+  );
+  background-size: 4px 1.5px;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+:root[data-palette^="high-contrast"] .xlide-breakpoint-glyph::after {
+  box-shadow: 0 0 0 1px var(--vscode-contrastBorder, currentColor);
+}
+
+:root[data-palette^="high-contrast"] .xlide-breakpoint-hover:not(.xlide-breakpoint-glyph)::after {
+  opacity: 0.6;
+  box-shadow: 0 0 0 1px var(--vscode-contrastBorder, currentColor);
 }
 
 /* Visual scope boundary decoration inside Monaco for Selection and Procedure scopes. */

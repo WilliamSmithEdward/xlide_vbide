@@ -570,7 +570,7 @@ internal sealed partial class AddInSession
         _deferredBreakpointRestores.Clear();
         _pendingUserBreakpointToggles.Clear();
         _returnAfterDeferredRestore = null;
-        _editorSurface?.ShowBreakpoints([]);
+        _editorSurface?.ShowBreakpoints([], clearAll: true);
         UpdatePolling();
     }
 

@@ -100,7 +100,13 @@ export type HostMessage =
   | { type: "setDiagnostics"; moduleName: string; project?: string | null; markers: HostMarker[] }
   | { type: "analysisMoved" }
   | { type: "setCurrentLine"; line: number | null }
-  | { type: "setBreakpoints"; lines: number[] }
+  | {
+      type: "setBreakpoints";
+      lines: number[];
+      module?: string | null;
+      project?: string | null;
+      clearAll?: boolean;
+    }
   | { type: "confirmClose"; name: string; project?: string | null }
   | {
       type: "confirmBreakEdit";

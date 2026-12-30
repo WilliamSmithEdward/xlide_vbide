@@ -3,8 +3,9 @@ import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/acti
 import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey.js";
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 import { MARKER_OWNER, type EditorBridge, type HostCompletionItem } from "./bridge.js";
+import { modelCanCarryBreakpoint } from "./bridgeHelpers.js";
 import { showContextMenu } from "./contextmenu.js";
-import { DocumentStore, isPowerQueryFace } from "./documents.js";
+import { DocumentStore, HISTORY_URI_SCHEME, isHistoryFace, isPowerQueryFace } from "./documents.js";
 import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { alignAsKeywords } from "./alignas.js";
@@ -942,6 +943,69 @@ export function registerHostActions(
       precondition: "xlideIsPowerQuery",
       run: (target) => pqActions.formatCurrentPowerQuery(target),
     });
+
+    addAction({
+      id: "xlide.breakpoint.editCondition",
+      label: uiT("ui.vbide.breakpoints.editCondition"),
+      precondition: "editorLangId == vba && !editorReadonly",
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F9],
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        const id = model ? bridge.documents.idOf(model) : null;
+        if (!model || !pos || !id || id.face) {
+          return;
+        }
+        const line = pos.lineNumber;
+        const hasBp = bridge.hasBreakpointOnModelLine(model, line);
+        const canBreak = modelCanCarryBreakpoint(model, line);
+        if (!hasBp && !canBreak) {
+          bridge.shell?.notify(uiT("ui.vbide.editor.breakpointRefusedHover"));
+          return;
+        }
+        if (!hasBp && canBreak) {
+          bridge.toggleBreakpointForModel(model, line);
+        }
+        bridge.openBreakpointRuleEditor(id.project ?? null, id.module, line);
+      },
+    });
+
+    addAction({
+      id: "xlide.breakpoint.addLogpoint",
+      label: uiT("ui.vbide.breakpoints.addLogpoint"),
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        const id = model ? bridge.documents.idOf(model) : null;
+        if (!model || !pos || !id || id.face) {
+          return;
+        }
+        const line = pos.lineNumber;
+        const hasBp = bridge.hasBreakpointOnModelLine(model, line);
+        const canBreak = modelCanCarryBreakpoint(model, line);
+        if (!hasBp && !canBreak) {
+          bridge.shell?.notify(uiT("ui.vbide.editor.breakpointRefusedHover"));
+          return;
+        }
+        if (!hasBp && canBreak) {
+          bridge.toggleBreakpointForModel(model, line);
+        }
+        bridge.openBreakpointRuleEditor(id.project ?? null, id.module, line, "logMessage");
+      },
+    });
+
+    addAction({
+      id: "xlide.breakpoint.next",
+      label: uiT("ui.vbide.breakpoints.next"),
+      run: () => bridge.stepBreakpoint(1),
+    });
+
+    addAction({
+      id: "xlide.breakpoint.previous",
+      label: uiT("ui.vbide.breakpoints.previous"),
+      run: () => bridge.stepBreakpoint(-1),
+    });
   };
   registerRemainingActions();
   const unsubLang = onDidChangeUiLanguage(() => {
@@ -998,12 +1062,98 @@ export function installMarginMenu(
       ]);
       return;
     }
+    const isReadOnlyOrHistory =
+      editor.getOption(monaco.editor.EditorOption.readOnly) ||
+      model?.uri.scheme === HISTORY_URI_SCHEME ||
+      Boolean(id && isHistoryFace(id));
+    if (isReadOnlyOrHistory) {
+      showContextMenu(event.event.posx, event.event.posy, [
+        {
+          label: uiT("ui.vbide.margin.copyLineReference"),
+          enabled: line !== undefined && id !== null,
+          run: () => {
+            if (line !== undefined && id !== null) {
+              const ref =
+                multiProject() && id.project
+                  ? `${id.project}!${id.module}:${line}`
+                  : `${id.module}:${line}`;
+              void navigator.clipboard?.writeText(ref).catch(() => {});
+            }
+          },
+        },
+        {},
+        {
+          label: uiT("ui.vbide.margin.toggleBlame"),
+          enabled: editor.getAction("xlide.blame.toggle") !== null,
+          run: () => void editor.getAction("xlide.blame.toggle")?.run(),
+        },
+      ]);
+      return;
+    }
+    const isCodeDoc = model !== null && id !== null && !id.face;
+    const hasBp = line !== undefined && isCodeDoc && bridge.hasBreakpointOnModelLine(model, line);
+    const isBpEnabled =
+      hasBp && line !== undefined && bridge.isBreakpointEnabledOnModelLine(model, line);
+    const canBreak = line !== undefined && isCodeDoc && modelCanCarryBreakpoint(model, line);
+    const bpSummary = bridge.breakpointSummary();
     showContextMenu(event.event.posx, event.event.posy, [
       {
-        label: uiT("ui.vbide.action.toggleBreakpoint"),
-        enabled: line !== undefined,
-        run: () => bridge.toggleBreakpoint(line ?? 1),
+        label: hasBp ? uiT("ui.vbide.breakpoints.remove") : uiT("ui.vbide.action.toggleBreakpoint"),
+        enabled: line !== undefined && isCodeDoc && (hasBp || canBreak),
+        run: () => {
+          if (line !== undefined && model !== null) {
+            bridge.toggleBreakpointForModel(model, line);
+          }
+        },
       },
+      ...(hasBp && line !== undefined && id !== null
+        ? [
+            {
+              label: uiT(
+                isBpEnabled ? "ui.vbide.breakpoints.disable" : "ui.vbide.breakpoints.enable",
+              ),
+              run: () => bridge.toggleBreakpointEnabled(id.project ?? null, id.module, line),
+            },
+          ]
+        : []),
+      {
+        label: uiT("ui.vbide.breakpoints.editCondition"),
+        enabled: line !== undefined && isCodeDoc && (hasBp || canBreak),
+        run: () => {
+          if (line === undefined || id === null || model === null) {
+            return;
+          }
+          if (!hasBp && canBreak) {
+            bridge.toggleBreakpointForModel(model, line);
+          }
+          bridge.openBreakpointRuleEditor(id.project ?? null, id.module, line);
+        },
+      },
+      {
+        label: uiT("ui.vbide.breakpoints.addLogpoint"),
+        enabled: line !== undefined && isCodeDoc && (hasBp || canBreak),
+        run: () => {
+          if (line === undefined || id === null || model === null) {
+            return;
+          }
+          if (!hasBp && canBreak) {
+            bridge.toggleBreakpointForModel(model, line);
+          }
+          bridge.openBreakpointRuleEditor(id.project ?? null, id.module, line, "logMessage");
+        },
+      },
+      ...(bpSummary.total > 0
+        ? [
+            {
+              label: uiT(
+                bpSummary.anyEnabled
+                  ? "ui.vbide.breakpoints.disableAll"
+                  : "ui.vbide.breakpoints.enableAll",
+              ),
+              run: () => bridge.toggleAllBreakpointsEnabled(),
+            },
+          ]
+        : []),
       {
         label: uiT("ui.vbide.margin.clearAllBreakpoints"),
         run: () =>

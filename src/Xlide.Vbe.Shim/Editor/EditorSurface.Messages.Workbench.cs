@@ -35,8 +35,12 @@ internal sealed partial class EditorSurface : IDisposable
                 {
                     var expectedKind = uiStateKey switch
                     {
-                        "paneLayout" or "sourceControl" or "editorGroups" or "snippets" or "referencesDialog" =>
-                            "object",
+                        "paneLayout"
+                            or "sourceControl"
+                            or "editorGroups"
+                            or "snippets"
+                            or "referencesDialog"
+                            or "breakpoints" => "object",
                         "debugInlineValues" => "boolean",
                         "profilerTimeout" => "number",
                         _ => null

@@ -307,6 +307,7 @@ export function buildUiSnapshot(
       return model ? parts.bookmarks.marksOn(model) : [];
     })(),
     bookmarksPane: parts.bookmarksPane.state(),
+    breakpointsPane: parts.breakpointsPane.state(),
     tagsPane: parts.tagsPane.state(),
     powerQuery: parts.powerQuery.state(),
     at: at ? describeAt(parts, at) : null,
