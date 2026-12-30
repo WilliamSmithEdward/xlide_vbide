@@ -995,6 +995,11 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.indentGuideStyle.dashed": "Dashed (solid active)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Dotted (solid active)",
   "ui.vbide.settings.indentGuideStyle.off": "Off",
+  "ui.vbide.settings.wordNavigation.label": "Word navigation (Ctrl+Right / Left)",
+  "ui.vbide.settings.wordNavigation.description":
+    "Controls where Ctrl+Right and Ctrl+Shift+Right place the cursor when stepping across words, indentation, and comments.",
+  "ui.vbide.settings.wordNavigation.wordStart": "Start of next word (Windows / VBE)",
+  "ui.vbide.settings.wordNavigation.wordEnd": "End of next word (VS Code)",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Hide Problem Badges in Explorer",
   "ui.vbide.explorer.showProblemBadges": "Show Problem Badges in Explorer",
   "ui.vbide.settings.explorerShowProblemBadges.label": "Show problem badges in Explorer",

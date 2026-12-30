@@ -47,6 +47,20 @@ export type ExplorerModuleAutoCollapse = "keepOpen" | "onEditorFollow" | "always
 /** What the docked Call Stack pane displays in Break Mode (#560). */
 export type CallStackMode = "current" | "fullChain";
 
+/** Where Ctrl+Right / Left and Ctrl+Shift+Right / Left place the caret across words (#634). */
+export type WordNavigationStyle = "wordStart" | "wordEnd";
+
+/** Normalizes an incoming `wordNavigation` setting value (#634). */
+export function normalizeWordNavigation(value: unknown): WordNavigationStyle {
+  if (typeof value === "string") {
+    const lower = value.trim().toLowerCase();
+    if (lower === "wordend" || lower === "vscode" || lower === "end") {
+      return "wordEnd";
+    }
+  }
+  return "wordStart";
+}
+
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return (
@@ -149,6 +163,8 @@ export interface EditorSettings {
   editorKeybindings: Record<string, string>;
   /** Visual style of editor indentation guides: "solid", "dashed", "dotted", or "off" (#465). */
   indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
+  /** Word navigation style for Ctrl+Right / Left: "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634). */
+  wordNavigation: WordNavigationStyle;
   /** Hides diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). */
   explorerHideProblemBadges: boolean;
   /** Hides diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). */
@@ -427,6 +443,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   toolbarPinnedCommands: [],
   editorKeybindings: {},
   indentGuideStyle: "solid",
+  wordNavigation: "wordStart",
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
   hiddenPaneBadges: [],
@@ -669,6 +686,10 @@ export function applySettings(next: IncomingSettings): void {
             : next.indentGuideStyle !== undefined
               ? "solid"
               : current.indentGuideStyle,
+    wordNavigation:
+      next.wordNavigation !== undefined
+        ? normalizeWordNavigation(next.wordNavigation)
+        : current.wordNavigation,
     explorerHideProblemBadges:
       next.explorerHideProblemBadges !== undefined
         ? next.explorerHideProblemBadges === true

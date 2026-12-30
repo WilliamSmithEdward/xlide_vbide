@@ -87,6 +87,7 @@ import {
   highlightOccurrencesOptions,
   syncHighlightOccurrences,
 } from "./highlightOccurrences.js";
+import { createWordNavigationController } from "./wordNavigation.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -346,6 +347,16 @@ function boot(): void {
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
+  const wordNavigation = createWordNavigationController(
+    {
+      CtrlCmd: monaco.KeyMod.CtrlCmd,
+      Shift: monaco.KeyMod.Shift,
+      RightArrow: monaco.KeyCode.RightArrow,
+      LeftArrow: monaco.KeyCode.LeftArrow,
+    },
+    (rules) => monaco.editor.addKeybindingRules(rules),
+  );
+  wordNavigation.apply(currentSettings().wordNavigation);
   applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
   applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
   applyHiddenPaneBadges(currentSettings().hiddenPaneBadges);
@@ -431,6 +442,7 @@ function boot(): void {
     appliedFontCss = nextFontCss;
     applyCodeFontCssVars(nextFontCss);
     applyIndentGuideStyle(next.indentGuideStyle);
+    wordNavigation.apply(next.wordNavigation);
     applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
     applyTabBadgeVisibility(next.editorHideTabProblemBadges);
     applyHiddenPaneBadges(next.hiddenPaneBadges);
