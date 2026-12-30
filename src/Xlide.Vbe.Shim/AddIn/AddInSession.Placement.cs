@@ -39,6 +39,46 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
+    /// Ensures VBE7's thread-local focus and active child window do not remain on an off-screen
+    /// ghosted Locals/Watches floating palette after a synthetic expander click when VBE is running
+    /// in the background, without calling <c>SetForegroundWindow</c> (#638).
+    /// </summary>
+    private unsafe void ReleaseGhostPaletteThreadFocus()
+    {
+        if (_stopped || _nativeVbeMode)
+        {
+            return;
+        }
+
+        Win32.GuiThreadInfo gui = default;
+        gui.Size = (uint)sizeof(Win32.GuiThreadInfo);
+        var hasGui = Win32.GetGUIThreadInfo(0, &gui);
+        var focused = hasGui && gui.HwndFocus != 0 ? gui.HwndFocus : Win32.GetFocus();
+        var active = hasGui ? gui.HwndActive : 0;
+
+        if (!IsGhostPaletteWindow(focused) && !IsGhostPaletteWindow(active))
+        {
+            return;
+        }
+
+        try
+        {
+            using var pane = _editor.GetObject("ActiveCodePane");
+            pane?.Invoke("Show");
+        }
+
+        catch
+        {
+            // Best-effort native pane activation underneath the covering surface.
+        }
+
+        if (_surfaceShown && _editorSurface is { IsReady: true, SurfaceWindow: var surfaceWindow and not 0 })
+        {
+            _ = Win32.SetFocus(surfaceWindow);
+        }
+    }
+
+    /// <summary>
     /// Returns true when <paramref name="hwnd"/> is one of XLIDE's invisible off-screen ghosted
     /// <c>VBFloatingPalette</c> windows (Locals or Watches) or a child control inside one. VBE7
     /// programmatically activates the Watches floating palette when confirming Add Watch or Edit
@@ -186,6 +226,21 @@ internal sealed partial class AddInSession
 
         if (!Core.Editor.FocusReclaimPolicy.ShouldReclaim(in snapshot))
         {
+            if (
+                !_stopped
+                && !_nativeVbeMode
+                && _surfaceShown
+                && surface.IsReady
+                && !inMenuOrMoveSize
+                && (IsGhostPaletteWindow(focused) || (hasGui && IsGhostPaletteWindow(gui.HwndActive)))
+            )
+            {
+                // VBE is in the background while a ghost palette expander click left thread-local
+                // focus on the off-screen palette. Move thread focus back without SetForegroundWindow
+                // so the user's active desktop app is undisturbed and VBE7 does not eat StepInto (#638).
+                ReleaseGhostPaletteThreadFocus();
+            }
+
             return;
         }
 

@@ -187,7 +187,7 @@ internal sealed partial class AddInSession
         PrepareLocalsGhost();
         PrepareWatchGhost();
         _ghostReaders?.Dispose();
-        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
+        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette, NotifyGhostReadingUpdated);
 
         if (_inBreak)
         {

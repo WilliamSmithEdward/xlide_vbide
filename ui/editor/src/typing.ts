@@ -274,6 +274,9 @@ class TypingAutomation {
   /** One pending recase timer per touched line, collapsed as keystrokes land on it. */
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** Model version at which completeHeader recasing already settled for a touched line (#638). */
+  private readonly settledHeaderVersion = new Map<string, number>();
+
   /** Where the caret last rested, so the line it leaves can be recased behind it. */
   private candidate: { model: monaco.editor.ITextModel; position: monaco.Position } | null = null;
 
@@ -393,8 +396,10 @@ class TypingAutomation {
 
     for (const change of changes) {
       const line = Math.min(change.range.startLineNumber, model.getLineCount());
+      const key = this.lineKey(model, line);
       touchedNow.add(line);
-      this.touched.add(this.lineKey(model, line));
+      this.touched.add(key);
+      this.settledHeaderVersion.delete(key);
 
       if (change.rangeLength === 0 && PLAIN_ENTER.test(change.text)) {
         immediate.add(line);
@@ -457,7 +462,9 @@ class TypingAutomation {
     }
 
     for (let ln = startLine; ln <= endLine; ln++) {
-      this.touched.add(this.lineKey(model, ln));
+      const key = this.lineKey(model, ln);
+      this.touched.add(key);
+      this.settledHeaderVersion.delete(key);
       this.cancelRecase(model, ln);
     }
 
@@ -499,16 +506,23 @@ class TypingAutomation {
     completeHeader: boolean,
   ): Promise<void> {
     this.cancelRecase(model, line);
+    const key = this.lineKey(model, line);
+    if (completeHeader && this.settledHeaderVersion.get(key) === model.getVersionId()) {
+      return;
+    }
     // The host must already hold the edit these offsets belong to; see settled().
     await settled();
     if (
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
-      !this.touched.has(this.lineKey(model, line))
+      !this.touched.has(key)
     ) {
       return;
     }
     if (line < 1 || line > model.getLineCount()) {
+      return;
+    }
+    if (completeHeader && this.settledHeaderVersion.get(key) === model.getVersionId()) {
       return;
     }
 
@@ -523,6 +537,9 @@ class TypingAutomation {
       completeHeader ? { completeHeader: true } : {},
     );
     if (edits.length === 0) {
+      if (completeHeader && this.editor.getModel() === model && model.getVersionId() === version) {
+        this.settledHeaderVersion.set(key, version);
+      }
       return;
     }
 
@@ -532,6 +549,8 @@ class TypingAutomation {
       if (this.editor.getModel() === model && line <= model.getLineCount()) {
         this.scheduleRecase(model, line, CANONICAL_LINE_IDLE_DELAY_MS);
       }
+    } else if (completeHeader && this.editor.getModel() === model) {
+      this.settledHeaderVersion.set(key, model.getVersionId());
     }
   }
 
@@ -1217,6 +1236,7 @@ class TypingAutomation {
     }
     this.timers.clear();
     this.touched.clear();
+    this.settledHeaderVersion.clear();
 
     const model = this.editor.getModel();
     const position = this.editor.getPosition();
@@ -1234,6 +1254,11 @@ class TypingAutomation {
     for (const key of [...this.touched]) {
       if (key.startsWith(prefix)) {
         this.touched.delete(key);
+      }
+    }
+    for (const key of [...this.settledHeaderVersion.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.settledHeaderVersion.delete(key);
       }
     }
   }

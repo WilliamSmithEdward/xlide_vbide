@@ -576,8 +576,10 @@ internal static class UiAutomationIds
     public static readonly Guid SelectionItemPattern = new("a8efa66a-0fda-421a-9194-38021f3578ea");
     public static readonly Guid ScrollPattern = new("88f4d42a-e881-459d-a77c-73bbbb7e02dc");
 
-    /// <summary>ScrollAmount_NoAmount and ScrollAmount_SmallIncrement; UIA_ScrollPatternNoScroll.</summary>
+    /// <summary>ScrollAmount values and UIA_ScrollPatternNoScroll.</summary>
+    public const int ScrollSmallDecrement = 1;
     public const int ScrollNoAmount = 2;
+    public const int ScrollLargeIncrement = 3;
     public const int ScrollSmallIncrement = 4;
     public const double NoScroll = -1;
 

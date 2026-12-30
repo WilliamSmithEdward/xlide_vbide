@@ -1260,7 +1260,7 @@ internal sealed partial class AddInSession : IDisposable
         // Both ghosts are read from one dedicated thread; the host thread only asks and looks.
         // Reading from here re-enters the editor's own accessibility provider and dies in
         // native faults - GhostReaderThread carries the story.
-        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
+        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette, NotifyGhostReadingUpdated);
 
         DressTitleBar(host, FramesLight(), _pageGround);
         _hostChrome ??= HostChrome.Install(host, Interop.ShimModule.SharedDirectory);
@@ -1861,7 +1861,7 @@ internal sealed partial class AddInSession : IDisposable
 
         _stopped = true;
         FormDesignService.InvalidateControlMembers();
-        _deferredDebugCommand = null;
+        _deferredDebugCommands.Clear();
         _returnAfterDeferredRestore = null;
         _pendingBreakpointRestores.Clear();
         _pendingUserBreakpointToggles.Clear();
