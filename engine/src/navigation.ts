@@ -19,6 +19,7 @@ import {
     parseProjectConditionalConstants,
     resolveProcedureLabelDefinitionAt,
     resolveTypeReferenceAt,
+    type ProcedureNode,
 } from '../../../xlide_vscode/src/analyzer';
 import {
     collectSymbolReferences,
@@ -254,9 +255,88 @@ export function referencesFor(
     source: string,
     offset: number,
     includeDeclaration: boolean,
+    excludeReturnAssignments = false,
 ): LocationPayload[] {
-    return referencesWithAmbiguous(symbols, moduleName, source, offset, includeDeclaration)
-        .references;
+    const locations = referencesWithAmbiguous(
+        symbols,
+        moduleName,
+        source,
+        offset,
+        includeDeclaration,
+    ).references;
+    return excludeReturnAssignments
+        ? excludeSelfReturnSlotWrites(source, moduleName, offset, locations)
+        : locations;
+}
+
+/**
+ * Excludes VBA return-value slot assignments (`FuncName = ...`, `Set FuncName = ...`) inside the
+ * declaring Function or Property Get's own body so CodeLens counts real callers (including
+ * recursive reads) rather than counting every function as self-referenced (#614).
+ */
+function excludeSelfReturnSlotWrites(
+    source: string,
+    moduleName: string,
+    offset: number,
+    locations: LocationPayload[],
+): LocationPayload[] {
+    if (locations.length === 0) {
+        return locations;
+    }
+
+    const parsed = parseModule(source);
+    let declaring: ProcedureNode | undefined;
+    let matchedNameSpan: { start: number; end: number } | undefined;
+
+    for (const member of parsed.members) {
+        if (
+            member.kind !== 'Procedure' ||
+            (member.procKind !== 'Function' && member.procKind !== 'PropertyGet')
+        ) {
+            continue;
+        }
+        if (
+            member.nameSpan !== undefined &&
+            offset >= member.nameSpan.start &&
+            offset <= member.nameSpan.end
+        ) {
+            declaring = member;
+            matchedNameSpan = member.nameSpan;
+            break;
+        }
+        const alt = member.alternativeHeaders?.find(
+            (header) =>
+                header.nameSpan !== undefined &&
+                offset >= header.nameSpan.start &&
+                offset <= header.nameSpan.end,
+        );
+        if (alt?.nameSpan !== undefined) {
+            declaring = member;
+            matchedNameSpan = alt.nameSpan;
+            break;
+        }
+    }
+
+    if (!declaring || !matchedNameSpan) {
+        return locations;
+    }
+
+    const starts = lineStarts(source);
+    const declPos = toLineColumn(starts, matchedNameSpan.start);
+    const startLine = toLineColumn(starts, declaring.span.start).line;
+    const endLine = toLineColumn(starts, declaring.span.end).line;
+    const modLower = moduleName.toLowerCase();
+
+    return locations.filter(
+        (loc) =>
+            !(
+                loc.kind === 'write' &&
+                loc.module.toLowerCase() === modLower &&
+                loc.line >= startLine &&
+                loc.line <= endLine &&
+                !(loc.line === declPos.line && loc.column === declPos.column)
+            ),
+    );
 }
 
 function referencesWithAmbiguous(

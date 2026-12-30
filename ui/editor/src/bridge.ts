@@ -797,8 +797,15 @@ export class EditorBridge {
     references: boolean,
     includeDeclaration = true,
     of?: DocumentId | null,
+    excludeReturnAssignments = false,
   ): Promise<HostLocation[]> {
-    return this.lang.requestNavigation(offset, references, includeDeclaration, of);
+    return this.lang.requestNavigation(
+      offset,
+      references,
+      includeDeclaration,
+      of,
+      excludeReturnAssignments,
+    );
   }
 
   requestReferenceCount(model: monaco.editor.ITextModel, offset: number): Promise<number | null> {

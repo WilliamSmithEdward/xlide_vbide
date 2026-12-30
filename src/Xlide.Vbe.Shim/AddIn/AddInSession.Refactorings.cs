@@ -1534,6 +1534,7 @@ internal sealed partial class AddInSession
         int offset,
         bool references,
         bool includeDeclaration,
+        bool excludeReturnAssignments,
         string? namedModule,
         string? namedProject
     )
@@ -1564,7 +1565,7 @@ internal sealed partial class AddInSession
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await (namedModule is null ? analysis.NavigateAsync(module, offset, references, includeDeclaration, deadline.Token) : analysis.NavigateAsync(module, namedProjectId, offset, references, includeDeclaration, deadline.Token)).ConfigureAwait(false);
+                var answered = await (namedModule is null ? analysis.NavigateAsync(module, offset, references, includeDeclaration, deadline.Token, excludeReturnAssignments) : analysis.NavigateAsync(module, namedProjectId, offset, references, includeDeclaration, deadline.Token, excludeReturnAssignments)).ConfigureAwait(false);
 
                 locations = [.. answered.Select(location => new SurfaceLocation(location.Module, workbook, location.Line, location.Column, location.Length, location.Preview, location.Kind))];
 

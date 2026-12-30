@@ -749,7 +749,9 @@ export function demoTransport(): HostTransport {
         // was not under the caret whenever Module2 was showing - and, because Module1 is searched
         // first, made an answer in another module impossible to produce here. That is the one case
         // the surface has now got wrong twice.
-        const asked = activeModule === "Module2" ? DEMO_MODULE_2 : DEMO_MODULE;
+        const targetModule =
+          message.type === "references" && message.module ? message.module : activeModule;
+        const asked = targetModule === "Module2" ? DEMO_MODULE_2 : DEMO_MODULE;
         const at = asked.slice(0, message.offset).search(/[A-Za-z0-9_]*$/);
         const word = /^[A-Za-z0-9_]+/.exec(asked.slice(at))?.[0] ?? "";
         const locations: HostLocation[] = [];
@@ -780,8 +782,13 @@ export function demoTransport(): HostTransport {
         send({
           type: "navigationResult",
           id: message.id,
-          // A definition is one place; references are all of them.
-          locations: message.type === "definition" ? locations.slice(0, 1) : locations,
+          // A definition is one place; references honour includeDeclaration.
+          locations:
+            message.type === "definition"
+              ? locations.slice(0, 1)
+              : message.includeDeclaration
+                ? locations
+                : locations.slice(1),
         });
       }
       // The demo's own colouring, so the legend, the delta encoding and the theme rules are

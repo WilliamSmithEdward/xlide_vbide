@@ -1190,12 +1190,18 @@ internal sealed class EngineClient : IAsyncDisposable
         int offset,
         bool includeDeclaration,
         CancellationToken cancellation,
-        bool waiting = true
+        bool waiting = true,
+        bool excludeReturnAssignments = false
     )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
         payload["includeDeclaration"] = includeDeclaration;
+
+        if (excludeReturnAssignments)
+        {
+            payload["excludeReturnAssignments"] = true;
+        }
 
         var result = await CallAsync(
             method,

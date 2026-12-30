@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { planLenses, referencesTitle, runTestTitle, debugTestTitle } =
+const { planLenses, referencesLensClickable, referencesTitle, runTestTitle, debugTestTitle } =
   await importTsModule("src/lensplan.ts");
 const { scanProcedures, headerNameColumn } = await importTsModule("src/procedureat.ts");
 
@@ -132,6 +132,16 @@ check("the count reads as a person would say it, and a count nobody could give s
   assert.equal(runTestTitle(), "Run test");
   assert.equal(debugTestTitle(), "Debug test");
 });
+
+check(
+  "zero-reference lenses are non-clickable while positive and unknown counts stay clickable",
+  () => {
+    assert.equal(referencesLensClickable(0), false);
+    assert.equal(referencesLensClickable(1), true);
+    assert.equal(referencesLensClickable(2), true);
+    assert.equal(referencesLensClickable(null), true);
+  },
+);
 
 let failed = 0;
 for (const [name, body] of checks) {

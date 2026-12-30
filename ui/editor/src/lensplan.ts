@@ -85,6 +85,16 @@ export function debugTestTitle(): string {
 }
 
 /**
+ * Whether a references CodeLens should be clickable (#614). Zero means there are no call sites to
+ * open, so the lens renders as plain status text rather than opening an empty list; null (unknown
+ * count, for example while the engine is starting or unavailable) stays clickable so the developer
+ * can still open the list or see why analysis is unavailable.
+ */
+export function referencesLensClickable(count: number | null): boolean {
+  return count !== 0;
+}
+
+/**
  * What the count says. Null is a count nobody could give - no engine, or no answer in time - and
  * reads as the bare word, which still opens the list: a lens that vanished whenever the engine
  * was busy would be a control that comes and goes.
