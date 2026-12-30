@@ -486,6 +486,13 @@ export class DesignerView {
     this.collapsed = which;
     this.root.classList.toggle("hide-markup", which === "markup");
     this.root.classList.toggle("hide-canvas", which === "canvas");
+    if (which === null) {
+      this.chrome.splitter.removeAttribute("aria-disabled");
+      this.chrome.splitter.tabIndex = 0;
+    } else {
+      this.chrome.splitter.setAttribute("aria-disabled", "true");
+      this.chrome.splitter.tabIndex = -1;
+    }
     this.refreshCollapseTitles();
     this.layout();
   }
@@ -1343,7 +1350,7 @@ export class DesignerView {
       "aria-orientation",
       orientation === "stacked" ? "horizontal" : "vertical",
     );
-    this.chrome.markupHalf.style.removeProperty("flex");
+    this.chrome.markupHalf.style.removeProperty("--designer-markup-size");
     this.layout();
   }
 

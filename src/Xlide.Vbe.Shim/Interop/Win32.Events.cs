@@ -189,6 +189,10 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     public static partial nint GetFocus();
 
+    /// <summary>Moves thread-local keyboard focus on the calling GUI thread without changing OS foreground.</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint SetFocus(nint window);
+
     /// <summary>True when <paramref name="child"/> is a child or descendant of <paramref name="parent"/>.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -82,16 +82,19 @@ internal static class VbeCommands
         id is Command.Run
             or Command.Break
             or Command.Reset
+            or Command.DesignMode
             or Command.ToggleBreakpoint
             or Command.StepInto
             or Command.StepOver
             or Command.StepOut
             or Command.RunToCursor
+            or Command.Compile
             or Command.SetNextStatement
             or Command.ShowNextStatement
             or Command.CallStack
             or Command.QuickWatch
             or Command.AddWatch
+            or Command.EditWatch
             or Command.Save;
 
     /// <summary>

@@ -32,9 +32,27 @@ export interface ExplorerComponent {
   caption?: string | null;
 }
 
-/** The two layouts the pane offers. */
+/** The layouts the Explorer pane offers: flat Tree, VBE Type groups (#631), and '@Folder tree (#23). */
 export type ExplorerView = EditorSettings["explorerView"];
 export type ExplorerSort = EditorSettings["explorerSort"];
+
+/** Native VBE-style component type bucket identifiers for Type view (#631). */
+export type TypeGroupId = "documents" | "forms" | "designers" | "modules" | "classModules";
+
+/** Canonical VBE order for Type view buckets: host document objects, Forms, Designers, Modules, Class Modules. */
+export const TYPE_GROUP_ORDER: readonly TypeGroupId[] = [
+  "documents",
+  "forms",
+  "designers",
+  "modules",
+  "classModules",
+];
+
+/** One non-empty component type bucket inside a project in Type view (#631). */
+export interface ExplorerTypeGroup {
+  id: TypeGroupId;
+  components: ExplorerComponent[];
+}
 
 export interface ExplorerProject {
   name: string;
@@ -96,6 +114,8 @@ export interface ExplorerSnapshot {
     expanded: boolean;
     /** Every folder the project's annotations make, parents first, whether the folder view is showing or not. */
     folders: { path: string; expanded: boolean; modules: number }[];
+    /** Non-empty native VBE-style component type groups for Type view (#631). */
+    typeGroups: { id: TypeGroupId; label: string; expanded: boolean; modules: number }[];
     modules: {
       name: string;
       kind: string;
@@ -336,6 +356,85 @@ export function kindFolderOrder(name: string): number {
   return KIND_FOLDER_RANK[name] ?? 99;
 }
 
+/** Maps a VBComponent kind number to its native VBE Type view bucket (#631). */
+export function typeGroupIdOf(kind: number): TypeGroupId {
+  switch (kind) {
+    case ComponentKind.Document:
+      return "documents";
+    case ComponentKind.Form:
+      return "forms";
+    case ComponentKind.ActiveXDesigner:
+      return "designers";
+    case ComponentKind.ClassModule:
+      return "classModules";
+    default:
+      return "modules";
+  }
+}
+
+/** Returns the localization key for a Type view bucket, using host-appropriate wording for document objects (#631). */
+export function typeGroupLabelKey(groupId: TypeGroupId, host?: string | null): string {
+  switch (groupId) {
+    case "documents":
+      switch ((host ?? "").trim().toLowerCase()) {
+        case "excel":
+          return "ui.vbide.explorer.typeGroup.excelObjects";
+        case "word":
+          return "ui.vbide.explorer.typeGroup.wordObjects";
+        case "powerpoint":
+          return "ui.vbide.explorer.typeGroup.powerpointObjects";
+        case "access":
+          return "ui.vbide.explorer.typeGroup.accessObjects";
+        case "outlook":
+          return "ui.vbide.explorer.typeGroup.outlookObjects";
+        case "visio":
+          return "ui.vbide.explorer.typeGroup.visioObjects";
+        case "project":
+          return "ui.vbide.explorer.typeGroup.projectObjects";
+        default:
+          return "ui.vbide.explorer.typeGroup.documentObjects";
+      }
+    case "forms":
+      return "ui.vbide.explorer.folder.forms";
+    case "designers":
+      return "ui.vbide.explorer.folder.designers";
+    case "classModules":
+      return "ui.vbide.explorer.folder.classModules";
+    default:
+      return "ui.vbide.explorer.folder.modules";
+  }
+}
+
+/**
+ * Groups a project's components into non-empty VBE-style type buckets in canonical order,
+ * preserving the active Tree sort comparator within each group (#631).
+ */
+export function buildTypeGroups(
+  components: readonly ExplorerComponent[],
+  sort: ExplorerSort,
+): ExplorerTypeGroup[] {
+  const buckets = new Map<TypeGroupId, ExplorerComponent[]>();
+  for (const component of components) {
+    const id = typeGroupIdOf(component.kind);
+    let list = buckets.get(id);
+    if (!list) {
+      list = [];
+      buckets.set(id, list);
+    }
+    list.push(component);
+  }
+
+  const order = moduleOrder(sort);
+  const groups: ExplorerTypeGroup[] = [];
+  for (const id of TYPE_GROUP_ORDER) {
+    const list = buckets.get(id);
+    if (list && list.length > 0) {
+      groups.push({ id, components: [...list].sort(order) });
+    }
+  }
+  return groups;
+}
+
 /** How many modules a folder holds, its subfolders included. */
 export function countModules(folder: FolderNode<ExplorerComponent>): number {
   return (
@@ -429,6 +528,9 @@ export function selectorForTreeItem(row: HTMLElement): string | null {
   if (row.dataset.folder !== undefined && row.dataset.folderProject) {
     return `[data-folder-project="${CSS.escape(row.dataset.folderProject)}"][data-folder="${CSS.escape(row.dataset.folder)}"]`;
   }
+  if (row.dataset.typeGroup && row.dataset.typeGroupProject) {
+    return `[data-type-group-project="${CSS.escape(row.dataset.typeGroupProject)}"][data-type-group="${CSS.escape(row.dataset.typeGroup)}"]`;
+  }
   if (row.dataset.designerModule) {
     const projSel = row.dataset.designerProject
       ? `[data-designer-project="${CSS.escape(row.dataset.designerProject)}"]`
@@ -472,6 +574,17 @@ export function folderAt(event: Event): { project: string; path: string } | null
     return null;
   }
   return { project: row.dataset.folderProject, path: row.dataset.folder };
+}
+
+export function typeGroupAt(event: Event): { project: string; group: TypeGroupId } | null {
+  const row = (event.target as HTMLElement).closest("[data-type-group]") as HTMLElement | null;
+  if (!row || !row.dataset.typeGroup || !row.dataset.typeGroupProject) {
+    return null;
+  }
+  return {
+    project: row.dataset.typeGroupProject,
+    group: row.dataset.typeGroup as TypeGroupId,
+  };
 }
 
 export function procedureAt(

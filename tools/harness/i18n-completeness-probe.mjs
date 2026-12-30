@@ -473,6 +473,21 @@ const DRIVE = String.raw`(async () => {
         "pane:explorer-folders",
         document.querySelectorAll('#sidebar-tree .tree-folder[data-kind-folder="true"]').length,
       );
+      const typeTabBtn = document.querySelector('#explorer-views button[data-view="type"]');
+      if (typeTabBtn) {
+        typeTabBtn.click();
+        await sleep(90);
+        for (const proj of [...document.querySelectorAll('#sidebar-tree .tree-project[aria-expanded="false"]')]) {
+          proj.click();
+          await sleep(30);
+        }
+        auditSurface(
+          "pane:explorer-type",
+          document.querySelectorAll('#sidebar-tree [data-type-group]').length,
+        );
+      } else {
+        visited["pane:explorer-type"] = 0;
+      }
       document.querySelector('#explorer-views button[data-view="tree"]')?.click();
       await sleep(60);
     } else {

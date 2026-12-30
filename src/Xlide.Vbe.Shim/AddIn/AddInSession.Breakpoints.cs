@@ -185,7 +185,8 @@ internal sealed partial class AddInSession
     private readonly Queue<(string Component, string? ProjectId, int Line)> _pendingUserBreakpointToggles = new();
     private bool _deferBreakpointRestoresDuringFlush;
     private bool _breakpointTogglePostedThisTick;
-    private (int Command, bool SkipDesignerApply)? _deferredDebugCommand;
+    private readonly Queue<(int Command, bool SkipDesignerApply)> _deferredDebugCommands = new();
+    private bool _executingDeferredDebugCommand;
     private (string Component, string? ProjectId, int Line, int Column)? _returnAfterDeferredRestore;
 
     /// <summary>
@@ -266,7 +267,7 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (_deferredDebugCommand is not null && _deferredBreakpointRestores.Count > 0)
+        if (_deferredDebugCommands.Count > 0 && _deferredBreakpointRestores.Count > 0)
         {
             if (_returnAfterDeferredRestore is null && _editorSurface?.Module is { } activeModule)
             {

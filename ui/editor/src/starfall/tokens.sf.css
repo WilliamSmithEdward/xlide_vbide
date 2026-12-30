@@ -20,7 +20,7 @@
   $color.line-number: var(--vscode-editorLineNumber-foreground, #858585);
   $color.ghost-text: var(--vscode-editorGhostText-foreground, #8b949e);
   $color.border: var(--vscode-panel-border, #3c3c3c);
-  $color.xl-border: var(--xl-border, var(--vscode-panel-border, #3c3c3c));
+  $color.xl-border: var(--xl-border, var(--vscode-panel-border, #6e6e73));
   $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   $color.edge: var(--vscode-input-border, #3c3c3c);
   $color.brand: var(--vscode-button-background, #007acc);

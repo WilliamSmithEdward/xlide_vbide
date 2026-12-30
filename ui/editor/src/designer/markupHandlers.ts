@@ -272,32 +272,53 @@ export function installDesignerSplitter(opts: {
   const { splitter, markupHalf, getOrientation, setOrientation, layout } = opts;
   let startSize = 0;
   let totalDelta = 0;
+  const isHalfCollapsed = (): boolean => {
+    const parent = splitter.parentElement;
+    return (
+      parent !== null &&
+      (parent.classList.contains("hide-markup") || parent.classList.contains("hide-canvas"))
+    );
+  };
+  const isRtlContainer = (): boolean =>
+    getComputedStyle(splitter.parentElement ?? splitter).direction === "rtl";
   const endDrag = installSplitterDrag(splitter, {
     positionOf: (event) => (getOrientation() === "beside" ? event.clientX : event.clientY),
+    canStart: () => !isHalfCollapsed(),
     onStart: () => {
+      splitter.classList.add("dragging");
       const box = markupHalf.getBoundingClientRect();
       startSize = getOrientation() === "beside" ? box.width : box.height;
       totalDelta = 0;
     },
     apply: (delta) => {
       totalDelta += delta;
+      const parentBox = markupHalf.parentElement?.getBoundingClientRect();
       if (getOrientation() === "beside") {
-        const width = Math.max(160, startSize + totalDelta);
-        markupHalf.style.flex = `0 0 ${width}px`;
+        const dirSign = isRtlContainer() ? -1 : 1;
+        const max = parentBox ? Math.max(160, parentBox.width - 168) : Number.POSITIVE_INFINITY;
+        const width = Math.min(max, Math.max(160, startSize + totalDelta * dirSign));
+        markupHalf.style.setProperty("--designer-markup-size", `${width}px`);
       } else {
-        const height = Math.max(80, startSize - totalDelta);
-        markupHalf.style.flex = `0 0 ${height}px`;
+        const max = parentBox ? Math.max(80, parentBox.height - 120) : Number.POSITIVE_INFINITY;
+        const height = Math.min(max, Math.max(80, startSize - totalDelta));
+        markupHalf.style.setProperty("--designer-markup-size", `${height}px`);
       }
     },
-    settle: layout,
+    settle: () => {
+      splitter.classList.remove("dragging");
+      layout();
+    },
   });
 
   splitter.addEventListener("dblclick", () => {
+    if (isHalfCollapsed()) {
+      return;
+    }
     setOrientation(getOrientation() === "stacked" ? "beside" : "stacked");
   });
 
   splitter.addEventListener("keydown", (event) => {
-    if (isImeComposing(event)) {
+    if (isImeComposing(event) || isHalfCollapsed()) {
       return;
     }
     const orientation = getOrientation();
@@ -307,8 +328,10 @@ export function installDesignerSplitter(opts: {
       return;
     }
 
-    const grow = orientation === "beside" ? "ArrowRight" : "ArrowUp";
-    const shrink = orientation === "beside" ? "ArrowLeft" : "ArrowDown";
+    const rtlBeside = orientation === "beside" && isRtlContainer();
+    const grow = orientation === "beside" ? (rtlBeside ? "ArrowLeft" : "ArrowRight") : "ArrowUp";
+    const shrink =
+      orientation === "beside" ? (rtlBeside ? "ArrowRight" : "ArrowLeft") : "ArrowDown";
     if (event.key !== grow && event.key !== shrink) {
       return;
     }
@@ -317,11 +340,14 @@ export function installDesignerSplitter(opts: {
     const parentBox = markupHalf.parentElement?.getBoundingClientRect();
     const min = orientation === "beside" ? 160 : 80;
     const total = parentBox ? (orientation === "beside" ? parentBox.width : parentBox.height) : 0;
-    const max = total > 0 ? Math.max(min, total - min - 8) : Number.POSITIVE_INFINITY;
+    const max =
+      total > 0
+        ? Math.max(min, total - (orientation === "beside" ? 168 : 120))
+        : Number.POSITIVE_INFINITY;
     const raw =
       (orientation === "beside" ? box.width : box.height) + (event.key === grow ? 24 : -24);
     const size = Math.min(max, Math.max(min, raw));
-    markupHalf.style.flex = `0 0 ${size}px`;
+    markupHalf.style.setProperty("--designer-markup-size", `${size}px`);
     layout();
   });
 

@@ -455,6 +455,18 @@ internal sealed partial class AddInSession
                     outcome = result.Text;
                     failed = result.Failed;
 
+                    if (caller != ImmediateCaller.Locals)
+                    {
+                        _ghostReaders?.InvalidateTail();
+
+                        if ((_inBreak || ProjectModeNow() == BreakMode) && !IsResetPending)
+                        {
+                            _lastStationaryGhostPollAtMs = 0;
+                            _ghostReaders?.Resume();
+                            _ghostReaders?.RequestRead();
+                        }
+                    }
+
                     if (failed && unappliedModules is { Count: > 0 } && !ticket.Answered)
                     {
                         var modulesList = string.Join(", ", unappliedModules);

@@ -1028,7 +1028,11 @@ await runPageProbe({
     const check = (name, ok, detail) =>
       verdict.checks.push({ name, ok: !!ok, detail: detail ?? null });
     const moveMouse = async (x, y) => {
-      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x, y },
+        sessionId,
+      );
     };
     const clickMouse = async (x, y) => {
       await moveMouse(x, y);
@@ -1075,7 +1079,10 @@ await runPageProbe({
       return { x: r.left, y: r.top, w: r.width, h: r.height, appearance: getComputedStyle(sel).appearance };
     })()`);
     if (outlineRect && outlineRect.appearance === "base-select") {
-      await clickMouse(outlineRect.x + outlineRect.w / 2, outlineRect.y + outlineRect.h / 2);
+      await clickMouse(
+        outlineRect.x + outlineRect.w / 2,
+        outlineRect.y + outlineRect.h / 2,
+      );
       await new Promise((r) => setTimeout(r, 120));
       const opt1Rect = await inPage(`(() => {
         const sel = document.querySelector('#outline-actions .outline-select');
@@ -1083,7 +1090,10 @@ await runPageProbe({
         return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
       })()`);
       if (opt1Rect && opt1Rect.w > 0) {
-        await moveMouse(opt1Rect.x + opt1Rect.w / 2, opt1Rect.y + opt1Rect.h / 2);
+        await moveMouse(
+          opt1Rect.x + opt1Rect.w / 2,
+          opt1Rect.y + opt1Rect.h / 2,
+        );
         await new Promise((r) => setTimeout(r, 100));
       }
       const hoverState = await inPage(`(() => {
@@ -1112,7 +1122,11 @@ await runPageProbe({
       await clickMouse(600, 300);
       await new Promise((r) => setTimeout(r, 60));
     } else {
-      check("Customizable select uses base-select appearance", false, JSON.stringify(outlineRect));
+      check(
+        "Customizable select uses base-select appearance",
+        false,
+        JSON.stringify(outlineRect),
+      );
     }
 
     // 8. Verify Settings Native VBE Options button hovers blue (non-destructive) while Reset all stays red.
@@ -1146,7 +1160,11 @@ await runPageProbe({
         JSON.stringify(nativeHover),
       );
     } else {
-      check("Settings Native VBE Options button exists", false, "missing #settings-native-options");
+      check(
+        "Settings Native VBE Options button exists",
+        false,
+        "missing #settings-native-options",
+      );
     }
     if (headerBtns?.resetBtn) {
       await moveMouse(
@@ -1167,7 +1185,11 @@ await runPageProbe({
         JSON.stringify(resetHover),
       );
     } else {
-      check("Settings Reset all settings button exists", false, "missing #settings-reset-all");
+      check(
+        "Settings Reset all settings button exists",
+        false,
+        "missing #settings-reset-all",
+      );
     }
     await inPage(`window.xlideUi.act('closeDialogs')`);
 
@@ -1219,7 +1241,11 @@ await runPageProbe({
         JSON.stringify({ ...closeBtnInfo, ...hoverInfo }),
       );
     } else {
-      check("Theme Editor primary Close button exists", false, "missing #theme-card .modal-button.primary");
+      check(
+        "Theme Editor primary Close button exists",
+        false,
+        "missing #theme-card .modal-button.primary",
+      );
     }
     await inPage(`window.xlideUi.act('closeDialogs')`);
 
@@ -1266,7 +1292,8 @@ await runPageProbe({
       );
     check(
       "Code Bar selects keep flex layout and pin ::picker-icon inside inline-end in LTR and RTL (#575)",
-      codeBarSelectOk(codeBarSelects.ltr) && codeBarSelectOk(codeBarSelects.rtl),
+      codeBarSelectOk(codeBarSelects.ltr) &&
+        codeBarSelectOk(codeBarSelects.rtl),
       JSON.stringify(codeBarSelects),
     );
 
@@ -1689,14 +1716,22 @@ await runPageProbe({
 
     const envDarkLtr = await measureStableModals("dark-ltr-desktop");
 
-    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "light" }); await new Promise((r) => setTimeout(r, 80)); })()`);
+    await inPage(
+      `(async () => { window.xlideUi.act("settings", { key: "theme", value: "light" }); await new Promise((r) => setTimeout(r, 80)); })()`,
+    );
     const envLightLtr = await measureStableModals("light-ltr-desktop");
 
-    await inPage(`(async () => { window.xlideUi.act("settings", { key: "theme", value: "dark" }); document.documentElement.setAttribute("dir", "rtl"); await new Promise((r) => setTimeout(r, 80)); })()`);
+    await inPage(
+      `(async () => { window.xlideUi.act("settings", { key: "theme", value: "dark" }); document.documentElement.setAttribute("dir", "rtl"); await new Promise((r) => setTimeout(r, 80)); })()`,
+    );
     const envDarkRtl = await measureStableModals("dark-rtl-desktop");
     await inPage(`document.documentElement.removeAttribute("dir")`);
 
-    await send("Emulation.setDeviceMetricsOverride", { width: 480, height: 720, deviceScaleFactor: 1, mobile: false }, sessionId);
+    await send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 480, height: 720, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
     const envNarrow = await measureStableModals("dark-ltr-narrow-480x720");
     await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
 
@@ -1713,7 +1748,10 @@ await runPageProbe({
       r.pqDbWizard.ok;
     check(
       "Tabbed and filterable modals keep 0px card/tab/filter jump across Dark, Light, RTL, and narrow 480x720 viewports (#583)",
-      allStable(envDarkLtr) && allStable(envLightLtr) && allStable(envDarkRtl) && allStable(envNarrow),
+      allStable(envDarkLtr) &&
+        allStable(envLightLtr) &&
+        allStable(envDarkRtl) &&
+        allStable(envNarrow),
       JSON.stringify({ envDarkLtr, envLightLtr, envDarkRtl, envNarrow }),
     );
 
@@ -1824,6 +1862,478 @@ await runPageProbe({
         updateCoordAudit.manualOpenedImmediately &&
         updateCoordAudit.cleanAfterAll,
       JSON.stringify(updateCoordAudit),
+    );
+
+    // 14. Verify UserForm Designer split divider (.designer-splitter) renders a visible, contrasting
+    //     full-span track, axis resize cursors, hover/active-drag feedback, and readable collapse
+    //     chevron hover contrast across Dark, Light, High Contrast, palettes, stacked/beside, and RTL (#633).
+    const mouse = (type, x, y, extra = {}) =>
+      send(
+        "Input.dispatchMouseEvent",
+        { type, x: Math.round(x), y: Math.round(y), button: "left", ...extra },
+        sessionId,
+      );
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.xlideUi.act("closeDialogs");
+      window.xlideBridge.handle({
+        type: "setModules",
+        modules: ["Module1", "Module2", "UserForm1"],
+        projects: ["Book1.xlsm", "Book1.xlsm", "Book1.xlsm"],
+        faces: [null, null, "design"],
+        active: "UserForm1",
+        activeProject: "Book1.xlsm",
+        activeFace: "design",
+        dirty: [false, false, false],
+      });
+      await pause(60);
+      window.xlideBridge.handle({
+        type: "formMarkup",
+        moduleName: "UserForm1",
+        project: "Book1.xlsm",
+        markup: '<Form Name="UserForm1" Caption="Find and Replace" Width="260" Height="160">\\n  <CommandButton Name="OkButton" Caption="OK" Left="172" Top="100" Width="72" Height="24" />\\n</Form>',
+        reason: null,
+        form: { width: 260, height: 160, caption: "Find and Replace", innerWidth: 248, innerHeight: 132 },
+        controls: [
+          { name: "OkButton", kind: "CommandButton", container: "", left: 172, top: 100, width: 72, height: 24, caption: "OK" },
+        ],
+      });
+      await pause(80);
+    })()`);
+
+    const inspectDesignerSplitter = async (
+      theme,
+      expectMinEdgeContrast,
+      rtl = false,
+    ) =>
+      await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.xlideUi.act("settings", { key: "theme", value: ${JSON.stringify(theme)} });
+        if (${rtl ? "true" : "false"}) document.documentElement.setAttribute("dir", "rtl");
+        else document.documentElement.removeAttribute("dir");
+        await pause(70);
+
+        const parseRgba = (str) => {
+          const m = str && str.match(/rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);
+          if (!m) return null;
+          return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+        };
+        const composite = (fg, bg) => {
+          const a = fg.a;
+          return {
+            r: fg.r * a + bg.r * (1 - a),
+            g: fg.g * a + bg.g * (1 - a),
+            b: fg.b * a + bg.b * (1 - a),
+            a: 1,
+          };
+        };
+        const lum = (c) => {
+          const ch = [c.r, c.g, c.b].map((v) => {
+            const u = v / 255;
+            return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+        };
+        const contrast = (a, b) => {
+          const l1 = lum(a);
+          const l2 = lum(b);
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+
+        const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+        const splitter = view?.querySelector(".designer-splitter");
+        const canvasHalf = view?.querySelector(".designer-canvas-half");
+        if (!view || !splitter || !canvasHalf) return { ok: false, reason: "missing designer DOM" };
+
+        const ensureMode = async (wantStacked) => {
+          const isStacked = view.classList.contains("stacked");
+          if (isStacked !== wantStacked) {
+            splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+            await pause(50);
+          }
+        };
+
+        const sample = (mode) => {
+          const vr = view.getBoundingClientRect();
+          const sr = splitter.getBoundingClientRect();
+          const viewBg = parseRgba(getComputedStyle(view).backgroundColor) || { r: 30, g: 30, b: 30, a: 1 };
+          const cs = getComputedStyle(splitter);
+          const rawTrack = parseRgba(cs.backgroundColor) || { r: 0, g: 0, b: 0, a: 0 };
+          const track = composite(rawTrack, viewBg);
+          const edgeColorStr = mode === "stacked" ? cs.borderTopColor : cs.borderLeftColor;
+          const rawEdge = parseRgba(edgeColorStr) || { r: 0, g: 0, b: 0, a: 0 };
+          const edge = composite(rawEdge, viewBg);
+          const trackVisible = rawTrack.a > 0 && (Math.abs(track.r - viewBg.r) + Math.abs(track.g - viewBg.g) + Math.abs(track.b - viewBg.b)) >= 12;
+          const edgeContrast = Math.round(contrast(edge, viewBg) * 100) / 100;
+          const bordersOk =
+            mode === "stacked"
+              ? cs.borderTopWidth === "1px" && cs.borderBottomWidth === "1px" && cs.borderLeftWidth === "0px" && cs.borderRightWidth === "0px"
+              : cs.borderLeftWidth === "1px" && cs.borderRightWidth === "1px" && cs.borderTopWidth === "0px" && cs.borderBottomWidth === "0px";
+          const spanOk =
+            mode === "stacked"
+              ? Math.abs(sr.width - vr.width) <= 1 && Math.round(sr.height) === 6 && cs.cursor === "ns-resize"
+              : Math.abs(sr.height - vr.height) <= 1 && Math.round(sr.width) === 6 && cs.cursor === "ew-resize";
+          return {
+            trackBg: cs.backgroundColor,
+            edgeColor: edgeColorStr,
+            edgeContrast,
+            borders: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" "),
+            cursor: cs.cursor,
+            rect: { w: Math.round(sr.width), h: Math.round(sr.height), vw: Math.round(vr.width), vh: Math.round(vr.height) },
+            ok: trackVisible && bordersOk && spanOk && edgeContrast >= ${expectMinEdgeContrast},
+          };
+        };
+
+        await ensureMode(true);
+        const stacked = sample("stacked");
+        await ensureMode(false);
+        const beside = sample("beside");
+        await ensureMode(true);
+        document.documentElement.removeAttribute("dir");
+        return { theme: ${JSON.stringify(theme)}, rtl: ${rtl ? "true" : "false"}, stacked, beside, ok: stacked.ok && beside.ok };
+      })()`);
+
+    await mouse("mouseMoved", 4, 4);
+    await sleep(30);
+
+    const splitterThemes = [];
+    for (const [theme, minEdge] of [
+      ["dark", 3.0],
+      ["light", 3.0],
+      ["high-contrast-dark", 4.5],
+      ["high-contrast-light", 4.5],
+      ["royal-blue", 3.0],
+      ["solarized-light", 3.0],
+    ]) {
+      splitterThemes.push(await inspectDesignerSplitter(theme, minEdge, false));
+    }
+    splitterThemes.push(await inspectDesignerSplitter("dark", 3.0, true));
+    splitterThemes.push(await inspectDesignerSplitter("light", 3.0, true));
+
+    // Verify real pointer hover over splitter track vs collapse button, active drag feedback,
+    // all 4 collapsed orientation x half combinations (0px overhang, hidden grip, disabled resize/flip,
+    // full-pane expansion), RTL beside drag/keyboard direction, and SCM splitter grip promotion.
+    const auditSplitterInteractions = async (theme) => {
+      const boxes = await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.xlideUi.act("settings", { key: "theme", value: ${JSON.stringify(theme)} });
+        await pause(70);
+        const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+        const splitter = view.querySelector(".designer-splitter");
+        const collapseMarkup = view.querySelector(".designer-collapse-markup");
+        if (!view.classList.contains("stacked")) {
+          splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+          await pause(50);
+        }
+        const sr = splitter.getBoundingClientRect();
+        const cr = collapseMarkup.getBoundingClientRect();
+        const mr = view.querySelector(".designer-markup-half").getBoundingClientRect();
+        const probe = document.createElement("div");
+        probe.style.background = "var(--sf-color-accent)";
+        probe.style.color = "var(--sf-color-on-brand)";
+        document.body.appendChild(probe);
+        const accentRgb = getComputedStyle(probe).backgroundColor;
+        const onBrandRgb = getComputedStyle(probe).color;
+        probe.style.background = "var(--sf-color-brand)";
+        const brandRgb = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          restTrackBg: getComputedStyle(splitter).backgroundColor,
+          accentRgb,
+          brandRgb,
+          onBrandRgb,
+          // Pick a spot on the splitter far to the left of the centered collapse buttons & grip.
+          trackPt: { x: sr.left + 28, y: sr.top + sr.height / 2 },
+          btnPt: { x: cr.left + cr.width / 2, y: cr.top + cr.height / 2 },
+          markupH: mr.height,
+        };
+      })()`);
+
+      // 1) Hover the splitter track away from the collapse buttons.
+      await mouse("mouseMoved", boxes.trackPt.x, boxes.trackPt.y);
+      await sleep(50);
+      const trackHover = await inPage(`(() => {
+        const splitter = document.querySelector('.designer-view[data-module="UserForm1"] .designer-splitter');
+        const grip = splitter.querySelector(".designer-splitter-grip");
+        const scs = getComputedStyle(splitter);
+        const gcs = getComputedStyle(grip);
+        return { bg: scs.backgroundColor, gripBg: gcs.backgroundColor, gripOpacity: Number(gcs.opacity) };
+      })()`);
+
+      // 2) Drag the splitter upward by 36px and verify .dragging class + accent highlight mid-drag + resized markup height.
+      await mouse("mousePressed", boxes.trackPt.x, boxes.trackPt.y, {
+        buttons: 1,
+        clickCount: 1,
+      });
+      await mouse("mouseMoved", boxes.trackPt.x, boxes.trackPt.y - 36, {
+        buttons: 1,
+      });
+      await sleep(40);
+      const midDrag = await inPage(`(() => {
+        const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+        const splitter = view.querySelector(".designer-splitter");
+        return {
+          hasDragging: splitter.classList.contains("dragging"),
+          bg: getComputedStyle(splitter).backgroundColor,
+          markupH: view.querySelector(".designer-markup-half").getBoundingClientRect().height,
+        };
+      })()`);
+      await mouse("mouseReleased", boxes.trackPt.x, boxes.trackPt.y - 36, {
+        clickCount: 1,
+      });
+      await sleep(40);
+
+      // 3) Hover the collapse button (re-measuring its rect after the 36px drag above!):
+      //    button highlights with readable brand/on-brand colors while splitter track returns to rest.
+      const btnPtAfterDrag = await inPage(`(() => {
+        const cr = document.querySelector('.designer-view[data-module="UserForm1"] .designer-collapse-markup').getBoundingClientRect();
+        return { x: cr.left + cr.width / 2, y: cr.top + cr.height / 2 };
+      })()`);
+      await mouse("mouseMoved", btnPtAfterDrag.x, btnPtAfterDrag.y);
+      await sleep(50);
+      const btnHover = await inPage(`(() => {
+        const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+        const splitter = view.querySelector(".designer-splitter");
+        const btn = view.querySelector(".designer-collapse-markup");
+        const bcs = getComputedStyle(btn);
+        return {
+          splitterBg: getComputedStyle(splitter).backgroundColor,
+          btnBg: bcs.backgroundColor,
+          btnFg: bcs.color,
+        };
+      })()`);
+
+      // 4) Collapse and restore both halves across both stacked and beside orientations:
+      //    - grip hidden, aria-disabled="true", tabIndex === -1, default cursor
+      //    - remaining half expands to full view span - 6px (even after --designer-markup-size was set!)
+      //    - both 15x15px collapse buttons stay 100% contained within .designer-view (0px overhang)
+      //    - dblclick and Enter/Arrow* keydowns on splitter are ignored while collapsed
+      const collapseCheck = await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+        const splitter = view.querySelector(".designer-splitter");
+        const grip = splitter.querySelector(".designer-splitter-grip");
+        const btnMarkup = view.querySelector(".designer-collapse-markup");
+        const btnCanvas = view.querySelector(".designer-collapse-canvas");
+        const markupHalf = view.querySelector(".designer-markup-half");
+        const canvasHalf = view.querySelector(".designer-canvas-half");
+        const cases = [];
+
+        for (const mode of ["stacked", "beside"]) {
+          const isStacked = view.classList.contains("stacked");
+          if ((mode === "stacked") !== isStacked) {
+            splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+            await pause(50);
+          }
+          for (const [which, btn, otherBtn, otherHalf] of [
+            ["markup", btnMarkup, btnCanvas, canvasHalf],
+            ["canvas", btnCanvas, btnMarkup, markupHalf],
+          ]) {
+            btn.click();
+            await pause(45);
+            const vr = view.getBoundingClientRect();
+            const sr = splitter.getBoundingClientRect();
+            const or = otherHalf.getBoundingClientRect();
+            const br = btn.getBoundingClientRect();
+            const inside = (r) =>
+              r.width >= 14 &&
+              r.height >= 14 &&
+              r.left >= vr.left - 0.5 &&
+              r.right <= vr.right + 0.5 &&
+              r.top >= vr.top - 0.5 &&
+              r.bottom <= vr.bottom + 0.5;
+            const otherBtnHidden = getComputedStyle(otherBtn).display === "none";
+            const viewSpan = mode === "stacked" ? vr.height : vr.width;
+            const otherSpan = mode === "stacked" ? or.height : or.width;
+            const splitSpan = mode === "stacked" ? sr.height : sr.width;
+            const ariaDisabled = splitter.getAttribute("aria-disabled") === "true" && splitter.tabIndex === -1;
+            const gripHidden = getComputedStyle(grip).display === "none";
+            const cursorDefault = getComputedStyle(splitter).cursor === "default";
+
+            // Attempt dblclick + Enter + Arrow resize while collapsed; none may mutate orientation or state.
+            splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+            for (const key of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+              splitter.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+            }
+            await pause(30);
+            const modeUnchanged = view.classList.contains("stacked") === (mode === "stacked");
+            const stillCollapsed = view.classList.contains("hide-" + which);
+
+            btn.click();
+            await pause(45);
+            const restored =
+              !view.classList.contains("hide-markup") &&
+              !view.classList.contains("hide-canvas") &&
+              splitter.getAttribute("aria-disabled") === null &&
+              splitter.tabIndex === 0 &&
+              getComputedStyle(grip).display !== "none" &&
+              getComputedStyle(otherBtn).display !== "none";
+
+            cases.push({
+              caseId: mode + ":" + which,
+              ok:
+                ariaDisabled &&
+                gripHidden &&
+                otherBtnHidden &&
+                cursorDefault &&
+                Math.round(splitSpan) === 6 &&
+                Math.abs(otherSpan - (viewSpan - 6)) <= 2 &&
+                inside(br) &&
+                modeUnchanged &&
+                stillCollapsed &&
+                restored,
+              otherSpan: Math.round(otherSpan),
+              expectedSpan: Math.round(viewSpan - 6),
+              insideBtn: inside(br),
+              otherBtnHidden,
+            });
+          }
+        }
+        if (!view.classList.contains("stacked")) {
+          splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+          await pause(40);
+        }
+        return { allOk: cases.every((c) => c.ok), cases };
+      })()`);
+
+      await mouse("mouseMoved", 4, 4);
+      await sleep(30);
+
+      return {
+        theme,
+        trackHoverOk:
+          trackHover.bg === boxes.accentRgb &&
+          trackHover.gripBg === "rgb(255, 255, 255)" &&
+          trackHover.gripOpacity >= 0.85,
+        dragOk:
+          midDrag.hasDragging &&
+          midDrag.bg === boxes.accentRgb &&
+          midDrag.markupH >= boxes.markupH + 20,
+        btnHoverOk:
+          btnHover.btnBg === boxes.brandRgb &&
+          btnHover.btnFg === boxes.onBrandRgb &&
+          btnHover.splitterBg === boxes.restTrackBg,
+        collapseOk: collapseCheck.allOk,
+        detail: { boxes, trackHover, midDrag, btnHover, collapseCheck },
+      };
+    };
+
+    const interactLight = await auditSplitterInteractions("light");
+    const interactDark = await auditSplitterInteractions("dark");
+
+    // 5) Verify RTL (<html dir="rtl">) beside-mode chevrons, keyboard ArrowRight/ArrowLeft, and pointer drag
+    //    stay aligned with .designer-view's physical LTR isolation, plus #scm-splitter .dragging grip promotion.
+    const rtlAndScmParity = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.documentElement.setAttribute("dir", "rtl");
+      await pause(40);
+      const view = document.querySelector('.designer-view[data-module="UserForm1"]');
+      const splitter = view.querySelector(".designer-splitter");
+      const markupHalf = view.querySelector(".designer-markup-half");
+      const canvasHalf = view.querySelector(".designer-canvas-half");
+      if (view.classList.contains("stacked")) {
+        splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+        await pause(50);
+      }
+      const mr0 = markupHalf.getBoundingClientRect();
+      const cr0 = canvasHalf.getBoundingClientRect();
+      const markupOnLeft = mr0.left < cr0.left;
+      const mSvg = new DOMMatrixReadOnly(getComputedStyle(view.querySelector(".designer-collapse-markup svg")).transform);
+      const cSvg = new DOMMatrixReadOnly(getComputedStyle(view.querySelector(".designer-collapse-canvas svg")).transform);
+      // rotate(-90deg) -> b = -1 (points left toward markupHalf); rotate(90deg) -> b = +1 (points right toward canvasHalf).
+      const chevronsPointAtTargets = mSvg.b < -0.9 && cSvg.b > 0.9;
+
+      splitter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await pause(30);
+      const mrAfterArrow = markupHalf.getBoundingClientRect().width;
+      const arrowGrewRight = Math.round(mrAfterArrow - mr0.width) === 24;
+
+      const sr = splitter.getBoundingClientRect();
+      const sx = sr.left + sr.width / 2;
+      const sy = sr.top + 16;
+      splitter.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7, button: 0, buttons: 1, clientX: sx, clientY: sy, bubbles: true, cancelable: true }));
+      window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 7, button: 0, buttons: 1, clientX: sx + 32, clientY: sy, bubbles: true, cancelable: true }));
+      const mrAfterDrag = markupHalf.getBoundingClientRect().width;
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, button: 0, buttons: 0, clientX: sx + 32, clientY: sy, bubbles: true, cancelable: true }));
+      await pause(30);
+      const dragGrewRight = Math.round(mrAfterDrag - mrAfterArrow) >= 28;
+
+      splitter.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+      document.documentElement.removeAttribute("dir");
+      await pause(30);
+
+      // Verify #scm-splitter toggles .dragging and promotes #scm-grip to white >= 0.85 opacity.
+      const scmSplitter = document.getElementById("scm-splitter");
+      const scmGrip = document.getElementById("scm-grip");
+      const probe = document.createElement("div");
+      probe.style.background = "var(--sf-color-accent)";
+      document.body.appendChild(probe);
+      const accentRgb = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      scmSplitter.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 8, button: 0, buttons: 1, clientX: 100, clientY: 100, bubbles: true, cancelable: true }));
+      const scmDragging = scmSplitter.classList.contains("dragging");
+      const scmBg = getComputedStyle(scmSplitter).backgroundColor;
+      const scmGripCs = getComputedStyle(scmGrip);
+      const scmGripBg = scmGripCs.backgroundColor;
+      const scmGripOpacity = scmGripCs.opacity;
+      const scmGripOk = scmGripBg === "rgb(255, 255, 255)" && Number(scmGripOpacity) >= 0.85;
+      window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 8, button: 0, buttons: 0, clientX: 100, clientY: 100, bubbles: true, cancelable: true }));
+      const scmReleased = !scmSplitter.classList.contains("dragging");
+
+      return {
+        rtlBesideOk: markupOnLeft && chevronsPointAtTargets && arrowGrewRight && dragGrewRight,
+        scmParityOk: scmDragging && scmBg === accentRgb && scmGripOk && scmReleased,
+        detail: { markupOnLeft, chevronsPointAtTargets, arrowGrewRight, dragGrewRight, scmDragging, scmBg, accentRgb, scmGripBg, scmGripOpacity, scmReleased },
+      };
+    })()`);
+
+    // Restore demo tabs and dark theme cleanly.
+    await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      window.xlideBridge.handle({
+        type: "setModules",
+        modules: ["Module1", "Module2"],
+        projects: ["Book1.xlsm", "Book1.xlsm"],
+        active: "Module1",
+        activeProject: "Book1.xlsm",
+        activeFace: null,
+        dirty: [false, false],
+      });
+      await pause(50);
+    })()`);
+
+    check(
+      "UserForm Designer split divider renders >= 3:1 contrasting borders across themes, full-pane collapse without overhang, RTL beside resize parity, and SCM splitter grip parity (#633)",
+      splitterThemes.every((t) => t.ok) &&
+        interactLight.trackHoverOk &&
+        interactLight.dragOk &&
+        interactLight.btnHoverOk &&
+        interactLight.collapseOk &&
+        interactDark.trackHoverOk &&
+        interactDark.dragOk &&
+        interactDark.btnHoverOk &&
+        interactDark.collapseOk &&
+        rtlAndScmParity.rtlBesideOk &&
+        rtlAndScmParity.scmParityOk,
+      JSON.stringify({
+        failedThemes: splitterThemes.filter((t) => !t.ok),
+        interactLight: {
+          trackHoverOk: interactLight.trackHoverOk,
+          dragOk: interactLight.dragOk,
+          btnHoverOk: interactLight.btnHoverOk,
+          collapseOk: interactLight.collapseOk,
+        },
+        interactDark: {
+          trackHoverOk: interactDark.trackHoverOk,
+          dragOk: interactDark.dragOk,
+          btnHoverOk: interactDark.btnHoverOk,
+          collapseOk: interactDark.collapseOk,
+        },
+        rtlAndScmParity,
+      }),
     );
   },
 });

@@ -229,6 +229,7 @@
   :root,
   :root[data-theme="dark"] {
     color-scheme: dark;
+    --xl-border: #6e6e73;
   }
 
   /* Light theme surface tokens (#114); WCAG 2.1 AA contrast ratios preserved. */

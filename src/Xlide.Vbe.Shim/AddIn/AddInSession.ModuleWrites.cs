@@ -973,6 +973,7 @@ internal sealed partial class AddInSession
         }
 
         // Phase 2: Apply all validated edits; roll back earlier break-mode modules if VBE7 refuses a later one.
+        _ghostReaders?.CancelInFlight();
         var appliedBreak = new List<PlannedBreakCommit>(batch.Count);
 
         foreach (var item in batch)
@@ -1045,6 +1046,7 @@ internal sealed partial class AddInSession
 
         if (appliedBreak.Count > 0)
         {
+            _ghostReaders?.InvalidateTail();
             RefreshBreakStopAfterCommit(appliedBreak);
         }
 

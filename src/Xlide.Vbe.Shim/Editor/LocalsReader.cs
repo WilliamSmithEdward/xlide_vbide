@@ -62,7 +62,8 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     /// parse as rows, so an idle window reads as an empty snapshot rather than as a variable
     /// with an angle-bracketed name.
     /// </summary>
-    public LocalsSnapshot? Read() => ReadTree() is { } result ? new LocalsSnapshot(result.Context, result.Rows) : null;
+    public LocalsSnapshot? Read(long tailEpoch = 0, Func<bool>? shouldCancel = null) =>
+        ReadTree(tailEpoch, shouldCancel) is { } result ? new LocalsSnapshot(result.Context, result.Rows) : null;
 
     internal static bool IsArrayChildExpression(string parentExpression, string childExpression) =>
         LocalsNestingResolver.IsArrayChildExpression(parentExpression, childExpression);

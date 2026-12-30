@@ -196,11 +196,11 @@ public sealed record ProductSettings
     public bool TreeFollowsEditor { get; set; } = true;
 
     /// <summary>
-    /// How the explorer lays a workbook out: "tree" is the flat list of modules by kind, and
-    /// "folders" groups them by the <c>'@Folder("Parent.Child")</c> annotation each module
-    /// carries, the Rubberduck convention (#23). The two are tabs at the top of the pane; this is
-    /// which one is showing, and it persists because a developer who arranged their project
-    /// into folders wants to find it that way tomorrow.
+    /// How the explorer lays a workbook out: "tree" is the flat list of modules by kind, "type"
+    /// groups modules into native VBE-style type buckets (Microsoft Excel Objects, Forms, Modules,
+    /// Class Modules, etc., #631), and "folders" groups them by the <c>'@Folder("Parent.Child")</c>
+    /// annotation each module carries, the Rubberduck convention (#23). The three are tabs at the
+    /// top of the pane; this is which one is showing, and it persists across sessions.
     /// </summary>
     [JsonPropertyName("explorer.view")]
     public string ExplorerView { get; set; } = "tree";
@@ -715,9 +715,7 @@ public sealed record ProductSettings
             Theme = NormalizeTheme(Theme, normalizedCustomThemes),
             CustomThemes = normalizedCustomThemes,
             SyncEngine = string.Equals(SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase) ? "builtIn" : "xlide",
-            ExplorerView = string.Equals(ExplorerView, "folders", StringComparison.OrdinalIgnoreCase)
-                ? "folders"
-                : "tree",
+            ExplorerView = NormalizeExplorerView(ExplorerView),
             ExplorerSort = ExplorerSort?.ToLowerInvariant() switch
             {
                 "name" => "name",
@@ -1071,7 +1069,17 @@ public sealed record ProductSettings
         return result.Count > 0 ? result : null;
     }
 
-    /// <summary>Normalizes <see cref="IndentGuideStyle"/> to one of "solid", "dashed", "dotted", or "off".</summary>
+    /// <summary>Normalizes <see cref="ExplorerView"/> to one of "tree", "type", or "folders".</summary>
+    public static string NormalizeExplorerView(string? value) => value
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "type" => "type",
+        "folders" => "folders",
+        _ => "tree"
+    };
+
+    /// <summary>Normalizes <see cref="ExplorerPersonalWorkbookMode"/> to one of "noChange", "pinToBottom", or "hidden".</summary>
     public static string NormalizePersonalWorkbookMode(string? mode, bool legacyPinToBottom) => mode
         ?.Trim()
         .ToLowerInvariant() switch

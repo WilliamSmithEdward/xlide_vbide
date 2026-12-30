@@ -127,12 +127,16 @@ export class ScmListSplitter {
     });
     installSplitterDrag(this.splitter, {
       positionOf: (event) => event.clientX,
+      onStart: () => {
+        this.splitter.classList.add("dragging");
+      },
       apply: (delta) => {
         wanted += delta;
         this.placeList(wanted);
       },
-      // No editor lives in this pane, so a drag's end has nothing to lay out.
-      settle: () => undefined,
+      settle: () => {
+        this.splitter.classList.remove("dragging");
+      },
       persist: () => this.rememberListWidth(),
     });
 

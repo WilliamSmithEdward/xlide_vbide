@@ -491,14 +491,18 @@
     display: none;
   }
 
-  #changes-full-splitter:hover,
-  #changes-full-splitter:focus-visible {
-    background: $color.accent;
-    outline: none;
-  }
-
   #changes-full-grip {
     @include xl-vsplitter-grip-rules();
+  }
+
+  #changes-full-splitter:is(:hover, :focus-visible, .dragging) {
+    background: $color.accent;
+    outline: none;
+
+    & #changes-full-grip {
+      background: $color.on-solid;
+      opacity: 0.9;
+    }
   }
 
   /* Nothing left to resize once the rail is away, so the divider goes with it. The way back is the

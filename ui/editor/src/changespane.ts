@@ -1473,13 +1473,16 @@ export class ChangesPane {
       positionOf: (event) => event.clientX,
       canStart: () => !this.railHidden,
       onStart: () => {
+        splitter.classList.add("dragging");
         dragWidth = this.full?.rail.getBoundingClientRect().width ?? this.railWidth;
       },
       apply: (delta) => {
         dragWidth += delta;
         settle(dragWidth);
       },
-      settle: () => {},
+      settle: () => {
+        splitter.classList.remove("dragging");
+      },
     });
 
     // Arrows only. The divider resizes; putting the rail away is the head's button, and one job

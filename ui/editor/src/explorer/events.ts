@@ -5,7 +5,9 @@ import {
   procedureAt,
   projectAt,
   projectOf,
+  typeGroupAt,
   type ExplorerHandlers,
+  type TypeGroupId,
 } from "./model.js";
 import type { ExplorerPowerQuerySection } from "./powerQuery.js";
 
@@ -21,6 +23,7 @@ export interface ExplorerEventContext {
   setProjectExpandedState(project: string, open: boolean): void;
   toggleModule(name: string, project?: string): void;
   toggleFolder(project: string, path: string): void;
+  toggleTypeGroup(project: string, group: TypeGroupId): void;
   openDesigner(module: string, project?: string): void;
   openProcedure(module: string, line: number, project?: string): void;
   selectAndOpenModule(name: string, project?: string): void;
@@ -247,6 +250,15 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
       return;
     }
 
+    // A Type view bucket row folds and unfolds like a folder (forced open while filtering).
+    const typeGroup = typeGroupAt(event);
+    if (typeGroup) {
+      if (!ctx.isFiltered()) {
+        ctx.toggleTypeGroup(typeGroup.project, typeGroup.group);
+      }
+      return;
+    }
+
     const project = projectAt(event);
     if (project) {
       if (ctx.isProjectLocked(project)) {
@@ -410,6 +422,23 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
         }
         return;
       }
+      if (row.dataset.typeGroup && row.dataset.typeGroupProject) {
+        event.preventDefault();
+        const { typeGroup, typeGroupProject } = row.dataset;
+        if (row.getAttribute("aria-expanded") !== "true" && !ctx.isFiltered()) {
+          ctx.toggleTypeGroup(typeGroupProject, typeGroup as TypeGroupId);
+          root
+            .querySelector<HTMLElement>(
+              `[data-type-group-project="${CSS.escape(typeGroupProject)}"][data-type-group="${CSS.escape(typeGroup)}"]`,
+            )
+            ?.focus();
+        } else {
+          const items = [...root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+          const idx = items.indexOf(row);
+          items[idx + 1]?.focus();
+        }
+        return;
+      }
       const compName = row.dataset.component;
       if (compName && !row.classList.contains("tree-proc")) {
         event.preventDefault();
@@ -511,6 +540,21 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
           root
             .querySelector<HTMLElement>(
               `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`,
+            )
+            ?.focus();
+        } else {
+          previousAncestorTreeItem(root, row)?.focus();
+        }
+        return;
+      }
+      if (row.dataset.typeGroup && row.dataset.typeGroupProject) {
+        event.preventDefault();
+        const { typeGroup, typeGroupProject } = row.dataset;
+        if (row.getAttribute("aria-expanded") === "true" && !ctx.isFiltered()) {
+          ctx.toggleTypeGroup(typeGroupProject, typeGroup as TypeGroupId);
+          root
+            .querySelector<HTMLElement>(
+              `[data-type-group-project="${CSS.escape(typeGroupProject)}"][data-type-group="${CSS.escape(typeGroup)}"]`,
             )
             ?.focus();
         } else {
@@ -637,6 +681,21 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
       (
         root.querySelector(
           `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`,
+        ) as HTMLElement | null
+      )?.focus();
+      return;
+    }
+
+    if (row.dataset.typeGroup && row.dataset.typeGroupProject) {
+      event.preventDefault();
+      if (ctx.isFiltered()) {
+        return;
+      }
+      const { typeGroup, typeGroupProject } = row.dataset;
+      ctx.toggleTypeGroup(typeGroupProject, typeGroup as TypeGroupId);
+      (
+        root.querySelector(
+          `[data-type-group-project="${CSS.escape(typeGroupProject)}"][data-type-group="${CSS.escape(typeGroup)}"]`,
         ) as HTMLElement | null
       )?.focus();
     }

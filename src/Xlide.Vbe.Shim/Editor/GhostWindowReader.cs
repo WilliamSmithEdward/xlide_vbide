@@ -372,12 +372,13 @@ internal abstract class GhostWindowReader : IDisposable
         Func<int, bool> wants,
         Action<WalkedElement> take,
         bool live = false,
-        bool descendRows = true
+        bool descendRows = true,
+        Func<bool>? shouldCancel = null
     )
     {
         var request = live ? _liveRequest : _cacheRequest;
 
-        if (_element is null || request is null || Environment.TickCount64 < _retryAt)
+        if (_element is null || request is null || Environment.TickCount64 < _retryAt || shouldCancel?.Invoke() == true)
         {
             return false;
         }
@@ -396,7 +397,7 @@ internal abstract class GhostWindowReader : IDisposable
 
             using var root = ComHandle<IUIAutomationElement>.Own(rootPointer);
 
-            if (root is null)
+            if (root is null || shouldCancel?.Invoke() == true)
             {
                 return false;
             }
@@ -413,8 +414,18 @@ internal abstract class GhostWindowReader : IDisposable
             HashSet<string> visited = new(StringComparer.Ordinal);
             Visit(root.Target, 0, 0);
 
+            if (shouldCancel?.Invoke() == true)
+            {
+                return false;
+            }
+
             void Visit(IUIAutomationElement parent, int listDepth, int treeDepth)
             {
+                if (shouldCancel?.Invoke() == true)
+                {
+                    return;
+                }
+
                 stage = $"children at depth {treeDepth}";
 
                 if (
@@ -436,6 +447,11 @@ internal abstract class GhostWindowReader : IDisposable
 
                 for (var i = 0; i < count; i++)
                 {
+                    if (shouldCancel?.Invoke() == true)
+                    {
+                        return;
+                    }
+
                     // Each element fends for itself: one descendant whose cached value faults
                     // natively must cost that element alone, not the whole reading.
                     try
