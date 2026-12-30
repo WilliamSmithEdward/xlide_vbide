@@ -348,8 +348,8 @@ check(
       const analyzerKeys = Object.keys(analyzerJson).sort();
       assert.equal(
         analyzerKeys.length,
-        2381,
-        `Expected 2381 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+        2404,
+        `Expected 2404 keys in locales/${code}.json, got ${analyzerKeys.length}`,
       );
 
       if (!referenceAnalyzerKeys) {
@@ -515,6 +515,85 @@ check(
     assert.ok(i18n.compareLocaleStrings("alpha", "Beta") < 0);
     assert.ok(i18n.compareLocaleStringsNumeric("Row 2", "Row 10") < 0);
     i18n.resetUiMessages();
+  },
+);
+
+check(
+  "Monaco Code Action menu headers localize dynamically without mutating frozen descriptors (#606)",
+  async () => {
+    const monacoNls = await importTsSource(`export * from "./monacoNls.ts";\n`, {
+      resolveDir: path.join(editorRoot, "src"),
+    });
+    const ruleLabel = await importTsSource(`export * from "./rulelabel.ts";\n`, {
+      resolveDir: path.join(editorRoot, "src"),
+    });
+
+    const frozenQuickFix = Object.freeze({ title: "Quick Fix", kind: "quickfix" });
+    const frozenMore = Object.freeze({ title: "More Actions...", kind: "" });
+    const items = [
+      { kind: "header", group: frozenQuickFix },
+      { kind: "action", label: "Fix item", group: frozenQuickFix },
+      { kind: "header", group: Object.freeze({ title: "Extract" }) },
+      { kind: "header", group: Object.freeze({ title: "Inline" }) },
+      { kind: "header", group: Object.freeze({ title: "Rewrite" }) },
+      { kind: "header", group: Object.freeze({ title: "Move" }) },
+      { kind: "header", group: Object.freeze({ title: "Surround With" }) },
+      { kind: "header", group: Object.freeze({ title: "Source Action" }) },
+      { kind: "header", group: frozenMore },
+    ];
+
+    const jaJson = JSON.parse(readFileSync(path.join(localesDir, "ui.ja.json"), "utf8"));
+    i18n.setUiMessages(jaJson, "ja");
+    monacoNls.setMonacoNlsTranslator((key, params) => i18n.uiT(key, params));
+
+    const jaItems = monacoNls.localizeActionWidgetItems(items);
+    assert.equal(jaItems[0].group.title, "クイック修正");
+    assert.equal(jaItems[1].group.title, "クイック修正");
+    assert.equal(jaItems[1].label, "Fix item");
+    assert.equal(jaItems[2].group.title, jaJson["ui.vbide.monaco.extract"]);
+    assert.equal(jaItems[3].group.title, jaJson["ui.vbide.monaco.inline"]);
+    assert.equal(jaItems[4].group.title, jaJson["ui.vbide.monaco.rewrite"]);
+    assert.equal(jaItems[5].group.title, jaJson["ui.vbide.monaco.move"]);
+    assert.equal(jaItems[6].group.title, jaJson["ui.vbide.monaco.surroundWith"]);
+    assert.equal(jaItems[7].group.title, jaJson["ui.vbide.monaco.sourceAction"]);
+    assert.equal(jaItems[8].group.title, jaJson["ui.vbide.monaco.moreActions"]);
+    // Frozen original descriptors remain untouched so subsequent language switches re-translate cleanly.
+    assert.equal(frozenQuickFix.title, "Quick Fix");
+    assert.equal(frozenMore.title, "More Actions...");
+
+    const deJson = JSON.parse(readFileSync(path.join(localesDir, "ui.de.json"), "utf8"));
+    i18n.setUiMessages(deJson, "de");
+    const deItems = monacoNls.localizeActionWidgetItems(items);
+    assert.equal(deItems[0].group.title, deJson["ui.vbide.monaco.quickFix"]);
+    assert.equal(deItems[8].group.title, deJson["ui.vbide.monaco.moreActions"]);
+
+    i18n.resetUiMessages();
+    const enItems = monacoNls.localizeActionWidgetItems(items);
+    assert.equal(enItems[0].group.title, "Quick Fix");
+    monacoNls.setMonacoNlsTranslator(null);
+
+    // formatDiagnosticRuleLabel matches upstream `<localized title> (<code>)` format (#606).
+    const jaAnalyzer = JSON.parse(readFileSync(path.join(localesDir, "ja.json"), "utf8"));
+    assert.equal(
+      ruleLabel.formatDiagnosticRuleLabel(
+        "unused-variable",
+        jaAnalyzer["rule.unused-variable.title"],
+      ),
+      "使用されていない変数または定数 (unused-variable)",
+    );
+    assert.equal(
+      ruleLabel.formatDiagnosticRuleLabel("unused-variable", "Unused variable or constant"),
+      "Unused variable or constant (unused-variable)",
+    );
+    assert.equal(ruleLabel.formatDiagnosticRuleLabel("unused-variable", ""), "unused-variable");
+    assert.equal(
+      ruleLabel.formatDiagnosticRuleLabel("unused-variable", undefined),
+      "unused-variable",
+    );
+    assert.equal(
+      ruleLabel.formatDiagnosticRuleLabel("unused-variable", "UNUSED-VARIABLE"),
+      "unused-variable",
+    );
   },
 );
 

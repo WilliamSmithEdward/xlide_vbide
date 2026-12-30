@@ -145,6 +145,8 @@ export interface ShellHandlers {
   canTurnOffRule(code: string): boolean;
   /** Whether an inline suppression makes sense for this code - false for the directive rule itself. */
   canSuppressRule(code: string): boolean;
+  /** Formats a diagnostic code with its localized rule title (`<title> (<code>)`) when available (#606). */
+  formatRuleLabel?(code: string): string;
   /** The developer asked for the analyzer rules dialog, focused on one rule when named. */
   openAnalysisRules(focusCode?: string): void;
   /** The developer entered a line in the Immediate panel. */

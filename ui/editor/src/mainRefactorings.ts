@@ -6,6 +6,7 @@ import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT, uiTPlural } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openReferencesDialog } from "./referencesdialog.js";
+import { formatDiagnosticRuleLabel } from "./rulelabel.js";
 
 export const SUPPRESSION_DIRECTIVE_CODE = "analysis-suppression-directive";
 
@@ -15,6 +16,14 @@ export function getTurnOffableCodes(): Set<string> | null {
 }
 export function setTurnOffableCodes(codes: Set<string> | null): void {
   turnOffableCodesState = codes;
+}
+
+let ruleTitlesByCodeState: Map<string, string> = new Map();
+export function setRuleTitles(titles: Map<string, string>): void {
+  ruleTitlesByCodeState = titles;
+}
+export function formatRuleLabelForCode(code: string): string {
+  return formatDiagnosticRuleLabel(code, ruleTitlesByCodeState.get(code));
 }
 
 export const refreshRuleKeys: Array<() => void> = [];

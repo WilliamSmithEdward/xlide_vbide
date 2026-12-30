@@ -268,6 +268,43 @@ const DRIVE = `(async () => {
       pqStartsCollapsed && expandedLocalized && recollapsed,
       JSON.stringify({ pqStartsCollapsed, expandedEmptyText, recollapsed, powerQuery: state().explorer?.powerQuery }));
 
+    // Verify Monaco Quick Fix menu header renders localized Japanese ("クイック修正") and
+    // Turn-Off rule entry shows localized rule title alongside rule code (#606).
+    const readActionWidgetTexts = (selector) => {
+      const out = [];
+      for (const el of document.querySelectorAll(selector)) {
+        out.push((el.textContent || '').trim());
+      }
+      for (const host of document.querySelectorAll('.shadow-root-host')) {
+        const sr = host.shadowRoot;
+        if (!sr) continue;
+        for (const el of sr.querySelectorAll(selector)) {
+          out.push((el.textContent || '').trim());
+        }
+      }
+      return out.filter(Boolean);
+    };
+    const qfEditor = window.xlideBridge?.workspace?.activeEditor?.();
+    let qfHeaders = [];
+    let qfItems = [];
+    if (qfEditor) {
+      const savedPos = qfEditor.getPosition() || { lineNumber: 1, column: 1 };
+      qfEditor.focus();
+      qfEditor.setPosition({ lineNumber: 11, column: 11 });
+      qfEditor.trigger('probe', 'editor.action.quickFix', null);
+      await waitFor(() => readActionWidgetTexts('.action-widget .group-header').length > 0, 3000).catch(() => false);
+      qfHeaders = readActionWidgetTexts('.action-widget .group-header');
+      qfItems = readActionWidgetTexts('.action-widget .action .title');
+      qfEditor.trigger('probe', 'hideCodeActionWidget', null);
+      qfEditor.setPosition(savedPos);
+      await sleep(80);
+    }
+    check('Monaco Quick Fix menu header renders localized Japanese ("クイック修正") and localized Turn-Off rule title (#606)',
+      qfHeaders.includes('クイック修正')
+        && !qfHeaders.includes('Quick Fix')
+        && qfItems.some((t) => t.includes('外側の宣言をシャドウしている変数 (XL0101)')),
+      JSON.stringify({ qfHeaders, qfItems }));
+
     // Runtime DOM sweep under Japanese (#523): ensure visible workbench chrome (toolbar,
     // explorer header, dock tabs, status bar, problems filter bar) contains no unlocalized
     // multi-word English prose outside preserved technical tokens.

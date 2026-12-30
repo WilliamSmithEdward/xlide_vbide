@@ -1,5 +1,6 @@
 import type { HostLocation, HostMessage, HostSemanticToken, HostTransport } from "./bridgeTypes.js";
 import type { ExplorerProject } from "./explorer.js";
+import { isPseudolocaleEnabled } from "./i18n.js";
 import type { MenuItem } from "./menubar.js";
 import { currentSettings, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -502,6 +503,7 @@ export function demoTransport(): HostTransport {
         send({
           type: "setDiagnostics",
           moduleName: "Module1",
+          project: DEMO_PROJECT,
           markers: [
             {
               startLine: 11,
@@ -676,6 +678,26 @@ export function demoTransport(): HostTransport {
             start: message.offset,
             end: message.offset,
           },
+        });
+      }
+      if (message.type === "analysisRules") {
+        const isJa = currentSettings().language === "ja";
+        const demoTitle = isJa
+          ? "外側の宣言をシャドウしている変数"
+          : "Variable shadows outer declaration";
+        send({
+          type: "analysisRulesResult",
+          id: message.id,
+          rules: [
+            {
+              code: "XL0101",
+              title: isPseudolocaleEnabled() ? `⟪${demoTitle}⟫` : demoTitle,
+              category: "semantic",
+              defaultSeverity: "warning",
+              allowed: ["off"],
+            },
+          ],
+          overrides: {},
         });
       }
       // One fix over the demo's one squiggle, so the lightbulb and its menu are exercisable in a

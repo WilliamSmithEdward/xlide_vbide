@@ -367,3 +367,42 @@ export function localize2(
     original,
   };
 }
+
+export interface ActionWidgetItemLike {
+  readonly kind?: string;
+  readonly label?: string;
+  readonly group?: {
+    readonly title?: string;
+    readonly [key: string]: unknown;
+  };
+  readonly [key: string]: unknown;
+}
+
+/**
+ * Re-translates Monaco Action Widget menu items (Code Action group headers such as "Quick Fix",
+ * "Extract", "Inline", "Rewrite", "Move", "Surround With", "Source Action", and "More Actions...")
+ * at menu-open time without mutating Monaco's frozen group descriptors (#606).
+ */
+export function localizeActionWidgetItems<T extends ActionWidgetItemLike>(
+  items: readonly T[],
+): T[] {
+  return items.map((item) => {
+    const groupTitle = item.group?.title;
+    const translateGroup = typeof groupTitle === "string" && hasMonacoNlsMapping(groupTitle);
+    const translateHeaderLabel =
+      (item.kind === "header" || item.kind === "separator") &&
+      typeof item.label === "string" &&
+      hasMonacoNlsMapping(item.label);
+    if (!translateGroup && !translateHeaderLabel) {
+      return item;
+    }
+    const next: Record<string, unknown> = { ...item };
+    if (translateGroup && item.group) {
+      next.group = { ...item.group, title: translateMonacoString(groupTitle) };
+    }
+    if (translateHeaderLabel && typeof item.label === "string") {
+      next.label = translateMonacoString(item.label);
+    }
+    return next as T;
+  });
+}

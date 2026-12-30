@@ -103,6 +103,7 @@ import {
 } from "./mainEditorActions.js";
 import {
   SUPPRESSION_DIRECTIVE_CODE,
+  formatRuleLabelForCode,
   getTurnOffableCodes,
   showReferencesAt,
 } from "./mainRefactorings.js";
@@ -839,6 +840,7 @@ function boot(): void {
     turnOffRule: (code) => activeBridge.setRuleSeverity(code, "off"),
     canTurnOffRule: (code) => getTurnOffableCodes()?.has(code) ?? false,
     canSuppressRule: (code) => code !== SUPPRESSION_DIRECTIVE_CODE,
+    formatRuleLabel: (code) => formatRuleLabelForCode(code),
     openAnalysisRules: modals.openAnalysisRules,
     command: modals.runShellCommand,
     commandAvailable: modals.isShellCommandAvailable,
@@ -1183,6 +1185,12 @@ function boot(): void {
       : {}),
     ...(navigationEntry ? { htmlMs: Math.round(navigationEntry.responseEnd) } : {}),
   });
+
+  const previousOnEngineReady = activeBridge.onEngineReady;
+  activeBridge.onEngineReady = () => {
+    previousOnEngineReady?.();
+    void codeActions.offRules();
+  };
 
   // After ready, so the reply cannot arrive before the host considers the page up. The bar needs
   // its top-level items before anything is clicked: they carry the Alt accelerators.

@@ -8,7 +8,7 @@ import {
   type HostRefactorCandidate,
 } from "../bridge.js";
 import { POWER_QUERY_FACE } from "../documents.js";
-import { uiT } from "../i18n.js";
+import { onDidChangeUiLanguage, uiT } from "../i18n.js";
 import {
   beginEncapsulateField,
   beginExtractMethod,
@@ -22,8 +22,10 @@ import {
   implementsOn,
   procedureOn,
   refreshRuleKeys,
+  setRuleTitles,
   setTurnOffableCodes,
 } from "../mainRefactorings.js";
+import { formatDiagnosticRuleLabel } from "../rulelabel.js";
 import { currentSettings } from "../settings.js";
 import type { Shell } from "../shell.js";
 import { VBA_LANGUAGE_ID } from "../vba.js";
@@ -127,9 +129,12 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
     const start = model.getOffsetAt({ lineNumber: line, column: word?.startColumn ?? column });
     const end = model.getOffsetAt({ lineNumber: line, column: word?.endColumn ?? column });
     // A fix the engine's dry run withheld is not an entry in this menu either (#187).
-    const offered = (await bridge.requestCodeActions(start, end, { module, project })).filter(
-      (action) => !action.refused,
-    );
+    // Warm the localized rule catalog in parallel so Problems menu items have localized rule titles.
+    const [rawActions] = await Promise.all([
+      bridge.requestCodeActions(start, end, { module, project }),
+      loadRuleCatalog(),
+    ]);
+    const offered = rawActions.filter((action) => !action.refused);
     if (model.isDisposed() || model.getVersionId() !== version) {
       return [];
     }
@@ -168,38 +173,62 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
     }));
   };
 
-  /** The codes the analyzer permits turning off, fetched once - a build-time table. */
-  let offRulesMemo: Promise<Set<string>> | null = null;
-  const offRules = (): Promise<Set<string>> => {
-    offRulesMemo ??= bridge
+  /**
+   * The analyzer rule metadata (which codes permit `off` and each rule's active-locale title),
+   * cached per UI language and refreshed automatically on language switch (#606).
+   */
+  type RuleCatalogSnapshot = { offable: Set<string>; titles: Map<string, string> };
+  let ruleCatalogEpoch = 0;
+  let ruleCatalogMemo: Promise<RuleCatalogSnapshot> | null = null;
+  const loadRuleCatalog = (): Promise<RuleCatalogSnapshot> => {
+    const epoch = ruleCatalogEpoch;
+    ruleCatalogMemo ??= bridge
       .requestAnalysisRules()
       .then((answer) => {
         if (!answer) {
           // "Not yet" rather than "none": the next lightbulb asks again.
-          offRulesMemo = null;
-          return new Set<string>();
+          if (epoch === ruleCatalogEpoch) {
+            ruleCatalogMemo = null;
+          }
+          return { offable: new Set<string>(), titles: new Map<string, string>() };
         }
 
-        const set = new Set(
-          (answer.rules ?? [])
-            .filter((rule) => (rule.allowed ?? []).includes("off"))
-            .map((rule) => rule.code),
-        );
+        const offable = new Set<string>();
+        const titles = new Map<string, string>();
+        for (const rule of answer.rules ?? []) {
+          if ((rule.allowed ?? []).includes("off")) {
+            offable.add(rule.code);
+          }
+          if (typeof rule.title === "string" && rule.title.trim().length > 0) {
+            titles.set(rule.code, rule.title);
+          }
+        }
 
-        // The SYNCHRONOUS copy, for the menus. A context menu builds its items in one tick and a
-        // Monaco precondition is read in one tick; neither can await, so they read this and it
-        // fills shortly after boot. Until then the machine-wide entries stay hidden, which errs
-        // the right way - a menu item that appears late beats one that appears and cannot apply.
-        setTurnOffableCodes(set);
-        refreshRuleKeys.forEach((refresh) => refresh());
-        return set;
+        if (epoch === ruleCatalogEpoch) {
+          // The SYNCHRONOUS copy, for the menus. A context menu builds its items in one tick and a
+          // Monaco precondition is read in one tick; neither can await, so they read this and it
+          // fills shortly after boot. Until then the machine-wide entries stay hidden, which errs
+          // the right way - a menu item that appears late beats one that appears and cannot apply.
+          setTurnOffableCodes(offable);
+          setRuleTitles(titles);
+          refreshRuleKeys.forEach((refresh) => refresh());
+        }
+        return { offable, titles };
       })
       .catch(() => {
-        offRulesMemo = null;
-        return new Set<string>();
+        if (epoch === ruleCatalogEpoch) {
+          ruleCatalogMemo = null;
+        }
+        return { offable: new Set<string>(), titles: new Map<string, string>() };
       });
-    return offRulesMemo;
+    return ruleCatalogMemo;
   };
+  const offRules = (): Promise<Set<string>> => loadRuleCatalog().then((catalog) => catalog.offable);
+  onDidChangeUiLanguage(() => {
+    ruleCatalogEpoch++;
+    ruleCatalogMemo = null;
+    void loadRuleCatalog();
+  });
 
   const codeActionProvider: monaco.languages.CodeActionProvider = {
     provideCodeActions: async (model, range): Promise<LightbulbList> => {
@@ -494,7 +523,8 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
        * the menu lies. The catalog is fetched once and remembered - it is a build-time table.
        */
       if (markers.length > 0) {
-        const turnOffable = await offRules();
+        const catalog = await loadRuleCatalog();
+        const turnOffable = catalog.offable;
         if (
           model.isDisposed() ||
           model.getVersionId() !== version ||
@@ -515,8 +545,9 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           }
 
           offeredCodes.add(code);
+          const ruleLabel = formatDiagnosticRuleLabel(code, catalog.titles.get(code));
           actions.push({
-            title: uiT("ui.vbide.lightbulb.turnOffRule", { code }),
+            title: uiT("ui.vbide.lightbulb.turnOffRule", { code: ruleLabel }),
             kind: "quickfix",
             diagnostics: [marker],
             command: {

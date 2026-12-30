@@ -56,6 +56,7 @@ export interface ProblemsPanelHandlers {
   suppressFinding(module: string, project: string | null, line: number, code: string): void;
   canTurnOffRule(code: string): boolean;
   turnOffRule(code: string): void;
+  formatRuleLabel?(code: string): string;
   openAnalysisRules(focusCode?: string): void;
   reanalyse(): void;
   unignoreProject(project: string): void;
@@ -306,16 +307,18 @@ export class ProblemsPanel {
             // finding is left out rather than shown disabled. The directive rule's own findings take
             // no suppression comment, and a rule the analyzer will not allow off has no machine-wide
             // switch to offer - the dialog's Always-on section is where that fact lives.
+            const ruleLabel = this.handlers.formatRuleLabel?.(code) ?? code;
+
             if (this.handlers.canSuppressRule(code)) {
               items.push({
-                label: uiT("ui.vbide.problems.suppressInlineMenu", { code }),
+                label: uiT("ui.vbide.problems.suppressInlineMenu", { code: ruleLabel }),
                 run: () => this.handlers.suppressFinding(module, project, line, code),
               });
             }
 
             if (this.handlers.canTurnOffRule(code)) {
               items.push({
-                label: uiT("ui.vbide.problems.turnOffRuleMenu", { code }),
+                label: uiT("ui.vbide.problems.turnOffRuleMenu", { code: ruleLabel }),
                 run: () => this.handlers.turnOffRule(code),
               });
             }

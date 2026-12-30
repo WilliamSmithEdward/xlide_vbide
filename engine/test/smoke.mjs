@@ -734,8 +734,8 @@ try {
 
     check('every finding also offers to suppress itself', () => {
         assert.ok(
-            wholeModule.actions.some(
-                (action) => action.title === "Suppress 'set-required' on next line",
+            wholeModule.actions.some((action) =>
+                /^Suppress '.*\(set-required\)' on next line$/.test(action.title),
             ),
         );
     });
