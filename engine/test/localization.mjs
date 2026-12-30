@@ -201,9 +201,9 @@ try {
 
     for (const code of NON_ENGLISH_LOCALES) {
         const switched = await call('workspace/setLocale', { locale: code });
-        check(`bundled analyzer catalog loads all 2381 keys for ${code}`, () => {
+        check(`bundled analyzer catalog loads all 2404 keys for ${code}`, () => {
             assert.equal(switched.locale, code);
-            assert.equal(switched.loadedKeys, 2381);
+            assert.equal(switched.loadedKeys, 2404);
         });
     }
 
@@ -221,8 +221,8 @@ try {
         check(`workspace/setLocale applies ${locale} on both full and quick lanes`, () => {
             assert.equal(switched.locale, locale);
             assert.equal(quickSwitched.locale, locale);
-            assert.equal(switched.loadedKeys, 2381);
-            assert.equal(quickSwitched.loadedKeys, 2381);
+            assert.equal(switched.loadedKeys, 2404);
+            assert.equal(quickSwitched.loadedKeys, 2404);
         });
 
         // Calling diagnostics on the exact same documentKey and generation without editing must not
@@ -358,11 +358,28 @@ try {
         },
     );
 
+    // Verify Japanese suppression quick fix includes the localized rule title alongside the rule code (#606).
+    const unusedOffset = SAMPLE_MODULE.indexOf('unusedCount');
+    const jaUnusedActions = await call('textDocument/codeAction', {
+        ...sampleParams,
+        start: unusedOffset,
+        end: unusedOffset + 'unusedCount'.length,
+    });
+    check('Japanese suppression quick fix includes localized rule title alongside variable-never-read (#606)', () => {
+        const titles = (jaUnusedActions.actions ?? []).map((a) => a.title);
+        assert.ok(
+            titles.some((t) =>
+                t.includes('代入されたが一度も読み取られない変数 (variable-never-read)'),
+            ),
+            `expected localized rule title in ${JSON.stringify(titles)}`,
+        );
+    });
+
     // Regional alias, Object.prototype keys, and unknown locale normalization.
     const aliasZh = await call('workspace/setLocale', { locale: 'zh-Hans-CN' });
     check('regional alias zh-Hans-CN normalizes to zh-cn', () => {
         assert.equal(aliasZh.locale, 'zh-cn');
-        assert.equal(aliasZh.loadedKeys, 2381);
+        assert.equal(aliasZh.loadedKeys, 2404);
     });
 
     for (const protoKey of ['constructor', '__proto__', 'toString', 'tlh-KL']) {

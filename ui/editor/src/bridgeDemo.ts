@@ -502,6 +502,7 @@ export function demoTransport(): HostTransport {
         send({
           type: "setDiagnostics",
           moduleName: "Module1",
+          project: DEMO_PROJECT,
           markers: [
             {
               startLine: 11,
@@ -676,6 +677,25 @@ export function demoTransport(): HostTransport {
             start: message.offset,
             end: message.offset,
           },
+        });
+      }
+      if (message.type === "analysisRules") {
+        const isJa = currentSettings().language === "ja";
+        send({
+          type: "analysisRulesResult",
+          id: message.id,
+          rules: [
+            {
+              code: "XL0101",
+              title: isJa
+                ? "外側の宣言をシャドウしている変数"
+                : "Variable shadows outer declaration",
+              category: "semantic",
+              defaultSeverity: "warning",
+              allowed: ["off"],
+            },
+          ],
+          overrides: {},
         });
       }
       // One fix over the demo's one squiggle, so the lightbulb and its menu are exercisable in a

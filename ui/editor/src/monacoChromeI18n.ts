@@ -9,8 +9,15 @@ import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExt
 import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions.js";
 import { QuickPick } from "monaco-editor/platform/quickinput/browser/quickInput.js";
 import { QuickTree } from "monaco-editor/platform/quickinput/browser/tree/quickTree.js";
+import { ActionWidgetService } from "monaco-editor/platform/actionWidget/browser/actionWidget.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { hasMonacoNlsMapping, setMonacoNlsTranslator, translateMonacoString } from "./monacoNls.js";
+import {
+  hasMonacoNlsMapping,
+  localizeActionWidgetItems,
+  setMonacoNlsTranslator,
+  translateMonacoString,
+  type ActionWidgetItemLike,
+} from "./monacoNls.js";
 
 const originalActionLabels = new WeakMap<object, string>();
 const originalMenuTitles = new WeakMap<object, string>();
@@ -158,10 +165,41 @@ export function refreshMonacoChromeLocalization(): void {
 }
 
 let installed = false;
+let actionWidgetPatched = false;
+
+/**
+ * Wraps `ActionWidgetService.prototype.show` so Monaco Code Action group headers ("Quick Fix",
+ * "Extract", "Inline", "Rewrite", "Move", "Surround With", "Source Action", "More Actions..."),
+ * which Monaco freezes at module-load time in `codeActionMenu.js`, resolve dynamically against the
+ * active XLIDE UI language every time the menu opens (#606).
+ */
+function patchActionWidgetLocalization(): void {
+  if (actionWidgetPatched) {
+    return;
+  }
+  const proto = ActionWidgetService.prototype as unknown as {
+    show?: (
+      user: string,
+      supportsPreview: boolean,
+      items: readonly ActionWidgetItemLike[],
+      ...rest: unknown[]
+    ) => unknown;
+  };
+  if (typeof proto.show !== "function") {
+    return;
+  }
+  actionWidgetPatched = true;
+  const originalShow = proto.show;
+  proto.show = function (user, supportsPreview, items, ...rest) {
+    const localized = Array.isArray(items) ? localizeActionWidgetItems(items) : items;
+    return originalShow.call(this, user, supportsPreview, localized, ...rest);
+  };
+}
 
 /** Connects Monaco's NLS bridge to `uiT` and refreshes built-in Monaco menus on every locale change. */
 export function installMonacoChromeLocalization(): void {
   setMonacoNlsTranslator((key, params) => uiT(key, params));
+  patchActionWidgetLocalization();
   refreshMonacoChromeLocalization();
   if (!installed) {
     installed = true;

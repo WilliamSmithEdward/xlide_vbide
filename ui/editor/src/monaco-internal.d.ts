@@ -62,3 +62,14 @@ declare module "monaco-editor/platform/quickinput/browser/tree/quickTree.js" {
     DEFAULT_ARIA_LABEL: string;
   };
 }
+
+declare module "monaco-editor/platform/actionWidget/browser/actionWidget.js" {
+  export class ActionWidgetService {
+    show(
+      user: string,
+      supportsPreview: boolean,
+      items: readonly unknown[],
+      ...rest: unknown[]
+    ): void;
+  }
+}

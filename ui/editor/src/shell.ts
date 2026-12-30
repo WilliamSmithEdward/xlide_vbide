@@ -345,6 +345,9 @@ export class Shell {
         handlers.suppressFinding(module, project, line, code),
       canTurnOffRule: (code) => handlers.canTurnOffRule(code),
       turnOffRule: (code) => handlers.turnOffRule(code),
+      ...(handlers.formatRuleLabel
+        ? { formatRuleLabel: (code: string) => handlers.formatRuleLabel!(code) }
+        : {}),
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
       reanalyse: () => this.hostCommand("reanalyse"),
       unignoreProject: (project) => this.hostCommand("unignoreProject", project),

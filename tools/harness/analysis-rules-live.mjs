@@ -114,7 +114,7 @@ try {
   const fixes = await api.act("quickFixes", { line: 1, column: 1 });
   const titles = (fixes.data ?? []).map((one) => one.title);
   check("the lightbulb offers the machine-wide switch beside the inline one",
-    titles.some((title) => /Turn off 'option-explicit-missing' on this machine/.test(title)),
+    titles.some((title) => /Turn off '.*option-explicit-missing.*' on this machine/.test(title)),
     titles.join(" | ").slice(0, 140));
 
   /* ---- illegal moves are refused in words ------------------------------------------------------ */
