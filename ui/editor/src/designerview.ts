@@ -454,7 +454,10 @@ export class DesignerView {
         this.syncSelection();
       }
     });
-    if (markupVocabulary().length === 0) {
+    if (
+      markupVocabulary().length === 0 ||
+      !markupVocabulary().some((kind) => kind.kind.toLowerCase() === "form")
+    ) {
       deps.requestVocabulary();
     }
 

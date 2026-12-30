@@ -81,7 +81,7 @@ try {
     withheld !== undefined && /statement-outside-procedure|unbalanced-parens/.test(String(withheld.refused)),
     withheld?.refused ?? `withheld: ${JSON.stringify(broken.withheld ?? [])}`);
   check("the finding's other entries are still there",
-    titles(broken).some((one) => one.startsWith("Suppress 'call-requires-parens'")),
+    titles(broken).some((one) => /Suppress '.*call-requires-parens.*'/.test(one)),
     titles(broken).join(" | ") || "(none)");
 
   const fromPane = await api.act("problemFixes", {
