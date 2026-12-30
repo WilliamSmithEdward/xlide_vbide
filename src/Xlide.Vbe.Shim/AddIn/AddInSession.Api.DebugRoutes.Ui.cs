@@ -159,7 +159,10 @@ internal sealed partial class AddInSession
                     // COM error naming nothing - the same shape as the write path's, and refused for
                     // the same reason (issue #6). Adding or removing a module in break mode means
                     // resetting the developer's run, which is theirs to decide.
-                    if (ProjectModeNow() != DesignMode)
+                    // Read-only exports (`export` and `stageDrag`) do not mutate VBComponents and
+                    // are safe while paused in Break Mode; mutations (`add`, `remove`, `rename`)
+                    // would reset the project and lose the developer's run.
+                    if (componentAction is not ("export" or "stageDrag") && ProjectModeNow() != DesignMode)
                     {
                         return HostError(
                             $"the project is stopped in the debugger, so '{componentName}' "

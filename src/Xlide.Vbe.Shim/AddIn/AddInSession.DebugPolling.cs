@@ -70,23 +70,139 @@ internal sealed partial class AddInSession
 
     /// <summary>The debug mode the page last heard, so an unchanged mode sends nothing.</summary>
     private string? _lastPublishedMode;
+    private (
+        string? Mode,
+        string? PendingEdits,
+        string? BlockingModule,
+        string? BlockingReason
+    ) _lastPublishedDebugStatus;
+
+    private (
+        string PendingEdits,
+        string? BlockingModule,
+        string? BlockingProject,
+        string? BlockingReason
+    ) ComputeBreakPendingStatus()
+    {
+        var surface = _editorSurface;
+
+        if (surface is null || !surface.HasPendingEdits)
+        {
+            return ("none", null, null, null);
+        }
+
+        var pending = surface.PendingDocumentsWithBaselines();
+
+        if (pending.Count == 0)
+        {
+            return ("none", null, null, null);
+        }
+
+        var hasSafeDiff = false;
+
+        foreach (var (moduleName, projectDisplay, text, docBaseline) in pending)
+        {
+            var key = WrittenKey(moduleName, projectDisplay);
+
+            if (_runtimeResetRequired.TryGetValue(key, out var declinedText))
+            {
+                if (string.Equals(declinedText, text, StringComparison.Ordinal))
+                {
+                    return ("reset", moduleName, projectDisplay, "activeCallSite");
+                }
+
+                _runtimeResetRequired.Remove(key);
+            }
+
+            var baseline = docBaseline;
+
+            if (
+                baseline is null
+                    && !_breakNativeBaselines.TryGetValue(key, out baseline)
+                    && !_writtenModules.TryGetValue(key, out baseline)
+            )
+            {
+                try
+                {
+                    using var found = FindComponent(moduleName, ProjectIdFromDisplay(projectDisplay), out _);
+                    baseline = found is null ? null : ProjectReader.ReadSource(found);
+
+                    if (baseline is not null)
+                    {
+                        _breakNativeBaselines[key] = baseline;
+                    }
+                }
+
+                catch
+                {
+                    baseline = null;
+                }
+            }
+
+            if (
+                Core.Editor.ModuleText.FirstLineTooLong(text) is not null
+                    || Core.Editor.LineDiff.CountLines(text) > Core.Editor.ModuleText.MostLines
+            )
+            {
+                return ("reset", moduleName, projectDisplay, "largeRewrite");
+            }
+
+            if (baseline is null)
+            {
+                hasSafeDiff = true;
+                continue;
+            }
+
+            var plan = Core.Editor.BreakModeEditPlan.Plan(baseline, text);
+
+            if (plan.Kind == Core.Editor.BreakModeEditKind.RequiresReset)
+            {
+                return ("reset", moduleName, projectDisplay, Core.Editor.BreakModeEditPlan.ReasonCode(plan.Reason));
+            }
+
+            if (plan.Kind == Core.Editor.BreakModeEditKind.Safe)
+            {
+                hasSafeDiff = true;
+            }
+        }
+
+        return hasSafeDiff ? ("safe", null, null, null) : ("none", null, null, null);
+    }
 
     /// <summary>
-    /// Tells the page which debug mode the editor is in - "design", "run", or "break" - so
-    /// controls that only mean something stopped (the Call Stack button) can grey honestly
-    /// instead of clicking into silence.
+    /// Tells the page which debug mode the editor is in ("design", "run", or "break") alongside
+    /// ambient deferred-edit status while paused (#607).
     /// </summary>
     private void PublishDebugMode(int mode)
     {
         var name = mode == BreakMode ? "break" : mode == DesignMode ? "design" : "run";
+        string? pendingEdits = null;
+        string? blockingModule = null;
+        string? blockingReason = null;
 
-        if (name == _lastPublishedMode)
+        if (mode == BreakMode)
+        {
+            (pendingEdits, blockingModule, _, blockingReason) = ComputeBreakPendingStatus();
+        }
+
+        _lastPublishedMode = name;
+        var status = (name, pendingEdits, blockingModule, blockingReason);
+
+        if (status == _lastPublishedDebugStatus)
         {
             return;
         }
 
-        _lastPublishedMode = name;
-        _editorSurface?.ShowDebugMode(name);
+        _lastPublishedDebugStatus = status;
+        _editorSurface?.ShowDebugMode(name, pendingEdits, blockingModule, blockingReason);
+    }
+
+    private void RefreshBreakDebugStatus()
+    {
+        if (_inBreak || _lastPublishedMode == "break")
+        {
+            PublishDebugMode(BreakMode);
+        }
     }
 
     /// <summary>What the Watch panel was last sent, so an unchanged reading sends nothing.</summary>
@@ -324,21 +440,36 @@ internal sealed partial class AddInSession
                     ClearClassLocalExpansions();
                     ClearBreakHoverCache();
 
-                    // Reset ended the stopped run. A refused edit kept its only copy in the
-                    // surface, so write it now that VBA accepts it again.
-                    if (mode == DesignMode && _editorSurface?.HasRefusedEdits == true)
-                        _editorSurface.FlushEdits();
+                    // Reset ended the stopped run. Any edits deferred while paused live only in
+                    // the surface, so flush all of them now that VBA is back in Design Mode (#607).
+                    ClearBreakEditCaches();
+
+                    if (mode == DesignMode && _editorSurface?.HasPendingEdits == true)
+                    {
+                        _editorSurface.FlushEdits(includeDeferredBreak: true);
+                    }
 
                     PublishLocals(stopped: false);
                     PublishWatches(stopped: false);
                     ClearCallStackState(notifySurface: true);
+
+                    if (mode == DesignMode)
+                    {
+                        ReclaimStolenFocusIfNeeded();
+                    }
+
                     Log.Info($"debug: mode {mode}, not stopped");
+                }
+
+                else if (mode == DesignMode && _editorSurface?.HasDeferredBreakEdits == true)
+                {
+                    ClearBreakEditCaches();
+                    _editorSurface.FlushEdits(includeDeferredBreak: true);
                 }
 
                 return;
             }
 
-            _ghostReaders?.RequestRead();
             PublishLocals(stopped: true, requestRead: false);
             PublishWatches(stopped: true, requestRead: false);
 
@@ -346,6 +477,11 @@ internal sealed partial class AddInSession
 
             if (pane is null)
             {
+                if (!_breakStop.PendingStep && _deferredDebugCommand is null)
+                {
+                    _ghostReaders?.RequestRead();
+                }
+
                 return;
             }
 
@@ -437,6 +573,11 @@ internal sealed partial class AddInSession
                 observedLineCanCarryStatement: observedLineCanCarryStatement
             );
 
+            if (!_breakStop.PendingStep && _deferredDebugCommand is null)
+            {
+                _ghostReaders?.RequestRead();
+            }
+
             // Switch surface to VBE7's ActiveCodePane when entering Break Mode, when a step lands,
             // or when VBE7 itself navigated to another pane (for example clicking Show on a caller
             // in the native VBE Call Stack dialog or running Show Next Statement) (#573).
@@ -513,6 +654,23 @@ internal sealed partial class AddInSession
                 _debugStopUnplaced = false;
             }
 
+            if (
+                drawnLine is { } nativeStopLine && trueStop is { } stopForMap && _editorSurface?.TryGetPendingDocText(
+                    stopForMap.Module,
+                    DisplayFromProjectId(stopForMap.ProjectId),
+                    out var pendingStopText
+                )
+                == true
+            )
+            {
+                drawnLine = MapDeferredBreakStopLine(
+                    stopForMap.ProjectId,
+                    stopForMap.Module,
+                    nativeStopLine,
+                    pendingStopText
+                );
+            }
+
             _editorSurface?.ShowCurrentLine(drawnLine);
 
             if (poll.StopChanged && trueStop is { } newTrueStop)
@@ -535,7 +693,16 @@ internal sealed partial class AddInSession
             {
                 var (charCol, _) = FromVbeByteSelection(module, line, selection[1], line, selection[1]);
                 var column = Math.Max(1, charCol);
-                _editorSurface?.Select(name, DisplayFromProjectId(stoppedIn), line, column, line, column);
+                var surfaceCaretLine = MapSurfaceLineIfDeferred(stoppedIn, null, name, line);
+                _editorSurface?.Select(
+                    name,
+                    DisplayFromProjectId(stoppedIn),
+                    surfaceCaretLine,
+                    column,
+                    surfaceCaretLine,
+                    column,
+                    preserveFocus: true
+                );
             }
 
             if (
@@ -571,12 +738,12 @@ internal sealed partial class AddInSession
 
             else if (poll.ReturnedToTrueStop && _callStackFrames.Count > 0)
             {
-                _editorSurface?.ShowCallStack(
-                    stopped: true,
-                    [.. _callStackFrames],
-                    activeIndex: 0,
-                    fullChain: string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase)
-                );
+                RefreshCallStackDisplayLines(forcePublish: true, activeIndexOverride: 0);
+            }
+
+            else
+            {
+                RefreshCallStackDisplayLines();
             }
 
             if (!_inBreak)
@@ -612,7 +779,16 @@ internal sealed partial class AddInSession
                 }
             }
 
+            var enteredBreak = !_inBreak;
             _inBreak = true;
+
+            // VBE7 moves Win32 keyboard focus onto its covered native VbaWindow whenever execution
+            // enters Break Mode or lands on a new stop; return focus to XLIDE's surface immediately
+            // so the next F5/F8 or keystroke routes through XLIDE instead of bypassing it.
+            if (enteredBreak || poll.StopChanged || poll.ShouldFollowCaret)
+            {
+                ReclaimStolenFocusIfNeeded();
+            }
 
             /*
              * A RUN STOPPED BY A COMPILE ERROR IS OURS, and this is the only frame that can
@@ -1100,9 +1276,15 @@ internal sealed partial class AddInSession
 
             if (_deferredDebugCommand is { } deferred)
             {
+                if (CallStackReader.IsProbing || _ghostReaders?.IsReadInFlight() == true)
+                {
+                    return;
+                }
+
                 _deferredDebugCommand = null;
                 UpdatePolling();
                 ExecuteEditorCommand(deferred.Command, deferred.SkipDesignerApply);
+                return;
             }
         }
 
@@ -1541,8 +1723,141 @@ internal sealed partial class AddInSession
 
     private readonly BreakStopTracker _breakStop = new();
     private readonly List<SurfaceCallStackFrame> _callStackFrames = [];
+    private readonly List<int?> _callStackNativeLines = [];
     private BreakLocation? _lastCallStackStopKey;
     private bool _selectingCallStackFrame;
+
+    private void RefreshCallStackDisplayLines(bool forcePublish = false, int? activeIndexOverride = null)
+    {
+        if (!_inBreak || _callStackFrames.Count == 0 || _editorSurface is not { } surface)
+        {
+            return;
+        }
+
+        var changed = false;
+
+        for (var i = 0; i < _callStackFrames.Count && i < _callStackNativeLines.Count; i++)
+        {
+            if (_callStackNativeLines[i] is not { } nativeLine || nativeLine < 1)
+            {
+                continue;
+            }
+
+            var frame = _callStackFrames[i];
+
+            if (string.IsNullOrEmpty(frame.Module))
+            {
+                continue;
+            }
+
+            var projId = i == 0
+                && _breakStop.TrueStop is { } stop
+                && string.Equals(stop.Module, frame.Module, StringComparison.OrdinalIgnoreCase)
+                ? stop.ProjectId
+                : ProjectIdFromDisplay(frame.Project);
+            var mappedLine = MapSurfaceLineIfDeferred(projId, frame.Project, frame.Module, nativeLine);
+
+            if (frame.Line != mappedLine)
+            {
+                _callStackFrames[i] = frame with { Line = mappedLine };
+                changed = true;
+            }
+        }
+
+        if (!changed && !forcePublish)
+        {
+            return;
+        }
+
+        var activeIdx = activeIndexOverride ?? Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+        var fullChain = string.Equals(_settings.CallStackMode, "fullChain", StringComparison.OrdinalIgnoreCase)
+            && _callStackFrames.Count > 1;
+        surface.ShowCallStack(stopped: true, [.. _callStackFrames], activeIndex: activeIdx, fullChain: fullChain);
+    }
+
+    private void AdjustCallStackNativeLinesAfterCommit(
+        string? projectDisplay,
+        string moduleName,
+        string baseline,
+        string updated
+    )
+    {
+        for (var i = 0; i < _callStackFrames.Count && i < _callStackNativeLines.Count; i++)
+        {
+            if (_callStackNativeLines[i] is not { } nativeLine || nativeLine < 1)
+            {
+                continue;
+            }
+
+            var frame = _callStackFrames[i];
+
+            if (
+                !string.Equals(frame.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                || (projectDisplay is not null
+                    && frame.Project is not null
+                    && !string.Equals(frame.Project, projectDisplay, StringComparison.OrdinalIgnoreCase))
+            )
+            {
+                continue;
+            }
+
+            _callStackNativeLines[i] = Core.Editor.BreakModeEditPlan.MapLine(baseline, updated, nativeLine);
+        }
+    }
+
+    private int MapSurfaceLineIfDeferred(string? projectId, string? projectDisplay, string moduleName, int nativeLine)
+    {
+        if (nativeLine < 1 || string.IsNullOrEmpty(moduleName) || _editorSurface is not { } surface)
+        {
+            return nativeLine;
+        }
+
+        var resolvedDisplay = projectDisplay ?? DisplayFromProjectId(projectId);
+
+        if (!surface.TryGetPendingDocText(moduleName, resolvedDisplay, out var pendingText))
+        {
+            return nativeLine;
+        }
+
+        var resolvedProjectId = projectId ?? ProjectIdFromDisplay(resolvedDisplay);
+        return MapDeferredBreakStopLine(resolvedProjectId, moduleName, nativeLine, pendingText);
+    }
+
+    private int MapSurfaceLineToNativeIfDeferred(
+        string? projectId,
+        string? projectDisplay,
+        string moduleName,
+        int surfaceLine
+    )
+    {
+        if (!_inBreak || surfaceLine < 1 || string.IsNullOrEmpty(moduleName) || _editorSurface is not { } surface)
+        {
+            return surfaceLine;
+        }
+
+        var resolvedDisplay = projectDisplay ?? DisplayFromProjectId(projectId);
+
+        if (!surface.TryGetPendingDocText(moduleName, resolvedDisplay, out var pendingText))
+        {
+            return surfaceLine;
+        }
+
+        var baseline = surface.NativeBaselineOf(moduleName, resolvedDisplay);
+
+        if (baseline is null)
+        {
+            var key = WrittenKey(moduleName, resolvedDisplay);
+
+            if (
+                !_breakNativeBaselines.TryGetValue(key, out baseline) && !_writtenModules.TryGetValue(key, out baseline)
+            )
+            {
+                return surfaceLine;
+            }
+        }
+
+        return Core.Editor.BreakModeEditPlan.MapLine(pendingText, baseline, surfaceLine, preferExecutable: false);
+    }
 
     private void SyncCurrentLineForShownModule()
     {
@@ -1551,9 +1866,15 @@ internal sealed partial class AddInSession
             return;
         }
 
-        _editorSurface?.ShowCurrentLine(
-            _breakStop.CurrentLineForShownModule(_shownProject, _editorSurface?.Module, _markerCarries)
-        );
+        var drawnLine = _breakStop.CurrentLineForShownModule(_shownProject, _editorSurface?.Module, _markerCarries);
+
+        if (drawnLine is { } nativeStopLine && _breakStop.TrueStop is { } stopForMap)
+        {
+            drawnLine = MapSurfaceLineIfDeferred(stopForMap.ProjectId, null, stopForMap.Module, nativeStopLine);
+        }
+
+        _editorSurface?.ShowCurrentLine(drawnLine);
+        RefreshCallStackDisplayLines();
     }
 
     private void NoteBreakSurfaceNavigation(string? projectId, string component, int line)
@@ -1599,7 +1920,8 @@ internal sealed partial class AddInSession
         }
 
         _breakStop.NoteCallStackFrameJump(0, stop);
-        surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), stop.Line, 1, stop.Line, 1);
+        var surfaceStopLine = MapSurfaceLineIfDeferred(stop.ProjectId, null, stop.Module, stop.Line);
+        surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), surfaceStopLine, 1, surfaceStopLine, 1);
         SyncCurrentLineForShownModule();
 
         if (_callStackFrames.Count > 0)
@@ -1665,10 +1987,17 @@ internal sealed partial class AddInSession
         if (matchedIndex > 0)
         {
             var existing = _callStackFrames[matchedIndex];
+            var displayProj = DisplayFromProjectId(projectId) ?? existing.Project;
+
+            if (matchedIndex < _callStackNativeLines.Count)
+            {
+                _callStackNativeLines[matchedIndex] = line;
+            }
+
             _callStackFrames[matchedIndex] = existing with
             {
-                Line = line,
-                Project = DisplayFromProjectId(projectId) ?? existing.Project
+                Line = MapSurfaceLineIfDeferred(projectId, displayProj, moduleName, line),
+                Project = displayProj
             };
         }
 
@@ -1679,6 +2008,7 @@ internal sealed partial class AddInSession
     {
         var hadFrames = _callStackFrames.Count > 0;
         _callStackFrames.Clear();
+        _callStackNativeLines.Clear();
         _lastCallStackStopKey = null;
 
         if (notifySurface && hadFrames)
@@ -1697,6 +2027,7 @@ internal sealed partial class AddInSession
         if (_breakStop.TrueStop is not { } stop)
         {
             _callStackFrames.Clear();
+            _callStackNativeLines.Clear();
             _lastCallStackStopKey = null;
             _editorSurface?.ShowCallStack(stopped: true, [], activeIndex: 0, fullChain: false);
             return;
@@ -1733,6 +2064,7 @@ internal sealed partial class AddInSession
             }
 
             _callStackFrames.Clear();
+            _callStackNativeLines.Clear();
             _breakStop.NoteCallStackFrameJump(0, stop);
             _lastCallStackStopKey = stop;
             PublishCurrentCallStackFrame(stop.ProjectId, stop.Module, stop.Line, null);
@@ -1748,7 +2080,15 @@ internal sealed partial class AddInSession
                 }
 
                 SyncCurrentLineForShownModule();
-                surface.Select(stop.Module, DisplayFromProjectId(stop.ProjectId), stop.Line, 1, stop.Line, 1);
+                var surfaceStopLine = MapSurfaceLineIfDeferred(stop.ProjectId, null, stop.Module, stop.Line);
+                surface.Select(
+                    stop.Module,
+                    DisplayFromProjectId(stop.ProjectId),
+                    surfaceStopLine,
+                    1,
+                    surfaceStopLine,
+                    1
+                );
                 surface.Focus();
             }
         }
@@ -1822,10 +2162,13 @@ internal sealed partial class AddInSession
             ? $"{moduleName}.{procName}"
             : $"{projectDisplay}.{moduleName}.{procName}";
 
-        var frame = new SurfaceCallStackFrame(0, projectDisplay, moduleName, procName, line, raw, true);
+        var displayLine = MapSurfaceLineIfDeferred(projectId, projectDisplay, moduleName, line);
+        var frame = new SurfaceCallStackFrame(0, projectDisplay, moduleName, procName, displayLine, raw, true);
 
         _callStackFrames.Clear();
+        _callStackNativeLines.Clear();
         _callStackFrames.Add(frame);
+        _callStackNativeLines.Add(line);
         surface.ShowCallStack(stopped: true, [frame], activeIndex: 0, fullChain: false);
     }
 
@@ -1847,6 +2190,7 @@ internal sealed partial class AddInSession
 
         var topDisplay = DisplayFromProjectId(projectId);
         _callStackFrames.Clear();
+        _callStackNativeLines.Clear();
 
         for (var i = 0; i < rawFrames.Length; i++)
         {
@@ -1861,11 +2205,15 @@ internal sealed partial class AddInSession
             var matchesTopModule = i == 0
                 && !string.IsNullOrEmpty(parsed.Module)
                 && string.Equals(parsed.Module, module, StringComparison.OrdinalIgnoreCase);
-            var frameLine = matchesTopModule ? line : parsed.Line;
+            var nativeFrameLine = matchesTopModule ? line : parsed.Line;
             var isEphemeral = !string.IsNullOrEmpty(parsed.Module) && IsEphemeralComponent(parsed.Module);
             var displayProject = matchesTopModule && !string.IsNullOrEmpty(topDisplay)
                 ? topDisplay
                 : ResolveUniqueDisplayForVbaProjectName(parsed.Project) ?? parsed.Project;
+            var frameProjectId = matchesTopModule ? projectId : ProjectIdFromDisplay(displayProject);
+            var frameLine = nativeFrameLine is { } nl && !string.IsNullOrEmpty(parsed.Module)
+                ? MapSurfaceLineIfDeferred(frameProjectId, displayProject, parsed.Module, nl)
+                : nativeFrameLine;
 
             _callStackFrames.Add(
                 new SurfaceCallStackFrame(
@@ -1878,6 +2226,7 @@ internal sealed partial class AddInSession
                     parsed.IsNavigable && !isEphemeral
                 )
             );
+            _callStackNativeLines.Add(nativeFrameLine);
         }
 
         if (_callStackFrames.Count == 0)
@@ -1955,6 +2304,7 @@ internal sealed partial class AddInSession
                     {
                         var topDisplay = DisplayFromProjectId(currentStop.ProjectId);
                         _callStackFrames.Clear();
+                        _callStackNativeLines.Clear();
 
                         for (var i = 0; i < latestFrames.Length; i++)
                         {
@@ -1973,17 +2323,26 @@ internal sealed partial class AddInSession
                                 ? topDisplay
                                 : ResolveUniqueDisplayForVbaProjectName(parsed.Project) ?? parsed.Project;
 
+                            var nativeFallbackLine = matchesTop ? currentStop.Line : parsed.Line;
+                            var fallbackProjectId = matchesTop
+                                ? currentStop.ProjectId
+                                : ProjectIdFromDisplay(displayProj);
+                            var fallbackLine = nativeFallbackLine is { } nfl && !string.IsNullOrEmpty(parsed.Module)
+                                ? MapSurfaceLineIfDeferred(fallbackProjectId, displayProj, parsed.Module, nfl)
+                                : nativeFallbackLine;
+
                             _callStackFrames.Add(
                                 new SurfaceCallStackFrame(
                                     parsed.Index,
                                     displayProj,
                                     parsed.Module,
                                     parsed.Procedure,
-                                    matchesTop ? currentStop.Line : parsed.Line,
+                                    fallbackLine,
                                     parsed.Raw,
                                     parsed.IsNavigable && !isEphemeral
                                 )
                             );
+                            _callStackNativeLines.Add(nativeFallbackLine);
                         }
 
                         if (_callStackFrames.Count > 0)
@@ -2046,6 +2405,12 @@ internal sealed partial class AddInSession
                     }
 
                     var targetDisplay = DisplayFromProjectId(targetProject);
+                    var surfaceTargetLine = MapSurfaceLineIfDeferred(
+                        targetProject,
+                        targetDisplay,
+                        targetModule,
+                        targetLine
+                    );
                     var matchesChosenModule = string.IsNullOrEmpty(chosen.Module)
                         || string.Equals(chosen.Module, targetModule, StringComparison.OrdinalIgnoreCase);
 
@@ -2055,9 +2420,15 @@ internal sealed partial class AddInSession
                             listIndex,
                             new BreakLocation(targetProject, targetModule, targetLine)
                         );
+
+                        if (listIndex < _callStackNativeLines.Count)
+                        {
+                            _callStackNativeLines[listIndex] = targetLine;
+                        }
+
                         _callStackFrames[listIndex] = chosen with
                         {
-                            Line = targetLine,
+                            Line = surfaceTargetLine,
                             Project = targetDisplay ?? chosen.Project
                         };
                     }
@@ -2095,7 +2466,14 @@ internal sealed partial class AddInSession
                         PublishModules();
                     }
 
-                    surface.Select(targetModule, targetDisplay, targetLine, targetCol, targetLine, targetCol);
+                    surface.Select(
+                        targetModule,
+                        targetDisplay,
+                        surfaceTargetLine,
+                        targetCol,
+                        surfaceTargetLine,
+                        targetCol
+                    );
                     SyncCurrentLineForShownModule();
 
                     surface.ShowCallStack(

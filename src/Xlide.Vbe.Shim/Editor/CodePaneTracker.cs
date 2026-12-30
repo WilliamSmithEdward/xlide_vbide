@@ -173,6 +173,13 @@ internal sealed class CodePaneTracker : IDisposable
     public Action<nint>? CameForward { get; set; }
 
     /// <summary>
+    /// Raised when a window in the host process receives Win32 keyboard focus. Used to reclaim
+    /// keyboard focus immediately when VBE7 focuses a covered native <c>VbaWindow</c> (for
+    /// example on hitting <c>Stop</c>, a breakpoint, or closing a native modal dialog).
+    /// </summary>
+    public Action<nint>? FocusMoved { get; set; }
+
+    /// <summary>
     /// A window was renamed, with its handle. The editor renames its own main window as the active
     /// project and module change, which is the only notice anything holding that title bar gets.
     /// </summary>
@@ -322,6 +329,12 @@ internal sealed class CodePaneTracker : IDisposable
         {
             Log.Verbose($"window event: foreground {Win32.ReadClassName(windowEvent.Window)} {windowEvent.Window:X}");
             CameForward?.Invoke(windowEvent.Window);
+            return;
+        }
+
+        if (windowEvent.IsFocus)
+        {
+            FocusMoved?.Invoke(windowEvent.Window);
             return;
         }
 

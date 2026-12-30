@@ -520,4 +520,1267 @@ public static partial class HoverExpression
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex NonValueSignatureRegex();
+
+    [GeneratedRegex(
+        @"^(?:(?:Public|Private|Friend|Global)\s+)?(?:Static\s+)?(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+(?<name>[\p{L}_][\p{L}\p{N}\p{M}_]*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex ProcHeaderNameRegex();
+
+    [GeneratedRegex(
+        @"^(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:(?!=))\s*)?End\s+(?:Sub|Function|Property)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex ProcEndLineRegex();
+
+    [GeneratedRegex(
+        @":(?!=)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:(?!=))\s*)?End\s+(?:Sub|Function|Property)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex InlineProcEndLineRegex();
+
+    [GeneratedRegex(
+        @"^(?:(?:Public|Private|Friend|Global)\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event|Type|Enum)\s+(?<name>[\p{L}_][\p{L}\p{N}\p{M}_]*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex ModuleNamedHeaderRegex();
+
+    [GeneratedRegex(
+        @"^(?<kw>Dim|Static|Const)\s+(?<rest>.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex LocalDeclPrefixRegex();
+
+    [GeneratedRegex(
+        @"^(?:#Const\s+|(?:(?:Public|Private|Global|Dim|Static)\s+)?Const\s+|(?:Public|Private|Global|Dim|Static)\s+)(?<rest>.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex ModuleVarOrConstDeclRegex();
+
+    [GeneratedRegex(@"^Type\s+[\p{L}_][\p{L}\p{N}\p{M}_]*\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TypeBlockStartRegex();
+
+    [GeneratedRegex(@"^End\s+Type\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TypeBlockEndRegex();
+
+    [GeneratedRegex(
+        @"^(?:(?:Public|Private)\s+)?Enum\s+[\p{L}_][\p{L}\p{N}\p{M}_]*\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex EnumBlockStartRegex();
+
+    [GeneratedRegex(@"^End\s+Enum\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EnumBlockEndRegex();
+
+    /// <summary>Returns the leading identifier before the first dot in a hover expression.</summary>
+    public static string RootIdentifier(string expression)
+    {
+        if (string.IsNullOrEmpty(expression))
+        {
+            return string.Empty;
+        }
+
+        var dot = expression.IndexOf('.');
+        return dot >= 0 ? expression[..dot] : expression;
+    }
+
+    /// <summary>
+    /// Returns the name of the procedure enclosing <paramref name="offset"/> in <paramref name="source"/>,
+    /// or <see langword="null"/> when the offset is outside all procedures.
+    /// </summary>
+    public static string? EnclosingProcedureName(string? source, int offset)
+    {
+        if (string.IsNullOrEmpty(source) || offset < 0)
+        {
+            return null;
+        }
+
+        var clamped = Math.Min(offset, source.Length);
+        var line = 1;
+
+        for (var i = 0; i < clamped; i++)
+        {
+            if (source[i] == '\n')
+            {
+                line++;
+            }
+
+            else if (source[i] == '\r')
+            {
+                line++;
+
+                if (i + 1 < clamped && source[i + 1] == '\n')
+                {
+                    i++;
+                }
+            }
+        }
+
+        return EnclosingProcedureNameAtLine(source, line);
+    }
+
+    /// <summary>
+    /// Returns the name of the procedure enclosing 1-based <paramref name="oneBasedLine"/> in
+    /// <paramref name="source"/>, or <see langword="null"/> when outside all procedures.
+    /// </summary>
+    public static string? EnclosingProcedureNameAtLine(string? source, int oneBasedLine)
+    {
+        if (string.IsNullOrEmpty(source) || oneBasedLine < 1)
+        {
+            return null;
+        }
+
+        var lines = SplitLines(source);
+
+        if (oneBasedLine > lines.Length)
+        {
+            return null;
+        }
+
+        string? currentProc = null;
+        var inHeaderContinuation = false;
+
+        for (var i = 0; i < oneBasedLine; i++)
+        {
+            var line = lines[i];
+            var stripped = StripCodeLine(line);
+
+            if (inHeaderContinuation)
+            {
+                inHeaderContinuation = LineEndsWithContinuation(line);
+
+                if (i == oneBasedLine - 1)
+                {
+                    return currentProc;
+                }
+
+                if (!inHeaderContinuation && InlineProcEndLineRegex().IsMatch(stripped))
+                {
+                    currentProc = null;
+                }
+
+                continue;
+            }
+
+            if (currentProc is null)
+            {
+                var headerMatch = MatchProcedureHeader(stripped);
+
+                if (headerMatch is not null)
+                {
+                    currentProc = headerMatch;
+                    inHeaderContinuation = LineEndsWithContinuation(line);
+
+                    if (i == oneBasedLine - 1)
+                    {
+                        return currentProc;
+                    }
+
+                    if (!inHeaderContinuation && InlineProcEndLineRegex().IsMatch(stripped))
+                    {
+                        currentProc = null;
+                    }
+                }
+
+                continue;
+            }
+
+            if (i == oneBasedLine - 1)
+            {
+                return currentProc;
+            }
+
+            if (ProcEndLineRegex().IsMatch(stripped) || InlineProcEndLineRegex().IsMatch(stripped))
+            {
+                currentProc = null;
+            }
+        }
+
+        return currentProc;
+    }
+
+    /// <summary>
+    /// True when <paramref name="identifier"/> is the procedure's own name, one of its parameters,
+    /// or declared locally inside <paramref name="procedureName"/> via <c>Dim</c>, <c>Static</c>,
+    /// or (when <paramref name="includeConst"/> is true) <c>Const</c>.
+    /// </summary>
+    public static bool IsDeclaredLocallyInProcedure(
+        string? source,
+        string? procedureName,
+        string identifier,
+        bool includeConst = true
+    )
+    {
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(procedureName) || string.IsNullOrEmpty(identifier))
+        {
+            return false;
+        }
+
+        if (string.Equals(procedureName, identifier, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var lines = SplitLines(source);
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var stripped = StripCodeLine(lines[i]);
+            var headerName = MatchProcedureHeader(stripped);
+
+            if (!string.Equals(headerName, procedureName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Collect full header (handling multi-line `_` continuations) to inspect parameters.
+            var headerBuilder = new System.Text.StringBuilder(stripped);
+            var headerEnd = i;
+
+            while (LineEndsWithContinuation(lines[headerEnd]) && headerEnd + 1 < lines.Length)
+            {
+                if (headerBuilder.Length > 0 && headerBuilder[^1] == '_')
+                {
+                    headerBuilder.Length--;
+                }
+
+                headerEnd++;
+                headerBuilder
+                    .Append(' ')
+                    .Append(StripCodeLine(lines[headerEnd]));
+            }
+
+            var fullHeader = headerBuilder.ToString();
+
+            if (HeaderDeclaresParameter(fullHeader, identifier))
+            {
+                return true;
+            }
+
+            if (InlineProcEndLineRegex().IsMatch(fullHeader))
+            {
+                continue;
+            }
+
+            // Walk procedure body lines until End Sub/Function/Property.
+            for (
+                var body = headerEnd + 1;
+                body < lines.Length;
+                body++
+            )
+            {
+                var bodyBuilder = new System.Text.StringBuilder(StripCodeLine(lines[body]));
+
+                while (LineEndsWithContinuation(lines[body]) && body + 1 < lines.Length)
+                {
+                    if (bodyBuilder.Length > 0 && bodyBuilder[^1] == '_')
+                    {
+                        bodyBuilder.Length--;
+                    }
+
+                    body++;
+                    bodyBuilder
+                        .Append(' ')
+                        .Append(StripCodeLine(lines[body]));
+                }
+
+                var statementLine = bodyBuilder
+                    .ToString()
+                    .Trim();
+
+                if (ProcEndLineRegex().IsMatch(statementLine))
+                {
+                    break;
+                }
+
+                if (BodyStatementDeclaresLocal(statementLine, identifier, includeConst))
+                {
+                    return true;
+                }
+
+                if (InlineProcEndLineRegex().IsMatch(statementLine))
+                {
+                    break;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when <paramref name="identifier"/> is declared at module scope (variables, constants,
+    /// <c>#Const</c>, <c>Enum</c> types or members, <c>Type</c> names, <c>Declare</c>, <c>Event</c>,
+    /// or procedures) in <paramref name="source"/>.
+    /// </summary>
+    public static bool IsDeclaredAtModuleScope(string? source, string identifier)
+    {
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(identifier))
+        {
+            return false;
+        }
+
+        var lines = SplitLines(source);
+        var inProcedure = false;
+        var inTypeBlock = false;
+        var inEnumBlock = false;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var builder = new System.Text.StringBuilder(StripCodeLine(lines[i]));
+            var startLine = i;
+
+            while (LineEndsWithContinuation(lines[i]) && i + 1 < lines.Length)
+            {
+                if (builder.Length > 0 && builder[^1] == '_')
+                {
+                    builder.Length--;
+                }
+
+                i++;
+                builder
+                    .Append(' ')
+                    .Append(StripCodeLine(lines[i]));
+            }
+
+            var stripped = builder
+                .ToString()
+                .Trim();
+
+            if (stripped.Length == 0)
+            {
+                continue;
+            }
+
+            if (inProcedure)
+            {
+                if (ProcEndLineRegex().IsMatch(stripped) || InlineProcEndLineRegex().IsMatch(stripped))
+                {
+                    inProcedure = false;
+                }
+
+                continue;
+            }
+
+            if (inTypeBlock)
+            {
+                if (TypeBlockEndRegex().IsMatch(stripped))
+                {
+                    inTypeBlock = false;
+                }
+
+                continue;
+            }
+
+            if (inEnumBlock)
+            {
+                if (EnumBlockEndRegex().IsMatch(stripped))
+                {
+                    inEnumBlock = false;
+                    continue;
+                }
+
+                foreach (var part in SplitStatementColons(stripped))
+                {
+                    var trimmed = part.Trim();
+                    var memberName = LeadingIdentifier(trimmed);
+
+                    if (
+                        memberName is not null
+                            && string.Equals(memberName, identifier, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return true;
+                    }
+                }
+
+                continue;
+            }
+
+            if (MatchProcedureHeader(stripped) is { } procName)
+            {
+                if (string.Equals(procName, identifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (!InlineProcEndLineRegex().IsMatch(stripped))
+                {
+                    inProcedure = true;
+                }
+
+                continue;
+            }
+
+            var namedMatch = ModuleNamedHeaderRegex().Match(stripped);
+
+            if (namedMatch.Success)
+            {
+                if (string.Equals(namedMatch.Groups["name"].Value, identifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (TypeBlockStartRegex().IsMatch(stripped))
+                {
+                    inTypeBlock = true;
+                }
+
+                else if (EnumBlockStartRegex().IsMatch(stripped))
+                {
+                    inEnumBlock = true;
+                }
+
+                continue;
+            }
+
+            foreach (var part in SplitStatementColons(stripped))
+            {
+                var trimmed = part.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    continue;
+                }
+
+                var varMatch = ModuleVarOrConstDeclRegex().Match(trimmed);
+
+                if (
+                    varMatch.Success
+                    && !ProcHeaderNameRegex().IsMatch(trimmed)
+                    && !ModuleNamedHeaderRegex().IsMatch(trimmed)
+                    && DeclaratorListContains(varMatch.Groups["rest"].Value, identifier)
+                )
+                {
+                    return true;
+                }
+            }
+
+            _ = startLine;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when <paramref name="identifier"/> was newly declared in deferred Break Mode edits
+    /// (locally in <paramref name="pausedProcedure"/> or at module scope in the active or another
+    /// pending module) and does not yet exist in the native VBE baseline (#607).
+    /// </summary>
+    public static bool IsIntroducedOnlyInDeferredEdits(
+        string identifier,
+        string? pausedProcedure,
+        string? currentModuleEdited,
+        string? currentModuleBaseline,
+        IEnumerable<(string Edited, string? Baseline)>? otherPendingModules = null
+    )
+    {
+        if (string.IsNullOrEmpty(identifier))
+        {
+            return false;
+        }
+
+        if (
+            currentModuleEdited is not null
+            && currentModuleBaseline is not null
+            && !string.Equals(currentModuleEdited, currentModuleBaseline, StringComparison.Ordinal)
+        )
+        {
+            if (
+                !string.IsNullOrEmpty(pausedProcedure)
+                && IsDeclaredLocallyInProcedure(currentModuleEdited, pausedProcedure, identifier, includeConst: true)
+                && !IsDeclaredLocallyInProcedure(currentModuleBaseline, pausedProcedure, identifier, includeConst: true)
+            )
+            {
+                return true;
+            }
+
+            if (
+                IsDeclaredAtModuleScope(currentModuleEdited, identifier)
+                && !IsDeclaredAtModuleScope(currentModuleBaseline, identifier)
+            )
+            {
+                return true;
+            }
+        }
+
+        if (otherPendingModules is not null)
+        {
+            foreach (var (edited, baseline) in otherPendingModules)
+            {
+                if (
+                    baseline is not null
+                        && !string.Equals(edited, baseline, StringComparison.Ordinal)
+                        && IsDeclaredAtModuleScope(edited, identifier)
+                        && !IsDeclaredAtModuleScope(baseline, identifier)
+                )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Determines whether Break Mode hover may safely fall back to VBE7's Immediate window
+    /// (<c>? expr</c>) without implicitly allocating an unbound <c>Variant</c> local in the
+    /// paused stack frame and poisoning subsequent Edit-and-Continue writes (#607).
+    /// </summary>
+    public static bool CanEvaluateBreakHoverInImmediate(
+        string expression,
+        string? hoveredSource,
+        int hoverOffset,
+        string? nativeBaseline,
+        string? pausedProcedure,
+        bool hasStaticAnalysis,
+        string? staticSignature,
+        string[]? staticDetails,
+        bool hasLocalsSnapshot,
+        bool isBoundInNativeLocals,
+        IEnumerable<(string Edited, string? Baseline)>? otherPendingModules = null
+    )
+    {
+        var root = RootIdentifier(expression);
+
+        if (string.IsNullOrEmpty(root))
+        {
+            return false;
+        }
+
+        var hoveredProc = EnclosingProcedureName(hoveredSource, hoverOffset);
+
+        // Never evaluate a local variable or parameter belonging to a different procedure in the
+        // same module: VBE7's Immediate window runs in pausedProcedure's scope and would either
+        // read an unrelated same-named local or allocate a phantom Variant local in pausedProcedure.
+        if (
+            !string.IsNullOrEmpty(hoveredProc)
+            && !string.IsNullOrEmpty(pausedProcedure)
+            && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            if (
+                IsDeclaredLocallyInProcedure(hoveredSource, hoveredProc, root, includeConst: true)
+                || IsLocalOrParameterDetail(staticDetails)
+            )
+            {
+                return false;
+            }
+        }
+
+        if (isBoundInNativeLocals || root.Equals("Me", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var targetProc = pausedProcedure ?? hoveredProc;
+
+        if (IsIntroducedOnlyInDeferredEdits(root, targetProc, hoveredSource, nativeBaseline, otherPendingModules))
+        {
+            return false;
+        }
+
+        // Every bound non-Const local variable and parameter of the active stack frame appears at
+        // Depth 0 in VBE7's Locals window. If Locals has been read and root is missing from it,
+        // evaluating `? root` in Immediate would allocate an implicit Variant local in the frame.
+        if (
+            hasLocalsSnapshot
+            && ((!string.IsNullOrEmpty(targetProc)
+                && IsDeclaredLocallyInProcedure(hoveredSource, targetProc, root, includeConst: false))
+                || IsNonConstLocalOrParameterDetail(staticDetails))
+        )
+        {
+            return false;
+        }
+
+        // When Option Explicit is omitted and the user typed an implicit local variable in
+        // deferred Break Mode edits (`bonus = 5` without `Dim`), block Immediate evaluation if
+        // the identifier does not exist in the native baseline and is not a module/typelib symbol.
+        if (
+            nativeBaseline is not null
+            && hoveredSource is not null
+            && !string.Equals(nativeBaseline, hoveredSource, StringComparison.Ordinal)
+            && !IdentifierAppearsInSource(nativeBaseline, root)
+            && !IsModuleOrExternalSymbol(staticSignature, staticDetails, hoveredSource, root)
+        )
+        {
+            return false;
+        }
+
+        if (hasStaticAnalysis)
+        {
+            if (string.IsNullOrWhiteSpace(staticSignature) && (staticDetails is null || staticDetails.Length == 0))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        var checkSource = nativeBaseline ?? hoveredSource;
+        return IdentifierAppearsInSource(checkSource, root);
+    }
+
+    /// <summary>
+    /// Scans an Immediate-window command line for any root identifier that was newly declared only
+    /// in an unapplied deferred module (not yet present in native VBE7 or bound locals), so XLIDE
+    /// can explain why it cannot run yet instead of letting VBE7 allocate a phantom local (#607).
+    /// </summary>
+    public static (string Identifier, string Module)? FirstDeferredOnlyIdentifierInImmediateLine(
+        string? line,
+        string? pausedModule,
+        string? pausedProcedure,
+        IReadOnlyList<(string Module, string Edited, string? Baseline)>? unappliedModules,
+        ISet<string>? boundLocals
+    ) =>
+        FirstDeferredOnlyIdentifierInImmediateLine(
+            line,
+            pausedModule,
+            pausedProject: null,
+            pausedProcedure,
+            unappliedModules is null
+                ? null
+                : [.. unappliedModules.Select(e => (e.Module, (string?)null, e.Edited, e.Baseline))],
+            boundLocals
+        );
+
+    /// <summary>
+    /// Project-aware overload of <see cref="FirstDeferredOnlyIdentifierInImmediateLine(string?, string?, string?, IReadOnlyList{ValueTuple{string, string, string?}}?, ISet{string}?)"/>
+    /// that distinguishes identically named modules (such as <c>Module1</c>) across multiple open workbooks (#607).
+    /// </summary>
+    public static (string Identifier, string Module)? FirstDeferredOnlyIdentifierInImmediateLine(
+        string? line,
+        string? pausedModule,
+        string? pausedProject,
+        string? pausedProcedure,
+        IReadOnlyList<(string Module, string? Project, string Edited, string? Baseline)>? unappliedModules,
+        ISet<string>? boundLocals
+    )
+    {
+        if (string.IsNullOrWhiteSpace(line) || unappliedModules is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var stripped = StripCodeLine(line);
+
+        for (var i = 0; i < stripped.Length; i++)
+        {
+            if (!IsIdentStart(stripped[i]))
+            {
+                continue;
+            }
+
+            var start = i;
+
+            while (i + 1 < stripped.Length && IsIdentPart(stripped[i + 1]))
+            {
+                i++;
+            }
+
+            var ident = stripped.Substring(start, i - start + 1);
+
+            // Member access after `.` or `!` or named argument `ident:=` is not a standalone root symbol.
+            var prev = start - 1;
+
+            while (prev >= 0 && (stripped[prev] == ' ' || stripped[prev] == '\t'))
+            {
+                prev--;
+            }
+
+            if (prev >= 0 && (stripped[prev] == '.' || stripped[prev] == '!'))
+            {
+                continue;
+            }
+
+            var next = i + 1;
+
+            while (next < stripped.Length && (stripped[next] == ' ' || stripped[next] == '\t'))
+            {
+                next++;
+            }
+
+            if (next + 1 < stripped.Length && stripped[next] == ':' && stripped[next + 1] == '=')
+            {
+                continue;
+            }
+
+            if (
+                BlockedIdentifiers.Contains(ident)
+                || ident.Equals("Me", StringComparison.OrdinalIgnoreCase)
+                || (boundLocals?.Contains(ident) == true)
+            )
+            {
+                continue;
+            }
+
+            foreach (var entry in unappliedModules)
+            {
+                if (entry.Baseline is null || string.Equals(entry.Edited, entry.Baseline, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var samePausedProject = pausedProject is null
+                    || entry.Project is null
+                    || string.Equals(entry.Project, pausedProject, StringComparison.OrdinalIgnoreCase);
+
+                if (
+                    !string.IsNullOrEmpty(pausedModule)
+                    && !string.IsNullOrEmpty(pausedProcedure)
+                    && samePausedProject
+                    && string.Equals(entry.Module, pausedModule, StringComparison.OrdinalIgnoreCase)
+                    && IsDeclaredLocallyInProcedure(entry.Edited, pausedProcedure, ident, includeConst: true)
+                    && !IsDeclaredLocallyInProcedure(entry.Baseline, pausedProcedure, ident, includeConst: true)
+                )
+                {
+                    return (ident, entry.Module);
+                }
+
+                if (
+                    samePausedProject
+                    && IsDeclaredAtModuleScope(entry.Edited, ident)
+                    && !IsDeclaredAtModuleScope(entry.Baseline, ident)
+                )
+                {
+                    return (ident, entry.Module);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string[] SplitLines(string text) =>
+        text.Length == 0
+            ? []
+            : text
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n')
+                .Split('\n');
+
+    private static bool LineEndsWithContinuation(string line)
+    {
+        var trimmed = line.TrimEnd();
+        return trimmed.Length >= 2 && trimmed[^1] == '_' && (trimmed[^2] == ' ' || trimmed[^2] == '\t');
+    }
+
+    private static string StripCodeLine(string line)
+    {
+        if (line.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var inString = false;
+        var chars = new char[line.Length];
+        var len = 0;
+
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+
+            if (inString)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        chars[len++] = ' ';
+                        i++;
+                    }
+
+                    else
+                    {
+                        inString = false;
+                    }
+                }
+
+                chars[len++] = ' ';
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+                chars[len++] = ' ';
+                continue;
+            }
+
+            if (ch == '\'')
+            {
+                break;
+            }
+
+            if (
+                (ch == 'R' || ch == 'r')
+                && i + 3 <= line.Length
+                && (line[i + 1] == 'e' || line[i + 1] == 'E')
+                && (line[i + 2] == 'm' || line[i + 2] == 'M')
+                && (i == 0
+                    || line[i - 1] == ' '
+                    || line[i - 1] == '\t'
+                    || (line[i - 1] == ':' && !(i >= 1 && i < line.Length - 1 && line[i] == '=')))
+                && (i + 3 == line.Length || line[i + 3] == ' ' || line[i + 3] == '\t')
+            )
+            {
+                break;
+            }
+
+            chars[len++] = ch;
+        }
+
+        return new string(chars, 0, len).Trim();
+    }
+
+    private static string? MatchProcedureHeader(string strippedLine)
+    {
+        foreach (var part in SplitStatementColons(strippedLine))
+        {
+            var trimmed = StripLeadingLabel(part.Trim());
+            var match = ProcHeaderNameRegex().Match(trimmed);
+
+            if (match.Success)
+            {
+                return match.Groups["name"].Value;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HeaderDeclaresParameter(string fullHeader, string identifier)
+    {
+        var openParen = fullHeader.IndexOf('(');
+
+        if (openParen < 0)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        var closeParen = -1;
+
+        for (var i = openParen; i < fullHeader.Length; i++)
+        {
+            if (fullHeader[i] == '(')
+            {
+                depth++;
+            }
+
+            else if (fullHeader[i] == ')')
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    closeParen = i;
+                    break;
+                }
+            }
+        }
+
+        if (closeParen <= openParen + 1)
+        {
+            return false;
+        }
+
+        var paramSlice = fullHeader.Substring(openParen + 1, closeParen - openParen - 1);
+
+        foreach (var rawParam in SplitTopLevelCommas(paramSlice))
+        {
+            var cur = rawParam.Trim();
+
+            while (cur.Length > 0)
+            {
+                var word = LeadingIdentifier(cur);
+
+                if (word is null)
+                {
+                    break;
+                }
+
+                if (
+                    word.Equals("Optional", StringComparison.OrdinalIgnoreCase)
+                    || word.Equals("ByVal", StringComparison.OrdinalIgnoreCase)
+                    || word.Equals("ByRef", StringComparison.OrdinalIgnoreCase)
+                    || word.Equals("ParamArray", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    cur = cur[word.Length..].TrimStart();
+                    continue;
+                }
+
+                if (string.Equals(word, identifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool BodyStatementDeclaresLocal(string statementLine, string identifier, bool includeConst)
+    {
+        foreach (var rawPart in SplitStatementColons(statementLine))
+        {
+            var part = StripLeadingLabel(rawPart.Trim());
+
+            if (part.Length == 0)
+            {
+                continue;
+            }
+
+            if (SingleSegmentDeclaresLocal(part, identifier, includeConst))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool SingleSegmentDeclaresLocal(string segment, string identifier, bool includeConst)
+    {
+        var match = LocalDeclPrefixRegex().Match(segment);
+
+        if (match.Success)
+        {
+            var kw = match.Groups["kw"].Value;
+
+            if (!includeConst && kw.Equals("Const", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return DeclaratorListContains(match.Groups["rest"].Value, identifier);
+        }
+
+        // Handle single-line `If cond Then Dim z As Long [Else Dim w As Long]`.
+        var thenIdx = IndexOfWholeKeyword(segment, "Then");
+
+        if (thenIdx >= 0)
+        {
+            var afterThen = segment[(thenIdx + 4)..].Trim();
+
+            if (afterThen.Length > 0)
+            {
+                var elseIdx = IndexOfWholeKeyword(afterThen, "Else");
+
+                if (elseIdx >= 0)
+                {
+                    return BodyStatementDeclaresLocal(afterThen[..elseIdx], identifier, includeConst)
+                        || BodyStatementDeclaresLocal(afterThen[(elseIdx + 4)..], identifier, includeConst);
+                }
+
+                return BodyStatementDeclaresLocal(afterThen, identifier, includeConst);
+            }
+        }
+
+        return false;
+    }
+
+    private static int IndexOfWholeKeyword(string text, string keyword)
+    {
+        var idx = 0;
+
+        while (idx <= text.Length - keyword.Length)
+        {
+            var found = text.IndexOf(keyword, idx, StringComparison.OrdinalIgnoreCase);
+
+            if (found < 0)
+            {
+                return -1;
+            }
+
+            var beforeOk = found == 0 || !IsIdentPart(text[found - 1]);
+            var afterPos = found + keyword.Length;
+            var afterOk = afterPos == text.Length || !IsIdentPart(text[afterPos]);
+
+            if (beforeOk && afterOk)
+            {
+                return found;
+            }
+
+            idx = found + 1;
+        }
+
+        return -1;
+    }
+
+    private static bool DeclaratorListContains(string rest, string identifier)
+    {
+        foreach (var rawDecl in SplitTopLevelCommas(rest))
+        {
+            var cur = rawDecl.Trim();
+
+            if (
+                cur.StartsWith("WithEvents", StringComparison.OrdinalIgnoreCase)
+                && cur.Length > 10
+                && !IsIdentPart(cur[10])
+            )
+            {
+                cur = cur[10..].TrimStart();
+            }
+
+            var name = LeadingIdentifier(cur);
+
+            if (name is not null && string.Equals(name, identifier, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> SplitTopLevelCommas(string text)
+    {
+        var parts = new List<string>(2);
+        var depth = 0;
+        var start = 0;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+
+            if (ch == '(')
+            {
+                depth++;
+            }
+
+            else if (ch == ')' && depth > 0)
+            {
+                depth--;
+            }
+
+            else if (ch == ',' && depth == 0)
+            {
+                parts.Add(text[start..i]);
+                start = i + 1;
+            }
+        }
+
+        parts.Add(text[start..]);
+        return parts;
+    }
+
+    private static List<string> SplitStatementColons(string code)
+    {
+        var parts = new List<string>(2);
+        var start = 0;
+
+        for (var i = 0; i < code.Length; i++)
+        {
+            if (code[i] != ':')
+            {
+                continue;
+            }
+
+            if (i + 1 < code.Length && code[i + 1] == '=')
+            {
+                i++;
+                continue;
+            }
+
+            parts.Add(code[start..i]);
+            start = i + 1;
+        }
+
+        parts.Add(code[start..]);
+        return parts;
+    }
+
+    private static string StripLeadingLabel(string segment)
+    {
+        var cur = segment;
+
+        while (cur.Length > 0)
+        {
+            if (char.IsAsciiDigit(cur[0]))
+            {
+                var d = 0;
+
+                while (d < cur.Length && char.IsAsciiDigit(cur[d]))
+                {
+                    d++;
+                }
+
+                if (d < cur.Length && (cur[d] == ' ' || cur[d] == '\t'))
+                {
+                    cur = cur[d..].TrimStart();
+                    continue;
+                }
+
+                break;
+            }
+
+            var ident = LeadingIdentifier(cur);
+
+            if (
+                ident is not null
+                    && cur.Length > ident.Length
+                    && cur[ident.Length] == ':'
+                    && !(cur.Length > ident.Length + 1 && cur[ident.Length + 1] == '=')
+                    && !BlockedIdentifiers.Contains(ident)
+            )
+            {
+                cur = cur[(ident.Length + 1)..].TrimStart();
+                continue;
+            }
+
+            break;
+        }
+
+        return cur;
+    }
+
+    private static string? LeadingIdentifier(string text)
+    {
+        if (text.Length == 0 || !IsIdentStart(text[0]))
+        {
+            return null;
+        }
+
+        var end = 1;
+
+        while (end < text.Length && IsIdentPart(text[end]))
+        {
+            end++;
+        }
+
+        return text[..end];
+    }
+
+    private static bool IsLocalOrParameterDetail(string[]? details)
+    {
+        if (details is null)
+        {
+            return false;
+        }
+
+        foreach (var detail in details)
+        {
+            if (
+                detail.StartsWith("Local ", StringComparison.OrdinalIgnoreCase)
+                || detail.StartsWith("Parameter ", StringComparison.OrdinalIgnoreCase)
+                || detail.StartsWith("Implicit ", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNonConstLocalOrParameterDetail(string[]? details)
+    {
+        if (details is null)
+        {
+            return false;
+        }
+
+        foreach (var detail in details)
+        {
+            if (
+                (detail.StartsWith("Local ", StringComparison.OrdinalIgnoreCase)
+                    && !detail.Contains("constant", StringComparison.OrdinalIgnoreCase))
+                || detail.StartsWith("Parameter ", StringComparison.OrdinalIgnoreCase)
+                || detail.StartsWith("Implicit ", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsModuleOrExternalSymbol(
+        string? staticSignature,
+        string[]? staticDetails,
+        string hoveredSource,
+        string root
+    )
+    {
+        if (IsDeclaredAtModuleScope(hoveredSource, root))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(staticSignature))
+        {
+            var sig = staticSignature.TrimStart();
+
+            if (
+                sig.StartsWith("Public ", StringComparison.OrdinalIgnoreCase)
+                || sig.StartsWith("Private ", StringComparison.OrdinalIgnoreCase)
+                || sig.StartsWith("Global ", StringComparison.OrdinalIgnoreCase)
+                || sig.StartsWith("Friend ", StringComparison.OrdinalIgnoreCase)
+                || sig.StartsWith("Property ", StringComparison.OrdinalIgnoreCase)
+                || sig.StartsWith("Const ", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+        }
+
+        if (staticDetails is not null)
+        {
+            foreach (var detail in staticDetails)
+            {
+                if (
+                    detail.Contains("Property", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("Module variable", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("Global", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("Constant", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("Enum", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains('.', StringComparison.Ordinal)
+                )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IdentifierAppearsInSource(string? source, string identifier)
+    {
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(identifier))
+        {
+            return false;
+        }
+
+        var idx = 0;
+
+        while (idx <= source.Length - identifier.Length)
+        {
+            var found = source.IndexOf(identifier, idx, StringComparison.OrdinalIgnoreCase);
+
+            if (found < 0)
+            {
+                return false;
+            }
+
+            var beforeOk = found == 0 || !IsIdentPart(source[found - 1]);
+            var afterPos = found + identifier.Length;
+            var afterOk = afterPos == source.Length || !IsIdentPart(source[afterPos]);
+
+            if (beforeOk && afterOk)
+            {
+                return true;
+            }
+
+            idx = found + 1;
+        }
+
+        return false;
+    }
 }

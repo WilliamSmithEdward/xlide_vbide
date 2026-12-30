@@ -317,6 +317,135 @@ internal sealed partial class AddInSession
                         return;
                     }
 
+                    List<string>? unappliedModules = null;
+                    List<(string Module, string? Project, string Edited, string? Baseline)>? unappliedDiffs = null;
+
+                    if (
+                        caller is ImmediateCaller.Panel
+                            or ImmediateCaller.Door
+                            or ImmediateCaller.Locals
+                            && (_inBreak || ProjectModeNow() == BreakMode)
+                            && surface.HasPendingEdits
+                    )
+                    {
+                        foreach (var (
+                            modName,
+                            projDisplay,
+                            pendingText,
+                            docBaseline
+                        ) in surface.PendingDocumentsWithBaselines())
+                        {
+                            var committed = caller != ImmediateCaller.Locals
+                                && TryCommitDeferredBreakEditsForModule(modName, projDisplay);
+
+                            if (!committed)
+                            {
+                                unappliedModules ??= [];
+
+                                if (!unappliedModules.Contains(modName, StringComparer.OrdinalIgnoreCase))
+                                {
+                                    unappliedModules.Add(modName);
+                                }
+
+                                var resolvedBase = docBaseline;
+
+                                if (resolvedBase is null)
+                                {
+                                    var key = WrittenKey(modName, projDisplay);
+
+                                    if (!_breakNativeBaselines.TryGetValue(key, out resolvedBase))
+                                    {
+                                        _writtenModules.TryGetValue(key, out resolvedBase);
+                                    }
+                                }
+
+                                unappliedDiffs ??= [];
+                                unappliedDiffs.Add((modName, projDisplay, pendingText, resolvedBase));
+                            }
+                        }
+                    }
+
+                    if (unappliedDiffs is { Count: > 0 })
+                    {
+                        var pausedMod = _breakStop.TrueStop?.Module ?? _lastStopFollowed?.Module;
+                        var pausedProjId = _breakStop.TrueStop?.ProjectId ?? _lastStopFollowed?.ProjectId;
+                        var pausedProjDisplay = DisplayFromProjectId(pausedProjId);
+                        var pausedProc = _breakStop.TrueStopProcedure;
+
+                        if (
+                            string.IsNullOrEmpty(pausedProc)
+                            && (_breakStop.TrueStop?.Line ?? _lastStopFollowed?.Line) is { } stopLine
+                            && !string.IsNullOrEmpty(pausedMod)
+                        )
+                        {
+                            var matchEntry = unappliedDiffs.FirstOrDefault(
+                                e => string.Equals(e.Module, pausedMod, StringComparison.OrdinalIgnoreCase)
+                                    && (pausedProjDisplay is null
+                                        || e.Project is null
+                                        || string.Equals(
+                                            e.Project,
+                                            pausedProjDisplay,
+                                            StringComparison.OrdinalIgnoreCase
+                                        ))
+                            );
+
+                            if (matchEntry.Baseline is not null)
+                            {
+                                pausedProc = Core.Editor.HoverExpression.EnclosingProcedureNameAtLine(
+                                    matchEntry.Baseline,
+                                    stopLine
+                                );
+                            }
+                        }
+
+                        HashSet<string>? boundLocals = null;
+
+                        if (_ghostReaders?.Locals is { Rows.Count: > 0 } localsSnap)
+                        {
+                            boundLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                            foreach (var row in localsSnap.Rows)
+                            {
+                                if (
+                                    row.Depth == 0
+                                    && !(row.Expandable
+                                        && !string.IsNullOrEmpty(pausedMod)
+                                        && string.Equals(row.Expression, pausedMod, StringComparison.OrdinalIgnoreCase))
+                                )
+                                {
+                                    boundLocals.Add(row.Expression);
+                                }
+                            }
+                        }
+
+                        if (
+                            Core.Editor.HoverExpression.FirstDeferredOnlyIdentifierInImmediateLine(
+                                text,
+                                pausedMod,
+                                pausedProjDisplay,
+                                pausedProc,
+                                unappliedDiffs,
+                                boundLocals
+                            ) is { } deferredRef
+                        )
+                        {
+                            var modulesList = string.Join(", ", unappliedModules!);
+                            var blockedNote = caller == ImmediateCaller.Locals
+                                ? $"Cannot evaluate '{deferredRef.Identifier}' while paused: '{deferredRef.Identifier}' is declared in staged edits in {modulesList} that have not been applied to VBA yet."
+                                : $"Cannot evaluate '{deferredRef.Identifier}' while paused: unapplied edits in {modulesList} require Reset before new declarations exist in VBA.";
+
+                            if (caller == ImmediateCaller.Panel)
+                            {
+                                surface.ShowImmediateResult(blockedNote, failed: true);
+                            }
+
+                            outcome = blockedNote;
+                            failed = true;
+                            Volatile.Write(ref started, true);
+                            return;
+                        }
+                    }
+
                     Volatile.Write(ref preserveDebugSession, ProjectModeNow() != DesignMode);
 
                     // After the mode, so a watcher that sees the line started also sees whether it
@@ -325,6 +454,17 @@ internal sealed partial class AddInSession
                     var result = EvaluateImmediate(text, ticket, caller);
                     outcome = result.Text;
                     failed = result.Failed;
+
+                    if (failed && unappliedModules is { Count: > 0 } && !ticket.Answered)
+                    {
+                        var modulesList = string.Join(", ", unappliedModules);
+                        surface.ShowImmediateResult(
+                            $"Note: unapplied edits in {modulesList} require Reset before VBA can run them.",
+                            failed: true
+                        );
+                        var note = $"Note: unapplied edits in {modulesList} require Reset before VBA can run them.";
+                        outcome = outcome.Length > 0 ? $"{outcome}\n{note}" : note;
+                    }
                 }
 
                 finally

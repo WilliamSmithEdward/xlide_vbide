@@ -92,6 +92,18 @@ internal sealed partial class EditorSurface : IDisposable
 
                 return true;
 
+            case "confirmBreakEditApply":
+                BreakEditApplyRequested?.Invoke(
+                    root.GetOptionalString("followUp"),
+                    root.GetOptionalString("closeModule"),
+                    root.GetOptionalString("closeProject")
+                );
+                return true;
+
+            case "reviewBreakEdit":
+                BreakEditReviewRequested?.Invoke();
+                return true;
+
             case "openExternal":
                 if (root.GetNonEmptyString("url") is { } addressAsked)
                 {

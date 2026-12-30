@@ -712,7 +712,12 @@ internal sealed partial class AddInSession : IDisposable
         // before the native layout paints - instead of a posted event later. The event route
         // stays as the correcting pass.
         _framePreferences = new WindowPreferences(UserPreferences, "editorWindow");
-        _frameSubclass ??= FrameSubclass.Install(host, PlaceSurfaceFast, () => _framePreferences?.Capture(host));
+        _frameSubclass ??= FrameSubclass.Install(
+            host,
+            PlaceSurfaceFast,
+            () => _framePreferences?.Capture(host),
+            ScheduleReclaimStolenFocus
+        );
 
         _editorSurface.KeyPressed = OnSurfaceKey;
         // The page asked for a module that is gone: say so on the surface rather than leaving the
@@ -802,13 +807,12 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            _editorSurface?.RetainRefusedEdit(component, project);
+            _editorSurface?.MarkDeferredBreak(component, project);
 
-            // A developer may dismiss this choice to keep debugging, then make another edit.
-            // The reason string is unchanged, but the choice must be available again.
+            // Never pop ConfirmBreakEdit on background timer/tab flushes (#607): edits stay safely
+            // deferred in XLIDE until the developer explicitly runs, steps, compiles, saves, or resets.
             if (refused.StartsWith($"{component} was not written while stopped:", StringComparison.Ordinal))
             {
-                _editorSurface?.ConfirmBreakEdit(component, project);
                 _saidAboutWrite[key] = refused;
                 return;
             }
@@ -823,6 +827,17 @@ internal sealed partial class AddInSession : IDisposable
         };
         _editorSurface.BreakpointToggleRequested = ToggleBreakpoint;
         _editorSurface.CommitsOnLineLeave = (_, project) => DocumentAutoSaveOn(project);
+        _editorSurface.DefersWriteInBreakMode = () => _inBreak;
+        _editorSurface.IsHostInBreakMode = () => _inBreak || EffectiveProjectMode() == BreakMode;
+        _editorSurface.DeferredEditStateChanged = () => _editorSurface?.RunOnHostThread(() =>
+        {
+            PublishModules();
+
+            if (_inBreak)
+            {
+                UpdateDebugState();
+            }
+        });
         _editorSurface.SearchRequested = OnSearchRequested;
         _editorSurface.ReplaceAllRequested = OnReplaceAllRequested;
         _editorSurface.Polled = PollDebugState;
@@ -844,6 +859,12 @@ internal sealed partial class AddInSession : IDisposable
         };
         _editorSurface.EvaluateRequested = EvaluateFromPanel;
         _editorSurface.SetLocalValueRequested = SetLocalValueFromPanel;
+        _editorSurface.BreakEditApplyRequested = (
+            followUp,
+            closeModule,
+            closeProject
+        ) => _editorSurface?.RunOnHostThread(() => ApplyBreakEditResetAndFollowUp(followUp, closeModule, closeProject));
+        _editorSurface.BreakEditReviewRequested = () => _editorSurface?.RunOnHostThread(ReviewPendingBreakEdit);
         _editorSurface.ExternalOpenRequested = url => _editorSurface?.RunOnHostThread(() => OpenExternal(url));
         _editorSurface.UpdateActionRequested = action => _editorSurface?.RunOnHostThread(() =>
         {
@@ -1171,6 +1192,7 @@ internal sealed partial class AddInSession : IDisposable
             PublishProperties();
             PublishCachedTags();
             UpdateDebugState();
+            ScheduleReclaimStolenFocus();
 
             // SAY THAT THE LANGUAGE IS STILL COMING. The surface is usable about 2.8 seconds
             // before the engine answers anything (lesson 64), and an editor that looks finished
@@ -1441,8 +1463,9 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Verbose($"navigate: could not set ActiveCodePane for {component} ({ex.GetType().Name})");
             }
 
-            var (vbeColumn, _) = ToVbeByteSelection(pane, line, column, line, column);
-            pane.Invoke("SetSelection", line, vbeColumn, line, vbeColumn);
+            var nativeLine = MapSurfaceLineToNativeIfDeferred(projectId, projectDisplay, component, line);
+            var (vbeColumn, _) = ToVbeByteSelection(pane, nativeLine, column, nativeLine, column);
+            pane.Invoke("SetSelection", nativeLine, vbeColumn, nativeLine, vbeColumn);
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
             // across workbooks: two open workbooks can each hold a Helpers. Comparing the name
@@ -1498,7 +1521,25 @@ internal sealed partial class AddInSession : IDisposable
             // switch so the yellow marker stays strictly on TrueStop and polls do not fight the caret (#573).
             if (_inBreak)
             {
-                NoteBreakSurfaceNavigation(projectId, component, line);
+                var actualPaneLine = nativeLine;
+
+                try
+                {
+                    Span<int> sel = stackalloc int[4];
+                    pane.InvokeInt32s("GetSelection", sel);
+
+                    if (sel[0] >= 1)
+                    {
+                        actualPaneLine = sel[0];
+                    }
+                }
+
+                catch
+                {
+                    // Fall back to mapped nativeLine when selection cannot be read.
+                }
+
+                NoteBreakSurfaceNavigation(projectId, component, actualPaneLine);
             }
 
             // Activating the native pane moved keyboard focus onto it, and the developer is not
@@ -1527,7 +1568,17 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            _analysis = new AnalysisService(_editor);
+            _analysis = new AnalysisService(_editor)
+            {
+                DeferredSourceOverlay = (moduleName, projectDisplay) => _editorSurface?.TryGetPendingDocText(
+                    moduleName,
+                    projectDisplay,
+                    out var pending
+                )
+                    == true
+                    ? pending
+                    : null
+            };
             _analysis.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
             _analysis.UseIgnoredProjects(_settings.IgnoredProjects);
             _analysis.UseLocale(_settings.EffectiveLanguage, reanalyse: false);
@@ -1719,6 +1770,7 @@ internal sealed partial class AddInSession : IDisposable
             // workspace - nothing else hears it, and the surface sat at its old size while the
             // window grew around it. The frame's own events re-derive placement in every state.
             _codePanes.FrameChanged = OnFrameChanged;
+            _codePanes.FocusMoved = OnProcessFocusMoved;
             _codePanes.CameForward = window =>
             {
                 if (!_surfaceShown || _nativeVbeMode)
@@ -1730,6 +1782,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     _followHostCaretAtSettle = true;
                     _editorSurface?.ArmPlacementSettle(PlacementSettleMilliseconds);
+                    ScheduleReclaimStolenFocus();
                 }
 
                 else
@@ -1850,8 +1903,20 @@ internal sealed partial class AddInSession : IDisposable
         });
 
         // Before anything is torn down, and before the engine is stopped: whatever the developer
-        // typed last must reach the module, or closing the host loses it.
-        RunCleanup("flush edits", () => _editorSurface?.FlushEdits());
+        // typed last must reach the module, or closing the host loses it. If stopped in Break Mode,
+        // commit every Edit-and-Continue safe edit without raising a blocking Reset confirmation.
+        RunCleanup("flush edits", () =>
+        {
+            if ((_inBreak || EffectiveProjectMode() == BreakMode) && _editorSurface?.HasPendingEdits == true)
+            {
+                TryCommitDeferredBreakEdits(out _, out _);
+            }
+
+            else
+            {
+                _editorSurface?.FlushEdits();
+            }
+        });
 
         // Order matters. Hooks and subclasses come out first, then windows, then automation
         // references, so nothing can call back into a half-released session.

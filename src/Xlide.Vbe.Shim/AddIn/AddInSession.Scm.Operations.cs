@@ -1054,7 +1054,15 @@ internal sealed partial class AddInSession
             // source control: the modules through COM, the folder from disk, the plan, the
             // files written.
             var laps = new ScmLaps();
-            var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId);
+            var live = ModuleSyncService.ReadLiveModules(
+                project,
+                _controlDefaults,
+                projectId,
+                pendingBodyOverlay: modName => _editorSurface?.TryGetPendingDocText(modName, display, out var pendExp)
+                    == true
+                    ? pendExp
+                    : null
+            );
             laps.Lap($"read {live.Count} module(s)");
             var layout = ModuleSync.FolderLayoutFrom(LoadSyncSettings().For(projectId).FolderLayout);
             var folderFiles = ModuleSyncService.ReadFolder(folder, recursive: layout == FolderLayout.Folders);
@@ -1131,6 +1139,17 @@ internal sealed partial class AddInSession
         if (project is null)
         {
             skipped.Add(new ScmSkippedReply(display, "the project could not be reached"));
+            return (imported, skipped);
+        }
+
+        if (ProjectModeOf(projectId) != DesignMode)
+        {
+            skipped.Add(
+                new ScmSkippedReply(
+                    display,
+                    "the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"
+                )
+            );
             return (imported, skipped);
         }
 

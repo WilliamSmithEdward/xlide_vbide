@@ -87,8 +87,26 @@ internal sealed partial class AddInSession
             return;
         }
 
+        // Before handing control to the native VBE while paused, commit any deferred Edit-and-Continue
+        // edits so native code windows show the current buffer; if a structural edit requires Reset,
+        // keep XLIDE visible and ask rather than hiding unapplied code (#607).
+        if ((_inBreak || EffectiveProjectMode() == BreakMode) && _editorSurface?.HasPendingEdits == true)
+        {
+            if (!TryCommitDeferredBreakEdits(out var blockingModule, out var blockingProject, out var blockingReason))
+            {
+                _editorSurface.ConfirmBreakEdit(
+                    blockingModule ?? _editorSurface.Module ?? "module",
+                    blockingProject,
+                    blockingReason,
+                    followUp: "native"
+                );
+                return;
+            }
+        }
+
         _nativeVbeMode = true;
         FormDesignService.NativeVbeActive = true;
+        ClearBreakEditCaches();
 
         if (_codePanes is not null)
         {
@@ -139,8 +157,12 @@ internal sealed partial class AddInSession
             return;
         }
 
+        var fgBeforeExit = Win32.GetForegroundWindow();
+        var restoreForeground = _frame != 0 && fgBeforeExit == _frame;
+
         _nativeVbeMode = false;
         FormDesignService.NativeVbeActive = false;
+        ClearBreakEditCaches();
 
         if (_codePanes is not null)
         {
@@ -185,6 +207,22 @@ internal sealed partial class AddInSession
             ReattachImmediateReaderAfterNativeClose();
         }
 
+        // Re-ghosting the off-screen Locals/Watch palettes above can leave the invisible Watch
+        // palette as the foreground window; hand foreground back to the editor frame so XLIDE
+        // immediately receives F5/F8 and keyboard input upon returning from Native VBE Mode.
+        var fgAfterExit = Win32.GetForegroundWindow();
+
+        if (
+            _frame != 0
+            && Win32.IsWindowVisible(_frame)
+            && (restoreForeground
+                || (fgAfterExit != 0 && (fgAfterExit == _localsPalette || fgAfterExit == _watchPalette)))
+        )
+        {
+            Win32.SetForegroundWindow(_frame);
+        }
+
+        ScheduleReclaimStolenFocus();
         Log.Info("native toggle: returned to XLIDE");
     }
 
@@ -716,6 +754,7 @@ internal sealed partial class AddInSession
         _nativeReturnBanner = null;
         _nativeVbeMode = false;
         FormDesignService.NativeVbeActive = false;
+        ClearBreakEditCaches();
 
         if (_codePanes is not null)
         {

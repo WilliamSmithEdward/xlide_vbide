@@ -317,7 +317,7 @@ internal sealed partial class AddInSession
         }
 
         _editorSurface?.FlushEdits();
-        using var target = FindComponent(component, projectId, out _);
+        using var target = FindComponent(component, projectId, out var foundInExport);
 
         if (target is null)
         {
@@ -326,7 +326,12 @@ internal sealed partial class AddInSession
 
         actualName = target.GetString("Name") ?? component;
         var kind = target.GetInt32("Type");
-        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, destinationPath);
+        var exportDisplay = DisplayFromProjectId(foundInExport ?? projectId);
+        var pendingBody = _editorSurface?.TryGetPendingDocText(actualName, exportDisplay, out var pendExportPath)
+            == true
+            ? pendExportPath
+            : null;
+        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, destinationPath, pendingBody);
         return null;
     }
 
@@ -360,7 +365,7 @@ internal sealed partial class AddInSession
         }
 
         _editorSurface?.FlushEdits();
-        using var target = FindComponent(component, projectId, out _);
+        using var target = FindComponent(component, projectId, out var foundInStage);
 
         if (target is null)
         {
@@ -380,7 +385,11 @@ internal sealed partial class AddInSession
         );
         Directory.CreateDirectory(stagingFolder);
         var primaryPath = Path.Combine(stagingFolder, $"{actualName}.{chosenExt}");
-        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, primaryPath);
+        var stageDisplay = DisplayFromProjectId(foundInStage ?? projectId);
+        var pendingStageBody = _editorSurface?.TryGetPendingDocText(actualName, stageDisplay, out var pendStage) == true
+            ? pendStage
+            : null;
+        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, primaryPath, pendingStageBody);
         stagedFiles.Add(primaryPath);
 
         if (!asText && kind == 3)
@@ -427,18 +436,30 @@ internal sealed partial class AddInSession
             try
             {
                 _editorSurface?.FlushEdits();
-                using var target = FindComponent(component, projectId, out _);
+                using var target = FindComponent(component, projectId, out var foundInProcDrag);
 
                 if (target is null)
                 {
                     return;
                 }
 
-                using var codeModule = target.GetObject("CodeModule");
-                var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
-                var source = lineCount > 0
-                    ? codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty
-                    : string.Empty;
+                var procDragDisplay = DisplayFromProjectId(foundInProcDrag ?? projectId) ?? projectName;
+                string source;
+
+                if (_editorSurface?.TryGetPendingDocText(component, procDragDisplay, out var pendingProcDrag) == true)
+                {
+                    source = pendingProcDrag;
+                }
+
+                else
+                {
+                    using var codeModule = target.GetObject("CodeModule");
+                    var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+                    source = lineCount > 0
+                        ? codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty
+                        : string.Empty;
+                }
+
                 var procText = Xlide.Vbe.Core.Editor.ProcedureTextExtractor.Extract(source, line.Value, member);
 
                 if (string.IsNullOrEmpty(procText))

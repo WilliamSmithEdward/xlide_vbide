@@ -450,7 +450,11 @@ internal sealed partial class AddInSession
                 }
 
                 using var component = FindComponent(target.NameNow, projectId, out _);
-                var after = component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
+                var sinceDisplay = DisplayFromProjectId(projectId);
+                var after = _editorSurface?.TryGetPendingDocText(target.NameNow, sinceDisplay, out var pendingSince)
+                    == true
+                    ? pendingSince
+                    : component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
 
                 if (string.Equals(before, after, StringComparison.Ordinal))
                 {
@@ -555,7 +559,10 @@ internal sealed partial class AddInSession
         }
 
         using var component = FindComponent(target.NameNow, wanted, out _);
-        var after = component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
+        var diffDisplay = DisplayFromProjectId(wanted);
+        var after = _editorSurface?.TryGetPendingDocText(target.NameNow, diffDisplay, out var pendingDiff) == true
+            ? pendingDiff
+            : component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
 
         // Pure rename: existed at the boundary with no text edits, so before == after.
         if (target.ExistedAtBoundary && target.TextKey is null)

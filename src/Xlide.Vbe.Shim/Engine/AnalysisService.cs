@@ -536,6 +536,13 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     /// </summary>
     public Func<Action, bool>? HostMarshal { get; set; }
 
+    /// <summary>
+    /// Optional host-thread overlay returning pending/deferred Break Mode surface text for
+    /// <c>(moduleName, projectDisplay)</c> so full re-analysis passes never clobber unwritten
+    /// break-mode edits in the analyzer engine (#607).
+    /// </summary>
+    public Func<string, string?, string?>? DeferredSourceOverlay { get; set; }
+
     /// <summary>Raised when a module has been analysed.</summary>
     public event Action<IReadOnlyList<Finding>>? FindingsReady;
 

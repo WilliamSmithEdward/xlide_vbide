@@ -54,17 +54,6 @@ internal sealed partial class AddInSession
 
         try
         {
-            // Read fresh rather than trusting _inBreak, which is as old as the last poll. Running
-            // code still cannot be edited. A stopped project can accept some edits without losing
-            // its stack; the narrow, proven case is checked against the actual stop below.
-            var mode = ProjectModeNow();
-
-            if (mode != DesignMode && mode != BreakMode)
-            {
-                return $"{component} was not written while the project is running. "
-                    + "Break or Reset the run, then write again.";
-            }
-
             // A write is normally about the module on the surface, so it goes to the shown
             // project's component - never to a same-named module in another workbook that
             // happened to enumerate first. A caller who knows better says so: the close
@@ -82,6 +71,17 @@ internal sealed partial class AddInSession
             {
                 Log.Warn($"write: {component} has no code module");
                 return $"{component} has no code module to write to";
+            }
+
+            // Read the owning project's execution mode fresh rather than trusting _inBreak or the
+            // active project alone: running code cannot be edited, while a paused project accepts
+            // VBE7 Edit-and-Continue line writes without losing its stack (#607).
+            var mode = ProjectModeOf(foundOwner ?? owner);
+
+            if (mode != DesignMode && mode != BreakMode)
+            {
+                return $"{component} was not written while the project is running. "
+                    + "Break or Reset the run, then write again.";
             }
 
             // A LINE THE EDITOR CANNOT HOLD IS NOT WRITTEN AT ALL.
@@ -186,22 +186,93 @@ internal sealed partial class AddInSession
             // that is slow in the first is a bug here; one slow in the second is what the editor
             // charges for the module's size.
             IReadOnlyList<Core.Editor.LineDiff>? breakChanges = null;
+            var breakNoChange = false;
 
-            if (
-                mode == BreakMode
-                && (baseline is null
-                    || !BreakModeLineEdits(baseline, text, component, foundOwner ?? owner, out breakChanges))
-            )
+            if (mode == BreakMode)
             {
-                Log.Warn($"write: {component} not written - this break-mode change may reset the debugger");
-                return $"{component} was not written while stopped: this edit may reset the debugger. "
-                    + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                if (baseline is null)
+                {
+                    Log.Warn($"write: {component} not written - could not read native baseline while stopped");
+                    return $"{component} was not written while stopped: this edit may reset the debugger. "
+                        + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                }
+
+                var breakPlan = Core.Editor.BreakModeEditPlan.Plan(baseline, text);
+
+                if (breakPlan.Kind == Core.Editor.BreakModeEditKind.RequiresReset)
+                {
+                    Log.Warn($"write: {component} not written - break-mode change requires reset ({breakPlan.Reason})");
+                    return $"{component} was not written while stopped: this edit may reset the debugger. "
+                        + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                }
+
+                if (breakPlan.Kind == Core.Editor.BreakModeEditKind.NoChange)
+                {
+                    breakNoChange = true;
+                }
+
+                else
+                {
+                    breakChanges = breakPlan.Changes;
+                }
             }
 
             var diffing = System.Diagnostics.Stopwatch.StartNew();
-            var wroteDiff = mode == BreakMode
-                ? TryWriteBreakModeLines(module, breakChanges!, out windows)
-                : baseline is not null && TryWriteLineDiff(module, baseline, text, out windows);
+            bool wroteDiff;
+
+            if (mode == BreakMode)
+            {
+                if (breakNoChange)
+                {
+                    wroteDiff = true;
+                    windows = [];
+                }
+
+                else
+                {
+                    var activeStopLine = _inBreak
+                        && _breakStop.TrueStop is { } breakStop
+                        && breakStop.MatchesModule(foundOwner ?? owner, component)
+                        ? breakStop.Line
+                        : (int?)null;
+
+                    using var decliner = DialogWatch.DecliningConfirmations();
+
+                    try
+                    {
+                        wroteDiff = TryWriteBreakModeLines(
+                            module,
+                            breakChanges!,
+                            activeStopLine,
+                            decliner,
+                            out windows
+                        );
+
+                        if (decliner.Declined)
+                        {
+                            RollbackBreakModeLines(module, breakChanges!, failedIndex: -1, deletedCurrent: false);
+                            Log.Warn($"write: {component} break-mode edit prompted VBE reset and was declined");
+                            return $"{component} was not written while stopped: this edit may reset the debugger. "
+                                + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                        }
+                    }
+
+                    catch (Exception breakWriteEx)
+                    {
+                        Log.Warn(
+                            $"write: {component} break-mode edit refused by VBE ({breakWriteEx.GetType().Name}: {breakWriteEx.Message})"
+                        );
+                        return $"{component} was not written while stopped: this edit may reset the debugger. "
+                            + "Keep debugging with the edit held in XLIDE, or Reset and apply it.";
+                    }
+                }
+            }
+
+            else
+            {
+                wroteDiff = baseline is not null && TryWriteLineDiff(module, baseline, text, out windows);
+            }
+
             diffing.Stop();
 
             if (!wroteDiff)
@@ -356,8 +427,12 @@ internal sealed partial class AddInSession
                 componentKind: ComponentKind(found.GetInt32("Type"))
             );
 
-            _writtenModules[writtenKey] = stored ?? text;
-            InvalidateWorkbookSavedCache(DisplayFromProjectId(foundOwner ?? owner));
+            var committedNative = stored ?? text;
+            var committedDisplay = DisplayFromProjectId(foundOwner ?? owner);
+            _writtenModules[writtenKey] = committedNative;
+            _breakNativeBaselines.Remove(writtenKey);
+            _editorSurface?.NoteNativeBaseline(component, committedDisplay, committedNative);
+            InvalidateWorkbookSavedCache(committedDisplay);
 
             // WHAT THE VBE MADE OF IT, SHOWN AS IT SHOWS IT. The native editor respaces a line,
             // closes a string and writes `1.0` as `1#` the moment the line is left; the page kept
@@ -366,7 +441,7 @@ internal sealed partial class AddInSession
             // them where nothing has been typed since.
             if (!hostRewrite && stored is not null && !string.Equals(stored, text, StringComparison.Ordinal))
             {
-                _editorSurface?.AdoptLines(component, DisplayFromProjectId(foundOwner ?? owner), text, stored);
+                _editorSurface?.AdoptLines(component, committedDisplay, text, stored);
             }
 
             if (hostRewrite)
@@ -651,119 +726,655 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>Cached native baselines per module while edits are deferred in Break Mode (#607).</summary>
+    private readonly Dictionary<string, string> _breakNativeBaselines = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
-    /// Ordinary statements can be changed in the native VBE while stopped, including statements
-    /// before the stop. Lines may be added or removed below it. Never hand a structural edit to
-    /// COM here: the VBE can open a modal reset prompt that this caller cannot answer safely.
+    /// Snapshot texts that statically classified as Safe but were declined at runtime by VBE7
+    /// (for example an edit on an active caller call-site line), keyed by <see cref="WrittenKey"/> (#607).
     /// </summary>
-    private bool BreakModeLineEdits(
-        string baseline,
-        string text,
-        string component,
-        string? owner,
-        out IReadOnlyList<Core.Editor.LineDiff>? changes
-    )
+    private readonly Dictionary<string, string> _runtimeResetRequired = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Single-entry reference cache for stop-line mapping on steady 150ms debug polls.</summary>
+    private (
+        string? ProjectId,
+        string Module,
+        int NativeLine,
+        string DeferredText,
+        int MappedLine
+    )? _breakStopLineMapCache;
+
+    /// <summary>Clears cached break-mode baseline snapshots and stop-line map entries.</summary>
+    private void ClearBreakEditCaches()
     {
-        changes = null;
+        _breakNativeBaselines.Clear();
+        _runtimeResetRequired.Clear();
+        _breakStopLineMapCache = null;
+        ClearBreakHoverCache();
+    }
 
-        if (!string.Equals(owner, _shownProject, StringComparison.OrdinalIgnoreCase)) return false;
-
+    /// <summary>
+    /// Maps a native Break Mode stop line through a module's deferred surface edits so the yellow
+    /// current-statement arrow tracks line insertions/deletions above the stop without COM polling.
+    /// </summary>
+    private int MapDeferredBreakStopLine(string? projectId, string module, int nativeLine, string deferredText)
+    {
         if (
-            _lastStopFollowed is not { } stop
-            || !string.Equals(owner, stop.ProjectId, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(component, stop.Module, StringComparison.OrdinalIgnoreCase)
+            _breakStopLineMapCache is { } cached
+            && cached.NativeLine == nativeLine
+            && ReferenceEquals(cached.DeferredText, deferredText)
+            && string.Equals(cached.Module, module, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(cached.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)
         )
         {
-            return false;
+            return cached.MappedLine;
         }
 
-        var stopLine = stop.Line;
+        var key = WrittenKey(module, DisplayFromProjectId(projectId));
 
-        var oldLines = baseline
-            .Replace("\r\n", "\n")
-            .Split('\n');
-        var newLines = text
-            .Replace("\r\n", "\n")
-            .Split('\n');
-        var edits = new List<Core.Editor.LineDiff>();
-
-        if (oldLines.Length == newLines.Length)
+        if (!_breakNativeBaselines.TryGetValue(key, out var baseline))
         {
-            for (var i = 0; i < oldLines.Length; i++)
+            baseline = _editorSurface?.NativeBaselineOf(module, DisplayFromProjectId(projectId));
+
+            if (baseline is null)
             {
-                if (oldLines[i] == newLines[i]) continue;
+                try
+                {
+                    using var found = FindComponent(module, projectId, out _);
+                    baseline = found is null ? null : ProjectReader.ReadSource(found);
+                }
 
-                if (i + 1 == stopLine || !BreakStatement(oldLines[i]) || !BreakStatement(newLines[i])) return false;
+                catch
+                {
+                    baseline = null;
+                }
+            }
 
-                edits.Add(
-                    new Core.Editor.LineDiff(
-                        Core.Editor.LineChange.Window,
-                        i + 1,
-                        1,
-                        1,
-                        newLines[i],
-                        oldLines[i],
-                        newLines.Length
+            if (baseline is null)
+            {
+                return nativeLine;
+            }
+
+            _breakNativeBaselines[key] = baseline;
+        }
+
+        var mapped = Core.Editor.BreakModeEditPlan.MapLine(baseline, deferredText, nativeLine);
+        _breakStopLineMapCache = (projectId, module, nativeLine, deferredText, mapped);
+        return mapped;
+    }
+
+    /// <summary>
+    /// Atomically validates and commits all pending/deferred edits while paused in Break Mode (#607).
+    /// Returns true if every edited module either had no net diff or applied cleanly via VBE7
+    /// Edit-and-Continue without resetting; returns false (touching zero native modules, rolling back
+    /// any earlier module if VBE7 declines a later one) and names the first blocking module and
+    /// canonical Reset reason code if Reset is genuinely required.
+    /// </summary>
+    private bool TryCommitDeferredBreakEdits(out string? blockingModule, out string? blockingProject) =>
+        TryCommitDeferredBreakEdits(out blockingModule, out blockingProject, out _);
+
+    private bool TryCommitDeferredBreakEdits(
+        out string? blockingModule,
+        out string? blockingProject,
+        out string? blockingReason
+    )
+    {
+        blockingModule = null;
+        blockingProject = null;
+        blockingReason = null;
+
+        var surface = _editorSurface;
+
+        if (surface is null)
+        {
+            return true;
+        }
+
+        var pending = surface.PendingDocuments();
+
+        if (pending.Count == 0)
+        {
+            return true;
+        }
+
+        return TryCommitDeferredBreakBatch(pending, out blockingModule, out blockingProject, out blockingReason);
+    }
+
+    /// <summary>
+    /// Silently attempts Edit-and-Continue commit for a single module (for example before toggling a
+    /// breakpoint or evaluating in Immediate during Break Mode) without prompting a Reset modal.
+    /// </summary>
+    private bool TryCommitDeferredBreakEditsForModule(string targetModule, string? targetProject)
+    {
+        var surface = _editorSurface;
+
+        if (surface is null || !surface.TryGetPendingDocText(targetModule, targetProject, out var pendingText))
+        {
+            return true;
+        }
+
+        return TryCommitDeferredBreakBatch([(targetModule, targetProject, pendingText)], out _, out _, out _);
+    }
+
+    private sealed record PlannedBreakCommit(
+        string Module,
+        string? ProjectDisplay,
+        string? ProjectId,
+        string Text,
+        string Baseline,
+        bool IsBreakMode,
+        bool IsNoChange,
+        IReadOnlyList<Core.Editor.LineDiff> BreakChanges
+    );
+
+    private bool TryCommitDeferredBreakBatch(
+        IReadOnlyList<(string Module, string? Project, string Text)> pending,
+        out string? blockingModule,
+        out string? blockingProject,
+        out string? blockingReason
+    )
+    {
+        blockingModule = null;
+        blockingProject = null;
+        blockingReason = null;
+
+        var surface = _editorSurface;
+
+        if (surface is null || pending.Count == 0)
+        {
+            return true;
+        }
+
+        var batch = new List<PlannedBreakCommit>(pending.Count);
+
+        // Phase 1: Validate EVERY pending document before writing ANY native module.
+        foreach (var (moduleName, projectDisplay, text) in pending)
+        {
+            var projectId = ProjectIdFromDisplay(projectDisplay);
+            using var found = FindComponent(moduleName, projectId, out var foundOwner);
+
+            if (found is null)
+            {
+                continue;
+            }
+
+            var resolvedOwner = foundOwner ?? projectId;
+            var modMode = ProjectModeOf(resolvedOwner);
+
+            if (modMode == RunMode)
+            {
+                blockingModule = moduleName;
+                blockingProject = projectDisplay;
+                blockingReason = "general";
+                return false;
+            }
+
+            var baseline = ProjectReader.ReadSource(found);
+
+            if (baseline is null)
+            {
+                blockingModule = moduleName;
+                blockingProject = projectDisplay;
+                blockingReason = "general";
+                return false;
+            }
+
+            if (modMode != BreakMode)
+            {
+                batch.Add(
+                    new PlannedBreakCommit(
+                        moduleName,
+                        projectDisplay,
+                        resolvedOwner,
+                        text,
+                        baseline,
+                        IsBreakMode: false,
+                        IsNoChange: string.Equals(baseline, text, StringComparison.Ordinal),
+                        BreakChanges: []
                     )
                 );
+                continue;
             }
-        }
 
-        else
-        {
-            // Shifting the current instruction or its preceding lines would invalidate the
-            // stopped frame. A small window below it is safe in the live VBE harness.
-            var windows = Core.Editor.LineDiff.Windows(baseline, text, 32, 32);
-
-            if (windows is null) return false;
-
-            foreach (var window in windows)
+            if (
+                Core.Editor.ModuleText.FirstLineTooLong(text) is not null
+                    || Core.Editor.LineDiff.CountLines(text) > Core.Editor.ModuleText.MostLines
+            )
             {
-                if (
-                    window.At <= stopLine
-                    || window.At + window.Removing > oldLines.Length
-                    || window.Removed
-                        .Split('\n')
-                        .Any(line => !BreakStatement(line.TrimEnd('\r')))
-                )
-                    return false;
+                blockingModule = moduleName;
+                blockingProject = projectDisplay;
+                blockingReason = "largeRewrite";
+                return false;
+            }
 
-                if (
-                    window.Inserting > 0
-                    && window.Text
-                        .Split('\n')
-                        .Any(line => !BreakStatement(line.TrimEnd('\r')))
-                )
-                    return false;
+            var plan = Core.Editor.BreakModeEditPlan.Plan(baseline, text);
 
-                edits.Add(window);
+            if (plan.Kind == Core.Editor.BreakModeEditKind.RequiresReset)
+            {
+                Log.Info($"break commit: {moduleName} requires Reset ({plan.Reason})");
+                blockingModule = moduleName;
+                blockingProject = projectDisplay;
+                blockingReason = Core.Editor.BreakModeEditPlan.ReasonCode(plan.Reason);
+                return false;
+            }
+
+            batch.Add(
+                new PlannedBreakCommit(
+                    moduleName,
+                    projectDisplay,
+                    resolvedOwner,
+                    text,
+                    baseline,
+                    IsBreakMode: true,
+                    IsNoChange: plan.Kind == Core.Editor.BreakModeEditKind.NoChange,
+                    BreakChanges: plan.Changes
+                )
+            );
+        }
+
+        // Phase 2: Apply all validated edits; roll back earlier break-mode modules if VBE7 refuses a later one.
+        var appliedBreak = new List<PlannedBreakCommit>(batch.Count);
+
+        foreach (var item in batch)
+        {
+            var itemKey = WrittenKey(item.Module, item.ProjectDisplay);
+
+            if (item.IsNoChange)
+            {
+                _runtimeResetRequired.Remove(itemKey);
+                surface.ClearCommittedPending(item.Module, item.ProjectDisplay, item.Text, item.Baseline);
+                _saidAboutWrite.Remove(itemKey);
+                continue;
+            }
+
+            var refused = WriteModule(item.Module, item.Text, item.ProjectId);
+
+            if (refused is not null)
+            {
+                // Roll back any earlier break-mode modules written in this batch so native VBE
+                // remains untouched and consistent with XLIDE's retained deferred edits.
+                using var decliner = DialogWatch.DecliningConfirmations();
+
+                for (var r = appliedBreak.Count - 1; r >= 0; r--)
+                {
+                    var prev = appliedBreak[r];
+
+                    try
+                    {
+                        using var comp = FindComponent(prev.Module, prev.ProjectId, out _);
+                        using var codeMod = comp?.GetObject("CodeModule");
+
+                        if (codeMod is not null)
+                        {
+                            RollbackBreakModeLines(codeMod, prev.BreakChanges, failedIndex: -1, deletedCurrent: false);
+                            var prevKey = WrittenKey(prev.Module, prev.ProjectDisplay);
+                            _writtenModules[prevKey] = prev.Baseline;
+                            _breakNativeBaselines[prevKey] = prev.Baseline;
+                            surface.NoteNativeBaseline(prev.Module, prev.ProjectDisplay, prev.Baseline);
+                        }
+                    }
+
+                    catch (Exception rollbackEx)
+                    {
+                        Log.Error($"break commit: could not roll back {prev.Module}", rollbackEx);
+                    }
+
+                    surface.MarkDeferredBreak(prev.Module, prev.ProjectDisplay);
+                }
+
+                surface.MarkDeferredBreak(item.Module, item.ProjectDisplay);
+                _runtimeResetRequired[itemKey] = item.Text;
+                blockingModule = item.Module;
+                blockingProject = item.ProjectDisplay;
+                blockingReason = "activeCallSite";
+                RefreshBreakDebugStatus();
+                return false;
+            }
+
+            _runtimeResetRequired.Remove(itemKey);
+            surface.ClearCommittedPending(item.Module, item.ProjectDisplay, item.Text);
+            _saidAboutWrite.Remove(itemKey);
+
+            if (item.IsBreakMode)
+            {
+                appliedBreak.Add(item);
             }
         }
 
-        changes = edits;
+        ClearBreakEditCaches();
+
+        if (appliedBreak.Count > 0)
+        {
+            RefreshBreakStopAfterCommit(appliedBreak);
+        }
+
+        RefreshBreakDebugStatus();
         return true;
     }
 
-    private static bool BreakStatement(string line)
+    /// <summary>
+    /// Updates <see cref="_breakStop"/> and <see cref="_lastStopFollowed"/> after break-mode edits
+    /// shift the native stop line inside VBE7 so the yellow marker and subsequent polls stay aligned.
+    /// </summary>
+    private void RefreshBreakStopAfterCommit(IReadOnlyList<PlannedBreakCommit> appliedBreak)
     {
-        // A blank or comment is harmless, but declarations and control-flow boundaries can
-        // invalidate compiled state even when the edit looks like one physical line.
-        const string structural =
-            @"^(?:#|Attribute\b|Option\b|Public\b|Private\b|Friend\b|Static\b|Dim\b|Const\b|Declare\b|Event\b|ReDim\b|Sub\b|Function\b|Property\b|End\b|Else\b|ElseIf\b|Case\b|If\b|For\b|Do\b|While\b|With\b|Select\b|Next\b|Loop\b|Wend\b|Type\b|Enum\b|Implements\b|On\s+Error\b|Exit\b|GoTo\b|Stop\b|Resume\b)";
-        return !Regex.IsMatch(line.TrimStart(), structural, RegexOptions.IgnoreCase);
+        if (_breakStop.TrueStop is not { } currentStop)
+        {
+            return;
+        }
+
+        foreach (var item in appliedBreak)
+        {
+            AdjustCallStackNativeLinesAfterCommit(item.ProjectDisplay, item.Module, item.Baseline, item.Text);
+
+            if (!currentStop.MatchesModule(item.ProjectId, item.Module))
+            {
+                continue;
+            }
+
+            var shiftedLine = Core.Editor.BreakModeEditPlan.MapLine(item.Baseline, item.Text, currentStop.Line);
+
+            // If ReconcileBreakpointsAfterWrite just moved ActiveCodePane to restore a breakpoint,
+            // _selectionToPutBack holds VBE7's true post-write stop line (reading ActiveCodePane
+            // directly would read the restored breakpoint's line and corrupt TrueStop, #607).
+            if (
+                _selectionToPutBack is { } savedSelection
+                && string.Equals(savedSelection.Component, currentStop.Module, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                shiftedLine = savedSelection.StartLine;
+            }
+
+            else
+            {
+                // Prefer VBE7's live ActiveCodePane selection if it is still focused on the stopped module
+                // (for example when replacing the Stop line itself caused VBE7 to advance by one line).
+                try
+                {
+                    using var pane = _editor.GetObject("ActiveCodePane");
+                    using var codeMod = pane?.GetObject("CodeModule");
+                    using var comp = codeMod?.GetObject("Parent");
+                    var activeName = comp?.GetString("Name");
+
+                    if (
+                        pane is not null
+                            && string.Equals(activeName, currentStop.Module, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        Span<int> sel = stackalloc int[4];
+                        pane.InvokeInt32s("GetSelection", sel);
+
+                        if (sel[0] >= 1 && Core.Editor.BreakModeEditPlan.IsExecutableLine(item.Text, sel[0]))
+                        {
+                            shiftedLine = sel[0];
+                        }
+                    }
+                }
+
+                catch
+                {
+                    // Fall back to the deterministic diff-mapped line.
+                }
+            }
+
+            _breakStop.AdjustTrueStopLine(item.ProjectId, item.Module, shiftedLine);
+
+            if (
+                _lastStopFollowed is { } followed
+                && string.Equals(followed.Module, item.Module, StringComparison.OrdinalIgnoreCase)
+                && (followed.ProjectId is null
+                    || item.ProjectId is null
+                    || string.Equals(followed.ProjectId, item.ProjectId, StringComparison.OrdinalIgnoreCase))
+            )
+            {
+                _lastStopFollowed = (followed.ProjectId, followed.Module, shiftedLine);
+            }
+
+            if (
+                string.Equals(_editorSurface?.Module, item.Module, StringComparison.OrdinalIgnoreCase)
+                && (_editorSurface?.Project is null
+                    || item.ProjectDisplay is null
+                    || string.Equals(_editorSurface.Project, item.ProjectDisplay, StringComparison.OrdinalIgnoreCase))
+            )
+            {
+                _editorSurface?.ShowCurrentLine(shiftedLine);
+            }
+
+            break;
+        }
     }
 
     private static bool TryWriteBreakModeLines(
         DispatchObject module,
         IReadOnlyList<Core.Editor.LineDiff> changes,
+        int? activeStopLine,
+        DialogWatch.ConfirmationDecliner? decliner,
         out IReadOnlyList<LineWindow>? wrote
     )
     {
+        const int InPlaceMostLines = 32;
+
+        static void EnsureNotDeclined(DialogWatch.ConfirmationDecliner? activeDecliner)
+        {
+            if (activeDecliner?.Declined == true)
+            {
+                throw new InvalidOperationException("VBE reset prompt declined");
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            wrote = [];
+            return true;
+        }
+
+        var present = module.GetInt32("CountOfLines");
+        var inPlaceFlags = new bool[changes.Count];
+
+        for (var i = changes.Count - 1; i >= 0; i--)
+        {
+            var change = changes[i];
+            var removing = change.Removing;
+
+            if (change.At - 1 + removing > present)
+            {
+                removing = Math.Max(0, present - (change.At - 1));
+            }
+
+            var inPlace = removing == change.Removing
+                && removing == change.Inserting
+                && removing > 0
+                && removing <= InPlaceMostLines;
+            inPlaceFlags[i] = inPlace;
+
+            var overlapsStop = activeStopLine is { } stopLine
+                && removing > 0
+                && change.Inserting > 0
+                && stopLine >= change.At
+                && stopLine < change.At + removing
+                && !Core.Editor.BreakModeEditPlan.HasSharedLineLabel(change.Removed, change.Text);
+
+            var deleted = false;
+            var currentWindowLines = removing;
+            var modifiedCurrentWindow = false;
+            var insertedOnlyAfterAt = 0;
+            var insertedOnlyAfterCount = 0;
+
+            try
+            {
+                if (overlapsStop)
+                {
+                    // VBE7's ReplaceLine and DeleteLines-before-InsertLines both advance the
+                    // execution pointer past the edited line(s) when the currently stopped line
+                    // is replaced, silently skipping the developer's edit on Step/Continue (#607).
+                    // Inserting replacement lines immediately AFTER the removed block and then
+                    // deleting the old lines keeps the execution pointer on the first executable
+                    // replacement line instead.
+                    var stop = activeStopLine!.Value;
+                    var offset = stop - change.At;
+
+                    if (offset == 0)
+                    {
+                        module.Invoke("InsertLines", change.At + removing, change.Text);
+                        EnsureNotDeclined(decliner);
+                        currentWindowLines += change.Inserting;
+                        modifiedCurrentWindow = true;
+                        insertedOnlyAfterAt = change.At + removing;
+                        insertedOnlyAfterCount = change.Inserting;
+
+                        module.Invoke("DeleteLines", change.At, removing);
+                        EnsureNotDeclined(decliner);
+                        insertedOnlyAfterCount = 0;
+                        currentWindowLines -= removing;
+                    }
+
+                    else
+                    {
+                        // Split at the stopped line: replace lines at/below the stop first via
+                        // insert-after-then-delete, then replace lines strictly above the stop.
+                        var newLines = change.Text.Split("\r\n", StringSplitOptions.None);
+                        var oldLines = change.Removed.Split("\r\n", StringSplitOptions.None);
+                        var preInsertCount = Math.Min(offset, newLines.Length);
+                        var postRemoveCount = removing - offset;
+
+                        if (preInsertCount < newLines.Length)
+                        {
+                            var postText = string.Join("\r\n", newLines[preInsertCount..]);
+                            var postCount = newLines.Length - preInsertCount;
+                            module.Invoke("InsertLines", stop + postRemoveCount, postText);
+                            EnsureNotDeclined(decliner);
+                            currentWindowLines += postCount;
+                            modifiedCurrentWindow = true;
+                            insertedOnlyAfterAt = stop + postRemoveCount;
+                            insertedOnlyAfterCount = postCount;
+
+                            module.Invoke("DeleteLines", stop, postRemoveCount);
+                            EnsureNotDeclined(decliner);
+                            insertedOnlyAfterCount = 0;
+                            currentWindowLines -= postRemoveCount;
+                        }
+
+                        else
+                        {
+                            module.Invoke("DeleteLines", stop, postRemoveCount);
+                            EnsureNotDeclined(decliner);
+                            currentWindowLines -= postRemoveCount;
+                            modifiedCurrentWindow = true;
+                        }
+
+                        if (preInsertCount == offset && offset <= InPlaceMostLines && oldLines.Length >= offset)
+                        {
+                            var preText = string.Join("\r\n", newLines[..preInsertCount]);
+                            var preOld = string.Join("\r\n", oldLines[..offset]);
+                            ReplaceLines(module, change.At, preText, preOld);
+                            EnsureNotDeclined(decliner);
+                            modifiedCurrentWindow = true;
+                        }
+
+                        else
+                        {
+                            module.Invoke("DeleteLines", change.At, offset);
+                            EnsureNotDeclined(decliner);
+                            currentWindowLines -= offset;
+                            modifiedCurrentWindow = true;
+
+                            if (preInsertCount > 0)
+                            {
+                                var preText = string.Join("\r\n", newLines[..preInsertCount]);
+                                module.Invoke("InsertLines", change.At, preText);
+                                EnsureNotDeclined(decliner);
+                                currentWindowLines += preInsertCount;
+                            }
+                        }
+                    }
+                }
+
+                else if (inPlace)
+                {
+                    ReplaceLines(module, change.At, change.Text, change.Removed);
+                    EnsureNotDeclined(decliner);
+                }
+
+                else
+                {
+                    if (removing > 0)
+                    {
+                        module.Invoke("DeleteLines", change.At, removing);
+                        EnsureNotDeclined(decliner);
+                        deleted = true;
+                    }
+
+                    if (change.Inserting > 0)
+                    {
+                        module.Invoke("InsertLines", change.At, change.Text);
+                        EnsureNotDeclined(decliner);
+                    }
+                }
+            }
+
+            catch
+            {
+                if (overlapsStop && modifiedCurrentWindow)
+                {
+                    try
+                    {
+                        if (insertedOnlyAfterCount > 0)
+                        {
+                            module.Invoke("DeleteLines", insertedOnlyAfterAt, insertedOnlyAfterCount);
+                        }
+
+                        else
+                        {
+                            if (currentWindowLines > 0)
+                            {
+                                module.Invoke("DeleteLines", change.At, currentWindowLines);
+                            }
+
+                            if (removing > 0)
+                            {
+                                module.Invoke("InsertLines", change.At, change.Removed);
+                            }
+                        }
+                    }
+
+                    catch (Exception restoreActive)
+                    {
+                        Log.Error("write: active break-mode window could not be restored", restoreActive);
+                    }
+
+                    RollbackBreakModeLines(module, changes, i, deletedCurrent: false);
+                }
+
+                else
+                {
+                    RollbackBreakModeLines(module, changes, i, deleted);
+                }
+
+                throw;
+            }
+        }
+
+        // Trim any spurious trailing blank line VBE7 appends past the expected count.
+        var expected = changes[0].TotalLines;
+        var holding = module.GetInt32("CountOfLines");
+
+        if (holding > expected)
+        {
+            var extra = holding - expected;
+            var trailing = module.GetStringIndexed("Lines", expected + 1, extra);
+
+            if (trailing is not null && string.IsNullOrWhiteSpace(trailing))
+            {
+                module.Invoke("DeleteLines", expected + 1, extra);
+            }
+        }
+
         var placed = new List<LineWindow>(changes.Count);
         var shift = 0;
 
-        foreach (var change in changes)
+        for (var i = 0; i < changes.Count; i++)
         {
+            var change = changes[i];
             placed.Add(
                 new LineWindow(
                     change.At + shift,
@@ -772,75 +1383,85 @@ internal sealed partial class AddInSession
                     change.Text,
                     change.At,
                     change.Removing,
-                    InPlace: change.Removing == 1 && change.Inserting == 1
+                    InPlace: inPlaceFlags[i]
                 )
             );
             shift += change.Inserting - change.Removing;
         }
 
-        for (var i = changes.Count - 1; i >= 0; i--)
-        {
-            var change = changes[i];
-            var deleted = false;
+        wrote = placed;
+        return true;
+    }
 
-            try
+    private static void RollbackBreakModeLines(
+        DispatchObject module,
+        IReadOnlyList<Core.Editor.LineDiff> changes,
+        int failedIndex,
+        bool deletedCurrent
+    )
+    {
+        try
+        {
+            if (deletedCurrent && failedIndex >= 0 && failedIndex < changes.Count)
             {
-                if (change.Removing == 1 && change.Inserting == 1)
-                    module.Invoke("ReplaceLine", change.At, change.Text);
+                var current = changes[failedIndex];
+
+                if (current.Removing > 0)
+                {
+                    module.Invoke("InsertLines", current.At, current.Removed);
+                }
+            }
+
+            // Windows are applied bottom-up (Count-1 down to 0). Only windows strictly after
+            // failedIndex were completely applied (when failedIndex == -1, all windows 0..Count-1
+            // were applied). Undoing in ascending index order keeps every earlier At aligned.
+            var start = Math.Max(0, failedIndex + 1);
+
+            for (var j = start; j < changes.Count; j++)
+            {
+                var applied = changes[j];
+
+                if (
+                    applied.Removing > 0
+                    && applied.Inserting > 0
+                    && !Core.Editor.BreakModeEditPlan.HasSharedLineLabel(applied.Text, applied.Removed)
+                )
+                {
+                    // Insert-after-then-delete keeps VBE7's execution pointer on the restored
+                    // statement when rolling back an active-line edit across a multi-module commit.
+                    module.Invoke("InsertLines", applied.At + applied.Inserting, applied.Removed);
+                    module.Invoke("DeleteLines", applied.At, applied.Inserting);
+                }
+
+                else if (applied.Removing == applied.Inserting && applied.Removing > 0)
+                {
+                    var before = applied.Removed.Split("\r\n");
+
+                    for (var k = 0; k < before.Length; k++)
+                    {
+                        module.Invoke("ReplaceLine", applied.At + k, before[k]);
+                    }
+                }
 
                 else
                 {
-                    if (change.Removing > 0)
+                    if (applied.Inserting > 0)
                     {
-                        module.Invoke("DeleteLines", change.At, change.Removing);
-                        deleted = true;
+                        module.Invoke("DeleteLines", applied.At, applied.Inserting);
                     }
 
-                    if (change.Inserting > 0) module.Invoke("InsertLines", change.At, change.Text);
-                }
-            }
-
-            catch
-            {
-                // Roll back this partially applied window (only if DeleteLines succeeded) and any
-                // later-index windows already applied in this descending loop, restoring in ascending
-                // index order so each window's original line number stays aligned.
-                try
-                {
-                    if (deleted && change.Removing > 0)
-                        module.Invoke("InsertLines", change.At, change.Removed);
-
-                    for (var j = i + 1; j < changes.Count; j++)
+                    if (applied.Removing > 0)
                     {
-                        var applied = changes[j];
-
-                        if (applied.Removing == 1 && applied.Inserting == 1)
-                        {
-                            module.Invoke("ReplaceLine", applied.At, applied.Removed);
-                        }
-
-                        else
-                        {
-                            if (applied.Inserting > 0)
-                                module.Invoke("DeleteLines", applied.At, applied.Inserting);
-
-                            if (applied.Removing > 0)
-                                module.Invoke("InsertLines", applied.At, applied.Removed);
-                        }
+                        module.Invoke("InsertLines", applied.At, applied.Removed);
                     }
                 }
-
-                catch (Exception restore)
-                {
-                    Log.Error("write: break-mode lines could not be restored", restore);
-                }
-
-                throw;
             }
         }
 
-        wrote = placed;
-        return true;
+        catch (Exception restore)
+        {
+            Log.Error("write: break-mode lines could not be restored", restore);
+        }
     }
 
     /// <summary>
@@ -1555,6 +2176,7 @@ internal sealed partial class AddInSession
 
         ModuleSyncService.InvalidateExportedHeaders(effectiveProject, oldName);
         ModuleSyncService.InvalidateExportedHeaders(effectiveProject, newName);
+        ClearBreakEditCaches();
 
         // EVERY RENAME PATH FUNNELS THROUGH HERE - the strip's, the panel's (Name) row, the
         // component route and the undo - which is why the change log is told here and nowhere

@@ -1048,6 +1048,13 @@ internal sealed partial class AddInSession
             // collection's. For a document component the collection's Name is the host object's.
             if (string.Equals(name, "(Name)", StringComparison.Ordinal))
             {
+                if (ProjectModeOf(foundIn) != DesignMode)
+                {
+                    _editorSurface?.Notify($"The editor would not rename '{component}', so nothing was renamed.");
+                    PublishProperties();
+                    return;
+                }
+
                 _editorSurface?.FlushEdits();
                 found.SetString("Name", value);
 
@@ -1160,14 +1167,34 @@ internal sealed partial class AddInSession
 
             if (isNameProperty)
             {
+                if (ProjectModeOf(foundIn) != DesignMode)
+                {
+                    _editorSurface?.Notify($"The editor would not rename '{component}', so nothing was renamed.");
+                    PublishProperties();
+                    return;
+                }
+
                 _editorSurface?.FlushEdits();
             }
 
-            if (!WriteProperty(property, stored, out var complaint))
+            using (var decliner = ProjectModeOf(foundIn) == BreakMode ? DialogWatch.DecliningConfirmations() : null)
             {
-                _editorSurface?.Notify($"{name}: {complaint}");
-                PublishProperties();
-                return;
+                if (!WriteProperty(property, stored, out var complaint))
+                {
+                    var propRefusal = decliner?.Declined == true
+                        ? $"{name}: This property cannot be edited here."
+                        : $"{name}: {complaint}";
+                    _editorSurface?.Notify(propRefusal);
+                    PublishProperties();
+                    return;
+                }
+
+                if (decliner?.Declined == true)
+                {
+                    _editorSurface?.Notify($"{name}: This property cannot be edited here.");
+                    PublishProperties();
+                    return;
+                }
             }
 
             Log.Info($"properties: {component}.{name} = '{value}'" + (stored == value ? string.Empty : $" ({stored})"));

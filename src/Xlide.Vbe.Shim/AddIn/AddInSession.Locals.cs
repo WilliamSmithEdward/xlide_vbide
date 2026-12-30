@@ -339,6 +339,7 @@ internal sealed partial class AddInSession
                     {
                         if (_inBreak)
                         {
+                            ClearBreakHoverCache();
                             PublishLocals(stopped: true);
                             PublishWatches(stopped: true);
                         }

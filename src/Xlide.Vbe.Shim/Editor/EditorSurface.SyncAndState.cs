@@ -298,15 +298,23 @@ internal sealed partial class EditorSurface : IDisposable
 
     private void OfferStoredLines(OpenDoc doc)
     {
-        // By reference: the shadow is a new string after any edit, so the same object is proof
-        // that nothing has been typed since the write - without comparing a large module.
+        // Remains valid across partial adoptions (when a multi-line paste rewrites several lines
+        // while the caret still sits on one of them, #607): as long as every line on the page
+        // still matches what was written or what VBE7 stored for that commit, any remaining
+        // unadopted line is offered once the caret leaves it.
         if (
             !_loaded
             || doc.StoredLines is not { Length: > 0 } lines
             || doc.Unwritten
-            || !ReferenceEquals(doc.Text, doc.LastWritten)
+            || !IsCleanAgainstLastCommit(doc, doc.Text)
         )
         {
+            return;
+        }
+
+        if (!HasPendingStoredLineInText(doc.Text, lines))
+        {
+            doc.StoredLines = null;
             return;
         }
 
@@ -325,6 +333,101 @@ internal sealed partial class EditorSurface : IDisposable
                 EditorMessageContext.Default.AdoptLinesMessage
             )
         );
+    }
+
+    private static bool HasPendingStoredLineInText(string currentText, AdoptedLine[] lines)
+    {
+        var current = currentText
+            .Replace("\r\n", "\n")
+            .Split('\n');
+
+        foreach (var one in lines)
+        {
+            if (
+                one.Line >= 1
+                && one.Line <= current.Length
+                && string.Equals(current[one.Line - 1], one.Expected, StringComparison.Ordinal)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsCleanAgainstLastCommit(OpenDoc doc, string candidateText)
+    {
+        if (
+            doc.NativeBaseline is not null
+                && string.Equals(candidateText, doc.NativeBaseline, StringComparison.Ordinal)
+        )
+        {
+            return true;
+        }
+
+        if (doc.LastWritten is not null && string.Equals(candidateText, doc.LastWritten, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (doc.LastWritten is null || doc.NativeBaseline is null)
+        {
+            return false;
+        }
+
+        var cand = candidateText
+            .Replace("\r\n", "\n")
+            .Split('\n');
+        var writ = doc.LastWritten
+            .Replace("\r\n", "\n")
+            .Split('\n');
+        var nat = doc.NativeBaseline
+            .Replace("\r\n", "\n")
+            .Split('\n');
+
+        if (cand.Length != writ.Length)
+        {
+            return false;
+        }
+
+        var count = Math.Min(writ.Length, nat.Length);
+
+        if (
+            Math.Abs(writ.Length - nat.Length) > 1
+            || (writ.Length != nat.Length && (writ.Length > count ? writ[count] : nat[count]).Length > 0)
+        )
+        {
+            return false;
+        }
+
+        for (var at = 0; at < cand.Length; at++)
+        {
+            var c = cand[at];
+            var w = writ[at];
+
+            if (string.Equals(c, w, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (at < nat.Length)
+            {
+                var n = nat[at];
+
+                if (
+                    string.Equals(c, n, StringComparison.Ordinal)
+                    || string.Equals(c, WithOurCasing(w, n), StringComparison.Ordinal)
+                )
+                {
+                    continue;
+                }
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>The lines the VBE rewrote one for one, or none when its rewrite moved lines.</summary>
@@ -449,8 +552,23 @@ internal sealed partial class EditorSurface : IDisposable
     public void Clear()
     {
         FlushEdits();
-        _docs.Clear();
+        var hostInBreak = IsHostInBreakMode?.Invoke() == true;
+
+        foreach (var (key, doc) in _docs.ToArray())
+        {
+            if (doc.DeferredInBreak || (doc.Unwritten && hostInBreak))
+            {
+                doc.Unwritten = true;
+                doc.DeferredInBreak = true;
+                doc.ClosedWhileDeferred = true;
+                continue;
+            }
+
+            _docs.Remove(key);
+        }
+
         _activeKey = null;
+        _heldForLineLeave = null;
 
         // Squiggles held for a page that never arrived describe models that no longer exist.
         _lastMarkers.Clear();
@@ -500,18 +618,15 @@ internal sealed partial class EditorSurface : IDisposable
         // without the closing documents, not a half-walked one.
         List<OpenDoc>? closing = null;
 
+        var hostInBreak = IsHostInBreakMode?.Invoke() == true;
+
         foreach (var (key, doc) in _docs.ToArray())
         {
             if (keep.Contains(key))
             {
+                doc.ClosedWhileDeferred = false;
                 continue;
             }
-
-            _docs.Remove(key);
-            var diagKind = DiagnosticsKind(doc.Module, doc.Project);
-            _lastMarkers.Remove(diagKind);
-            _sentByKind.Remove(diagKind);
-            Drop(diagKind);
 
             if (_activeKey == key)
             {
@@ -522,6 +637,22 @@ internal sealed partial class EditorSurface : IDisposable
             {
                 _heldForLineLeave = null;
             }
+
+            // Never drop deferred break-mode edits when a tab/pane closes without an explicit
+            // DiscardEdits call (for example in an unsaved workbook or newly added module, #607).
+            if (doc.DeferredInBreak || (doc.Unwritten && hostInBreak))
+            {
+                doc.Unwritten = true;
+                doc.DeferredInBreak = true;
+                doc.ClosedWhileDeferred = true;
+                continue;
+            }
+
+            _docs.Remove(key);
+            var diagKind = DiagnosticsKind(doc.Module, doc.Project);
+            _lastMarkers.Remove(diagKind);
+            _sentByKind.Remove(diagKind);
+            Drop(diagKind);
 
             if (doc.Unwritten)
             {
@@ -556,28 +687,29 @@ internal sealed partial class EditorSurface : IDisposable
             return false;
         }
 
-        // A refused break-mode edit lives only in this model until Reset applies it. An
-        // unrelated native refresh must not replace the developer's only copy. An explicit host
+        // A deferred break-mode edit lives only in this model until committed or Reset applies it.
+        // An unrelated native refresh must not replace the developer's only copy. An explicit host
         // rewrite (POST module with clearUnwritten: true) deliberately supersedes the buffer, so
-        // it clears Unwritten/WriteRefused and stops any pending deferred flush that would
+        // it clears Unwritten/DeferredInBreak and stops any pending deferred flush that would
         // otherwise overwrite the API write.
         if (clearUnwritten)
         {
             doc.Unwritten = false;
-            doc.WriteRefused = false;
+            doc.DeferredInBreak = false;
+            doc.ClosedWhileDeferred = false;
 
             if (_heldForLineLeave is { } heldSync && heldSync.DocKey == key)
             {
                 _heldForLineLeave = null;
             }
 
-            if (!_docs.Values.Any(other => other.Unwritten))
+            if (!_docs.Values.Any(other => other.Unwritten && !other.DeferredInBreak))
             {
                 _overlay?.StopWriteTimer();
             }
         }
 
-        else if (doc.WriteRefused)
+        else if (doc.DeferredInBreak)
         {
             if (doc.Mirrored)
             {
@@ -587,6 +719,9 @@ internal sealed partial class EditorSurface : IDisposable
             return false;
         }
 
+        doc.NativeBaseline = text;
+        doc.LastWritten = null;
+        doc.StoredLines = null;
         Replace(doc, text);
         PostSyncDocument(doc);
         return true;
@@ -903,6 +1038,34 @@ internal sealed partial class EditorSurface : IDisposable
     public bool HasUnwritten(string moduleName, string? project) =>
         _docs.TryGetValue(DocKey(moduleName, project), out var doc) && doc.Unwritten;
 
+    /// <summary>The last native module baseline seen when this document opened or synced, or null.</summary>
+    public string? NativeBaselineOf(string moduleName, string? project) =>
+        _docs.TryGetValue(DocKey(moduleName, project), out var doc) ? doc.NativeBaseline : null;
+
+    /// <summary>
+    /// Updates the remembered native VBE baseline for an open document after a successful host
+    /// write or rollback so subsequent Break Mode diffs and Undo checks compare against what the
+    /// native CodeModule actually holds rather than stale tab-open text (#607).
+    /// </summary>
+    public void NoteNativeBaseline(string moduleName, string? project, string nativeText)
+    {
+        ArgumentNullException.ThrowIfNull(nativeText);
+
+        if (_docs.TryGetValue(DocKey(moduleName, project), out var doc))
+        {
+            doc.NativeBaseline = nativeText;
+            doc.LastWritten = null;
+            doc.StoredLines = null;
+        }
+
+        else if (project is not null && _docs.TryGetValue(DocKey(moduleName, null), out var bareDoc))
+        {
+            bareDoc.NativeBaseline = nativeText;
+            bareDoc.LastWritten = null;
+            bareDoc.StoredLines = null;
+        }
+    }
+
     /// <summary>
     /// Every document this surface holds text for, with enough to tell them apart.
     ///
@@ -931,7 +1094,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Every open document, as (module, workbook display name) pairs.</summary>
     public IReadOnlyList<(string Module, string? Project)> OpenDocuments =>
     [
-        .. _docs.Values.Select(doc => (doc.Module, doc.Project))
+        .. _docs.Values
+            .Where(doc => !doc.ClosedWhileDeferred)
+            .Select(doc => (doc.Module, doc.Project))
     ];
 
     private static string DiagnosticsKind(string moduleName, string? project) =>
@@ -1207,11 +1372,16 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>Which debug mode the editor is in; held so a late page still learns it.</summary>
-    public void ShowDebugMode(string mode) =>
+    public void ShowDebugMode(
+        string mode,
+        string? pendingEdits = null,
+        string? blockingModule = null,
+        string? blockingReason = null
+    ) =>
         Send(
             "setDebugState",
             JsonSerializer.Serialize(
-                new SetDebugStateMessage("setDebugState", mode),
+                new SetDebugStateMessage("setDebugState", mode, pendingEdits, blockingModule, blockingReason),
                 EditorMessageContext.Default.SetDebugStateMessage
             )
         );
@@ -1270,14 +1440,29 @@ internal sealed partial class EditorSurface : IDisposable
         );
     }
 
-    /// <summary>Offers Reset when a structural edit cannot be applied to the paused frame.</summary>
-    public void ConfirmBreakEdit(string module, string? project)
+    /// <summary>Offers Reset when a structural edit cannot be applied to the paused frame (#607).</summary>
+    public void ConfirmBreakEdit(
+        string module,
+        string? project,
+        string? reason = null,
+        string? followUp = null,
+        string? closeModule = null,
+        string? closeProject = null
+    )
     {
         if (!_loaded) return;
 
         Post(
             JsonSerializer.Serialize(
-                new ConfirmBreakEditMessage("confirmBreakEdit", module, project),
+                new ConfirmBreakEditMessage(
+                    "confirmBreakEdit",
+                    module,
+                    project,
+                    reason,
+                    followUp,
+                    closeModule,
+                    closeProject
+                ),
                 EditorMessageContext.Default.ConfirmBreakEditMessage
             )
         );
@@ -1396,7 +1581,15 @@ internal sealed partial class EditorSurface : IDisposable
     /// compile error points at. The page activates documents on its own time, so the landing is
     /// named with its module and waits for it rather than hitting whichever editor is active.
     /// </summary>
-    public void Select(string module, string? project, int line, int column, int endLine, int endColumn)
+    public void Select(
+        string module,
+        string? project,
+        int line,
+        int column,
+        int endLine,
+        int endColumn,
+        bool preserveFocus = false
+    )
     {
         if (!_loaded || line < 1 || endLine < line)
         {
@@ -1412,7 +1605,8 @@ internal sealed partial class EditorSurface : IDisposable
                     endLine,
                     Math.Max(1, endColumn),
                     module,
-                    project
+                    project,
+                    preserveFocus ? true : null
                 ),
                 EditorMessageContext.Default.SetCaretMessage
             )
@@ -1420,16 +1614,23 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>
-    /// Writes the developer's edits back to the module now, if there are any.
-    ///
-    /// Called before anything that reads the module: running, stepping, switching module, or
-    /// shutting down. Without it the host compiles and runs the text as it was before the developer
-    /// started typing, which looks like an editor that does not save.
+    /// Writes pending edits back to their native modules now, skipping break-mode deferred
+    /// documents so typing, timers, tab switches, and read-only operations never interrupt
+    /// debugging (#607).
     /// </summary>
-    public void FlushEdits()
+    public void FlushEdits() => FlushEdits(includeDeferredBreak: false);
+
+    /// <summary>
+    /// Writes pending edits back to their native modules. When <paramref name="includeDeferredBreak"/>
+    /// is true (after leaving Break Mode into Design Mode), also flushes documents deferred while
+    /// debugging.
+    /// </summary>
+    public void FlushEdits(bool includeDeferredBreak)
     {
         _overlay?.StopWriteTimer();
         _heldForLineLeave = null;
+
+        var hostInBreak = !includeDeferredBreak && IsHostInBreakMode?.Invoke() == true;
 
         // Flags drop before the callbacks run: a flush reaches WriteModule and republishes,
         // and the re-entrant pass must find nothing left to flush.
@@ -1437,32 +1638,188 @@ internal sealed partial class EditorSurface : IDisposable
 
         foreach (var doc in _docs.Values)
         {
-            if (doc.Unwritten)
+            if (!doc.Unwritten && !doc.DeferredInBreak)
             {
-                doc.Unwritten = false;
-                doc.WriteRefused = false;
-                (unwritten ??= []).Add(doc);
+                continue;
             }
+
+            if (!includeDeferredBreak && (doc.DeferredInBreak || hostInBreak))
+            {
+                doc.Unwritten = true;
+                doc.DeferredInBreak = true;
+                continue;
+            }
+
+            doc.Unwritten = false;
+            doc.DeferredInBreak = false;
+            (unwritten ??= []).Add(doc);
         }
 
         foreach (var doc in unwritten ?? [])
         {
             TextChanged?.Invoke(doc.Module, doc.Project, doc.Text);
+
+            if (doc.ClosedWhileDeferred && !doc.Unwritten && !doc.DeferredInBreak)
+            {
+                _docs.Remove(DocKey(doc.Module, doc.Project));
+            }
         }
     }
 
-    /// <summary>A host refusal leaves the page ahead of the native module; retain its text for
-    /// tab switches and retry after an explicit Reset.</summary>
-    public void RetainRefusedEdit(string moduleName, string? project)
+    /// <summary>Marks a document's pending edit as deferred during Break Mode so passive flushes
+    /// and native refreshes preserve the surface's copy until committed or Reset applies it.</summary>
+    public void MarkDeferredBreak(string moduleName, string? project)
     {
         if (_docs.TryGetValue(DocKey(moduleName, project), out var doc))
         {
             doc.Unwritten = true;
-            doc.WriteRefused = true;
+            doc.DeferredInBreak = true;
         }
     }
 
-    public bool HasRefusedEdits => _docs.Values.Any(doc => doc.WriteRefused);
+    /// <summary>Clears deferred/unwritten flags for a document after an explicit break-mode commit,
+    /// only when its text still matches the committed snapshot (so concurrent keystrokes survive),
+    /// preserving the VBE-stored native baseline recorded by <c>WriteModule</c> and immediately
+    /// offering any VBE line rewrites (#607).</summary>
+    public void ClearCommittedPending(
+        string moduleName,
+        string? project,
+        string committedText,
+        string? nativeBaseline = null
+    )
+    {
+        var key = DocKey(moduleName, project);
+
+        if (
+            _docs.TryGetValue(key, out var doc)
+            && (string.Equals(doc.Text, committedText, StringComparison.Ordinal)
+                || IsCleanAgainstLastCommit(doc, doc.Text))
+        )
+        {
+            var wasClosed = doc.ClosedWhileDeferred;
+
+            if (nativeBaseline is not null)
+            {
+                doc.NativeBaseline = nativeBaseline;
+                doc.LastWritten = null;
+                doc.StoredLines = null;
+            }
+
+            doc.Unwritten = false;
+            doc.DeferredInBreak = false;
+            doc.ClosedWhileDeferred = false;
+
+            if (wasClosed)
+            {
+                _docs.Remove(key);
+            }
+
+            else
+            {
+                OfferStoredLines(doc);
+            }
+
+            if (_heldForLineLeave is { } held && held.DocKey == key)
+            {
+                _heldForLineLeave = null;
+            }
+        }
+    }
+
+    public bool HasDeferredBreakEdits => _docs.Values.Any(doc => doc.DeferredInBreak);
+    public bool HasPendingEdits => _docs.Values.Any(doc => doc.Unwritten || doc.DeferredInBreak);
+
+    /// <summary>Snapshot of all documents holding unwritten or break-deferred edits.</summary>
+    public IReadOnlyList<(string Module, string? Project, string Text)> PendingDocuments() =>
+    [
+        .. _docs.Values
+            .Where(doc => doc.Unwritten || doc.DeferredInBreak)
+            .Select(doc => (doc.Module, doc.Project, doc.Text))
+    ];
+
+    /// <summary>Snapshot of all documents holding unwritten or break-deferred edits alongside their cached native baselines (#607).</summary>
+    public IReadOnlyList<(
+        string Module,
+        string? Project,
+        string Text,
+        string? NativeBaseline
+    )> PendingDocumentsWithBaselines() =>
+    [
+        .. _docs.Values
+            .Where(doc => doc.Unwritten || doc.DeferredInBreak)
+            .Select(doc => (doc.Module, doc.Project, doc.Text, doc.NativeBaseline))
+    ];
+
+    /// <summary>
+    /// Applies a host-initiated edit (such as inline rule suppression, Replace, or a single-module
+    /// Quick Fix) directly into an open or break-held document's deferred Break Mode buffer (#607).
+    /// </summary>
+    public bool ApplyDeferredHostEdit(string moduleName, string? project, string updatedText)
+    {
+        ArgumentNullException.ThrowIfNull(updatedText);
+
+        var key = DocKey(moduleName, project);
+
+        if (!_docs.TryGetValue(key, out var doc))
+        {
+            return false;
+        }
+
+        doc.Mirrored = true;
+        Replace(doc, updatedText);
+
+        if (!doc.ClosedWhileDeferred)
+        {
+            PostSyncDocument(doc);
+        }
+
+        UpdateDeferredBreakState(doc, updatedText, forceNotify: true);
+        return true;
+    }
+
+    private void UpdateDeferredBreakState(OpenDoc doc, string updatedText, bool forceNotify = false)
+    {
+        var wasDeferred = doc.DeferredInBreak;
+        var matchesNative = IsCleanAgainstLastCommit(doc, updatedText)
+            || (doc.NativeBaseline is not null
+                && Core.Editor.BreakModeEditPlan.Plan(doc.NativeBaseline, updatedText).Kind
+                    == Core.Editor.BreakModeEditKind.NoChange);
+
+        if (matchesNative)
+        {
+            doc.Unwritten = false;
+            doc.DeferredInBreak = false;
+
+            if (wasDeferred || forceNotify)
+            {
+                DeferredEditStateChanged?.Invoke();
+            }
+        }
+
+        else
+        {
+            doc.Unwritten = true;
+            doc.DeferredInBreak = true;
+
+            if (!wasDeferred || forceNotify)
+            {
+                DeferredEditStateChanged?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>Reads a document's deferred break-mode text if that document currently has pending edits.</summary>
+    public bool TryGetPendingDocText(string moduleName, string? project, out string text)
+    {
+        if (_docs.TryGetValue(DocKey(moduleName, project), out var doc) && (doc.Unwritten || doc.DeferredInBreak))
+        {
+            text = doc.Text;
+            return true;
+        }
+
+        text = string.Empty;
+        return false;
+    }
 
     /// <summary>
     /// Forgets one document's unwritten edits instead of writing them. For the moment the
@@ -1476,8 +1833,15 @@ internal sealed partial class EditorSurface : IDisposable
 
         if (_docs.TryGetValue(key, out var doc))
         {
+            var wasClosed = doc.ClosedWhileDeferred;
             doc.Unwritten = false;
-            doc.WriteRefused = false;
+            doc.DeferredInBreak = false;
+            doc.ClosedWhileDeferred = false;
+
+            if (wasClosed)
+            {
+                _docs.Remove(key);
+            }
         }
 
         if (_heldForLineLeave is { } heldDiscard && heldDiscard.DocKey == key)
@@ -1485,8 +1849,8 @@ internal sealed partial class EditorSurface : IDisposable
             _heldForLineLeave = null;
         }
 
-        // The write timer stays armed if some other document still owes a write.
-        if (!_docs.Values.Any(other => other.Unwritten))
+        // The write timer stays armed if some other non-deferred document still owes a write.
+        if (!_docs.Values.Any(other => other.Unwritten && !other.DeferredInBreak))
         {
             _overlay?.StopWriteTimer();
         }

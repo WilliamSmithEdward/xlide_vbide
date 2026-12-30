@@ -236,6 +236,11 @@ internal sealed partial class AddInSession
 
         KeepGhostPaletteOffScreen(_localsPalette, "locals");
         KeepGhostPaletteOffScreen(_watchPalette, "watch");
+
+        if (IsGhostPaletteWindow(Win32.GetForegroundWindow()))
+        {
+            ScheduleReclaimStolenFocus();
+        }
     }
 
     private static unsafe void KeepGhostPaletteOffScreen(nint palette, string name)

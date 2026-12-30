@@ -102,7 +102,15 @@ export type HostMessage =
   | { type: "setCurrentLine"; line: number | null }
   | { type: "setBreakpoints"; lines: number[] }
   | { type: "confirmClose"; name: string; project?: string | null }
-  | { type: "confirmBreakEdit"; name: string; project?: string | null }
+  | {
+      type: "confirmBreakEdit";
+      name: string;
+      project?: string | null;
+      reason?: string | null;
+      followUp?: string | null;
+      closeModule?: string | null;
+      closeProject?: string | null;
+    }
   | { type: "setUiState"; values: Record<string, string>; preferShared: boolean }
   | {
       type: "formMarkup";
@@ -142,6 +150,7 @@ export type HostMessage =
       endColumn?: number;
       module?: string;
       project?: string;
+      preserveFocus?: boolean;
     }
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }
@@ -311,7 +320,13 @@ export type HostMessage =
       activeIndex?: number;
       fullChain?: boolean;
     }
-  | { type: "setDebugState"; mode: string }
+  | {
+      type: "setDebugState";
+      mode: string;
+      pendingEdits?: string | null;
+      blockingModule?: string | null;
+      blockingReason?: string | null;
+    }
   | { type: "obLibrariesResult"; id: number; libraries: ObLibrary[] }
   /** The Object Browser palette's theme and language, from the host, which hears it from the editor (#114, #438). */
   | { type: "setTheme"; light: boolean; theme?: string; language?: string }
@@ -983,6 +998,13 @@ export type ClientMessage =
     }
   | { type: "requestTags"; refresh?: boolean }
   | { type: "selectCallStackFrame"; index: number }
+  | {
+      type: "confirmBreakEditApply";
+      followUp?: string;
+      closeModule?: string;
+      closeProject?: string;
+    }
+  | { type: "reviewBreakEdit" }
   | { type: "trace"; text: string };
 
 export interface HostTransport {

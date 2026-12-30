@@ -118,7 +118,12 @@ export class BridgeDebugger {
     this.refreshInlineValues();
   }
 
-  setDebugState(mode: string): void {
+  setDebugState(
+    mode: string,
+    pendingEdits?: string | null,
+    blockingModule?: string | null,
+    blockingReason?: string | null,
+  ): void {
     this.debugMode = mode;
     // Leaving break mode drops the values immediately, without waiting for a locals push to
     // say so. Reset produced no such push, so a hover went on reporting `label = "twin"`
@@ -128,7 +133,7 @@ export class BridgeDebugger {
       this.stoppedLocals = [];
       this.hooks.onBreakContextChanged?.(false, null, null);
     }
-    this.hooks.getShell()?.setDebugMode(mode);
+    this.hooks.getShell()?.setDebugMode(mode, pendingEdits, blockingModule, blockingReason);
     this.refreshInlineValues();
   }
 

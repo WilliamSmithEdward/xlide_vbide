@@ -329,6 +329,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.status.paused": "Paused",
   "ui.vbide.status.pausedTitle":
     "Debugger paused in break mode (F5 to continue, Shift+F5 to reset)",
+  "ui.vbide.status.pausedEditsStaged": "Paused (Edits staged)",
+  "ui.vbide.status.pausedEditsStagedTitle":
+    "Debugger paused in break mode. Your code edits will apply automatically when you continue, step, or save.",
+  "ui.vbide.status.pausedResetNeeded": "Paused (Reset needed)",
+  "ui.vbide.status.pausedResetNeededTitle":
+    "Edits in {name} require resetting VBA ({reason}). Click to review or reset.",
   "ui.vbide.status.running": "Running",
   "ui.vbide.status.runningTitle": "VBA project is running (Ctrl+F5 to break, Shift+F5 to reset)",
   "ui.vbide.zoom.in": "Zoom In",
@@ -572,6 +578,20 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "This edit cannot be applied to the paused run. Reset ends the run and applies your code. Keep debugging leaves the edit in XLIDE until you reset or undo it.",
   "ui.vbide.confirm.keepDebugging": "Keep Debugging",
   "ui.vbide.confirm.resetAndApply": "Reset and Apply",
+  "ui.vbide.confirm.breakEditDetailWithReason":
+    "This edit ({reason}) cannot be applied to the paused run. Reset ends the run and applies your code. Keep debugging leaves the edit in XLIDE until you reset or undo it.",
+  "ui.vbide.confirm.resetAndSave": "Reset and Save",
+  "ui.vbide.confirm.resetAndCompile": "Reset and Compile",
+  "ui.vbide.confirm.resetAndSwitch": "Reset and Switch",
+  "ui.vbide.confirm.breakEditReason.procedureSignatureOrStructure":
+    "procedure added, removed, or signature changed",
+  "ui.vbide.confirm.breakEditReason.declarationsChanged": "module declarations changed",
+  "ui.vbide.confirm.breakEditReason.existingLocalDeclaration":
+    "existing local declaration changed or removed",
+  "ui.vbide.confirm.breakEditReason.lineContinuation": "line-continued statement changed",
+  "ui.vbide.confirm.breakEditReason.blockStructure": "With or Select Case block structure changed",
+  "ui.vbide.confirm.breakEditReason.activeCallSite": "active call-stack line changed",
+  "ui.vbide.confirm.breakEditReason.largeRewrite": "rewrite exceeds break-mode live patch size",
 
   // Search & Replace widget (`searchwidget.ts`)
   "ui.webviews.moduleSearch.findPlaceholder": "Find",
@@ -3428,6 +3448,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.immediate.variantObject": "(object)",
   "ui.vbide.host.immediate.variantUnknown": "(unknown)",
   "ui.vbide.host.immediate.variantError": "(error {code})",
+  "ui.vbide.host.immediate.unappliedBreakEditsNote":
+    "Note: unapplied edits in {modules} require Reset before VBA can run them.",
   "ui.vbide.host.com.noMemberNamed": "The object has no member named '{name}'.",
   "ui.vbide.host.com.cannotRunMacro":
     "Cannot run the macro '{macro}'. The macro may not be available in this file or all macros may be disabled.",

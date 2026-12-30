@@ -1018,6 +1018,7 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var snapshots = ProjectReader.ReadAll(_editor, generation);
+                var overlay = DeferredSourceOverlay;
                 clock.Stop();
                 long chars = 0;
                 var components = 0;
@@ -1026,9 +1027,17 @@ internal sealed partial class AnalysisService : IAsyncDisposable
                 {
                     components += snapshot.Modules.Length;
 
-                    foreach (var module in snapshot.Modules)
+                    for (var m = 0; m < snapshot.Modules.Length; m++)
                     {
-                        chars += module.Source.Length;
+                        var mod = snapshot.Modules[m];
+
+                        if (overlay?.Invoke(mod.ModuleName, snapshot.DisplayName) is { } deferredText)
+                        {
+                            mod = mod with { Source = deferredText };
+                            snapshot.Modules[m] = mod;
+                        }
+
+                        chars += mod.Source.Length;
                     }
                 }
 

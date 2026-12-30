@@ -85,7 +85,20 @@ internal sealed partial class AddInSession
             // Timed because the plan's cost decides what is worth moving off this thread, and a
             // guess about which half is slow is how the wrong half gets optimised.
             var readingAt = System.Diagnostics.Stopwatch.StartNew();
-            var live = ModuleSyncService.ReadLiveModules(target, _controlDefaults, projectId);
+            var targetDisplay = DisplayFromProjectId(projectId);
+            var live = ModuleSyncService.ReadLiveModules(
+                target,
+                _controlDefaults,
+                projectId,
+                pendingBodyOverlay: modName => _editorSurface?.TryGetPendingDocText(
+                    modName,
+                    targetDisplay,
+                    out var pendSync
+                )
+                    == true
+                    ? pendSync
+                    : null
+            );
             Log.Verbose($"sync: read {live.Count} module(s) from the editor in {readingAt.ElapsedMilliseconds}ms");
 
             var folderLayout = ModuleSync.FolderLayoutFrom(
@@ -322,6 +335,16 @@ internal sealed partial class AddInSession
                 {
                     return System.Text.Json.JsonSerializer.Serialize(
                         new SyncErrorReply($"{inputs.ProjectId} is no longer open."),
+                        SyncJsonContext.Default.SyncErrorReply
+                    );
+                }
+
+                if (plan.Direction == SyncDirection.Import && ProjectModeOf(inputs.ProjectId) != DesignMode)
+                {
+                    return System.Text.Json.JsonSerializer.Serialize(
+                        new SyncErrorReply(
+                            "the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"
+                        ),
                         SyncJsonContext.Default.SyncErrorReply
                     );
                 }
