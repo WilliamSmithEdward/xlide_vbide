@@ -10,6 +10,27 @@ namespace Xlide.Vbe.Shim.AddIn;
 
 internal sealed partial class AddInSession
 {
+    private readonly record struct PlannedSearchReplace(
+        string? ProjectId,
+        string? ResolvedOwner,
+        string? Display,
+        string Module,
+        string NativeBefore,
+        string EffectiveBefore,
+        string After,
+        IReadOnlyList<Core.Editor.LineDiff> BreakChanges,
+        int Count
+    );
+
+    private readonly record struct AppliedBreakReplace(
+        string Module,
+        string? ProjectId,
+        string? Display,
+        string NativeBefore,
+        string EffectiveBefore,
+        IReadOnlyList<Core.Editor.LineDiff> BreakChanges
+    );
+
     private void OnSearchRequested(
         int id,
         string query,
@@ -479,18 +500,7 @@ internal sealed partial class AddInSession
             return 0;
         }
 
-        var planned =
-            new List<(
-                string? ProjectId,
-                string? ResolvedOwner,
-                string? Display,
-                string Module,
-                string NativeBefore,
-                string EffectiveBefore,
-                string After,
-                IReadOnlyList<Core.Editor.LineDiff> BreakChanges,
-                int Count
-            )>();
+        var planned = new List<PlannedSearchReplace>();
         var anyRequiresReset = false;
         string? resetBlockingModule = null;
 
@@ -543,7 +553,7 @@ internal sealed partial class AddInSession
                 }
 
                 planned.Add(
-                    (
+                    new PlannedSearchReplace(
                         group.Key.ProjectId,
                         resolvedOwner,
                         display,
@@ -600,37 +610,19 @@ internal sealed partial class AddInSession
         }
 
         var replaced = 0;
-        var appliedInBreak =
-            new List<(
-                string Module,
-                string? ProjectId,
-                string? Display,
-                string NativeBefore,
-                string EffectiveBefore,
-                IReadOnlyList<Core.Editor.LineDiff> BreakChanges
-            )>();
+        var appliedInBreak = new List<AppliedBreakReplace>();
 
-        foreach (var (
-            projectId,
-            resolvedOwner,
-            display,
-            moduleName,
-            nativeBefore,
-            effectiveBefore,
-            adopted,
-            breakChanges,
-            inModule
-        ) in planned)
+        foreach (var item in planned)
         {
             try
             {
-                var ownerId = resolvedOwner ?? projectId;
+                var ownerId = item.ResolvedOwner ?? item.ProjectId;
                 var inBreak = ProjectModeOf(ownerId) == BreakMode;
 
                 if (
                     WriteModule(
-                        moduleName,
-                        adopted,
+                        item.Module,
+                        item.After,
                         ownerId,
                         hostRewrite: true,
                         clearUnwritten: true,
@@ -690,22 +682,31 @@ internal sealed partial class AddInSession
                         replaced = 0;
                     }
 
-                    Log.Warn($"search: replace in {moduleName} refused ({refused})");
+                    Log.Warn($"search: replace in {item.Module} refused ({refused})");
                     _editorSurface?.Notify(refused);
                     break;
                 }
 
                 if (inBreak)
                 {
-                    appliedInBreak.Add((moduleName, ownerId, display, nativeBefore, effectiveBefore, breakChanges));
+                    appliedInBreak.Add(
+                        new AppliedBreakReplace(
+                            item.Module,
+                            ownerId,
+                            item.Display,
+                            item.NativeBefore,
+                            item.EffectiveBefore,
+                            item.BreakChanges
+                        )
+                    );
                 }
 
-                replaced += inModule;
+                replaced += item.Count;
             }
 
             catch (Exception ex)
             {
-                Log.Info($"search: could not replace in {moduleName} ({ex.GetType().Name})");
+                Log.Info($"search: could not replace in {item.Module} ({ex.GetType().Name})");
             }
         }
 
