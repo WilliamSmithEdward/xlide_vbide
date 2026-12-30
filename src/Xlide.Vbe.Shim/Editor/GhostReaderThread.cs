@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Interop;
 
@@ -42,15 +44,22 @@ internal sealed class GhostReaderThread : IDisposable
     private long _tailEpoch = 1;
     private int _paused;
     private int _reading;
+    private int _fullReadRequested = 1;
     private long _lastRequestAtMs = Environment.TickCount64;
     private long _readStartedAtMs;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
 
-    private sealed record ToggleRequest(int Index, string Expression, int Depth, string? Context);
+    private sealed record ToggleRequest(
+        int Index,
+        string Expression,
+        int Depth,
+        string? Context,
+        int? RootOrdinal = null
+    );
 
-    private ToggleRequest? _pendingToggle;
-    private ToggleRequest? _pendingWatchToggle;
+    private readonly ConcurrentQueue<ToggleRequest> _pendingToggles = new();
+    private readonly ConcurrentQueue<ToggleRequest> _pendingWatchToggles = new();
 
     private GhostReaderThread(nint localsWindow, nint watchWindow, Action? onReadingUpdated)
     {
@@ -88,7 +97,11 @@ internal sealed class GhostReaderThread : IDisposable
                 return false;
             }
 
-            if (Interlocked.Read(ref _requestedSeq) == Interlocked.Read(ref _completedSeq))
+            if (
+                Interlocked.Read(ref _requestedSeq) == Interlocked.Read(ref _completedSeq)
+                && _pendingToggles.IsEmpty
+                && _pendingWatchToggles.IsEmpty
+            )
             {
                 return false;
             }
@@ -116,8 +129,14 @@ internal sealed class GhostReaderThread : IDisposable
     {
         Volatile.Write(ref _paused, 1);
         Interlocked.Increment(ref _cancelEpoch);
-        Interlocked.Exchange(ref _pendingToggle, null);
-        Interlocked.Exchange(ref _pendingWatchToggle, null);
+        ClearPendingToggles();
+    }
+
+    private void ClearPendingToggles()
+    {
+        while (_pendingToggles.TryDequeue(out _)) { }
+
+        while (_pendingWatchToggles.TryDequeue(out _)) { }
     }
 
     /// <summary>Allows background ghost reads to run again once Break Mode is stationary.</summary>
@@ -150,15 +169,37 @@ internal sealed class GhostReaderThread : IDisposable
     }
 
     /// <summary>Asks for a fresh read soon. Free to call every poll tick; wakes coalesce.</summary>
-    public void RequestRead()
+    public void RequestRead() => _ = RequestReadCore(invalidateTail: false);
+
+    /// <summary>
+    /// Invalidates cached tail rows, requests an immediate fresh read, and returns the sequence
+    /// token so callers (such as inline Locals value assignment) can await the post-mutation read (#639).
+    /// </summary>
+    public long RequestInvalidatedRead() => RequestReadCore(invalidateTail: true);
+
+    /// <summary>Whether the requested sequence token has finished reading (or ghost reading paused/stopped).</summary>
+    public bool IsRequestCompleted(long sequence) =>
+        sequence <= 0
+            || _stopping
+            || _disposed
+            || Volatile.Read(ref _paused) != 0
+            || Interlocked.Read(ref _completedSeq) >= sequence;
+
+    private long RequestReadCore(bool invalidateTail)
     {
-        if (_stopping || _disposed || Volatile.Read(ref _paused) != 0)
+        if (invalidateTail)
         {
-            return;
+            Interlocked.Increment(ref _tailEpoch);
         }
 
+        if (_stopping || _disposed || Volatile.Read(ref _paused) != 0)
+        {
+            return 0;
+        }
+
+        Volatile.Write(ref _fullReadRequested, 1);
         Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
-        Interlocked.Increment(ref _requestedSeq);
+        var seq = Interlocked.Increment(ref _requestedSeq);
 
         try
         {
@@ -169,7 +210,10 @@ internal sealed class GhostReaderThread : IDisposable
         {
             // Disposed concurrently during shutdown.
             Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
+            return 0;
         }
+
+        return seq;
     }
 
     public void ToggleLocal(int index, string expression, int depth, string? context)
@@ -179,7 +223,7 @@ internal sealed class GhostReaderThread : IDisposable
             return;
         }
 
-        Interlocked.Exchange(ref _pendingToggle, new ToggleRequest(index, expression, depth, context));
+        _pendingToggles.Enqueue(new ToggleRequest(index, expression, depth, context));
         Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
         Interlocked.Increment(ref _requestedSeq);
 
@@ -195,14 +239,14 @@ internal sealed class GhostReaderThread : IDisposable
         }
     }
 
-    public void ToggleWatch(int index, string expression, int depth)
+    public void ToggleWatch(int index, string expression, int depth, string? context = null, int? rootOrdinal = null)
     {
         if (_stopping || _disposed || Volatile.Read(ref _paused) != 0)
         {
             return;
         }
 
-        Interlocked.Exchange(ref _pendingWatchToggle, new ToggleRequest(index, expression, depth, null));
+        _pendingWatchToggles.Enqueue(new ToggleRequest(index, expression, depth, context, rootOrdinal));
         Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
         Interlocked.Increment(ref _requestedSeq);
 
@@ -232,8 +276,7 @@ internal sealed class GhostReaderThread : IDisposable
             Interlocked.Increment(ref _tailEpoch);
             Volatile.Write(ref _locals, null);
             Volatile.Write(ref _watches, null);
-            Interlocked.Exchange(ref _pendingToggle, null);
-            Interlocked.Exchange(ref _pendingWatchToggle, null);
+            ClearPendingToggles();
         }
     }
 
@@ -274,7 +317,16 @@ internal sealed class GhostReaderThread : IDisposable
 
             while (!_stopping)
             {
-                _wake.WaitOne();
+                if (
+                    Volatile.Read(ref _paused) != 0
+                    || (_pendingToggles.IsEmpty
+                        && _pendingWatchToggles.IsEmpty
+                        && Volatile.Read(ref _fullReadRequested) == 0
+                        && Interlocked.Read(ref _requestedSeq) == Interlocked.Read(ref _completedSeq))
+                )
+                {
+                    _wake.WaitOne();
+                }
 
                 if (_stopping)
                 {
@@ -291,8 +343,9 @@ internal sealed class GhostReaderThread : IDisposable
 
                 if (
                     targetSeq == Interlocked.Read(ref _completedSeq)
-                    && Volatile.Read(ref _pendingToggle) is null
-                    && Volatile.Read(ref _pendingWatchToggle) is null
+                    && _pendingToggles.IsEmpty
+                    && _pendingWatchToggles.IsEmpty
+                    && Volatile.Read(ref _fullReadRequested) == 0
                 )
                 {
                     continue;
@@ -315,7 +368,9 @@ internal sealed class GhostReaderThread : IDisposable
                         generation = _generation;
                     }
 
-                    if (generation != observedGeneration)
+                    var generationChanged = generation != observedGeneration;
+
+                    if (generationChanged)
                     {
                         observedGeneration = generation;
                         locals?.ClearTailCache();
@@ -327,26 +382,44 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
+                    var fullRead = Interlocked.Exchange(ref _fullReadRequested, 0) != 0 || generationChanged;
+                    var hasLocalToggle = _pendingToggles.TryDequeue(out var toggle);
+                    var hasWatchToggle = _pendingWatchToggles.TryDequeue(out var watchToggle);
+                    var needLocalsRead = fullRead || hasLocalToggle || Volatile.Read(ref _locals) is null;
+                    var needWatchesRead = fullRead || hasWatchToggle || Volatile.Read(ref _watches) is null;
+
                     if (
-                        Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
-                        && Volatile.Read(ref _locals) is { } previous
-                        && string.Equals(
-                            previous.Context ?? string.Empty,
-                            toggle.Context ?? string.Empty,
-                            StringComparison.Ordinal
-                        )
-                        && toggle.Index >= 0
-                        && toggle.Index < previous.Rows.Count
-                        && previous.Rows[toggle.Index] is { } row
-                        && row.Expression == toggle.Expression
-                        && row.Depth == toggle.Depth
+                        hasLocalToggle
+                        && toggle is not null
+                            && Volatile.Read(ref _locals) is { } previous
+                            && string.Equals(
+                                previous.Context ?? string.Empty,
+                                toggle.Context ?? string.Empty,
+                                StringComparison.Ordinal
+                            )
                     )
                     {
-                        var toggleStarted = Environment.TickCount64;
-                        locals?.Toggle(toggle.Index, toggle.Expression, toggle.Depth, IsCancelled);
-                        Log.Verbose(
-                            $"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
+                        var resolvedIndex = LocalsNestingResolver.ResolveShiftedRowIndex(
+                            toggle.Index,
+                            previous.Rows.Count,
+                            idx => (previous.Rows[idx].Expression, previous.Rows[idx].Depth),
+                            toggle.Expression,
+                            toggle.Depth
                         );
+
+                        if (resolvedIndex >= 0)
+                        {
+                            var nativeRowIndex = previous.Rows[resolvedIndex].NativeIndex ?? resolvedIndex;
+
+                            if (nativeRowIndex >= 0)
+                            {
+                                var toggleStarted = Environment.TickCount64;
+                                locals?.Toggle(nativeRowIndex, toggle.Expression, toggle.Depth, IsCancelled);
+                                Log.Verbose(
+                                    $"locals: toggle '{toggle.Expression}' row {resolvedIndex} (native {nativeRowIndex}) posted in {Environment.TickCount64 - toggleStarted}ms"
+                                );
+                            }
+                        }
                     }
 
                     if (IsCancelled())
@@ -355,20 +428,31 @@ internal sealed class GhostReaderThread : IDisposable
                     }
 
                     var updatedAny = false;
-                    var readStarted = Environment.TickCount64;
+                    var publishedEarly = false;
 
-                    if (locals?.Read(tailEpoch, IsCancelled) is { } snapshot && !IsCancelled())
+                    if (needLocalsRead)
                     {
-                        var elapsed = Environment.TickCount64 - readStarted;
+                        var readStarted = Environment.TickCount64;
 
-                        if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
-
-                        lock (_stateGate)
+                        if (locals?.Read(tailEpoch, IsCancelled) is { } snapshot && !IsCancelled())
                         {
-                            if (_generation == generation && !IsCancelled())
+                            var elapsed = Environment.TickCount64 - readStarted;
+
+                            if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
+
+                            lock (_stateGate)
                             {
-                                Volatile.Write(ref _locals, snapshot);
-                                updatedAny = true;
+                                if (_generation == generation && !IsCancelled())
+                                {
+                                    Volatile.Write(ref _locals, snapshot);
+                                    updatedAny = true;
+                                }
+                            }
+
+                            if (hasLocalToggle && needWatchesRead && updatedAny && !IsCancelled())
+                            {
+                                _onReadingUpdated?.Invoke();
+                                publishedEarly = true;
                             }
                         }
                     }
@@ -378,21 +462,38 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
-                    if (
-                        Interlocked.Exchange(ref _pendingWatchToggle, null) is { } watchToggle
-                        && Volatile.Read(ref _watches) is { } previousWatches
-                        && watchToggle.Index >= 0
-                        && watchToggle.Index < previousWatches.Count
-                        && previousWatches[watchToggle.Index] is { } watchRow
-                        && watchRow.Expression == watchToggle.Expression
-                        && watchRow.Depth == watchToggle.Depth
-                    )
+                    if (hasWatchToggle && watchToggle is not null && Volatile.Read(ref _watches) is { } previousWatches)
                     {
-                        var toggleStarted = Environment.TickCount64;
-                        watches?.Toggle(watchToggle.Index, watchToggle.Expression, watchToggle.Depth, IsCancelled);
-                        Log.Verbose(
-                            $"watch: toggle '{watchToggle.Expression}' row {watchToggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
+                        var watchRootOrdinals = BuildWatchRootOrdinals(previousWatches);
+                        var resolvedWatchIndex = ResolveWatchRowIndex(
+                            previousWatches,
+                            watchRootOrdinals,
+                            watchToggle.Index,
+                            watchToggle.Expression,
+                            watchToggle.Depth,
+                            watchToggle.Context,
+                            watchToggle.RootOrdinal
                         );
+
+                        if (resolvedWatchIndex >= 0)
+                        {
+                            var nativeWatchIndex = previousWatches[resolvedWatchIndex].NativeIndex
+                                ?? resolvedWatchIndex;
+
+                            if (nativeWatchIndex >= 0)
+                            {
+                                var toggleStarted = Environment.TickCount64;
+                                watches?.Toggle(
+                                    nativeWatchIndex,
+                                    watchToggle.Expression,
+                                    watchToggle.Depth,
+                                    IsCancelled
+                                );
+                                Log.Verbose(
+                                    $"watch: toggle '{watchToggle.Expression}' row {resolvedWatchIndex} (native {nativeWatchIndex}) posted in {Environment.TickCount64 - toggleStarted}ms"
+                                );
+                            }
+                        }
                     }
 
                     if (IsCancelled())
@@ -400,7 +501,9 @@ internal sealed class GhostReaderThread : IDisposable
                         continue;
                     }
 
-                    if (watches?.Read(tailEpoch, IsCancelled) is { } reading && !IsCancelled())
+                    var updatedWatches = false;
+
+                    if (needWatchesRead && watches?.Read(tailEpoch, IsCancelled) is { } reading && !IsCancelled())
                     {
                         lock (_stateGate)
                         {
@@ -408,11 +511,12 @@ internal sealed class GhostReaderThread : IDisposable
                             {
                                 Volatile.Write(ref _watches, reading);
                                 updatedAny = true;
+                                updatedWatches = true;
                             }
                         }
                     }
 
-                    if (updatedAny && !IsCancelled())
+                    if ((updatedWatches || (updatedAny && !publishedEarly)) && !IsCancelled())
                     {
                         _onReadingUpdated?.Invoke();
                     }
@@ -420,7 +524,11 @@ internal sealed class GhostReaderThread : IDisposable
 
                 finally
                 {
-                    Interlocked.Exchange(ref _completedSeq, targetSeq);
+                    if (_pendingToggles.IsEmpty && _pendingWatchToggles.IsEmpty)
+                    {
+                        Interlocked.Exchange(ref _completedSeq, targetSeq);
+                    }
+
                     Volatile.Write(ref _reading, 0);
                     Interlocked.Increment(ref _completedReads);
                 }
@@ -487,5 +595,65 @@ internal sealed class GhostReaderThread : IDisposable
         }
 
         ClearReadings();
+    }
+
+    internal static int[] BuildWatchRootOrdinals(IReadOnlyList<WatchReader.WatchRow> rows)
+    {
+        var ordinals = new int[rows.Count];
+        var root = -1;
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Depth == 0)
+            {
+                root++;
+            }
+
+            ordinals[i] = Math.Max(0, root);
+        }
+
+        return ordinals;
+    }
+
+    internal static int ResolveWatchRowIndex(
+        IReadOnlyList<WatchReader.WatchRow> rows,
+        int[] rootOrdinals,
+        int requestedIndex,
+        string expression,
+        int depth,
+        string? context,
+        int? rootOrdinal
+    )
+    {
+        if (rootOrdinal is { } targetRoot && targetRoot >= 0)
+        {
+            var byRoot = LocalsNestingResolver.ResolveShiftedRowIndex(
+                requestedIndex,
+                rows.Count,
+                idx => (rows[idx].Expression, rows[idx].Depth),
+                expression,
+                depth,
+                idx => rootOrdinals[idx] == targetRoot
+                    && (depth > 0
+                        || string.IsNullOrEmpty(context)
+                        || string.Equals(rows[idx].Context, context, StringComparison.Ordinal))
+            );
+
+            if (byRoot >= 0)
+            {
+                return byRoot;
+            }
+        }
+
+        return LocalsNestingResolver.ResolveShiftedRowIndex(
+            requestedIndex,
+            rows.Count,
+            idx => (rows[idx].Expression, rows[idx].Depth),
+            expression,
+            depth,
+            idx => rows[idx].Expandable
+                && (string.IsNullOrEmpty(context)
+                    || string.Equals(rows[idx].Context, context, StringComparison.Ordinal))
+        );
     }
 }

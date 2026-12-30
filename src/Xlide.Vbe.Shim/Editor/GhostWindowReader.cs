@@ -37,6 +37,8 @@ internal abstract class GhostWindowReader : IDisposable
     private nint _condition;
     private ComHandle<IUIAutomationCacheRequest>? _cacheRequest;
     private ComHandle<IUIAutomationCacheRequest>? _liveRequest;
+    private ComHandle<IUIAutomationCacheRequest>? _childrenCacheRequest;
+    private ComHandle<IUIAutomationCacheRequest>? _childrenLiveRequest;
     private ComHandle<IUIAutomationCacheRequest>? _elementRequest;
 
     /// <summary>Deeper than any Locals tree a person expands by hand; a cycle cannot recurse forever.</summary>
@@ -294,7 +296,37 @@ internal abstract class GhostWindowReader : IDisposable
 
         // And one more for a single element at a time: a parent, or the next row.
         _elementRequest = ComHandle<IUIAutomationCacheRequest>.Own(singlePointer);
-        return _elementRequest is not null && _elementRequest.Target.SetTreeScope(UiAutomationIds.ElementScope) >= 0;
+
+        if (_elementRequest is null || _elementRequest.Target.SetTreeScope(UiAutomationIds.ElementScope) < 0)
+        {
+            return false;
+        }
+
+        // Shallow Element|Children requests for reading ListControl's direct ListItem children
+        // without asking UIAutomationCore to recursively cache every expanded item's nested MSAA
+        // subtree (#639).
+        if (
+            _cacheRequest.Target.Clone(out var childrenCachePointer) < 0
+            || childrenCachePointer == 0
+            || _liveRequest.Target.Clone(out var childrenLivePointer) < 0
+            || childrenLivePointer == 0
+        )
+        {
+            if (childrenCachePointer != 0)
+            {
+                Marshal.Release(childrenCachePointer);
+            }
+
+            return false;
+        }
+
+        _childrenCacheRequest = ComHandle<IUIAutomationCacheRequest>.Own(childrenCachePointer);
+        _childrenLiveRequest = ComHandle<IUIAutomationCacheRequest>.Own(childrenLivePointer);
+        const int directChildrenScope = UiAutomationIds.ElementScope | UiAutomationIds.Children;
+        return _childrenCacheRequest is not null
+            && _childrenLiveRequest is not null
+            && _childrenCacheRequest.Target.SetTreeScope(directChildrenScope) >= 0
+            && _childrenLiveRequest.Target.SetTreeScope(directChildrenScope) >= 0;
     }
 
     /// <summary>A live request that fetches one element's properties, for the tree walker's *BuildCache calls.</summary>
@@ -550,8 +582,176 @@ internal abstract class GhostWindowReader : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reads direct children of a cached <c>ListControl</c> (plus an optional cached context
+    /// element) using <c>TreeScope_Element | TreeScope_Children</c>, avoiding recursive
+    /// <c>TreeScope_Subtree</c> traversal of VBE7's nested <c>ListItemControl</c> subtrees (#639).
+    /// </summary>
+    protected bool TryReadListChildren(
+        IUIAutomationElement listElement,
+        IUIAutomationElement? extraElement,
+        Func<int, bool> wants,
+        Action<WalkedElement> take,
+        bool live = false,
+        Func<bool>? shouldCancel = null,
+        int maxChildren = int.MaxValue,
+        Action<int>? onTotalChildren = null
+    )
+    {
+        var request = live ? _childrenLiveRequest : _childrenCacheRequest;
+
+        if (request is null || Environment.TickCount64 < _retryAt || shouldCancel?.Invoke() == true)
+        {
+            return false;
+        }
+
+        var stage = "list-cache";
+
+        try
+        {
+            if (extraElement is not null && ElementRequest != 0)
+            {
+                stage = "extra-cache";
+
+                if (extraElement.BuildUpdatedCache(ElementRequest, out var extraPointer) >= 0 && extraPointer != 0)
+                {
+                    using var extraOwned = ComHandle<IUIAutomationElement>.Own(extraPointer);
+
+                    if (
+                        extraOwned is not null
+                            && Describe(extraOwned.Pointer, 0) is { } extraWalked
+                            && wants(extraWalked.ControlType)
+                    )
+                    {
+                        take(extraWalked);
+                    }
+                }
+            }
+
+            if (shouldCancel?.Invoke() == true)
+            {
+                return false;
+            }
+
+            stage = "list-children-cache";
+
+            if (listElement.BuildUpdatedCache(request.Pointer, out var listPointer) < 0 || listPointer == 0)
+            {
+                return false;
+            }
+
+            using var listRoot = ComHandle<IUIAutomationElement>.Own(listPointer);
+
+            if (
+                listRoot is null || shouldCancel?.Invoke() == true
+                || listRoot.Target.GetCachedChildren(out var arrayPointer) < 0
+                || arrayPointer == 0
+            )
+            {
+                return false;
+            }
+
+            using var array = ComHandle<IUIAutomationElementArray>.Own(arrayPointer);
+
+            if (array is null || array.Target.GetLength(out var count) < 0)
+            {
+                return false;
+            }
+
+            onTotalChildren?.Invoke(count);
+            var limit = Math.Min(count, Math.Max(0, maxChildren));
+            var poisoned = 0;
+            HashSet<string> visited = new(StringComparer.Ordinal);
+
+            for (var i = 0; i < limit; i++)
+            {
+                if (shouldCancel?.Invoke() == true)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    stage = $"list-child {i} of {count}";
+
+                    if (array.Target.GetElement(i, out var childPointer) < 0 || childPointer == 0)
+                    {
+                        continue;
+                    }
+
+                    using var child = ComHandle<IUIAutomationElement>.Own(childPointer);
+
+                    if (child is null)
+                    {
+                        continue;
+                    }
+
+                    var target = child.Target;
+                    var identity = target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId)
+                        >= 0
+                        ? runtimeId.TakeRuntimeId()
+                        : null;
+
+                    if (identity is not null && !visited.Add(identity))
+                    {
+                        continue;
+                    }
+
+                    var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind)
+                        >= 0
+                        ? kind.TakeInt32()
+                        : 0;
+
+                    if (
+                        controlType != 0
+                        && wants(controlType)
+                        && Describe(target, child.Pointer, 0, identity, controlType) is { } walked
+                    )
+                    {
+                        take(walked);
+                    }
+                }
+
+                catch
+                {
+                    poisoned++;
+                }
+            }
+
+            if (poisoned > 0)
+            {
+                Log.Verbose($"{_who}: skipped {poisoned} unreadable list child element(s)");
+            }
+
+            if (_consecutiveFailures > 0)
+            {
+                Log.Info($"{_who}: recovered after {_consecutiveFailures} failed read(s)");
+                _consecutiveFailures = 0;
+            }
+
+            return true;
+        }
+
+        catch (Exception ex)
+        {
+            _consecutiveFailures++;
+            _retryAt = Environment.TickCount64 + 5000;
+
+            if (_consecutiveFailures == 1)
+            {
+                Log.Error($"{_who}: the list read died at {stage}, backing off", ex);
+            }
+
+            return false;
+        }
+    }
+
     public virtual void Dispose()
     {
+        _childrenCacheRequest?.Dispose();
+        _childrenCacheRequest = null;
+        _childrenLiveRequest?.Dispose();
+        _childrenLiveRequest = null;
         _cacheRequest?.Dispose();
         _cacheRequest = null;
         _liveRequest?.Dispose();

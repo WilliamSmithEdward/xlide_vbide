@@ -901,6 +901,16 @@ internal sealed partial class AddInSession
             _ghostReaders?.ClearReadings();
         }
 
+        var isWatchDialogCommand = command is VbeCommands.Command.AddWatch
+            or VbeCommands.Command.EditWatch
+            or VbeCommands.Command.QuickWatch;
+        var standingDialogsBefore = isWatchDialogCommand
+            ? Diagnostics.DialogWatch
+                .Dialogs()
+                .Select(row => row.Window)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+
         var outcome = VbeCommands.Execute(_editor, command);
         var ran = outcome.Ran;
 
@@ -1109,27 +1119,18 @@ internal sealed partial class AddInSession
             }
         }
 
-        // Native modal dialogs (Add Watch, Edit Watch, Quick Watch, References) return here once
-        // dismissed. Confirming Add Watch activates VBE7's invisible ghosted Watches floating
-        // palette, so schedule immediate focus reclamation back to XLIDE's surface.
-        if (
-            command is VbeCommands.Command.AddWatch
-                or VbeCommands.Command.EditWatch
-                or VbeCommands.Command.QuickWatch
-                or VbeCommands.Command.References
-        )
+        // VBE7 posts Add Watch, Edit Watch, and Quick Watch onto its message queue (~50ms before
+        // the #32770 modal is created), so invalidating tail caches or reclaiming focus here runs
+        // before the developer finishes the dialog. Watch off-thread for the dialog to close so
+        // watches added below an expanded array refresh reliably and ghost-palette focus is
+        // reclaimed after confirmation (#639).
+        if (ran && isWatchDialogCommand && standingDialogsBefore is not null)
         {
-            if (command != VbeCommands.Command.References)
-            {
-                _ghostReaders?.InvalidateTail();
+            WatchWatchDialogOutcome(standingDialogsBefore);
+        }
 
-                if (_inBreak && !IsResetPending)
-                {
-                    _ghostReaders?.Resume();
-                    _ghostReaders?.RequestRead();
-                }
-            }
-
+        else if (command == VbeCommands.Command.References)
+        {
             ScheduleReclaimStolenFocus();
         }
 
@@ -1152,7 +1153,10 @@ internal sealed partial class AddInSession
         // Defer the immediate debug-state read after posting Run/Step/SetNextStatement/Reset so we
         // neither synchronously probe VBE7's modal Call Stack dialog on the OLD stop (#560) nor
         // wake GhostReaderThread while a posted Reset is still in VBE7's message queue (#638).
-        WatchDebugState(immediate: !(ran && (isExecutionStep || endsBreakSession)));
+        WatchDebugState(
+            immediate: !(ran && (isExecutionStep || endsBreakSession)),
+            clearClassExpansions: isExecutionStep || endsBreakSession
+        );
 
         // A command can change the native window landscape - the Object Browser above all -
         // and no event the tracker recognises announces it. The menu route always re-derived
@@ -1480,6 +1484,103 @@ internal sealed partial class AddInSession
 
                 var said = error;
                 surface.RunOnHostThread(() => FollowCompileError(said));
+            }
+        );
+    }
+
+    /// <summary>
+    /// Waits off the host thread for a posted Add Watch, Edit Watch, or Quick Watch <c>#32770</c>
+    /// modal dialog to appear and close, then invalidates the ghost tail cache, requests a fresh
+    /// ghost reading, and reclaims keyboard focus from VBE7's off-screen Watches floating palette (#639).
+    /// </summary>
+    private void WatchWatchDialogOutcome(HashSet<string> standingBefore)
+    {
+        _ = Task.Run(
+            async () =>
+            {
+                var seenDialog = false;
+                var deadline = Environment.TickCount64 + 800;
+
+                while (!_stopped && Environment.TickCount64 < deadline)
+                {
+                    await Task
+                        .Delay(seenDialog ? 35 : 25)
+                        .ConfigureAwait(false);
+
+                    var standing = false;
+
+                    try
+                    {
+                        foreach (var dialog in Diagnostics.DialogWatch.Dialogs())
+                        {
+                            if (!standingBefore.Contains(dialog.Window))
+                            {
+                                standing = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    catch (Exception)
+                    {
+                        // A dialog vanished mid-enumeration; re-check on the next tick.
+                    }
+
+                    if (standing)
+                    {
+                        seenDialog = true;
+                        deadline = Environment.TickCount64 + 600_000;
+                    }
+
+                    else if (seenDialog)
+                    {
+                        break;
+                    }
+                }
+
+                if (_stopped)
+                {
+                    return;
+                }
+
+                // Allow VBE7's post-dialog Watches row commit and VBFloatingPalette activation to settle.
+                await Task
+                    .Delay(35)
+                    .ConfigureAwait(false);
+
+                if (_stopped)
+                {
+                    return;
+                }
+
+                void RefreshAfterWatchDialog()
+                {
+                    if (_stopped)
+                    {
+                        return;
+                    }
+
+                    _ghostReaders?.InvalidateTail();
+
+                    if (_inBreak && !IsResetPending)
+                    {
+                        _ghostReaders?.Resume();
+                        _ghostReaders?.RequestRead();
+                    }
+
+                    ScheduleReclaimStolenFocus();
+                }
+
+                if (_editorSurface is not { } surface || !surface.RunOnHostThread(RefreshAfterWatchDialog))
+                {
+                    _ghostReaders?.InvalidateTail();
+
+                    if (_inBreak && !IsResetPending)
+                    {
+                        _ghostReaders?.Resume();
+                        _ghostReaders?.RequestRead();
+                    }
+                }
             }
         );
     }

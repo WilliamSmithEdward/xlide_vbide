@@ -23,7 +23,8 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
         string Type,
         int Depth = 0,
         bool Expandable = false,
-        bool Expanded = false
+        bool Expanded = false,
+        int? NativeIndex = null
     );
 
     /// <summary>A reading: which procedure is broken, and the variables in scope.</summary>
@@ -68,26 +69,33 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
     internal static bool IsArrayChildExpression(string parentExpression, string childExpression) =>
         LocalsNestingResolver.IsArrayChildExpression(parentExpression, childExpression);
 
+    protected override bool HasResolvedHeaders => _liveHeaders is not null;
+    protected override bool NeedsExtraContext => true;
+
     protected override bool WantExtraControlType(int controlType) =>
         controlType is UiAutomationIds.EditControl or UiAutomationIds.PaneControl;
 
-    protected override void OnExtraElement(RowsReading reading, WalkedElement element)
+    protected override bool OnExtraElement(RowsReading reading, WalkedElement element)
     {
         var text = element.Text;
 
         if (element.ControlType == UiAutomationIds.EditControl && text.Length > 0)
         {
             reading.Context = text;
+            return true;
         }
 
-        else if (reading.Context is null && IsContextText(text))
+        if (reading.Context is null && IsContextText(text))
         {
             // The context box reaches the accessibility tree as a bare pane, not an edit
             // (measured 2026-08-05: pane named "VBAProject.BreakProbe.BreakHere" beside panes
             // named "" and "..."), so a pane may carry the context but never outranks a real
             // edit. An empty edit does not count as a context.
             reading.Context = text;
+            return true;
         }
+
+        return false;
     }
 
     protected override void UpdateHeaders(IReadOnlyList<string>? headerNames)
@@ -115,6 +123,12 @@ internal sealed class LocalsReader : GhostTreeReader<LocalsReader.LocalRow>
             Expandable = expandable,
             Expanded = expanded
         };
+
+    protected override LocalRow WithNativeIndex(LocalRow row, int? nativeIndex) =>
+        row with { NativeIndex = nativeIndex };
+
+    protected override LocalRow CreateTruncationPlaceholder(int depth) =>
+        new(TruncatedRowExpression, TruncatedRowValue, string.Empty, Depth: depth, NativeIndex: -1);
 
     /// <summary>
     /// Whether a pane's text reads as the broken procedure's path. The real one is dotted

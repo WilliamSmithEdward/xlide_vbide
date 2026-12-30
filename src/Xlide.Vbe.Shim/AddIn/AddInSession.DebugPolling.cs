@@ -997,9 +997,13 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Starts watching the execution state, for a while.</summary>
-    private void WatchDebugState(bool immediate = true)
+    private void WatchDebugState(bool immediate = true, bool clearClassExpansions = true)
     {
-        ClearClassLocalExpansions();
+        if (clearClassExpansions)
+        {
+            ClearClassLocalExpansions();
+        }
+
         // Twenty seconds of watching. Long enough for a procedure that does some work before it
         // reaches a breakpoint, short enough that a run which never stops does not poll all day.
         _pollsRemaining = (int)(20_000 / DebugPollMilliseconds);
