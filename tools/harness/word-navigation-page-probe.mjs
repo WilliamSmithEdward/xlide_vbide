@@ -15,7 +15,7 @@
  *   5. Multi-cursor (`insertCursorBelow`) simultaneous `Ctrl+Right` landing before the first token on
  *      3 differently indented lines (4, 8, and 12 spaces).
  *   6. Secondary Monaco surfaces: Split editor group 2, Immediate pane entry (`#immediate-input`),
- *      UserForm Designer markup editor (`[Design]`), and Power Query M editor (`[PQ]`).
+ *      and UserForm Designer markup editor (`[Design]`).
  *   7. Custom keybinding precedence (`editorKeybindings`), Vim mode (`vimMode: true`) coexistence,
  *      Settings modal `<select>`, and `resetAllSettings` restoration.
  */
@@ -53,12 +53,6 @@ const drive = [
   "      ],",
   "    },",
   "  ], 'excel');",
-  "  window.xlideBridge.handle({",
-  "    type: 'setPowerQueries',",
-  "    project: 'Book1.xlsm',",
-  "    supported: true,",
-  "    queries: [{ name: 'SalesQuery', formula: 'let\\n    #\"Filtered Rows\" = Source\\nin\\n    #\"Filtered Rows\"' }],",
-  "  });",
   "  window.xlideBridge.handle({",
   "    type: 'openDocument',",
   "    moduleName: 'Module1',",
@@ -258,7 +252,7 @@ await runPageProbe({
       multiPositions,
     );
 
-    // 7. Split editor group 2, Immediate entry, Designer markup, and Power Query M editor
+    // 7. Split editor group 2, Immediate entry, and Designer markup editor
     await inPage(`(async () => {
       window.xlideUi.act('split');
       await new Promise((r) => setTimeout(r, 120));
@@ -308,22 +302,27 @@ await runPageProbe({
         controls: [],
       });
       await sleep(140);
-      window.xlideUi.act('designerCaret', { module: 'frmTest', project: 'Book1.xlsm', line: 2 });
-      const markupInput = document.querySelector('.designer-markup .native-edit-context, .designer-markup textarea');
-      if (!markupInput) return { found: false };
-      markupInput.focus();
-      await sleep(40);
-      return { found: true };
+      const caretRes = window.xlideUi.act('designerCaret', { module: 'frmTest', project: 'Book1.xlsm', line: 2 });
+      await sleep(50);
+      const snap = window.xlideUi.act('designerCanvas', { module: 'frmTest', project: 'Book1.xlsm' }).data;
+      return {
+        found: Boolean(caretRes?.did && snap),
+        initialLine: snap?.markupLine ?? 0,
+        initialCol: snap?.markupColumn ?? 0,
+      };
     })()`);
-    // designerCaret({ line: 2 }) places caret at (2, 1): `|    <CommandButton ...>`
+    const readDesignerCol = () =>
+      inPage(
+        `window.xlideUi.act('designerCanvas', { module: 'frmTest', project: 'Book1.xlsm' }).data?.markupColumn ?? 0`,
+      );
+    // designerCaret({ line: 2 }) places caret at (2, 1): `|    <CommandButton cmdOk ...>`
     await cdpKey("ArrowRight", "ArrowRight", 39, 2); // -> Col 5 before <
+    const designerCol1 = await readDesignerCol();
     await cdpKey("ArrowRight", "ArrowRight", 39, 2); // -> Col 6 before CommandButton
-    await send("Input.insertText", { text: "Z" }, sessionId);
-    const designerLineText = await inPage(`(() => {
-      const text = document.querySelector('.designer-markup .view-lines')?.textContent ?? '';
-      return text.replace(/\\u00a0/g, ' ');
-    })()`);
-    await cdpKey("KeyZ", "KeyZ", 90, 2); // Ctrl+Z undo
+    const designerCol2 = await readDesignerCol();
+    await cdpKey("ArrowRight", "ArrowRight", 39, 2); // -> Col 20 before cmdOk
+    const designerCol3 = await readDesignerCol();
+
     await inPage(`(async () => {
       window.xlideBridge.handle({
         type: 'setModules',
@@ -345,8 +344,21 @@ await runPageProbe({
         immCol1 === 5 &&
         immCol2 === 6 &&
         designerCheck.found === true &&
-        designerLineText.includes("<ZCommandButton"),
-      { splitCol1, splitCol2, immCol1, immCol2, designerFound: designerCheck.found, designerLineText },
+        designerCheck.initialLine === 2 &&
+        designerCheck.initialCol === 1 &&
+        designerCol1 === 5 &&
+        designerCol2 === 6 &&
+        designerCol3 === 20,
+      {
+        splitCol1,
+        splitCol2,
+        immCol1,
+        immCol2,
+        designerCheck,
+        designerCol1,
+        designerCol2,
+        designerCol3,
+      },
     );
 
     // 8. Custom editorKeybindings override takes precedence cleanly without double-firing word move

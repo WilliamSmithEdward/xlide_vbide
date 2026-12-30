@@ -522,6 +522,7 @@ export interface CanvasSnapshot {
   undoable: boolean;
   selected: string | null;
   markupLine: number;
+  markupColumn: number;
   markupBlock: { from: number; to: number } | null;
   group: string[];
   controls: { name: string; left: number; top: number; width: number; height: number }[];
@@ -592,10 +593,21 @@ export function buildCanvasSnapshot(opts: {
   undoable: boolean;
   selected: string | null;
   markupLine: number;
+  markupColumn?: number;
   markupBlock: { from: number; to: number } | null;
   group: string[];
 }): CanvasSnapshot {
-  const { canvasScroll, draft, dirty, undoable, selected, markupLine, markupBlock, group } = opts;
+  const {
+    canvasScroll,
+    draft,
+    dirty,
+    undoable,
+    selected,
+    markupLine,
+    markupColumn = 0,
+    markupBlock,
+    group,
+  } = opts;
   return {
     containers: [...canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].map((strip) => {
       const tabs = [...strip.querySelectorAll<HTMLElement>(".dc-page-tab")];
@@ -613,6 +625,7 @@ export function buildCanvasSnapshot(opts: {
     undoable,
     selected,
     markupLine,
+    markupColumn,
     markupBlock,
     group,
     controls: [...canvasScroll.querySelectorAll<HTMLElement>(".dc")].map((el) => ({
