@@ -441,7 +441,11 @@ public sealed record SurfaceWatchRow(
     [property: JsonPropertyName("expression")] string Expression,
     [property: JsonPropertyName("value")] string Value,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("context")] string Context
+    [property: JsonPropertyName("context")] string Context,
+    [property: JsonPropertyName("depth")] int Depth = 0,
+    [property: JsonPropertyName("expandable")] bool Expandable = false,
+    [property: JsonPropertyName("expanded")] bool Expanded = false,
+    [property: JsonPropertyName("nativeIndex")] int NativeIndex = -1
 );
 
 /// <summary>

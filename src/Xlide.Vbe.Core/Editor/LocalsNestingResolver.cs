@@ -16,6 +16,33 @@ public static class LocalsNestingResolver
     public const int CollapsedState = 0;
     public const int ExpandedState = 1;
 
+    /// <summary>
+    /// Whether an initial UIA walk of VBE7's Locals or Watch list stopped before the end of the
+    /// painted rows and needs tail recovery.
+    ///
+    /// VBE7's UIA provider stops after the last child of an expanded row (leaving the last
+    /// reachable row at <c>depth &gt; 0</c>), AND stops on an expanded top-level row itself when
+    /// it is the last row in the list or has zero children (leaving <c>depth == 0</c> with
+    /// <c>state == ExpandedState</c>, #608).
+    /// </summary>
+    public static bool IsReadingTruncated(int rowCount, int lastDepth, int lastState) =>
+        rowCount > 0 && (lastDepth > 0 || lastState == ExpandedState);
+
+    /// <summary>
+    /// Whether a VBA type string represents an unallocated dynamic array (e.g. <c>Variant()</c>,
+    /// <c>Long()</c>, <c>Variant/String()</c>), which has no bounds or elements to expand.
+    /// </summary>
+    public static bool IsUnallocatedArrayType(string type) =>
+        type
+            .TrimEnd()
+            .EndsWith("()", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a Locals or Watch row should display an expand/collapse toggle.
+    /// </summary>
+    public static bool IsRowExpandable(bool expanded, string value, string type) =>
+        expanded || (value.Length == 0 && !IsUnallocatedArrayType(type));
+
     /// <summary>One open ancestor in the Locals reading path.</summary>
     public readonly record struct PathEntry(int RowIndex, int Place, string Expression, string Value, int State);
 

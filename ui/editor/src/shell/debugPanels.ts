@@ -19,10 +19,15 @@ export interface WatchRow {
   value: string;
   kind: string;
   context: string;
+  depth?: number;
+  expandable?: boolean;
+  expanded?: boolean;
+  nativeIndex?: number;
 }
 
 export interface DebugPanelsHandlers {
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
+  toggleWatch?(index: number, expression: string, depth: number): void;
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   notify?(text: string): void;
   runHostCommand(id: string): void;
@@ -97,13 +102,34 @@ export class DebugPanels {
       }
     });
 
-    this.watchTable.addEventListener("dblclick", (event) => {
-      const row = (event.target as HTMLElement).closest<HTMLElement>(
-        '[role="row"]:not(.locals-header)',
-      );
-      if (row) {
-        this.handlers.runHostCommand("editWatch");
+    this.localsTable.addEventListener("dblclick", (event) => {
+      const target = event.target as HTMLElement;
+      if (
+        target.closest(".locals-value-input") ||
+        target.closest(".locals-value-editable") ||
+        target.closest(".locals-toggle")
+      ) {
+        return;
       }
+      const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
+      row?.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
+    });
+
+    this.watchTable.addEventListener("dblclick", (event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest(".locals-toggle")) {
+        return;
+      }
+      const row = target.closest<HTMLElement>('[role="row"]:not(.locals-header)');
+      if (!row) {
+        return;
+      }
+      const depth = Number(row.dataset.depth ?? "0");
+      if (depth > 0) {
+        row.querySelector<HTMLButtonElement>(".locals-toggle")?.click();
+        return;
+      }
+      this.handlers.runHostCommand("editWatch");
     });
   }
 
@@ -448,7 +474,7 @@ export class DebugPanels {
    */
   setWatches(stopped: boolean, rows: WatchRow[]): void {
     this.lastWatchesState = { stopped, rows };
-    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.expression}|${r.value}|${r.kind}|${r.context}`).join("\u0001")}`;
+    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.context}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastWatchesSignature) {
       return;
     }
@@ -458,6 +484,7 @@ export class DebugPanels {
     const at = document.activeElement;
     const focused =
       at instanceof HTMLElement && this.watchTable.contains(at) ? (at.dataset.watch ?? null) : null;
+    const focusedWasToggle = at instanceof HTMLElement && at.classList.contains("locals-toggle");
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -488,16 +515,75 @@ export class DebugPanels {
     }
     fragment.appendChild(header);
 
+    const pathStack: string[] = [];
+    let rootIndex = -1;
     for (const [index, row] of rows.entries()) {
-      const watchKey = `${index}|${row.expression}|${row.context}`;
+      const depth = row.depth ?? 0;
+      if (depth === 0) {
+        rootIndex++;
+      }
+      pathStack.length = depth;
+      pathStack[depth] = row.expression;
+      const localKey = pathStack.join("\0");
+      const watchKey = `${rootIndex}|${localKey}`;
+
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
       line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.watch = watchKey;
+      line.dataset.local = localKey;
+      line.dataset.depth = String(depth);
       line.setAttribute("role", "row");
 
-      for (const text of [row.expression, row.value, row.kind, row.context]) {
+      const nameCell = document.createElement("span");
+      nameCell.className = "locals-name";
+      nameCell.dataset.sf = sfSlot("xl-subgrid-table", "@name");
+      nameCell.setAttribute("role", "cell");
+      nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
+      if (row.expandable && this.handlers.toggleWatch) {
+        const toggle = document.createElement("button");
+        toggle.className = "locals-toggle";
+        toggle.dataset.sf = sfSlot("xl-subgrid-table", "@toggle");
+        toggle.type = "button";
+        toggle.textContent = row.expanded ? "▾" : "▸";
+        toggle.setAttribute(
+          "aria-label",
+          row.expanded
+            ? uiT("ui.vbide.shell.debugCollapseLocal", { expression: row.expression })
+            : uiT("ui.vbide.shell.debugExpandLocal", { expression: row.expression }),
+        );
+        toggle.setAttribute("aria-expanded", String(!!row.expanded));
+        toggle.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.handlers.toggleWatch?.(row.nativeIndex ?? index, row.expression, depth);
+        });
+        toggle.dataset.watch = watchKey;
+        nameCell.appendChild(toggle);
+      } else {
+        const spacer = document.createElement("span");
+        spacer.className = "locals-toggle-spacer";
+        spacer.dataset.sf = sfSlot("xl-subgrid-table", "@spacer");
+        nameCell.appendChild(spacer);
+      }
+      const name = document.createElement("span");
+      const isSyntheticPlaceholder =
+        depth > 0 &&
+        row.kind === "" &&
+        (row.expression === "Loading members…" ||
+          row.expression === "More members" ||
+          row.expression === "Members");
+      name.textContent = isSyntheticPlaceholder
+        ? localizeHostMessage(row.expression, uiT)
+        : row.expression;
+      nameCell.appendChild(name);
+      line.appendChild(nameCell);
+
+      const displayValue =
+        row.value === "<unavailable>" || row.value === "Not read (time limit)"
+          ? localizeHostMessage(row.value, uiT)
+          : row.value;
+      for (const text of [displayValue, row.kind, row.context]) {
         const cell = document.createElement("span");
         cell.setAttribute("role", "cell");
         cell.textContent = text;
@@ -511,9 +597,8 @@ export class DebugPanels {
     this.watchTable.scrollTop = scrollTop;
 
     if (focused !== null) {
-      for (const target of this.watchTable.querySelectorAll<HTMLElement>(
-        ".watch-row:not(.locals-header)",
-      )) {
+      const selector = focusedWasToggle ? ".locals-toggle" : ".watch-row:not(.locals-header)";
+      for (const target of this.watchTable.querySelectorAll<HTMLElement>(selector)) {
         if (target.dataset.watch === focused) {
           target.focus({ preventScroll: true });
           break;
@@ -647,40 +732,42 @@ export class DebugPanels {
         }
         return;
       }
-      if (!isWatch) {
-        const isRtl = getComputedStyle(table).direction === "rtl";
-        const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
-        const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
-        const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
-        if (toggle) {
-          const expanded = toggle.getAttribute("aria-expanded") === "true";
-          if (
-            (event.key === expandKey && !expanded) ||
-            (event.key === collapseKey && expanded) ||
-            ((event.key === "Enter" || event.key === " ") && event.target === row)
-          ) {
-            event.preventDefault();
-            toggle.click();
-            return;
-          }
+      const isRtl = getComputedStyle(table).direction === "rtl";
+      const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
+      const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
+      const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
+      if (toggle) {
+        const expanded = toggle.getAttribute("aria-expanded") === "true";
+        const toggleByKey =
+          (event.key === expandKey && !expanded) ||
+          (event.key === collapseKey && expanded) ||
+          (event.key === " " && event.target === row) ||
+          (!isWatch && event.key === "Enter" && event.target === row) ||
+          (isWatch &&
+            event.key === "Enter" &&
+            event.target === row &&
+            Number(row.dataset.depth ?? "0") > 0);
+        if (toggleByKey) {
+          event.preventDefault();
+          toggle.click();
+          return;
         }
-        if (event.key === collapseKey) {
-          const depth = Number(row.dataset.depth ?? "0");
-          if (depth > 0) {
-            const rows = [
-              ...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)'),
-            ];
-            const idx = rows.indexOf(row);
-            for (let i = idx - 1; i >= 0; i--) {
-              if (Number(rows[i]?.dataset.depth ?? "0") === depth - 1) {
-                event.preventDefault();
-                rows[i]?.focus();
-                return;
-              }
+      }
+      if (event.key === collapseKey) {
+        const depth = Number(row.dataset.depth ?? "0");
+        if (depth > 0) {
+          const rows = [...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)')];
+          const idx = rows.indexOf(row);
+          for (let i = idx - 1; i >= 0; i--) {
+            if (Number(rows[i]?.dataset.depth ?? "0") === depth - 1) {
+              event.preventDefault();
+              rows[i]?.focus();
+              return;
             }
           }
         }
-      } else if (event.key === "Enter") {
+      }
+      if (isWatch && event.key === "Enter" && Number(row.dataset.depth ?? "0") === 0) {
         event.preventDefault();
         this.handlers.runHostCommand("editWatch");
         return;

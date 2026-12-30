@@ -160,12 +160,6 @@ public static class DebuggerRowParser
         }
 
         var expression = text[expressionHeader.Length..valueAt];
-
-        if (expression.Length == 0)
-        {
-            return null;
-        }
-
         var valueStart = valueAt + valueHeader.Length;
         var typeAt = text.LastIndexOf(typeHeader, StringComparison.Ordinal);
 
@@ -174,10 +168,25 @@ public static class DebuggerRowParser
             return null;
         }
 
-        var value = typeAt >= valueStart ? text[valueStart..typeAt] : string.Empty;
+        var value = (typeAt >= valueStart ? text[valueStart..typeAt] : string.Empty).TrimEnd();
         var type = text[(typeAt + typeHeader.Length)..].TrimEnd();
 
-        return new ParsedLocalRow(expression, value.TrimEnd(), type);
+        if (expression.Length == 0)
+        {
+            // When an empty module or container (e.g. `ReadSQLData/ReadSQLData` with zero
+            // module-level variables) is expanded, VBE7 inserts a child placeholder row whose
+            // Expression and Type are blank and whose Value is `<No Variables>` (or its localized
+            // equivalent `<...>`). Keeping that row lets RecoverTail continue past it to recover
+            // following procedure locals instead of stopping early (#608).
+            if (value.Length >= 3 && value[0] == '<' && value[^1] == '>' && type.Length == 0)
+            {
+                return new ParsedLocalRow(string.Empty, value, string.Empty);
+            }
+
+            return null;
+        }
+
+        return new ParsedLocalRow(expression, value, type);
     }
 
     private static ParsedWatchRow? TryParseWatchRow(string text, WatchRowHeaders headers)
@@ -193,7 +202,9 @@ public static class DebuggerRowParser
 
         var valueHeader = " " + headers.Value.Trim() + " ";
         var typeHeader = " " + headers.Type.Trim() + " ";
-        var contextHeader = " " + headers.Context.Trim() + " ";
+        var contextToken = headers.Context.Trim();
+        var contextHeader = " " + contextToken + " ";
+        var contextSuffix = " " + contextToken;
 
         var valueAt = text.IndexOf(valueHeader, StringComparison.Ordinal);
 
@@ -211,6 +222,13 @@ public static class DebuggerRowParser
 
         var valueStart = valueAt + valueHeader.Length;
         var contextAt = text.LastIndexOf(contextHeader, StringComparison.Ordinal);
+        var contextHeaderLength = contextHeader.Length;
+
+        if (contextAt < valueStart - 1 && text.EndsWith(contextSuffix, StringComparison.Ordinal))
+        {
+            contextAt = text.Length - contextSuffix.Length;
+            contextHeaderLength = contextSuffix.Length;
+        }
 
         if (contextAt < valueStart - 1)
         {
@@ -233,7 +251,8 @@ public static class DebuggerRowParser
 
         var value = typeAt >= valueStart ? text[valueStart..typeAt].TrimEnd() : string.Empty;
         var type = contextAt >= typeStart ? text[typeStart..contextAt].TrimEnd() : string.Empty;
-        var context = text[(contextAt + contextHeader.Length)..].TrimEnd();
+        var contextStart = contextAt + contextHeaderLength;
+        var context = contextStart < text.Length ? text[contextStart..].TrimEnd() : string.Empty;
 
         return new ParsedWatchRow(expression, value, type, context);
     }

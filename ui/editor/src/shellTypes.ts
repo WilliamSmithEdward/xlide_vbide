@@ -153,6 +153,8 @@ export interface ShellHandlers {
   evaluate(text: string): void;
   /** The developer expands or collapses an object in the Locals panel. */
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
+  /** The developer expands or collapses an array or object in the Watch panel (#608). */
+  toggleWatch?(index: number, expression: string, depth: number): void;
   /** The developer edited a variable value inline in the Locals panel during Break Mode (#549). */
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   /** The developer clicked the status-bar Break-Mode Reset badge to review pending edits (#607). */

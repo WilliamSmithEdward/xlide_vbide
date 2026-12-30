@@ -50,6 +50,18 @@ public class DebuggerRowParserTests
     public void RejectsIdleLocalsPlaceholders(string raw) => Assert.Null(DebuggerRowParser.ParseLocalRow(raw));
 
     [Theory]
+    [InlineData("Expression  Value <No Variables> Type    ", "<No Variables>")]
+    [InlineData("式  値 <変数がありません> 型    ", "<変数がありません>")]
+    public void ParsesExpandedEmptyContainerPlaceholderRows(string raw, string expectedValue)
+    {
+        var row = DebuggerRowParser.ParseLocalRow(raw);
+        Assert.NotNull(row);
+        Assert.Equal(string.Empty, row.Value.Expression);
+        Assert.Equal(expectedValue, row.Value.Value);
+        Assert.Equal(string.Empty, row.Value.Type);
+    }
+
+    [Theory]
     [InlineData(
         " counter Value <Out of context> Type Empty Context BreakProbe.BreakHere ",
         "counter",
@@ -87,5 +99,32 @@ public class DebuggerRowParserTests
         Assert.Equal("7", row.Value.Value);
         Assert.Equal("Long", row.Value.Type);
         Assert.Equal("Mod1.Run", row.Value.Context);
+    }
+
+    [Theory]
+    [InlineData(" myarray(0) Value  Type Variant(0 to 18) Context  ", "myarray(0)", "", "Variant(0 to 18)", "")]
+    [InlineData(" myarray(0) Value  Type Variant(0 to 18) Context", "myarray(0)", "", "Variant(0 to 18)", "")]
+    [InlineData(
+        " myarray(0,0) Value \"A0\" Type Variant/String Context ",
+        "myarray(0,0)",
+        "\"A0\"",
+        "Variant/String",
+        ""
+    )]
+    [InlineData(" myarray(0) 値  型 Variant(0 to 18) 対象", "myarray(0)", "", "Variant(0 to 18)", "")]
+    public void ParsesExpandedWatchChildRowsWithEmptyContext(
+        string raw,
+        string expr,
+        string val,
+        string type,
+        string context
+    )
+    {
+        var row = DebuggerRowParser.ParseWatchRow(raw);
+        Assert.NotNull(row);
+        Assert.Equal(expr, row.Value.Expression);
+        Assert.Equal(val, row.Value.Value);
+        Assert.Equal(type, row.Value.Type);
+        Assert.Equal(context, row.Value.Context);
     }
 }

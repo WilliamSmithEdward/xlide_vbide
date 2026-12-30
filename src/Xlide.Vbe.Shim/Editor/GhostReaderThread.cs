@@ -46,6 +46,7 @@ internal sealed class GhostReaderThread : IDisposable
     private sealed record ToggleRequest(int Index, string Expression, int Depth, string? Context);
 
     private ToggleRequest? _pendingToggle;
+    private ToggleRequest? _pendingWatchToggle;
 
     private GhostReaderThread(nint localsWindow, nint watchWindow)
     {
@@ -148,6 +149,29 @@ internal sealed class GhostReaderThread : IDisposable
         }
     }
 
+    public void ToggleWatch(int index, string expression, int depth)
+    {
+        if (_stopping || _disposed)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _pendingWatchToggle, new ToggleRequest(index, expression, depth, null));
+        Volatile.Write(ref _lastRequestAtMs, Environment.TickCount64);
+        Interlocked.Increment(ref _requestedSeq);
+
+        try
+        {
+            _wake.Set();
+        }
+
+        catch (ObjectDisposedException)
+        {
+            // Disposed concurrently during shutdown.
+            Interlocked.Exchange(ref _completedSeq, Interlocked.Read(ref _requestedSeq));
+        }
+    }
+
     /// <summary>
     /// Forgets both readings. Called at break exit: the next break must start with nothing
     /// rather than with the previous break's variables, which are exactly stale enough to
@@ -161,6 +185,7 @@ internal sealed class GhostReaderThread : IDisposable
             Volatile.Write(ref _locals, null);
             Volatile.Write(ref _watches, null);
             Interlocked.Exchange(ref _pendingToggle, null);
+            Interlocked.Exchange(ref _pendingWatchToggle, null);
         }
     }
 
@@ -209,7 +234,11 @@ internal sealed class GhostReaderThread : IDisposable
 
                 var targetSeq = Interlocked.Read(ref _requestedSeq);
 
-                if (targetSeq == Interlocked.Read(ref _completedSeq) && Volatile.Read(ref _pendingToggle) is null)
+                if (
+                    targetSeq == Interlocked.Read(ref _completedSeq)
+                    && Volatile.Read(ref _pendingToggle) is null
+                    && Volatile.Read(ref _pendingWatchToggle) is null
+                )
                 {
                     continue;
                 }
@@ -263,6 +292,23 @@ internal sealed class GhostReaderThread : IDisposable
                                 Volatile.Write(ref _locals, snapshot);
                             }
                         }
+                    }
+
+                    if (
+                        Interlocked.Exchange(ref _pendingWatchToggle, null) is { } watchToggle
+                        && Volatile.Read(ref _watches) is { } previousWatches
+                        && watchToggle.Index >= 0
+                        && watchToggle.Index < previousWatches.Count
+                        && previousWatches[watchToggle.Index] is { } watchRow
+                        && watchRow.Expression == watchToggle.Expression
+                        && watchRow.Depth == watchToggle.Depth
+                    )
+                    {
+                        var toggleStarted = Environment.TickCount64;
+                        watches?.Toggle(watchToggle.Index, watchToggle.Expression, watchToggle.Depth);
+                        Log.Verbose(
+                            $"watch: toggle '{watchToggle.Expression}' row {watchToggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
+                        );
                     }
 
                     if (watches?.Read() is { } reading)

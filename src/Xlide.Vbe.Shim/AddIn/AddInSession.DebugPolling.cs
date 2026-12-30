@@ -53,10 +53,11 @@ internal sealed partial class AddInSession
         }
 
         var snapshot = _ghostReaders?.Locals ?? new LocalsReader.LocalsSnapshot(null, []);
+        var context = EffectiveLocalsContext(snapshot);
 
-        var rows = SurfaceLocals(snapshot);
+        var rows = SurfaceLocals(snapshot, context);
         var key =
-            $"{snapshot.Context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}:{r.Expandable}:{r.Expanded}"))}";
+            $"{context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}:{r.Expandable}:{r.Expanded}"))}";
 
         if (key == _lastLocalsKey)
         {
@@ -64,8 +65,8 @@ internal sealed partial class AddInSession
         }
 
         _lastLocalsKey = key;
-        _editorSurface.ShowLocals(stopped: true, snapshot.Context, rows);
-        Log.Info($"locals: {rows.Length} row(s) at {snapshot.Context ?? "(no context)"}");
+        _editorSurface.ShowLocals(stopped: true, context, rows);
+        Log.Info($"locals: {rows.Length} row(s) at {context ?? "(no context)"}");
     }
 
     /// <summary>The debug mode the page last heard, so an unchanged mode sends nothing.</summary>
@@ -238,16 +239,12 @@ internal sealed partial class AddInSession
         }
 
         var reading = _ghostReaders?.Watches ?? [];
+        var rows = SurfaceWatches(reading);
 
-        var rows = new SurfaceWatchRow[reading.Count];
-
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var row = reading[i];
-            rows[i] = new SurfaceWatchRow(row.Expression, row.Value, row.Type, row.Context);
-        }
-
-        var key = string.Join("|", rows.Select(r => $"{r.Expression}={r.Value}:{r.Kind}@{r.Context}"));
+        var key = string.Join(
+            '\u0001',
+            rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}@{r.Context}:{r.Expandable}:{r.Expanded}")
+        );
 
         if (key == _lastWatchesKey)
         {
