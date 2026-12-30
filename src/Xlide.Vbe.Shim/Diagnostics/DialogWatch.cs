@@ -683,9 +683,12 @@ internal static unsafe class DialogWatch
     }
 
     /// <summary>
-    /// True when any runtime <c>ThunderDFrame</c> UserForm window belongs to this process,
-    /// including hidden modeless forms (<c>Load UserForm1</c> / <c>Me.Hide</c>) so background
-    /// Designer access never destroys loaded runtime form state (#563, #565).
+    /// True when any visible runtime <c>ThunderDFrame</c> UserForm window belongs to this process
+    /// (covering both modal and modeless <c>.Show vbModeless</c> forms, #563, #565). Idle hidden
+    /// <c>ThunderDFrame</c> instances left behind in Design Mode after <c>Load</c> or
+    /// <c>Me.Hide</c> are ignored here so they do not permanently block UserForm Designer and
+    /// Properties access (#632); active mid-macro <c>Load</c>/<c>Hide</c> execution remains
+    /// guarded by <c>VBProject.Mode</c>.
     /// </summary>
     public static bool HasAnyRunningForm()
     {
@@ -777,7 +780,11 @@ internal static unsafe class DialogWatch
             uint owner;
             Win32.GetWindowThreadProcessId(window, &owner);
 
-            if (owner == Win32.GetCurrentProcessId() && Win32.ReadClassName(window) == RunFormClass)
+            if (
+                owner == Win32.GetCurrentProcessId()
+                && Win32.IsWindowVisible(window)
+                && Win32.ReadClassName(window) == RunFormClass
+            )
             {
                 Collected.Add(window);
                 return 0;

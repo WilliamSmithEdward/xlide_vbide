@@ -506,22 +506,35 @@ export function createModuleRow(
  * The designer, as a child of its form. Carries its own data attribute rather than reusing the
  * procedure's, because it is not a line in a file.
  */
-export function createDesignerRow(module: string, project: string, depth = 0): HTMLElement {
+export function createDesignerRow(
+  module: string,
+  project: string,
+  depth = 0,
+  isActive = false,
+): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "tree-item tree-proc";
+  button.className = "tree-item tree-proc" + (isActive ? " active" : "");
   indent(button, depth);
   button.dataset.designerModule = module;
   button.dataset.designerProject = project;
   button.title = uiT("ui.vbide.explorer.openDesignerFor", { module });
   button.setAttribute("role", "treeitem");
   button.setAttribute("aria-level", String(depth + 3));
+  button.setAttribute("aria-selected", String(isActive));
+  if (isActive) {
+    button.setAttribute("aria-current", "page");
+  }
 
   const glyph = document.createElement("span");
   glyph.className = "codicon codicon-symbol-color";
   glyph.setAttribute("aria-hidden", "true");
 
-  button.append(glyph, document.createTextNode(uiT("ui.views.explorer.designerLabel")));
+  const label = document.createElement("span");
+  label.className = "tree-proc-name";
+  label.textContent = uiT("ui.views.explorer.designerLabel");
+
+  button.append(glyph, label);
   return button;
 }
 
@@ -582,6 +595,7 @@ export interface ExplorerTreeRenderContext {
   filterText: string;
   active: string | null;
   activeProject: string | null;
+  activeFace?: string | null;
   selected: string | null;
   selectedProject: string | null;
   currentProcedure: { module: string; project: string | null; name: string; line: number } | null;
@@ -642,16 +656,21 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     const compLower = component.name.toLowerCase();
     const projLower = project.toLowerCase();
     const isUnfolded = ctx.isUnfolded(component.name, project);
-    const isActive =
+    const isActiveComponent =
       ctx.active !== null &&
       ctx.activeProject !== null &&
       compLower === ctx.active.toLowerCase() &&
       projLower === ctx.activeProject.toLowerCase();
-    const isSelected =
+    const isSelectedComponent =
       ctx.selected !== null &&
       ctx.selectedProject !== null &&
       compLower === ctx.selected.toLowerCase() &&
       projLower === ctx.selectedProject.toLowerCase();
+    const isDesignActive =
+      component.kind === ComponentKind.Form && isActiveComponent && ctx.activeFace === "design";
+    const showDesignerActive = isDesignActive && isUnfolded;
+    const isActive = isActiveComponent && !showDesignerActive;
+    const isSelected = isSelectedComponent && !(showDesignerActive && isActiveComponent);
     const problemSummary = ctx.problemCounts.get(problemCountKey(project, component.name));
 
     rows.appendChild(
@@ -669,11 +688,12 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     }
 
     if (component.kind === ComponentKind.Form) {
-      rows.appendChild(createDesignerRow(component.name, project, depth));
+      rows.appendChild(createDesignerRow(component.name, project, depth, showDesignerActive));
     }
 
     const current = ctx.currentProcedure;
     const marked =
+      !showDesignerActive &&
       current !== null &&
       current.module.toLowerCase() === compLower &&
       (current.project === null || current.project.toLowerCase() === projLower)

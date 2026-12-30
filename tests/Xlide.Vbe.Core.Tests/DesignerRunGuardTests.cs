@@ -264,4 +264,18 @@ public sealed class DesignerRunGuardTests
             expected,
             DesignerRunGuard.ShouldRunOutsideEditCheck(nativeVbeMode, forceNow, designerAccessBlocked)
         );
+
+    [Theory]
+    [InlineData(unchecked((int)0x80010001), true)] // RPC_E_CALL_REJECTED
+    [InlineData(unchecked((int)0x8001010A), true)] // RPC_E_SERVERCALL_RETRYLATER
+    [InlineData(unchecked((int)0x800AC472), true)] // VBA_E_IGNORE
+    [InlineData(unchecked((int)0x80010105), true)] // RPC_E_SERVERFAULT
+    [InlineData(unchecked((int)0x80010108), true)] // RPC_E_DISCONNECTED
+    [InlineData(unchecked((int)0x80004005), false)] // E_FAIL on unrelated add-in project
+    [InlineData(unchecked((int)0x80004001), false)] // E_NOTIMPL
+    [InlineData(unchecked((int)0x80004002), false)] // E_NOINTERFACE
+    [InlineData(unchecked((int)0x80040154), false)] // REGDB_E_CLASSNOTREG
+    [InlineData(0, false)]
+    public void IsComBusyHResultDistinguishesHostExecutionRejectionFromUnrelatedAddInErrors(int hr, bool expected) =>
+        Assert.Equal(expected, DesignerRunGuard.IsComBusyHResult(hr));
 }

@@ -132,6 +132,7 @@ export class Explorer {
    * A module is a name IN a project, so the pair is what identifies it.
    */
   private activeProject: string | null = null;
+  private activeFace: string | null = null;
   private selectedProject: string | null = null;
   private problemCounts = new Map<string, ProblemBadgeSummary>();
 
@@ -335,6 +336,10 @@ export class Explorer {
       toggleModule: (name, project) => this.toggleModule(name, project),
       toggleFolder: (project, path) => this.toggleFolder(project, path),
       toggleTypeGroup: (project, group) => this.toggleTypeGroup(project, group),
+      openDesigner: (module, project) => {
+        this.noteManualOpen(module, project);
+        this.handlers.openDesigner(module, project);
+      },
       openProcedure: (module, line, project) => {
         this.noteManualOpen(module, project);
         this.unfoldingByHand = true;
@@ -667,14 +672,20 @@ export class Explorer {
     return true;
   }
 
-  setActive(name: string | null, project?: string): void {
+  setActive(name: string | null, project?: string, face: string | null = null): void {
+    const nextFace = face ?? null;
     const wasManualOpen = name !== null && this.consumeManualOpen(name, project);
-    if (name === this.active && (project ?? null) === this.activeProject) {
+    if (
+      name === this.active &&
+      (project ?? null) === this.activeProject &&
+      nextFace === this.activeFace
+    ) {
       return;
     }
 
     this.active = name;
     this.activeProject = project ?? null;
+    this.activeFace = nextFace;
     this.selected = name;
     this.selectedProject = project ?? null;
     this.manualModuleOverride = false;
@@ -1438,6 +1449,7 @@ export class Explorer {
       filterText: this.filterText,
       active: this.active,
       activeProject: this.activeProject,
+      activeFace: this.activeFace,
       selected: this.selected,
       selectedProject: this.selectedProject,
       currentProcedure: this.currentProcedure,

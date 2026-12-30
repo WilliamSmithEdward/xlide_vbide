@@ -2080,11 +2080,25 @@ internal sealed partial class AddInSession
     {
         try
         {
+            var sawDesignProject = false;
             using var active = _editor.GetObject("ActiveVBProject");
 
-            if (active is not null && active.GetInt32("Mode") != DesignMode)
+            if (active is not null)
             {
-                return true;
+                try
+                {
+                    if (active.GetInt32("Mode") != DesignMode)
+                    {
+                        return true;
+                    }
+
+                    sawDesignProject = true;
+                }
+
+                catch (COMException ex) when (!DesignerRunGuard.IsComBusyHResult(ex.HResult))
+                {
+                    // Fall through to full VBProjects scan if ActiveVBProject is a quirky extender.
+                }
             }
 
             using var projects = _editor.GetObject("VBProjects");
@@ -2095,12 +2109,32 @@ internal sealed partial class AddInSession
 
                 for (var i = 1; i <= count; i++)
                 {
-                    using var project = projects.GetItem(i);
-
-                    if (project is not null && project.GetInt32("Mode") != DesignMode)
+                    try
                     {
-                        return true;
+                        using var project = projects.GetItem(i);
+
+                        if (project is null)
+                        {
+                            continue;
+                        }
+
+                        if (project.GetInt32("Mode") != DesignMode)
+                        {
+                            return true;
+                        }
+
+                        sawDesignProject = true;
                     }
+
+                    catch (COMException ex) when (!DesignerRunGuard.IsComBusyHResult(ex.HResult))
+                    {
+                        // Ignore non-busy Mode errors on an unrelated add-in/extender project (#632).
+                    }
+                }
+
+                if (count > 0 && !sawDesignProject)
+                {
+                    return true;
                 }
             }
 

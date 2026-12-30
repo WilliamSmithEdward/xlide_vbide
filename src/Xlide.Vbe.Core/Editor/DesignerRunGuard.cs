@@ -139,4 +139,21 @@ public static class DesignerRunGuard
     /// </summary>
     public static bool ShouldRunOutsideEditCheck(bool nativeVbeMode, bool forceNow, bool designerAccessBlocked) =>
         !designerAccessBlocked && (!nativeVbeMode || forceNow);
+
+    /// <summary>
+    /// Returns true when a COM <c>HRESULT</c> indicates the STA host or VBE7 message filter is
+    /// busy, executing code, or disconnected (fail closed for Designer run guards, #632).
+    /// Non-busy project errors on unrelated add-in projects should not permanently block
+    /// Designer access when the target project is verified in Design Mode.
+    /// </summary>
+    public static bool IsComBusyHResult(int hr) =>
+        hr
+            == unchecked((int)0x80010001) // RPC_E_CALL_REJECTED
+            || hr
+                == unchecked((int)0x8001010A) // RPC_E_SERVERCALL_RETRYLATER
+            || hr
+                == unchecked((int)0x800AC472) // VBA_E_IGNORE (Excel busy / modal / running)
+            || hr
+                == unchecked((int)0x80010105) // RPC_E_SERVERFAULT
+            || hr == unchecked((int)0x80010108); // RPC_E_DISCONNECTED
 }

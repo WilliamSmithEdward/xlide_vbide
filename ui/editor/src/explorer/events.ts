@@ -24,6 +24,7 @@ export interface ExplorerEventContext {
   toggleModule(name: string, project?: string): void;
   toggleFolder(project: string, path: string): void;
   toggleTypeGroup(project: string, group: TypeGroupId): void;
+  openDesigner(module: string, project?: string): void;
   openProcedure(module: string, line: number, project?: string): void;
   selectAndOpenModule(name: string, project?: string): void;
   selectModuleForContext(name: string, kind: number, x: number, y: number, project?: string): void;
@@ -225,7 +226,7 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
       "[data-designer-module]",
     ) as HTMLElement | null;
     if (designer?.dataset.designerModule) {
-      handlers.openDesigner(designer.dataset.designerModule, designer.dataset.designerProject);
+      ctx.openDesigner(designer.dataset.designerModule, designer.dataset.designerProject);
       return;
     }
 
