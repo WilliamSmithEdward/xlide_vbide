@@ -567,9 +567,10 @@ internal sealed partial class EditorSurface : IDisposable
 
         var line = message.GetOptionalInt32("line") ?? 1;
         var column = message.GetOptionalInt32("column") ?? 1;
+        var endColumn = message.GetOptionalInt32("endColumn");
         var project = message.GetOptionalString("project");
 
-        NavigateRequested?.Invoke(component, line, column, project);
+        NavigateRequested?.Invoke(component, line, column, project, endColumn);
     }
 
     /// <summary>

@@ -606,7 +606,18 @@ function boot(): void {
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
     search: (query, matchCase, wholeWord, regex, codeOnly, scope) =>
       activeBridge.requestSearch(query, matchCase, wholeWord, regex, codeOnly, scope),
-    replaceAll: (query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement) =>
+    replaceAll: (
+      query,
+      matchCase,
+      wholeWord,
+      regex,
+      codeOnly,
+      preserveCase,
+      scope,
+      replacement,
+      targets,
+      excludeTargets,
+    ) =>
       activeBridge.requestReplaceAll(
         query,
         matchCase,
@@ -616,11 +627,36 @@ function boot(): void {
         preserveCase,
         scope,
         replacement,
+        targets,
+        excludeTargets,
       ),
-    navigate: (module, line, column, selectLine, project) => {
-      activeBridge.navigate(module, line, column, selectLine, project);
+    replaceMatch: (
+      query,
+      matchCase,
+      wholeWord,
+      regex,
+      codeOnly,
+      preserveCase,
+      scope,
+      replacement,
+      target,
+    ) =>
+      activeBridge.requestReplaceMatch(
+        query,
+        matchCase,
+        wholeWord,
+        regex,
+        codeOnly,
+        preserveCase,
+        scope,
+        replacement,
+        target,
+      ),
+    navigate: (module, line, column, selectLine, project, endColumn) => {
+      activeBridge.navigate(module, line, column, selectLine, project, endColumn);
     },
     activeModuleName: () => workspace.activeDocument()?.module ?? "",
+    activeDocument: () => workspace.activeDocument(),
   });
   activeBridge.searchWidget = searchWidget;
 

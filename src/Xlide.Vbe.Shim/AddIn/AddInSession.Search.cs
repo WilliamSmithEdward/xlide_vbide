@@ -78,10 +78,34 @@ internal sealed partial class AddInSession
         bool codeOnly,
         bool preserveCase,
         string scope,
-        string replacement
+        string replacement,
+        SearchReplaceTarget[]? targets = null,
+        SearchReplaceTarget[]? excludeTargets = null
     )
     {
         _editorSurface?.FlushEdits();
+
+        if (targets is [{ Line: <= 0 } moduleTarget])
+        {
+            var singleProjectId = moduleTarget.Project is { Length: > 0 }
+                ? ProjectIdFromDisplay(moduleTarget.Project)
+                : ResolveSearchProjectId(scope);
+
+            _ = RunReplaceModuleGroupAsync(
+                id,
+                query,
+                matchCase,
+                wholeWord,
+                regex,
+                codeOnly,
+                preserveCase,
+                singleProjectId,
+                moduleTarget,
+                replacement,
+                excludeTargets
+            );
+            return;
+        }
 
         var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
@@ -97,8 +121,282 @@ internal sealed partial class AddInSession
             scope,
             projectId,
             module,
+            replacement,
+            targets,
+            excludeTargets
+        );
+    }
+
+    private void OnReplaceMatchRequested(
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        bool preserveCase,
+        string scope,
+        string replacement,
+        SearchReplaceTarget target
+    )
+    {
+        _editorSurface?.FlushEdits();
+
+        var targetProjectId = target.Project is { Length: > 0 }
+            ? ProjectIdFromDisplay(target.Project)
+            : ResolveSearchProjectId(scope);
+
+        _ = RunReplaceSingleMatchAsync(
+            id,
+            query,
+            matchCase,
+            wholeWord,
+            regex,
+            codeOnly,
+            preserveCase,
+            targetProjectId,
+            target,
             replacement
         );
+    }
+
+    private bool MatchesSearchTarget(EngineSearchMatch match, SearchReplaceTarget target)
+    {
+        if (!string.Equals(match.Module, target.Module, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (target.Line > 0 && (match.Line != target.Line || match.Column != target.Column))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(target.Project))
+        {
+            return true;
+        }
+
+        var display = DisplayFromProjectId(match.ProjectId);
+
+        if (string.Equals(display, target.Project, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var targetId = ProjectIdFromDisplay(target.Project);
+        return targetId is not null && string.Equals(match.ProjectId, targetId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int CompareLineColumn(int lineA, int colA, int lineB, int colB) =>
+        lineA != lineB ? lineA.CompareTo(lineB) : colA.CompareTo(colB);
+
+    private static bool StartsInsideInsertedSpan(
+        EngineSearchMatch refreshedMatch,
+        int startLine,
+        int startCol,
+        string insertedText
+    )
+    {
+        var normalized = insertedText
+            .Replace("\r\n", "\n")
+            .Replace('\r', '\n');
+        var repLines = normalized.Split('\n');
+        var endLine = startLine + repLines.Length - 1;
+        var endCol = repLines.Length == 1 ? startCol + repLines[0].Length : repLines[^1].Length + 1;
+
+        return CompareLineColumn(refreshedMatch.Line, refreshedMatch.Column, startLine, startCol) >= 0
+            && CompareLineColumn(refreshedMatch.Line, refreshedMatch.Column, endLine, endCol) < 0;
+    }
+
+    private async Task RunReplaceModuleGroupAsync(
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        bool preserveCase,
+        string? targetProjectId,
+        SearchReplaceTarget moduleTarget,
+        string replacement,
+        SearchReplaceTarget[]? excludeTargets
+    )
+    {
+        try
+        {
+            var result = _analysis is null
+                ? null
+                : await _analysis
+                    .SearchAsync(
+                        "module",
+                        targetProjectId,
+                        moduleTarget.Module,
+                        query,
+                        matchCase,
+                        wholeWord,
+                        regex,
+                        codeOnly,
+                        preserveCase,
+                        replacement,
+                        CancellationToken.None
+                    )
+                    .ConfigureAwait(false);
+
+            var invalid = result?.Invalid ?? false;
+            var display = DisplayFromProjectId(targetProjectId) ?? moduleTarget.Project;
+
+            _editorSurface?.RunOnHostThread(() =>
+            {
+                var matches = result?.Matches ?? [];
+
+                if (excludeTargets is { Length: > 0 })
+                {
+                    matches = [.. matches.Where(m => !excludeTargets.Any(t => MatchesSearchTarget(m, t)))];
+                }
+
+                var replaced = matches.Length > 0 ? ReplaceMatches(matches) : 0;
+
+                if (replaced > 0)
+                {
+                    _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                }
+
+                _editorSurface?.ShowSearchResults(id, [], truncated: false, replaced, invalid, singleModule: moduleTarget.Module, singleProject: display);
+            });
+        }
+
+        catch (Exception ex)
+        {
+            Log.Error($"search: module-group replace '{query}' in {moduleTarget.Module} failed", ex);
+            _editorSurface?.RunOnHostThread(
+                () => _editorSurface?.ShowSearchResults(
+                    id,
+                    [],
+                    truncated: false,
+                    replaced: 0,
+                    invalid: false,
+                    singleModule: moduleTarget.Module,
+                    singleProject: moduleTarget.Project
+                )
+            );
+        }
+    }
+
+    private async Task RunReplaceSingleMatchAsync(
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        bool preserveCase,
+        string? targetProjectId,
+        SearchReplaceTarget target,
+        string replacement
+    )
+    {
+        try
+        {
+            var result = _analysis is null
+                ? null
+                : await _analysis
+                    .SearchAsync(
+                        "module",
+                        targetProjectId,
+                        target.Module,
+                        query,
+                        matchCase,
+                        wholeWord,
+                        regex,
+                        codeOnly,
+                        preserveCase,
+                        replacement,
+                        CancellationToken.None
+                    )
+                    .ConfigureAwait(false);
+
+            var replaced = 0;
+            var invalid = result?.Invalid ?? false;
+            string? appliedReplacementText = null;
+
+            if (_editorSurface is not null)
+            {
+                var done = new TaskCompletionSource
+                    < (int Count, string? Inserted)
+                    > (TaskCreationOptions.RunContinuationsAsynchronously);
+                _editorSurface.RunOnHostThread(() =>
+                {
+                    try
+                    {
+                        var candidate = (result?.Matches ?? []).FirstOrDefault(m => MatchesSearchTarget(m, target));
+                        var didReplace = candidate is not null ? ReplaceMatches([candidate]) : 0;
+
+                        if (didReplace > 0)
+                        {
+                            _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                        }
+
+                        done.TrySetResult((didReplace, candidate?.Replacement ?? replacement));
+                    }
+
+                    catch (Exception ex)
+                    {
+                        done.TrySetException(ex);
+                    }
+                });
+                (replaced, appliedReplacementText) = await done.Task.ConfigureAwait(false);
+            }
+
+            var refreshed = _analysis is null
+                ? null
+                : await _analysis
+                    .SearchAsync(
+                        "module",
+                        targetProjectId,
+                        target.Module,
+                        query,
+                        matchCase,
+                        wholeWord,
+                        regex,
+                        codeOnly,
+                        preserveCase: false,
+                        replacement: null,
+                        CancellationToken.None
+                    )
+                    .ConfigureAwait(false);
+
+            _editorSurface?.RunOnHostThread(() =>
+            {
+                refreshed ??= SearchVbeFallback("module", targetProjectId, target.Module, query, matchCase, wholeWord, regex, codeOnly);
+
+                var updatedMatches = refreshed.Matches;
+
+                if (replaced > 0 && appliedReplacementText is { Length: > 0 })
+                {
+                    updatedMatches = [.. updatedMatches.Where(m => !StartsInsideInsertedSpan(m, target.Line, target.Column, appliedReplacementText))];
+                }
+
+                var display = DisplayFromProjectId(targetProjectId) ?? target.Project;
+                _editorSurface?.ShowSearchResults(id, [.. updatedMatches.Select(m => new SurfaceSearchMatch(DisplayFromProjectId(m.ProjectId) ?? display, m.Module, m.Line, m.Column, m.Length, m.Preview))], truncated: false, replaced, invalid, singleModule: target.Module, singleProject: display);
+            });
+        }
+
+        catch (Exception ex)
+        {
+            Log.Error($"search: single replace '{query}' in {target.Module} failed", ex);
+            _editorSurface?.RunOnHostThread(
+                () => _editorSurface?.ShowSearchResults(
+                    id,
+                    [],
+                    truncated: false,
+                    replaced: 0,
+                    invalid: false,
+                    singleModule: target.Module,
+                    singleProject: target.Project
+                )
+            );
+        }
     }
 
     private async Task RunSearchAsync(
@@ -112,7 +410,9 @@ internal sealed partial class AddInSession
         string scope,
         string? projectId,
         string? module,
-        string? replacement
+        string? replacement,
+        SearchReplaceTarget[]? targets = null,
+        SearchReplaceTarget[]? excludeTargets = null
     )
     {
         try
@@ -156,6 +456,17 @@ internal sealed partial class AddInSession
                     }
 
                     var matches = result?.Matches ?? [];
+
+                    if (replacement is not null && targets is not null)
+                    {
+                        matches = [.. matches.Where(m => targets.Any(t => MatchesSearchTarget(m, t)))];
+                    }
+
+                    if (replacement is not null && excludeTargets is { Length: > 0 })
+                    {
+                        matches = [.. matches.Where(m => !excludeTargets.Any(t => MatchesSearchTarget(m, t)))];
+                    }
+
                     var replaced = 0;
 
                     if (replacement is not null && matches.Length > 0)

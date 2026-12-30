@@ -231,18 +231,6 @@
     @include xl-truncate-rules();
   }
 
-  .search-group {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-
   .search-group-name {
     flex: 1 1 auto;
     @include xl-truncate-rules();

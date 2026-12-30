@@ -528,11 +528,11 @@ internal sealed partial class AddInSession
                 return true;
 
             case VbeCommands.Command.Find:
-                _editorSurface?.RunEditorCommand("actions.find");
+                _editorSurface?.RunEditorCommand("xlide.search.open");
                 return true;
 
             case VbeCommands.Command.Replace:
-                _editorSurface?.RunEditorCommand("editor.action.startFindReplaceAction");
+                _editorSurface?.RunEditorCommand("xlide.search.replace");
                 return true;
 
             // Windows the surface has its own version of. The native ones were closed at start-up

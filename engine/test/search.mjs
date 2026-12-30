@@ -71,6 +71,27 @@ check('a pattern matches, and its replacement names what was captured', () => {
     );
 });
 
+const namedPattern = await search({
+    query: '(?<fn>Subtotal)\\((?<arg>\\d+)\\)',
+    regex: true,
+    replacement: '$<fn>Item($<arg>, $<missing>)',
+});
+const unnamedWithNamedRef = await search({
+    query: 'Subtotal\\((\\d+)\\)',
+    regex: true,
+    replacement: '$<fn>($1)',
+});
+check('named capture groups ($<name>) expand identically to the editor UI matcher', () => {
+    assert.deepEqual(
+        namedPattern.matches.map((m) => m.replacement),
+        ['SubtotalItem(1, )', 'SubtotalItem(22, )'],
+    );
+    assert.deepEqual(
+        unnamedWithNamedRef.matches.map((m) => m.replacement),
+        ['$<fn>(1)', '$<fn>(22)'],
+    );
+});
+
 const literal = await search({ query: 'Subtotal(1)', replacement: 'Part($1)\\n' });
 check('a plain replacement is taken as written', () =>
     assert.equal(literal.matches[0].replacement, 'Part($1)\\n'),
