@@ -533,6 +533,109 @@ export function createPaneActions(parts: DevSurfaceParts): ActionMap {
     },
 
     /**
+     * Drives the Breakpoints pane through its controls (#637): `{query}`, `{file}` (workbook name
+     * or "all"), `{press: "toggleAll" | "clear" | "copyAll"}`, `{row, press: "goto" | "toggle" |
+     * "remove" | "edit"}`, or `{row, condition?, hitCount?, logMessage?}` to validate and apply
+     * Condition / Hit Count (`>= N`, `= N`, `% N`) / `{expr}` Logpoint rules.
+     */
+    breakpointsPane: (args) => {
+      if (args.query !== undefined) {
+        const text = String(args.query);
+        parts.breakpointsPane.setQuery(text);
+        return {
+          did: true,
+          detail:
+            text.length > 0 ? `filtered breakpoints by "${text}"` : "cleared breakpoint filter",
+        };
+      }
+
+      if (args.file !== undefined) {
+        const file = String(args.file);
+        const all = file.toLowerCase() === "all" || file === "";
+        const picked = parts.breakpointsPane.showFile(all ? null : file);
+        return picked
+          ? { did: true, detail: all ? "showing every file" : `showing ${file} only` }
+          : { did: false, detail: `the filter does not offer ${file}` };
+      }
+
+      const rawPress = args.press !== undefined ? String(args.press).toLowerCase() : undefined;
+      if (rawPress === "toggleall") {
+        parts.breakpointsPane.toggleAll();
+        return { did: true, detail: "toggled Disable All / Enable All on Breakpoints" };
+      }
+      if (rawPress === "clear") {
+        parts.breakpointsPane.clearShown();
+        return { did: true, detail: "pressed Clear on Breakpoints" };
+      }
+      if (rawPress === "copyall") {
+        const copied = parts.breakpointsPane.copyShown();
+        return copied
+          ? { did: true, detail: "copied shown breakpoints to clipboard" }
+          : { did: false, detail: "no shown breakpoints to copy" };
+      }
+
+      const row = Number(args.row);
+      const rows = parts.breakpointsPane.rows();
+      if (!Number.isInteger(row) || row < 0 || row >= rows.length) {
+        return {
+          did: false,
+          detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)`,
+        };
+      }
+      const target = rows[row]!;
+      const named = `${target.module} line ${target.line}`;
+
+      if (
+        args.condition !== undefined ||
+        args.hitCount !== undefined ||
+        args.logMessage !== undefined
+      ) {
+        const res = parts.breakpointsPane.setRuleAt(row, {
+          condition:
+            args.condition !== undefined ? String(args.condition) : (target.condition ?? ""),
+          hitCountRaw:
+            args.hitCount !== undefined
+              ? String(args.hitCount)
+              : target.hitCount !== null
+                ? `${target.hitCountMode === "eq" ? "= " : target.hitCountMode === "mod" ? "% " : ""}${target.hitCount}`
+                : "",
+          logMessage:
+            args.logMessage !== undefined ? String(args.logMessage) : (target.logMessage ?? ""),
+        });
+        return res.ok
+          ? { did: true, detail: `updated rule on ${named}` }
+          : { did: false, detail: res.error ?? `invalid rule for ${named}` };
+      }
+
+      const press = rawPress ?? "goto";
+      if (press === "goto") {
+        parts.breakpointsPane.goTo(row);
+        return { did: true, detail: `went to ${named}` };
+      }
+      if (press === "toggle") {
+        parts.breakpointsPane.toggleAt(row);
+        return { did: true, detail: `toggled enabled state on ${named}` };
+      }
+      if (press === "remove") {
+        parts.breakpointsPane.removeAt(row);
+        return { did: true, detail: `removed breakpoint on ${named}` };
+      }
+      if (press === "edit") {
+        parts.breakpointsPane.openRuleEditorFor(
+          target.project,
+          target.module,
+          target.line,
+          args.focus === "logMessage" || args.focus === "hitCount" ? args.focus : "condition",
+        );
+        return { did: true, detail: `opened rule editor for ${named}` };
+      }
+      return {
+        did: false,
+        detail: `press must be goto, toggle, remove, edit, toggleAll, clear or copyAll; got ${press}`,
+      };
+    },
+
+    /**
      * Drives the Tags pane through its own controls (#352): `{group}` ("tag" | "module" | "flat"),
      * `{tag}` (tag name or "all"), `{query}`, `{file}` (file name or "all"), `{press: "refresh"}`,
      * `{press: "reset"}`, or `{row, press: "goto"}`.

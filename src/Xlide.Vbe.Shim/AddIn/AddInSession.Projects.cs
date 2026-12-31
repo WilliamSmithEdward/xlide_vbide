@@ -134,7 +134,8 @@ internal sealed partial class AddInSession
         //
         // Noticing costs one line and is the difference between a product that will not do
         // something and a product that appears broken.
-        var outcome = ExecuteEditorCommand(command);
+        var forceEditorCaret = string.Equals(name, "addWatchAtCursor", StringComparison.Ordinal);
+        var outcome = ExecuteEditorCommand(command, forceEditorCaret: forceEditorCaret);
 
         if (!outcome.Ran)
         {
@@ -316,6 +317,323 @@ internal sealed partial class AddInSession
         {
             Log.Warn($"command: {display} could not be made active, {ex.Message}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Aims VBE7's <c>ActiveCodePane</c> and selection for <c>AddWatch</c> or <c>QuickWatch</c>
+    /// and synchronously restores the paused Break-Mode pane and selection once the modal dialog
+    /// returns (#636).
+    /// </summary>
+    private WatchPaneRestoreScope? PreparePaneForWatchCommand(int command, bool inBreakNow, bool forceEditorCaret)
+    {
+        if (!inBreakNow)
+        {
+            SyncCaretToPane(useSelection: true, preserveBreakSelection: false);
+            return null;
+        }
+
+        string? savedModule = null;
+        string? savedProjectId = null;
+        int s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+
+        try
+        {
+            using var activePane = _editor.GetObject("ActiveCodePane");
+
+            if (activePane is not null)
+            {
+                Span<int> was = stackalloc int[4];
+                activePane.InvokeInt32s("GetSelection", was);
+                s0 = was[0];
+                s1 = was[1];
+                s2 = was[2];
+                s3 = was[3];
+
+                using var activeMod = activePane.GetObject("CodeModule");
+                using var activeComp = activeMod?.GetObject("Parent");
+                savedModule = activeComp?.GetString("Name");
+                using var activeColl = activeComp?.GetObject("Collection");
+                using var activeProj = activeColl?.GetObject("Parent");
+                savedProjectId = activeProj is null ? null : ProjectReader.Identity(activeProj).Id;
+            }
+        }
+
+        catch
+        {
+            // Best-effort snapshot; restore below is guarded.
+        }
+
+        var restoreScope = savedModule is not null && s0 >= 1
+            ? new WatchPaneRestoreScope(this, savedModule, savedProjectId, s0, s1, s2, s3)
+            : null;
+
+        try
+        {
+            var surface = _editorSurface;
+            var hasSurfaceSelection = surface is not null
+                && (surface.CaretLine != surface.CaretEndLine || surface.CaretColumn != surface.CaretEndColumn);
+            var (pausedModule, pausedProjectId, pausedProcedure, pausedLine) = ResolveActivePausedWatchFrame();
+
+            var useSurfaceCaret = command == VbeCommands.Command.QuickWatch
+                || forceEditorCaret
+                || hasSurfaceSelection
+                || IsSurfaceCaretInPausedProcedure(surface, pausedModule, pausedProjectId, pausedProcedure);
+
+            if (useSurfaceCaret && surface?.Module is { } surfModule)
+            {
+                using var targetPane = FindCodePane(surfModule, _shownProject);
+
+                if (targetPane is not null)
+                {
+                    ActivatePaneIfDifferent(targetPane, surfModule, _shownProject);
+                    var startLine = MapSurfaceLineToNativeIfDeferred(
+                        _shownProject,
+                        surface.Project,
+                        surfModule,
+                        surface.CaretLine
+                    );
+                    var endLine = MapSurfaceLineToNativeIfDeferred(
+                        _shownProject,
+                        surface.Project,
+                        surfModule,
+                        surface.CaretEndLine
+                    );
+                    var (vbeStartCol, vbeEndCol) = ToVbeByteSelection(
+                        targetPane,
+                        startLine,
+                        surface.CaretColumn,
+                        endLine,
+                        surface.CaretEndColumn
+                    );
+                    targetPane.Invoke("SetSelection", startLine, vbeStartCol, endLine, vbeEndCol);
+                }
+            }
+
+            else if (pausedModule is not null && pausedLine >= 1)
+            {
+                // Watch panel `+ Add` with no editor selection while the reading caret is outside
+                // the paused procedure: anchor VBE7's ActiveCodePane at column 1 of the paused
+                // frame's line so Add Watch defaults Context to the paused procedure (#636).
+                using var pausedPane = FindCodePane(pausedModule, pausedProjectId ?? _shownProject);
+
+                if (pausedPane is not null)
+                {
+                    ActivatePaneIfDifferent(pausedPane, pausedModule, pausedProjectId ?? _shownProject);
+                    pausedPane.Invoke("SetSelection", pausedLine, 1, pausedLine, 1);
+                }
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Warn($"watch: could not aim pane before watch dialog ({ex.Message})");
+        }
+
+        return restoreScope;
+    }
+
+    private (string? Module, string? ProjectId, string? Procedure, int Line) ResolveActivePausedWatchFrame()
+    {
+        if (_callStackFrames.Count > 0)
+        {
+            var idx = Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+            var frame = _callStackFrames[idx];
+            var nativeLine = idx < _callStackNativeLines.Count
+                && _callStackNativeLines[idx] is { } nl and >= 1 ? nl : (frame.Line ?? 0);
+
+            if (!string.IsNullOrWhiteSpace(frame.Module))
+            {
+                var frameProjId = !string.IsNullOrWhiteSpace(frame.Project)
+                    ? ProjectIdFromDisplay(frame.Project)
+                    : (_breakStop.TrueStop?.ProjectId ?? _shownProject);
+                var line = nativeLine >= 1
+                    ? nativeLine
+                    : ResolveProcedureStartLine(frame.Module, frameProjId, frame.Procedure);
+                return (frame.Module, frameProjId, frame.Procedure, line);
+            }
+        }
+
+        if (_breakStop.TrueStop is { } stop)
+        {
+            var proc = _breakStop.TrueStopProcedure;
+
+            if (string.IsNullOrWhiteSpace(proc))
+            {
+                proc = ReadProcedureOfNativeLine(stop.Module, stop.ProjectId ?? _shownProject, stop.Line);
+            }
+
+            return (stop.Module, stop.ProjectId ?? _shownProject, proc, stop.Line);
+        }
+
+        return (null, null, null, 0);
+    }
+
+    private bool IsSurfaceCaretInPausedProcedure(
+        EditorSurface? surface,
+        string? pausedModule,
+        string? pausedProjectId,
+        string? pausedProcedure
+    )
+    {
+        if (
+            surface?.Module is not { } surfModule
+            || string.IsNullOrWhiteSpace(pausedModule)
+            || string.IsNullOrWhiteSpace(pausedProcedure)
+            || !string.Equals(surfModule, pausedModule, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        if (
+            _shownProject is not null
+            && pausedProjectId is not null
+            && !string.Equals(_shownProject, pausedProjectId, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        var nativeLine = MapSurfaceLineToNativeIfDeferred(
+            _shownProject,
+            surface.Project,
+            surfModule,
+            surface.CaretLine
+        );
+        var caretProc = ReadProcedureOfNativeLine(surfModule, _shownProject, nativeLine);
+        return !string.IsNullOrWhiteSpace(caretProc)
+            && string.Equals(caretProc, pausedProcedure, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string? ReadProcedureOfNativeLine(string moduleName, string? projectId, int nativeLine)
+    {
+        if (nativeLine < 1)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var comp = FindComponent(moduleName, projectId, out _);
+            using var codeMod = comp?.GetObject("CodeModule");
+            return codeMod
+                ?.CallToString("ProcOfLine", nativeLine, 0)
+                ?.Trim();
+        }
+
+        catch
+        {
+            return null;
+        }
+    }
+
+    private int ResolveProcedureStartLine(string moduleName, string? projectId, string? procedureName)
+    {
+        if (string.IsNullOrWhiteSpace(procedureName))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var comp = FindComponent(moduleName, projectId, out _);
+            var source = comp is null ? null : ProjectReader.ReadSource(comp);
+
+            if (string.IsNullOrEmpty(source))
+            {
+                return 0;
+            }
+
+            var escaped = Regex.Escape(procedureName.Trim());
+            var pattern = new Regex(
+                $@"^\s*(?:(?:Public|Private|Friend|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+{escaped}\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+            );
+            var lines = source.Split('\n');
+
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (pattern.IsMatch(lines[i]))
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        catch
+        {
+            // Fall through to 0.
+        }
+
+        return 0;
+    }
+
+    private void ActivatePaneIfDifferent(DispatchObject pane, string moduleName, string? projectId)
+    {
+        var matchesActive = false;
+        using var activePane = _editor.GetObject("ActiveCodePane");
+
+        if (activePane is not null)
+        {
+            using var activeMod = activePane.GetObject("CodeModule");
+            using var activeComp = activeMod?.GetObject("Parent");
+            var activeName = activeComp?.GetString("Name");
+            using var activeColl = activeComp?.GetObject("Collection");
+            using var activeProj = activeColl?.GetObject("Parent");
+            var activeProjId = activeProj is null ? null : ProjectReader.Identity(activeProj).Id;
+            matchesActive = string.Equals(activeName, moduleName, StringComparison.OrdinalIgnoreCase)
+                && (projectId is null || string.Equals(activeProjId, projectId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!matchesActive)
+        {
+            pane.Invoke("Show");
+            _editor.SetObject("ActiveCodePane", pane);
+        }
+    }
+
+    private sealed class WatchPaneRestoreScope(
+        AddInSession session,
+        string module,
+        string? projectId,
+        int startLine,
+        int startCol,
+        int endLine,
+        int endCol
+    ) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+
+            if (!session._inBreak || session.EffectiveProjectMode() != BreakMode)
+            {
+                return;
+            }
+
+            try
+            {
+                using var pane = session.FindCodePane(module, projectId ?? session._shownProject);
+
+                if (pane is not null)
+                {
+                    session.ActivatePaneIfDifferent(pane, module, projectId ?? session._shownProject);
+                    pane.Invoke("SetSelection", startLine, startCol, endLine, endCol);
+                }
+            }
+
+            catch
+            {
+                // Module or line changed while the modal was open.
+            }
         }
     }
 

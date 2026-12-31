@@ -1,5 +1,4 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { VBA_IDENTIFIER_PATTERN } from "xlide-spec/vbaSourceScan";
 import { computeVbaFoldingRanges } from "./vbafolding.js";
 
 export const VBA_LANGUAGE_ID = "vba";
@@ -775,12 +774,14 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
    * live: `Calculér` read back as `Calcul`, go to definition answered "0 definition(s)", and a
    * position inside `' Straße € déjà vu œuvre` had no word at all.
    *
-   * The pattern comes from the vendored spec rather than being written again here, because that
-   * copy is synced from the analyzer and is the rule the rest of the chain already agrees on. It
-   * needs the `u` flag or \p{L} is read as a literal 'p{L}' and matches nothing; `g` is Monaco's
+   * Standalone `_` is VBA's line-continuation token (MS-VBAL 3.2.2), never an identifier: matching
+   * a bare `_` as a word causes Monaco's quickSuggestions and word-based suggester to open
+   * completions after `& _` (#650). Keep `_` valid inside identifiers (`my_var`) and on
+   * multi-character underscore-prefixed names (`_Hidden` inside `[...]`, comments, or snippets).
+   * It needs the `u` flag or \p{L} is read as a literal 'p{L}' and matches nothing; `g` is Monaco's
    * requirement, since it walks the line with lastIndex.
    */
-  wordPattern: new RegExp(VBA_IDENTIFIER_PATTERN, "gu"),
+  wordPattern: /[\p{L}][\p{L}\p{M}\p{N}_]*|_[\p{L}\p{M}\p{N}_]+/gu,
 
   indentationRules: {
     // Opens a block. `Declare [PtrSafe] Function` never matches: the line starts with Declare,
@@ -875,8 +876,9 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      // A line continuation: the underscore at the end of a line, after a space.
-      beforeText: /.*[ \t]_$/,
+      // A line continuation: the underscore at the end of a line after whitespace (allowing
+      // trailing horizontal whitespace, which the VBE also accepts as a continuation).
+      beforeText: /.*[ \t]_[ \t]*$/,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
   ],

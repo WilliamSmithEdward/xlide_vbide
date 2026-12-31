@@ -520,6 +520,134 @@ try {
         }),
     );
 
+    // Line-continuation `_` must never trigger completions (#650), even when the project holds
+    // localized workbook/worksheet codenames or identifiers containing `_` (such as Polish Excel's
+    // `Ten_skoroszyt` or user variable `my_var`).
+    const contProjectId = 'ValCompCont650';
+    const contBase = [
+        'Option Explicit',
+        '',
+        'Private my_var As String',
+        '',
+        'Public Sub Demo()',
+        '    Dim żółć_val As String',
+        '    __LINE__',
+        'Done:',
+        'End Sub',
+    ].join(CRLF);
+    await call('project/open', {
+        projectId: contProjectId,
+        generation: 1,
+        modules: [
+            {
+                moduleName: 'Ten_skoroszyt',
+                type: 'document',
+                documentClass: 'Workbook',
+                source: 'Option Explicit',
+            },
+            {
+                moduleName: 'ModCont',
+                type: 'standard',
+                source: contBase.replace('__LINE__', ''),
+            },
+        ],
+    });
+    const completeCont = async (source, offset, triggerCharacter) =>
+        (
+            await call('textDocument/completion', {
+                projectId: contProjectId,
+                moduleName: 'ModCont',
+                moduleType: 'standard',
+                source,
+                offset,
+                ...(triggerCharacter !== undefined ? { triggerCharacter } : {}),
+            })
+        ).items ?? [];
+
+    const contLineCases = [
+        ['Const & _', 'Const str As String = "text 1 " & _'],
+        ['Const & _ with trailing space', 'Const str As String = "text 1 " & _ '],
+        ['Const &_', 'Const str As String = "text 1 " &_'],
+        ['plus _', 'my_var = "a" + _'],
+        ['MsgBox comma _', 'MsgBox "a", _'],
+        ['assignment _', 'my_var = _'],
+        ['open paren _', 'Call SetStatus( _'],
+        ['Dim As _', 'Dim x As _'],
+        ['GoTo _', 'GoTo _'],
+        ['dot space _', 'ActiveSheet. _'],
+        ['dot bare _', 'ActiveSheet._'],
+        ['bare indented _', '_'],
+    ];
+    for (const [label, line] of contLineCases) {
+        const src = contBase.replace('__LINE__', line);
+        const offset = src.indexOf(line) + line.length;
+        const items = await completeCont(src, offset);
+        check(
+            `line continuation suppresses completions for ${label} (#650)`,
+            items.length === 0,
+            `${items.length} item(s): ${items
+                .slice(0, 5)
+                .map((i) => i.label)
+                .join(', ')}`,
+        );
+    }
+
+    // Cursor placed right after `_` on a line that ALREADY continues onto a second physical line.
+    const existingContLine = 'Const str As String = "text 1 " & _';
+    const existingContSrc = contBase.replace(
+        '__LINE__',
+        `${existingContLine}${CRLF}        "text 2"`,
+    );
+    const existingContItems = await completeCont(
+        existingContSrc,
+        existingContSrc.indexOf(existingContLine) + existingContLine.length,
+    );
+    check(
+        'cursor after `_` on an already-continued line returns 0 completions (#650)',
+        existingContItems.length === 0,
+        `${existingContItems.length} item(s)`,
+    );
+
+    // On the NEXT physical line after `&\r\n`, completions resume normally (including Ten_skoroszyt
+    // and my_var).
+    const nextLineMarker = `${existingContLine}${CRLF}        Ten_`;
+    const nextLineSrc = contBase.replace('__LINE__', nextLineMarker);
+    const nextLineItems = await completeCont(
+        nextLineSrc,
+        nextLineSrc.indexOf(nextLineMarker) + nextLineMarker.length,
+    );
+    check(
+        'next line after `& _` still offers Ten_skoroszyt when typing `Ten_` (#650)',
+        nextLineItems.some((i) => i.label === 'Ten_skoroszyt'),
+        nextLineItems
+            .slice(0, 6)
+            .map((i) => i.label)
+            .join(', '),
+    );
+
+    // Identifiers containing `_` (ASCII and Polish Unicode) still complete normally.
+    const myPrefixLine = 'my_var = my_';
+    const myPrefixSrc = contBase.replace('__LINE__', myPrefixLine);
+    const myPrefixItems = await completeCont(
+        myPrefixSrc,
+        myPrefixSrc.indexOf(myPrefixLine) + myPrefixLine.length,
+    );
+    const plPrefixLine = 'my_var = żółć_';
+    const plPrefixSrc = contBase.replace('__LINE__', plPrefixLine);
+    const plPrefixItems = await completeCont(
+        plPrefixSrc,
+        plPrefixSrc.indexOf(plPrefixLine) + plPrefixLine.length,
+    );
+    check(
+        'identifiers containing `_` (`my_`, `żółć_`) still complete normally (#650)',
+        myPrefixItems.some((i) => i.label === 'my_var') &&
+            plPrefixItems.some((i) => i.label === 'żółć_val'),
+        JSON.stringify({
+            my: myPrefixItems.map((i) => i.label),
+            pl: plPrefixItems.map((i) => i.label),
+        }),
+    );
+
     // Localized enum-shadowing check: Japanese locale keeps unshadowed enum values bare (no bogus
     // qualification) and does not duplicate preferred enum entries.
     await call('workspace/setLocale', { locale: 'ja' });

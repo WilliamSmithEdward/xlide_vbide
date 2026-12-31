@@ -527,11 +527,12 @@ public sealed record SetDebugStateMessage(
     [property: JsonPropertyName("blockingReason")] string? BlockingReason = null
 );
 
-/// <summary>The Watch panel's rows, replaced whole; stopped false is the idle state.</summary>
+/// <summary>The Watch panel's rows, replaced whole, with the active paused context when stopped (#636).</summary>
 public sealed record SetWatchesMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows
+    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows,
+    [property: JsonPropertyName("context")] string? Context = null
 );
 
 /// <summary>
@@ -799,7 +800,10 @@ public sealed record SetCurrentLineMessage(
 /// <summary>Every line in the shown module that carries a breakpoint.</summary>
 public sealed record SetBreakpointsMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("lines")] int[] Lines
+    [property: JsonPropertyName("lines")] int[] Lines,
+    [property: JsonPropertyName("module")] string? Module = null,
+    [property: JsonPropertyName("project")] string? Project = null,
+    [property: JsonPropertyName("clearAll")] bool ClearAll = false
 );
 
 /// <summary>

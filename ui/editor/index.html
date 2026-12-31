@@ -266,19 +266,36 @@
             role="toolbar"
             aria-label="Watch expressions"
           >
-            <button id="watch-add" type="button" title="Add a watch">
+            <button id="watch-add" data-sf="@action" type="button" title="Add a watch">
               <span class="codicon codicon-add" aria-hidden="true"></span><span>Add</span>
             </button>
-            <button id="watch-edit" type="button" title="Edit or delete the selected watch">
+            <button
+              id="watch-edit"
+              data-sf="@action"
+              type="button"
+              title="Edit or delete the selected watch"
+              disabled
+            >
               <span class="codicon codicon-edit" aria-hidden="true"></span><span>Edit</span>
             </button>
             <button
+              id="watch-delete"
+              data-sf="@action"
+              type="button"
+              title="Delete the selected watch (Delete)"
+              disabled
+            >
+              <span class="codicon codicon-trash" aria-hidden="true"></span><span>Delete</span>
+            </button>
+            <button
               id="watch-quick"
+              data-sf="@action"
               type="button"
               title="Quick watch on the selected expression (Shift+F9)"
             >
               <span class="codicon codicon-eye" aria-hidden="true"></span><span>Quick</span>
             </button>
+            <span id="watch-context" data-sf="@project" aria-live="polite" hidden></span>
           </div>
           <div
             id="watch-table"
@@ -626,10 +643,20 @@
         <div id="breakpoints" data-sf="xl-panel">
           <div
             id="breakpoints-actions"
-            data-sf="xl-panel-bar wide-end gap-lg"
+            data-sf="xl-panel-bar wide-end gap-md"
             role="toolbar"
             aria-label="Breakpoints"
           >
+            <button
+              id="breakpoints-toggle-all"
+              data-sf="@action"
+              type="button"
+              disabled
+              title="Disable all breakpoints without deleting them"
+            >
+              <span class="codicon codicon-circle-slash" aria-hidden="true"></span
+              ><span>Disable All</span>
+            </button>
             <button
               id="breakpoints-clear"
               data-sf="@action"
@@ -639,6 +666,13 @@
               <span class="codicon codicon-clear-all" aria-hidden="true"></span
               ><span>Clear All</span>
             </button>
+            <input
+              id="breakpoints-filter"
+              data-sf="@group"
+              type="search"
+              aria-label="Filter breakpoints"
+              placeholder="Filter breakpoints..."
+            />
             <span id="breakpoints-summary" data-sf="@summary" aria-live="polite"></span>
           </div>
           <div

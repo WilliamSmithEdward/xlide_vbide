@@ -1388,15 +1388,15 @@ internal sealed partial class EditorSurface : IDisposable
             )
         );
 
-    /// <summary>Replaces the Watch panel's rows; not stopped clears it to its idle text.</summary>
-    public void ShowWatches(bool stopped, SurfaceWatchRow[] rows)
+    /// <summary>Replaces the Watch panel's rows along with the paused frame context when stopped (#636).</summary>
+    public void ShowWatches(bool stopped, SurfaceWatchRow[] rows, string? context = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
         Send(
             "setWatches",
             JsonSerializer.Serialize(
-                new SetWatchesMessage("setWatches", stopped, rows),
+                new SetWatchesMessage("setWatches", stopped, rows, context),
                 EditorMessageContext.Default.SetWatchesMessage
             )
         );
@@ -1471,14 +1471,14 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>Replaces the breakpoints shown on the module currently displayed.</summary>
-    public void ShowBreakpoints(int[] lines)
+    public void ShowBreakpoints(int[] lines, bool clearAll = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
         Send(
             "setBreakpoints",
             JsonSerializer.Serialize(
-                new SetBreakpointsMessage("setBreakpoints", lines),
+                new SetBreakpointsMessage("setBreakpoints", lines, Module, Project, clearAll),
                 EditorMessageContext.Default.SetBreakpointsMessage
             )
         );

@@ -298,6 +298,10 @@ function boot(): void {
     wordWrap: readLocalCache("xlide.wordWrap") === "on" ? "on" : "off",
     smoothScrolling: false,
     fixedOverflowWidgets: true,
+    // Semantic providers (analyzer engine + snippets) own VBA and Power Query completions; keep
+    // Monaco's plain-text word scraper off so empty slots (comments, invalid dots, or manual
+    // Ctrl+Space on `& _`) never fall back to raw comment/string words (#650).
+    wordBasedSuggestions: "off",
     // Snappier hover popup (Monaco defaults to 300ms).
     hover: {
       delay: 120,
@@ -922,6 +926,10 @@ function boot(): void {
         context ?? null,
         rootOrdinal !== undefined ? String(rootOrdinal) : null,
       ]),
+    editWatch: (index, expression, context) =>
+      activeBridge.hostAction("editWatchRow", [String(index), expression, context]),
+    deleteWatch: (index, expression, context) =>
+      activeBridge.hostAction("deleteWatchRow", [String(index), expression, context]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),

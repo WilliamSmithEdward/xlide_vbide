@@ -68,6 +68,10 @@ internal sealed class WatchReader : GhostTreeReader<WatchReader.WatchRow>
 
     protected override WatchRow? ParseRowText(string text) => ParseRow(text, _liveHeaders);
 
+    protected override bool MatchesRowTarget(WatchRow row, string expression, string? context) =>
+        string.Equals(row.Expression, expression, StringComparison.Ordinal)
+            && (context is null || string.Equals(row.Context, context, StringComparison.Ordinal));
+
     protected override RowMeta DescribeRow(WatchRow row) => new(row.Expression, row.Value, row.Type, row.Depth);
 
     protected override WatchRow WithDepth(WatchRow row, int depth) => row with { Depth = depth };

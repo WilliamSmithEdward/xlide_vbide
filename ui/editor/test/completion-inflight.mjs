@@ -164,6 +164,10 @@ check("fast typing after Space trigger keeps snapshot range and accepts response
 
   model.setLineAndBump(3, "    If True Then Exit su");
   assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), true);
+
+  // Typing a standalone line-continuation `_` after Space must suppress stale completion (#650 + #651)
+  model.setLineAndBump(3, "    If True Then Exit _");
+  assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), false);
 });
 
 // 2. Fast typing across statement keyword ("If True Then e" -> "If True Then exi")
@@ -201,6 +205,10 @@ check("idle canonical recase on the active line does not drop in-flight completi
   );
   model.setLineAndBump(3, "    If True Then Exit su");
   assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), true);
+
+  // Typing a standalone line-continuation `_` after Space must suppress stale completion (#650 + #651)
+  model.setLineAndBump(3, "    If True Then Exit _");
+  assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), false);
 });
 
 // 4. Mid-line typing before a trailing comment ("    Exit  ' guard" -> "    Exit su ' guard")

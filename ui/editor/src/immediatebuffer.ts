@@ -94,3 +94,23 @@ export function insertPlainNewline(
     nextCaret: start + 1,
   };
 }
+
+/**
+ * Appends a single-line command (such as `? myarray(0, 0)`) on a fresh line at the end of the
+ * Free-Edit buffer, leaving the caret at the end of that line ready to press Enter (#636).
+ */
+export function appendBufferCommand(
+  value: string,
+  command: string,
+): { nextValue: string; nextCaret: number } {
+  const clean = command.replace(/\r?\n|\r/g, " ").trim();
+  if (clean.length === 0) {
+    return { nextValue: value, nextCaret: value.length };
+  }
+  const prefix = value.length > 0 && !value.endsWith("\n") ? "\n" : "";
+  const nextValue = `${value}${prefix}${clean}`;
+  return {
+    nextValue,
+    nextCaret: nextValue.length,
+  };
+}
