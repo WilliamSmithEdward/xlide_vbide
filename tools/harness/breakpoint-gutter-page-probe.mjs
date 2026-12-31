@@ -13,11 +13,20 @@ import { runPageProbe } from "./page-probe.mjs";
 const DRIVE = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let waited = 0; waited < 10000; waited += 100) {
-    if (document.querySelector(".editor-group .monaco-editor .glyph-margin") && document.querySelectorAll(".editor-group .monaco-editor .view-line").length > 5) {
+    const badge = document.querySelector('.panel-tab[data-panel="breakpoints"] .tab-badge')?.textContent?.trim();
+    if (
+      document.querySelector(".editor-group .monaco-editor .glyph-margin") &&
+      document.querySelectorAll(".editor-group .monaco-editor .view-line").length > 5 &&
+      badge === "2"
+    ) {
       break;
     }
     await sleep(100);
   }
+  if (document.fonts && document.fonts.ready) {
+    await Promise.race([document.fonts.ready, sleep(2000)]);
+  }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const checks = [];
   checks.push({
     name: "editor glyph margin rendered",
@@ -297,7 +306,21 @@ await runPageProbe({
       return s.hoverText.includes("Breakpoint not allowed on this line")
         ? s
         : null;
-    }, 3000);
+    }, 4000);
+    const refusedHoverDiag = refusedTooltip
+      ? null
+      : await inPage(`(() => {
+          const ed = window.xlideBridge?.workspace?.activeEditor?.();
+          const c = ed?.getContribution?.("editor.contrib.marginHover");
+          const w = c?._glyphWidget;
+          return {
+            scrollTop: ed?.getScrollTop?.() ?? null,
+            hasContrib: Boolean(c),
+            isVisible: Boolean(w?._isVisible),
+            opts: w?._hoverComputerOptions ?? null,
+            opState: w?._hoverOperation?._state ?? null,
+          };
+        })()`);
     await clickStationary(coords.x, coords.nonBreakableY);
     await wait(150);
     const refusedAfterClick = await readGutterAtY(coords.nonBreakableY);
@@ -312,6 +335,7 @@ await runPageProbe({
       ),
       JSON.stringify({
         refusedTooltip: refusedTooltip?.hoverText,
+        refusedHoverDiag,
         refusedAfterClick,
       }),
     );
