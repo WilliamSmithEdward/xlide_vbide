@@ -248,13 +248,31 @@
 
   #bp-rule-card {
     width: min(460px, calc(100vw - 32px));
+    overflow-y: auto;
+
+    & .modal-head {
+      position: static;
+      flex: 0 0 auto;
+    }
+
+    & .health-title,
+    & .modal-title {
+      min-width: 0;
+      @include xl-truncate-rules();
+    }
   }
 
   .bp-rule-field {
     display: flex;
     flex-direction: column;
+    flex: 0 0 auto;
+    min-width: 0;
     gap: 4px;
     font-size: 12px;
+
+    & label {
+      @include xl-truncate-rules();
+    }
   }
 
   .bp-rule-pill {
@@ -271,6 +289,23 @@
   .bp-rule-pill-log {
     background: $color.quote-bg;
     color: $color.text;
+  }
+
+  .bp-rule-pill-hits {
+    background: $color.badge-debug-bg | alpha(28%);
+    color: $color.text;
+  }
+
+  .bp-rule-error {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    border-radius: $radius.sm;
+    border: 1px solid $color.error-border;
+    background: $color.error-border | alpha(16%);
+    color: $color.text;
+    font-size: 12px;
+    /* Validation explanation inside the rule dialog wraps naturally when narrow. */
+    white-space: normal;
   }
 
   /* ---- Complexity Hotspots in Workbook Health -------------------------------------------------- */

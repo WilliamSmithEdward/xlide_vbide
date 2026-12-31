@@ -46,7 +46,8 @@
   }
 
   #tags-search,
-  #regions-filter {
+  #regions-filter,
+  #breakpoints-filter {
     flex: 0 1 180px;
     min-width: 90px;
     max-width: 240px;
@@ -61,7 +62,8 @@
   }
 
   #tags-search:focus,
-  #regions-filter:focus {
+  #regions-filter:focus,
+  #breakpoints-filter:focus {
     @include xl-focus-ring-rules();
   }
 
@@ -286,6 +288,25 @@
 
   .bp-row .mark {
     color: $color.breakpoint;
+  }
+
+  .bp-row.bp-disabled {
+    color: $color.muted;
+  }
+
+  .bp-row.bp-disabled .mark,
+  .bp-row.bp-disabled .message {
+    color: $color.muted;
+  }
+
+  .bp-enable-check {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: $color.accent;
+    align-self: center;
   }
 
   .bookmark-row .message {

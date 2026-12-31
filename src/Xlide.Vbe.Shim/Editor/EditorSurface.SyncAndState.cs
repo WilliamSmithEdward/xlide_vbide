@@ -1471,14 +1471,14 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>Replaces the breakpoints shown on the module currently displayed.</summary>
-    public void ShowBreakpoints(int[] lines)
+    public void ShowBreakpoints(int[] lines, bool clearAll = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
         Send(
             "setBreakpoints",
             JsonSerializer.Serialize(
-                new SetBreakpointsMessage("setBreakpoints", lines),
+                new SetBreakpointsMessage("setBreakpoints", lines, Module, Project, clearAll),
                 EditorMessageContext.Default.SetBreakpointsMessage
             )
         );

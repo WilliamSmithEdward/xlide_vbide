@@ -148,6 +148,28 @@ function createFakeList(rows, attr = "data-i") {
     });
     assert.equal(list.dispatchKey(nestedBtn, "Enter"), false);
     assert.equal(activated, 0);
+
+    // onSpace dispatches Space separately from Enter while ignoring <input> checkboxes
+    const spaced = [];
+    const spaceList = createFakeList(rows);
+    wireListKeyboardNav(spaceList, {
+      indexAttr: "data-i",
+      getCount: () => 1,
+      onActivate: () => activated++,
+      onSpace: (i) => spaced.push(i),
+    });
+    assert.equal(spaceList.dispatchKey(rows[0], " "), true);
+    assert.deepEqual(spaced, [0]);
+    assert.equal(activated, 0);
+    const checkboxInput = Object.assign(new FakeHTMLElement(), {
+      tagName: "INPUT",
+      closest(sel) {
+        if (sel === "[data-i]") return rows[0];
+        return null;
+      },
+    });
+    assert.equal(spaceList.dispatchKey(checkboxInput, " "), false);
+    assert.deepEqual(spaced, [0]);
   } finally {
     globalThis.HTMLElement = prevHtmlElement;
   }

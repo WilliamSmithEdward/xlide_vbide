@@ -4,6 +4,7 @@ import type { Explorer, ExplorerSnapshot } from "./explorer.js";
 import type { Workspace, WorkspaceSnapshot } from "./workspace.js";
 import type { ScmPaneProbe } from "./scmpane.js";
 import type { BookmarkRow, BookmarksPaneState } from "./bookmarkspane.js";
+import type { BreakpointPaneRow, BreakpointsPaneState } from "./breakpointspane.js";
 import type { CodeTagItem, TagsGroupMode } from "./codetags.js";
 import type { TagsPaneState } from "./tagspane.js";
 import type { CodeStyleWelcomeSnapshot } from "./codestylewelcome.js";
@@ -226,6 +227,8 @@ export interface UiSnapshot {
   bookmarks: number[];
   /** The Bookmarks pane: its file filter (null while it shows every file), the files it offers, and its rows as drawn. */
   bookmarksPane: BookmarksPaneState;
+  /** The Breakpoints pane: workbook filter, search query, enabled state, rules, live hits, and drawn rows (#637). */
+  breakpointsPane: BreakpointsPaneState;
   /** The Tags pane: grouping, filters, and drawn rows across open projects (#352). */
   tagsPane: TagsPaneState;
   /** Excel Power Query surface state: support flag, modal workbench state, active PQ tab, and workbook counts. */
@@ -404,6 +407,28 @@ export interface DevSurfaceParts {
     goTo(i: number): boolean;
     removeAt(i: number): boolean;
     clearAll(): void;
+  };
+  breakpointsPane: {
+    rows(): BreakpointPaneRow[];
+    state(): BreakpointsPaneState;
+    showFile(file: string | null): boolean;
+    setQuery(text: string): void;
+    goTo(i: number): boolean;
+    toggleAt(i: number): boolean;
+    removeAt(i: number): boolean;
+    setRuleAt(
+      i: number,
+      input: { condition?: string; hitCountRaw?: string; logMessage?: string },
+    ): { ok: boolean; error?: string };
+    openRuleEditorFor(
+      project: string | null,
+      module: string,
+      line: number,
+      initialFocus?: "condition" | "hitCount" | "logMessage",
+    ): void;
+    toggleAll(): void;
+    clearShown(): void;
+    copyShown(): boolean;
   };
   tagsPane: {
     rows(): CodeTagItem[];

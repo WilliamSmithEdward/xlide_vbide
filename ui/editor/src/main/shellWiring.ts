@@ -2,9 +2,22 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { Blame } from "../blame.js";
 import type { Bookmarks } from "../bookmarks.js";
 import { BookmarksPane } from "../bookmarkspane.js";
-import { BreakpointStore, isTruthyVbaResult } from "../breakpoints.js";
+import {
+  BreakpointStore,
+  compileVbaLogpointExpression,
+  findAdjacentBreakpoint,
+  isHitCountSatisfied,
+  isTruthyVbaResult,
+  sameBreakpointProject,
+} from "../breakpoints.js";
+import {
+  parseJsonSafe,
+  readUiPreference,
+  watchUiPreference,
+  writeUiPreference,
+} from "../preferences.js";
 import { BreakpointsPane } from "../breakpointspane.js";
-import { CallStackStore } from "../callstack.js";
+import { CallStackStore, parseCallStackFrame } from "../callstack.js";
 import { CallStackPane } from "../callstackpane.js";
 import { CallHierarchyPane } from "../callhierarchypane.js";
 import { ProfilerPane } from "../profilerpane.js";
@@ -601,8 +614,151 @@ export function wireToolPanes(deps: {
   });
   monaco.editor.onWillDisposeModel(() => regionsPane.schedule(80));
 
-  // Project-wide Breakpoints pane: tracks active breakpoints across visited modules.
+  // Project-wide Breakpoints pane: tracks active and disabled breakpoints across modules and sessions.
   const breakpointStore = new BreakpointStore();
+  let suppressBpPersistenceWrite = false;
+  let lastPersistedBpJson = readUiPreference("breakpoints") ?? "";
+  const deferredHostArms = new Map<string, Set<number>>();
+  const armKeyOf = (project: string | null, module: string): string =>
+    `${(project ?? "").toLowerCase()}\u0000${module.toLowerCase()}`;
+
+  const openProjectNames = (): string[] =>
+    shell
+      .currentProjects()
+      .map((one) => one.name)
+      .filter((name) => name.length > 0);
+
+  const isCurrentlyHostActiveModule = (project: string | null, module: string): boolean => {
+    const ha = bridge.waitingOn().hostActive;
+    if (!ha || ha.face) {
+      return false;
+    }
+    if (ha.module.toLowerCase() !== module.toLowerCase()) {
+      return false;
+    }
+    return !project || !ha.project || sameBreakpointProject(ha.project, project);
+  };
+
+  const queueOrArmInHost = (project: string | null, module: string, line: number): void => {
+    if (isCurrentlyHostActiveModule(project, module)) {
+      bridge.toggleBreakpoint(line);
+      return;
+    }
+    const key = armKeyOf(project, module);
+    let bucket = deferredHostArms.get(key);
+    if (!bucket) {
+      bucket = new Set();
+      deferredHostArms.set(key, bucket);
+    }
+    bucket.add(line);
+  };
+
+  const flushDeferredArmsForModule = (
+    project: string | null,
+    module: string,
+    activeLines: readonly number[],
+  ): void => {
+    for (const [k, bucket] of [...deferredHostArms]) {
+      const [kProj, kMod] = k.split("\u0000");
+      if (
+        kMod === module.toLowerCase() &&
+        (!project || !kProj || sameBreakpointProject(kProj, project))
+      ) {
+        deferredHostArms.delete(k);
+        const activeSet = new Set(activeLines);
+        for (const line of [...bucket].sort((a, b) => a - b)) {
+          if (
+            !activeSet.has(line) &&
+            breakpointStore.getAt(project, module, line)?.enabled !== false
+          ) {
+            bridge.toggleBreakpoint(line);
+          }
+        }
+      }
+    }
+  };
+
+  const hydrateBreakpointsFromRaw = (raw: string | null): void => {
+    if (!raw) return;
+    lastPersistedBpJson = raw;
+    suppressBpPersistenceWrite = true;
+    try {
+      breakpointStore.hydratePersisted(parseJsonSafe(raw, null));
+    } finally {
+      suppressBpPersistenceWrite = false;
+    }
+  };
+  hydrateBreakpointsFromRaw(lastPersistedBpJson || null);
+
+  const toggleSingleBreakpointEnabled = (
+    project: string | null,
+    module: string,
+    line: number,
+  ): void => {
+    const currentlyEnabled = breakpointStore.isEnabledAt(project, module, line);
+    const nextEnabled = !currentlyEnabled;
+    if (!breakpointStore.setEnabled(project, module, line, nextEnabled)) {
+      return;
+    }
+    if (isCurrentlyHostActiveModule(project, module)) {
+      bridge.toggleBreakpoint(line);
+    } else {
+      bridge.navigate(module, line, 1, false, project ?? undefined);
+      bridge.toggleBreakpoint(line);
+    }
+  };
+
+  const disarmEntryInHost = (project: string | null, module: string, line: number): void => {
+    const key = armKeyOf(project, module);
+    deferredHostArms.get(key)?.delete(line);
+    if (isCurrentlyHostActiveModule(project, module)) {
+      bridge.toggleBreakpoint(line);
+    } else {
+      bridge.navigate(module, line, 1, false, project ?? undefined);
+      bridge.toggleBreakpoint(line);
+    }
+  };
+
+  const toggleAllBreakpointsEnabled = (projectFilter?: string | null): void => {
+    const shouldEnable = !breakpointStore.hasAnyEnabled(projectFilter);
+    const flipped = breakpointStore.setAllEnabled(shouldEnable, projectFilter);
+    if (flipped.length === 0) {
+      return;
+    }
+    if (!shouldEnable) {
+      if (!projectFilter) {
+        deferredHostArms.clear();
+        bridge.disarmAllHostBreakpointsForMute();
+        return;
+      }
+      for (const entry of flipped) {
+        disarmEntryInHost(entry.project, entry.module, entry.line);
+      }
+      return;
+    }
+    for (const entry of flipped) {
+      queueOrArmInHost(entry.project, entry.module, entry.line);
+    }
+  };
+
+  const clearBreakpointsForScope = (projectFilter?: string | null): void => {
+    const openNames = openProjectNames();
+    if (!projectFilter || openNames.length <= 1) {
+      deferredHostArms.clear();
+      breakpointStore.clearAll(projectFilter ? [projectFilter] : openNames);
+      bridge.runCommand({
+        id: "clearAllBreakpoints",
+        target: "host",
+      });
+      return;
+    }
+    const armedInScope = breakpointStore.all([projectFilter]).filter((e) => e.enabled !== false);
+    breakpointStore.clearAll([projectFilter]);
+    for (const entry of armedInScope) {
+      disarmEntryInHost(entry.project, entry.module, entry.line);
+    }
+  };
+
   const breakpointsPane = new BreakpointsPane(
     document.querySelector("#breakpoints") as HTMLElement,
     breakpointStore,
@@ -610,28 +766,127 @@ export function wireToolPanes(deps: {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
       remove: (module, line, project) => {
+        const wasEnabled = breakpointStore.isEnabledAt(project, module, line);
         breakpointStore.removeOne(project, module, line);
-        bridge.navigate(module, line, 1, false, project ?? undefined);
-        bridge.toggleBreakpoint(line);
+        if (wasEnabled) {
+          disarmEntryInHost(project, module, line);
+        }
       },
-      clearAll: () => {
-        breakpointStore.clearAll();
-        bridge.runCommand({
-          id: "clearAllBreakpoints",
-          target: "host",
-        });
-      },
+      toggleEnabled: (module, line, project) =>
+        toggleSingleBreakpointEnabled(project, module, line),
+      toggleAllEnabled: (projectFilter) => toggleAllBreakpointsEnabled(projectFilter),
+      clearAll: (projectFilter) => clearBreakpointsForScope(projectFilter),
+      openProjects: openProjectNames,
       badge: (count) => shell.setTabBadge("breakpoints", uiT("ui.vbide.pane.breakpoints"), count),
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
-  bridge.breakpointsChanged = (project, module, lines, model) => {
-    breakpointStore.setForModule(project, module, lines, (line) =>
-      model && !model.isDisposed() && line >= 1 && line <= model.getLineCount()
-        ? model.getLineContent(line)
-        : "",
-    );
+
+  const reconcileModulePersisted = (
+    project: string | null,
+    module: string,
+    model: monaco.editor.ITextModel | null,
+    activeHostLines: readonly number[],
+  ): void => {
+    if (!model || model.isDisposed()) {
+      return;
+    }
+    if (breakpointStore.hasUnrestoredPersistedForModule(project, module)) {
+      const { linesToArm } = breakpointStore.reconcilePersistedForModule(
+        project,
+        module,
+        model.getLinesContent(),
+        activeHostLines,
+      );
+      for (const line of linesToArm) {
+        queueOrArmInHost(project, module, line);
+      }
+    }
+    if (isCurrentlyHostActiveModule(project, module)) {
+      flushDeferredArmsForModule(project, module, activeHostLines);
+    }
   };
+
+  watchUiPreference("breakpoints", (raw) => {
+    hydrateBreakpointsFromRaw(raw);
+    const ha = bridge.waitingOn().hostActive;
+    const activeModel = bridge.hostActiveCodeModel();
+    if (ha && !ha.face && activeModel) {
+      reconcileModulePersisted(ha.project, ha.module, activeModel, []);
+    }
+  });
+
+  bridge.breakpointsChanged = (project, module, lines, model, lineShifts) => {
+    const hadUnrestored = breakpointStore.hasUnrestoredPersistedForModule(project, module);
+    if (hadUnrestored) {
+      suppressBpPersistenceWrite = true;
+    }
+    try {
+      breakpointStore.setForModule(
+        project,
+        module,
+        lines,
+        (line) =>
+          model && !model.isDisposed() && line >= 1 && line <= model.getLineCount()
+            ? model.getLineContent(line)
+            : "",
+        lineShifts,
+      );
+      reconcileModulePersisted(project, module, model, lines);
+    } finally {
+      if (hadUnrestored) {
+        suppressBpPersistenceWrite = false;
+      }
+    }
+  };
+  bridge.breakpointsClearedAll = () => {
+    deferredHostArms.clear();
+    breakpointStore.clearAll(openProjectNames());
+  };
+  bridge.toggleBreakpointEnabledRequested = toggleSingleBreakpointEnabled;
+  bridge.toggleAllBreakpointsEnabledRequested = toggleAllBreakpointsEnabled;
+  bridge.breakpointSummaryLookup = () => {
+    const list = breakpointStore.all(openProjectNames());
+    return {
+      total: list.length,
+      anyEnabled: list.some((e) => e.enabled !== false),
+    };
+  };
+  bridge.stepBreakpointRequested = (direction) => {
+    const entries = breakpointStore.all(openProjectNames());
+    const activeDoc = workspace.activeDocument();
+    const pos = workspace.activeEditor().getPosition();
+    const current =
+      activeDoc && !activeDoc.face && pos
+        ? { project: activeDoc.project ?? null, module: activeDoc.module, line: pos.lineNumber }
+        : null;
+    const next = findAdjacentBreakpoint(entries, current, direction);
+    if (next) {
+      bridge.navigate(next.module, next.line, 1, false, next.project ?? undefined);
+    }
+  };
+  bridge.setBreakpointRuleHandlers(
+    (project, module, line) => breakpointStore.getRuleAt(project, module, line),
+    (project, module, line, initialFocus) =>
+      breakpointsPane.openRuleEditorFor(project, module, line, initialFocus),
+    (project, module) => breakpointStore.linesForModule(project, module),
+    {
+      entriesLookup: (project, module) => breakpointStore.entriesForModule(project, module),
+      toggleEnabled: (project, module, line) =>
+        toggleSingleBreakpointEnabled(project, module, line),
+      removeDisabled: (project, module, line) => breakpointStore.removeOne(project, module, line),
+    },
+  );
+  breakpointStore.onDidChange(() => {
+    bridge.refreshBreakpointDecorations();
+    if (!suppressBpPersistenceWrite) {
+      const nextJson = JSON.stringify(breakpointStore.toPersistedObject());
+      if (nextJson !== lastPersistedBpJson) {
+        lastPersistedBpJson = nextJson;
+        writeUiPreference("breakpoints", nextJson);
+      }
+    }
+  });
 
   // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump (#560).
   const callStackStore = new CallStackStore();
@@ -657,39 +912,75 @@ export function wireToolPanes(deps: {
     callStackStore.setHostFrames(stopped, frames, activeIndex, fullChain);
   };
   let lastHandledBreakKey: string | null = null;
+  let pendingResumeTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelPendingResume = (): void => {
+    if (pendingResumeTimer !== null) {
+      clearTimeout(pendingResumeTimer);
+      pendingResumeTimer = null;
+    }
+  };
+  const scheduleAutoResume = (delayMs: number): void => {
+    cancelPendingResume();
+    pendingResumeTimer = setTimeout(() => {
+      pendingResumeTimer = null;
+      lastHandledBreakKey = null;
+      if (bridge.isInBreakMode()) {
+        bridge.runCommand({ id: "run", target: "host" });
+      }
+    }, delayMs);
+  };
+  bridge.executionStepped = () => {
+    if (pendingResumeTimer === null) {
+      lastHandledBreakKey = null;
+    }
+  };
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);
     if (!stopped) {
+      cancelPendingResume();
       lastHandledBreakKey = null;
       breakpointStore.resetHitCounts();
       return;
     }
     if (line === null) return;
-    const modName = context?.split(".")[0]?.trim() || workspace.activeDocument()?.module || "";
+    const parsedFrame = context ? parseCallStackFrame(context, line) : null;
+    const modName =
+      (parsedFrame?.module || "").trim() ||
+      bridge.waitingOn().hostActive?.module ||
+      workspace.activeDocument()?.module ||
+      "";
     if (!modName) return;
-    const breakKey = `${modName.toLowerCase()}:${line}`;
+    const activeProj =
+      bridge.waitingOn().hostActive?.project ?? workspace.activeDocument()?.project ?? null;
+    const breakKey = `${(activeProj ?? "").toLowerCase()}\u0000${modName.toLowerCase()}:${line}`;
     // Avoid double-counting hits or re-evaluating conditions on duplicate Locals refreshes
-    // while still paused at the exact same breakpoint line.
-    if (lastHandledBreakKey === breakKey) return;
+    // while still paused at the exact same breakpoint line. When a background Locals read arrives
+    // while an auto-resume is queued, settle briefly after that read before resuming VBE.
+    if (lastHandledBreakKey === breakKey) {
+      if (pendingResumeTimer !== null) {
+        scheduleAutoResume(30);
+      }
+      return;
+    }
     lastHandledBreakKey = breakKey;
 
-    const bp = breakpointStore.getAt(workspace.activeDocument()?.project ?? null, modName, line);
-    if (!bp || (!bp.condition && !bp.hitCount && !bp.logMessage)) return;
+    const bp = breakpointStore.getAt(activeProj, modName, line);
+    if (!bp) return;
 
     const hits = breakpointStore.recordHit(bp.project, bp.module, bp.line);
-    const resume = (): void => {
-      lastHandledBreakKey = null;
-      bridge.runCommand({ id: "run", target: "host" });
-    };
+    if (!bp.condition && !bp.hitCount && !bp.logMessage) return;
 
-    if (bp.hitCount && hits < bp.hitCount) {
-      resume();
+    if (bp.hitCount && !isHitCountSatisfied(hits, bp.hitCount, bp.hitCountMode)) {
+      scheduleAutoResume(90);
       return;
     }
 
     if (bp.logMessage && !bp.condition) {
-      bridge.evaluate(`Debug.Print ${bp.logMessage}`);
-      setTimeout(resume, 120);
+      const compiled = compileVbaLogpointExpression(bp.logMessage);
+      if (compiled) {
+        bridge.evaluate(`Debug.Print ${compiled}`);
+      }
+      scheduleAutoResume(120);
       return;
     }
 
@@ -700,9 +991,13 @@ export function wireToolPanes(deps: {
         handled = true;
         shell.setImmediateInterceptor(null);
         if (!isTruthyVbaResult(resultLine)) {
-          resume();
+          scheduleAutoResume(80);
         } else if (bp.logMessage) {
-          bridge.evaluate(`Debug.Print ${bp.logMessage}`);
+          const compiled = compileVbaLogpointExpression(bp.logMessage);
+          if (compiled) {
+            bridge.evaluate(`Debug.Print ${compiled}`);
+          }
+          scheduleAutoResume(120);
         }
         return true;
       });
@@ -961,6 +1256,7 @@ export function wireDevSurface(deps: {
     search: searchWidget,
     bookmarks,
     bookmarksPane: panes.bookmarksPane,
+    breakpointsPane: panes.breakpointsPane,
     tagsPane: panes.tagsPane,
     powerQuery: pqRuntime.devSurfaceAdapter(),
     blame,

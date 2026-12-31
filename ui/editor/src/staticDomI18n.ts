@@ -251,8 +251,12 @@ export function translateStaticShellDom(): void {
   setAttr("#regions-filter", "placeholder", "ui.vbide.regions.filterPlaceholder");
   setAttr("#regions-list", "aria-label", "ui.vbide.pane.regions");
   setAttr("#breakpoints-actions", "aria-label", "ui.vbide.pane.breakpoints");
+  setAttr("#breakpoints-toggle-all", "title", "ui.vbide.breakpoints.disableAllTitle");
+  setText("#breakpoints-toggle-all > span:last-child", "ui.vbide.breakpoints.disableAll");
   setAttr("#breakpoints-clear", "title", "ui.vbide.margin.clearAllBreakpoints");
   setText("#breakpoints-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");
+  setAttr("#breakpoints-filter", "aria-label", "ui.vbide.breakpoints.filterAria");
+  setAttr("#breakpoints-filter", "placeholder", "ui.vbide.breakpoints.filterPlaceholder");
   setAttr("#breakpoints-list", "aria-label", "ui.vbide.pane.breakpoints");
   setAttr("#callstack-actions", "aria-label", "ui.vbide.pane.callstack");
   setAttr("#callstack-mode", "aria-label", "ui.vbide.settings.callStackMode.label");

@@ -643,10 +643,20 @@
         <div id="breakpoints" data-sf="xl-panel">
           <div
             id="breakpoints-actions"
-            data-sf="xl-panel-bar wide-end gap-lg"
+            data-sf="xl-panel-bar wide-end gap-md"
             role="toolbar"
             aria-label="Breakpoints"
           >
+            <button
+              id="breakpoints-toggle-all"
+              data-sf="@action"
+              type="button"
+              disabled
+              title="Disable all breakpoints without deleting them"
+            >
+              <span class="codicon codicon-circle-slash" aria-hidden="true"></span
+              ><span>Disable All</span>
+            </button>
             <button
               id="breakpoints-clear"
               data-sf="@action"
@@ -656,6 +666,13 @@
               <span class="codicon codicon-clear-all" aria-hidden="true"></span
               ><span>Clear All</span>
             </button>
+            <input
+              id="breakpoints-filter"
+              data-sf="@group"
+              type="search"
+              aria-label="Filter breakpoints"
+              placeholder="Filter breakpoints..."
+            />
             <span id="breakpoints-summary" data-sf="@summary" aria-live="polite"></span>
           </div>
           <div

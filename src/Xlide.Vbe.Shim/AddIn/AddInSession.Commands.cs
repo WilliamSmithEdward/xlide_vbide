@@ -925,7 +925,14 @@ internal sealed partial class AddInSession
 
         if (ran && isExecutionStep)
         {
+            _lastLocalsKey = null;
             _ghostReaders?.InvalidateTail();
+
+            if (inBreakNow && command != VbeCommands.Command.SetNextStatement)
+            {
+                _editorSurface?.ShowCurrentLine(null);
+            }
+
             _breakStop.NoteExecutionStep(
                 Environment.TickCount64,
                 isSetNextStatement: command == VbeCommands.Command.SetNextStatement,

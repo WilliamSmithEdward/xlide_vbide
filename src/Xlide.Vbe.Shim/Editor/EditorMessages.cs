@@ -800,7 +800,10 @@ public sealed record SetCurrentLineMessage(
 /// <summary>Every line in the shown module that carries a breakpoint.</summary>
 public sealed record SetBreakpointsMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("lines")] int[] Lines
+    [property: JsonPropertyName("lines")] int[] Lines,
+    [property: JsonPropertyName("module")] string? Module = null,
+    [property: JsonPropertyName("project")] string? Project = null,
+    [property: JsonPropertyName("clearAll")] bool ClearAll = false
 );
 
 /// <summary>

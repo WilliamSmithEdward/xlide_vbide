@@ -105,7 +105,7 @@ internal sealed partial class AddInSession
         foreach (var key in new[]
         {
             "paneLayout", "sourceControl", "editorGroups", "snippets", "referencesDialog", "profilerTimeout",
-            "debugInlineValues"
+            "debugInlineValues", "breakpoints"
         })
         {
             try
