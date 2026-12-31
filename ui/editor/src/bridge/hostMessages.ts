@@ -147,6 +147,7 @@ export interface HostMessageContext {
     column: number,
     selectLine?: boolean,
     project?: string,
+    endColumn?: number,
   ): void;
   runEditorCommand(id: string): void;
   runCommand(command: CommandRef): void;
@@ -683,6 +684,8 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
           message.truncated,
           message.replaced ?? 0,
           message.invalid ?? false,
+          message.singleModule ?? null,
+          message.singleProject ?? null,
         );
       return;
     case "setLocals":
@@ -695,7 +698,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       });
       return;
     case "setWatches":
-      shell?.setWatches(message.stopped, message.rows ?? []);
+      shell?.setWatches(message.stopped, message.rows ?? [], message.context ?? null);
       return;
     case "setCallStack":
       ctx.setCallStack(

@@ -277,7 +277,7 @@ internal partial interface IUIAutomationElementArray
 [Guid("4042c624-389c-4afc-a630-9df854a541fc")]
 internal partial interface IUIAutomationTreeWalker
 {
-    // 1..10
+    // 1..11
     [PreserveSig]
     int GetParentElement(nint element, out nint parent);
 
@@ -307,6 +307,9 @@ internal partial interface IUIAutomationTreeWalker
 
     [PreserveSig]
     int GetNextSiblingElementBuildCache(nint element, nint request, out nint next);
+
+    [PreserveSig]
+    int GetPreviousSiblingElementBuildCache(nint element, nint request, out nint previous);
 }
 
 /// <summary>IUIAutomationSelectionPattern. Which row a list has selected.</summary>
@@ -563,6 +566,9 @@ internal static class UiAutomationIds
 
     /// <summary>TreeScope_Element: the element alone.</summary>
     public const int ElementScope = 1;
+
+    /// <summary>TreeScope_Children: the element's immediate children without descending into grandchildren.</summary>
+    public const int Children = 2;
 
     /// <summary>AutomationElementMode_None: cached values only, no live element behind them.</summary>
     public const int ElementModeNone = 0;

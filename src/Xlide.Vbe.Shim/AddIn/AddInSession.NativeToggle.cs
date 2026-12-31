@@ -192,6 +192,13 @@ internal sealed partial class AddInSession
         if (_inBreak)
         {
             _breakStop.NoteReturnedFromNativeVbe();
+            _ghostReaders?.SetLocalsEnabled(true);
+            _ghostReaders?.RequestRead();
+        }
+
+        else if (EffectiveProjectMode() == DesignMode)
+        {
+            _ghostReaders?.SetLocalsEnabled(false);
             _ghostReaders?.RequestRead();
         }
 

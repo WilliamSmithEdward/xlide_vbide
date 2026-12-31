@@ -903,7 +903,33 @@ internal sealed partial class AddInSession
                         && int.TryParse(Arg(2), out var depth)
                     )
                     {
-                        ToggleWatchFromPanel(index, expression, depth);
+                        int? rootOrdinal = int.TryParse(Arg(4), out var parsedRoot) ? parsedRoot : null;
+                        ToggleWatchFromPanel(index, expression, depth, Arg(3), rootOrdinal);
+                    }
+
+                    break;
+                }
+
+            case "editWatchRow":
+                {
+                    if (int.TryParse(Arg(0), out var editIndex) && Arg(1) is { Length: > 0 } editExpression)
+                    {
+                        EditWatchFromPanel(editIndex, editExpression, Arg(2));
+                    }
+
+                    else
+                    {
+                        RunCommand("editWatch", null);
+                    }
+
+                    break;
+                }
+
+            case "deleteWatchRow":
+                {
+                    if (int.TryParse(Arg(0), out var deleteIndex) && Arg(1) is { Length: > 0 } deleteExpression)
+                    {
+                        DeleteWatchFromPanel(deleteIndex, deleteExpression, Arg(2));
                     }
 
                     break;

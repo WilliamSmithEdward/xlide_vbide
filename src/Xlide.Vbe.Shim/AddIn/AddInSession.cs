@@ -784,7 +784,13 @@ internal sealed partial class AddInSession : IDisposable
         };
         // The page's own navigation shows its failure on screen, so it discards the complaint the
         // door reads. (A method group cannot bind here now that GoTo answers one.)
-        _editorSurface.NavigateRequested = (component, line, column, project) => GoTo(component, line, column, project);
+        _editorSurface.NavigateRequested = (component, line, column, project, endColumn) => GoTo(
+            component,
+            line,
+            column,
+            project,
+            endColumn
+        );
         // Defer toolbar/command execution off WebView2's WebMessageReceived callback so modal VBE
         // dialogs and nested message loops cannot deadlock WebView2 (#580).
         _editorSurface.CommandRequested = (name, project) => _editorSurface?.RunOnHostThread(
@@ -841,6 +847,7 @@ internal sealed partial class AddInSession : IDisposable
         });
         _editorSurface.SearchRequested = OnSearchRequested;
         _editorSurface.ReplaceAllRequested = OnReplaceAllRequested;
+        _editorSurface.ReplaceMatchRequested = OnReplaceMatchRequested;
         _editorSurface.Polled = PollDebugState;
         _editorSurface.PlacementSettled = () =>
         {
@@ -1412,7 +1419,7 @@ internal sealed partial class AddInSession : IDisposable
     /// goes on to set a breakpoint or press Run then acts on the wrong module. The developer sees
     /// that happen; a script told nothing does not.
     /// </returns>
-    private string? GoTo(string component, int line, int column, string? projectDisplay = null)
+    private string? GoTo(string component, int line, int column, string? projectDisplay = null, int? endColumn = null)
     {
         try
         {
@@ -1469,8 +1476,9 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var nativeLine = MapSurfaceLineToNativeIfDeferred(projectId, projectDisplay, component, line);
-            var (vbeColumn, _) = ToVbeByteSelection(pane, nativeLine, column, nativeLine, column);
-            pane.Invoke("SetSelection", nativeLine, vbeColumn, nativeLine, vbeColumn);
+            var targetEndColumn = endColumn is { } ec && ec > column ? ec : column;
+            var (vbeColumn, vbeEndColumn) = ToVbeByteSelection(pane, nativeLine, column, nativeLine, targetEndColumn);
+            pane.Invoke("SetSelection", nativeLine, vbeColumn, nativeLine, vbeEndColumn);
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
             // across workbooks: two open workbooks can each hold a Helpers. Comparing the name
@@ -1787,6 +1795,14 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     _followHostCaretAtSettle = true;
                     _editorSurface?.ArmPlacementSettle(PlacementSettleMilliseconds);
+                    ScheduleReclaimStolenFocus();
+                }
+
+                else if (IsGhostPaletteWindow(window))
+                {
+                    // VBE7 programmatically brought an off-screen ghosted Locals or Watches
+                    // floating palette forward (for example after confirming Add Watch); reclaim
+                    // focus without treating it as the developer leaving the editor (#639).
                     ScheduleReclaimStolenFocus();
                 }
 

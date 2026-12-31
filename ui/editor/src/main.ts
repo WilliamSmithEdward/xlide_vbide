@@ -87,6 +87,7 @@ import {
   highlightOccurrencesOptions,
   syncHighlightOccurrences,
 } from "./highlightOccurrences.js";
+import { createWordNavigationController } from "./wordNavigation.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -297,6 +298,10 @@ function boot(): void {
     wordWrap: readLocalCache("xlide.wordWrap") === "on" ? "on" : "off",
     smoothScrolling: false,
     fixedOverflowWidgets: true,
+    // Semantic providers (analyzer engine + snippets) own VBA and Power Query completions; keep
+    // Monaco's plain-text word scraper off so empty slots (comments, invalid dots, or manual
+    // Ctrl+Space on `& _`) never fall back to raw comment/string words (#650).
+    wordBasedSuggestions: "off",
     // Snappier hover popup (Monaco defaults to 300ms).
     hover: {
       delay: 120,
@@ -346,6 +351,16 @@ function boot(): void {
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
+  const wordNavigation = createWordNavigationController(
+    {
+      CtrlCmd: monaco.KeyMod.CtrlCmd,
+      Shift: monaco.KeyMod.Shift,
+      RightArrow: monaco.KeyCode.RightArrow,
+      LeftArrow: monaco.KeyCode.LeftArrow,
+    },
+    (rules) => monaco.editor.addKeybindingRules(rules),
+  );
+  wordNavigation.apply(currentSettings().wordNavigation);
   applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
   applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
   applyHiddenPaneBadges(currentSettings().hiddenPaneBadges);
@@ -431,6 +446,7 @@ function boot(): void {
     appliedFontCss = nextFontCss;
     applyCodeFontCssVars(nextFontCss);
     applyIndentGuideStyle(next.indentGuideStyle);
+    wordNavigation.apply(next.wordNavigation);
     applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
     applyTabBadgeVisibility(next.editorHideTabProblemBadges);
     applyHiddenPaneBadges(next.hiddenPaneBadges);
@@ -594,7 +610,18 @@ function boot(): void {
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
     search: (query, matchCase, wholeWord, regex, codeOnly, scope) =>
       activeBridge.requestSearch(query, matchCase, wholeWord, regex, codeOnly, scope),
-    replaceAll: (query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement) =>
+    replaceAll: (
+      query,
+      matchCase,
+      wholeWord,
+      regex,
+      codeOnly,
+      preserveCase,
+      scope,
+      replacement,
+      targets,
+      excludeTargets,
+    ) =>
       activeBridge.requestReplaceAll(
         query,
         matchCase,
@@ -604,11 +631,36 @@ function boot(): void {
         preserveCase,
         scope,
         replacement,
+        targets,
+        excludeTargets,
       ),
-    navigate: (module, line, column, selectLine, project) => {
-      activeBridge.navigate(module, line, column, selectLine, project);
+    replaceMatch: (
+      query,
+      matchCase,
+      wholeWord,
+      regex,
+      codeOnly,
+      preserveCase,
+      scope,
+      replacement,
+      target,
+    ) =>
+      activeBridge.requestReplaceMatch(
+        query,
+        matchCase,
+        wholeWord,
+        regex,
+        codeOnly,
+        preserveCase,
+        scope,
+        replacement,
+        target,
+      ),
+    navigate: (module, line, column, selectLine, project, endColumn) => {
+      activeBridge.navigate(module, line, column, selectLine, project, endColumn);
     },
     activeModuleName: () => workspace.activeDocument()?.module ?? "",
+    activeDocument: () => workspace.activeDocument(),
   });
   activeBridge.searchWidget = searchWidget;
 
@@ -866,8 +918,18 @@ function boot(): void {
     evaluate: (text) => activeBridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
-    toggleWatch: (index, expression, depth) =>
-      activeBridge.hostAction("toggleWatch", [String(index), expression, String(depth)]),
+    toggleWatch: (index, expression, depth, context, rootOrdinal) =>
+      activeBridge.hostAction("toggleWatch", [
+        String(index),
+        expression,
+        String(depth),
+        context ?? null,
+        rootOrdinal !== undefined ? String(rootOrdinal) : null,
+      ]),
+    editWatch: (index, expression, context) =>
+      activeBridge.hostAction("editWatchRow", [String(index), expression, context]),
+    deleteWatch: (index, expression, context) =>
+      activeBridge.hostAction("deleteWatchRow", [String(index), expression, context]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),

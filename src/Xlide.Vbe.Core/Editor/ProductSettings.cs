@@ -129,6 +129,15 @@ public sealed record ProductSettings
     public string IndentGuideStyle { get; set; } = "solid";
 
     /// <summary>
+    /// Word navigation style for Ctrl+Right / Ctrl+Left and Ctrl+Shift+Right / Ctrl+Shift+Left (#634):
+    /// "wordStart" (default, Windows / VBE start-of-word stops, landing before indentation's first
+    /// token and treating comment apostrophes as distinct stops) or "wordEnd" (VS Code / Monaco
+    /// end-of-next-word stops).
+    /// </summary>
+    [JsonPropertyName("editor.wordNavigation")]
+    public string WordNavigation { get; set; } = "wordStart";
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -
@@ -696,6 +705,7 @@ public sealed record ProductSettings
             HiddenPaneBadges = NormalizeHiddenPaneBadges(HiddenPaneBadges),
             EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
             IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
+            WordNavigation = NormalizeWordNavigation(WordNavigation),
             EditorZoom = EditorZoom <= 0
                 ? DefaultEditorZoom
                 : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
@@ -1098,6 +1108,15 @@ public sealed record ProductSettings
         "dotted" => "dotted",
         "off" => "off",
         _ => "solid"
+    };
+
+    /// <summary>Normalizes <see cref="WordNavigation"/> to "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634).</summary>
+    public static string NormalizeWordNavigation(string? value) => value
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "wordend" or "vscode" or "end" => "wordEnd",
+        _ => "wordStart"
     };
 
     private static string? NormalizeCommandId(string? value)

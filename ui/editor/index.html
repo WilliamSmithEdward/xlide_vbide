@@ -266,19 +266,36 @@
             role="toolbar"
             aria-label="Watch expressions"
           >
-            <button id="watch-add" type="button" title="Add a watch">
+            <button id="watch-add" data-sf="@action" type="button" title="Add a watch">
               <span class="codicon codicon-add" aria-hidden="true"></span><span>Add</span>
             </button>
-            <button id="watch-edit" type="button" title="Edit or delete the selected watch">
+            <button
+              id="watch-edit"
+              data-sf="@action"
+              type="button"
+              title="Edit or delete the selected watch"
+              disabled
+            >
               <span class="codicon codicon-edit" aria-hidden="true"></span><span>Edit</span>
             </button>
             <button
+              id="watch-delete"
+              data-sf="@action"
+              type="button"
+              title="Delete the selected watch (Delete)"
+              disabled
+            >
+              <span class="codicon codicon-trash" aria-hidden="true"></span><span>Delete</span>
+            </button>
+            <button
               id="watch-quick"
+              data-sf="@action"
               type="button"
               title="Quick watch on the selected expression (Shift+F9)"
             >
               <span class="codicon codicon-eye" aria-hidden="true"></span><span>Quick</span>
             </button>
+            <span id="watch-context" data-sf="@project" aria-live="polite" hidden></span>
           </div>
           <div
             id="watch-table"

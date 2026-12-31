@@ -6,6 +6,8 @@
  * live values with compact type summaries.
  */
 
+import { procedureAt, scanProceduresLines } from "./procedureat.js";
+
 export interface InlineLocalEntry {
   expression: string;
   value: string;
@@ -19,11 +21,113 @@ export interface InlineValueDecorationSpec {
   hoverTitle: string;
 }
 
+export interface BreakFrameReference {
+  module: string;
+  procedure: string;
+  line: number | null;
+}
+
+/**
+ * Resolves the 1-based line in `lines` up to which Break-Mode inline values should render, or
+ * `null` when neither the yellow `currentLine` marker nor the active Call Stack frame matches
+ * `activeContext` on the displayed module. Prevents cross-frame leakage when inspecting a caller
+ * frame in the Call Stack panel (#636).
+ */
+export function resolveInlineValuesLine(
+  lines: readonly string[],
+  currentLine: number | null,
+  activeContext: string | null,
+  modelModuleName: string | null,
+  activeFrame: BreakFrameReference | null = null,
+): number | null {
+  if (
+    currentLine !== null &&
+    isLineInActiveBreakScope(lines, currentLine, currentLine, activeContext, modelModuleName)
+  ) {
+    return currentLine;
+  }
+
+  if (
+    activeFrame &&
+    activeFrame.line !== null &&
+    isLineInActiveBreakScope(
+      lines,
+      activeFrame.line,
+      activeFrame.line,
+      activeContext,
+      modelModuleName,
+    )
+  ) {
+    return activeFrame.line;
+  }
+
+  return null;
+}
+
 const PROC_HEADER_RE =
   /^\s*(?:(?:Public|Private|Friend|Global|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[\p{L}_]/iu;
 const PROC_FOOTER_RE = /^\s*End\s+(?:Sub|Function|Property)\b/i;
 const SKIP_LINE_RE =
   /^\s*(?:$|'|Rem\b|End\s+(?:Sub|Function|Property|If|Select|With|Type|Enum)\b|Option\b|Attribute\b)/i;
+const ALLOCATED_ARRAY_TYPE_RE = /\([^)]*\bto\b[^)]*\)/i;
+
+/**
+ * True when a VBE7 Locals/Watches `Type` cell names an allocated array with bounds
+ * (such as `Variant(0 to 0, 0 to 1)` or `Variant/Variant(0 to 0, 0 to 1)`), excluding
+ * unallocated `Variant()` and non-array types (#636).
+ */
+export function isAllocatedArrayType(kind: string): boolean {
+  return ALLOCATED_ARRAY_TYPE_RE.test(kind.trim());
+}
+
+/**
+ * True when `lineNumber` in `lines` belongs to the currently active paused module and procedure
+ * frame, so client-side Locals hover fallbacks never leak a paused procedure's locals into
+ * another procedure in the same module or another open module tab (#636).
+ */
+export function isLineInActiveBreakScope(
+  lines: readonly string[],
+  lineNumber: number | undefined,
+  currentLine: number | null,
+  activeContext: string | null,
+  modelModuleName: string | null,
+): boolean {
+  const parts = (activeContext ?? "")
+    .split(".")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  const pausedMod = parts.length >= 2 ? parts[parts.length - 2]! : null;
+  const pausedProc = parts.length >= 2 ? parts[parts.length - 1]! : null;
+
+  if (pausedMod && modelModuleName) {
+    if (pausedMod.toLowerCase() !== modelModuleName.trim().toLowerCase()) {
+      return false;
+    }
+  } else if (currentLine === null) {
+    return false;
+  }
+
+  if (lineNumber === undefined) {
+    return true;
+  }
+
+  if (lines.length === 0 || lineNumber < 1 || lineNumber > lines.length) {
+    return false;
+  }
+
+  if (pausedProc) {
+    const ranges = scanProceduresLines(lines.length, (n) => lines[n - 1] ?? "");
+    const proc = procedureAt(ranges, lineNumber);
+    return proc !== null && proc.name.toLowerCase() === pausedProc.toLowerCase();
+  }
+
+  if (currentLine !== null) {
+    const { startLine, endLine } = enclosingProcedureBounds(lines, currentLine);
+    return lineNumber >= startLine && lineNumber <= endLine;
+  }
+
+  return false;
+}
 
 /**
  * Strips VBA double-quoted string literals and trailing apostrophe/REM comments from one source
@@ -145,12 +249,28 @@ export function computeInlineValues(
       continue;
     }
     const expr = row.expression.trim();
-    const val = row.value.trim();
-    if (!expr || !val || !/^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.test(expr)) {
+    const rawVal = row.value.trim();
+    const cleanKind = row.kind.trim();
+    if (!expr || !/^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.test(expr)) {
       continue;
     }
     if (expr.toLowerCase() === "me") {
       continue;
+    }
+    // Never render VBE status sentinels (`<Out of context>`, `<unavailable>`, etc.) as ghost text.
+    if (
+      rawVal === "Not read (time limit)" ||
+      (rawVal.length >= 3 && rawVal.startsWith("<") && rawVal.endsWith(">"))
+    ) {
+      continue;
+    }
+    let val = rawVal;
+    if (!val) {
+      if (!isAllocatedArrayType(cleanKind)) {
+        continue;
+      }
+      const compactKind = cleanKind.replace(/^Variant\/Variant\(/i, "Variant(");
+      val = `[${compactKind}]`;
     }
     if (!byName.has(expr.toLowerCase())) {
       byName.set(expr.toLowerCase(), { ...row, expression: expr, value: val });

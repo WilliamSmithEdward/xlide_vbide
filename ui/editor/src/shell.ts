@@ -378,8 +378,20 @@ export class Shell {
         handlers.toggleLocal(index, expression, depth, context),
       ...(handlers.toggleWatch
         ? {
-            toggleWatch: (index, expression, depth) =>
-              handlers.toggleWatch!(index, expression, depth),
+            toggleWatch: (index, expression, depth, context, rootOrdinal) =>
+              handlers.toggleWatch!(index, expression, depth, context, rootOrdinal),
+          }
+        : {}),
+      ...(handlers.editWatch
+        ? {
+            editWatch: (index, expression, context) =>
+              handlers.editWatch!(index, expression, context),
+          }
+        : {}),
+      ...(handlers.deleteWatch
+        ? {
+            deleteWatch: (index, expression, context) =>
+              handlers.deleteWatch!(index, expression, context),
           }
         : {}),
       ...(handlers.setLocalValue
@@ -392,8 +404,8 @@ export class Shell {
           target: "host",
         }),
       evaluateInImmediate: (expr) => {
-        this.immediateInput.setValue(`? ${expr}`);
         this.showImmediate();
+        this.immediatePanel.seedExpression(`? ${expr}`);
       },
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
     });
@@ -1036,8 +1048,8 @@ export class Shell {
    * Replaces the Watch panel content. Not stopped is the idle state; stopped with no rows
    * means no watches are set.
    */
-  setWatches(stopped: boolean, rows: WatchRow[]): void {
-    this.debugPanels.setWatches(stopped, rows);
+  setWatches(stopped: boolean, rows: WatchRow[], context: string | null = null): void {
+    this.debugPanels.setWatches(stopped, rows, context);
   }
 
   /**

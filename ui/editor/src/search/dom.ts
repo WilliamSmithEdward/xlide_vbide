@@ -331,11 +331,15 @@ export function readSearchOptions(ui: SearchWidgetElements): SearchOptions {
   };
 }
 
-export function syncLocalScopeControls(ui: SearchWidgetElements, isLocalScope: boolean): void {
-  const localOnlyDisabled = !isLocalScope;
-  ui.previousButton.disabled = localOnlyDisabled;
-  ui.nextButton.disabled = localOnlyDisabled;
-  ui.replaceButton.disabled = localOnlyDisabled;
+export function syncLocalScopeControls(
+  ui: SearchWidgetElements,
+  isLocalScope: boolean,
+  hasScopedMatches = false,
+): void {
+  const disabled = !isLocalScope && !hasScopedMatches;
+  ui.previousButton.disabled = disabled;
+  ui.nextButton.disabled = disabled;
+  ui.replaceButton.disabled = disabled;
 }
 
 export interface SearchWidgetControlCallbacks {

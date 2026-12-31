@@ -16,6 +16,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/features/placeholderText/register.js";
 import "./i18nCatalog.js";
+import { isLineContinuationCursor } from "./completiongate.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
@@ -77,6 +78,7 @@ export class ImmediateEntry {
       // The lists and tips are taller than the line; drawn fixed they can leave its box.
       fixedOverflowWidgets: true,
       suggest: { showStatusBar: false },
+      wordBasedSuggestions: "off",
       quickSuggestions: { other: true, comments: false, strings: false },
       ariaLabel: uiT("ui.vbide.shell.immediateInputAria"),
       placeholder: "? 1 + 1",
@@ -96,9 +98,39 @@ export class ImmediateEntry {
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per
     // Enter, and a line broken in two would be two statements the developer never typed.
     let pendingSingleLine = false;
-    this.model.onDidChangeContent(() => {
+    this.model.onDidChangeContent((event) => {
       if (!this.programmaticEdit) {
         this.historyIndex = this.history.length;
+        const typedUnderscoreContinuation = event.changes.some((change) => {
+          if (!change.text.endsWith("_") || /[\r\n]/.test(change.text)) {
+            return false;
+          }
+          const lineNumber = change.range.startLineNumber;
+          if (lineNumber < 1 || lineNumber > this.model.getLineCount()) {
+            return false;
+          }
+          const col = change.range.startColumn + change.text.length;
+          const linePrefix = this.model.getLineContent(lineNumber).slice(0, col - 1);
+          return isLineContinuationCursor(linePrefix);
+        });
+        if (typedUnderscoreContinuation) {
+          this.editor.trigger("xlide", "hideSuggestWidget", null);
+          queueMicrotask(() => {
+            if (this.model.isDisposed()) {
+              return;
+            }
+            const pos = this.editor.getPosition();
+            if (!pos) {
+              return;
+            }
+            const currentPrefix = this.model
+              .getLineContent(pos.lineNumber)
+              .slice(0, pos.column - 1);
+            if (isLineContinuationCursor(currentPrefix)) {
+              this.editor.trigger("xlide", "hideSuggestWidget", null);
+            }
+          });
+        }
       }
       if (this.model.getLineCount() > 1 && !pendingSingleLine) {
         pendingSingleLine = true;

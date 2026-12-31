@@ -63,6 +63,7 @@ type SettingRowDefinition =
         | "language"
         | "editorFontFamily"
         | "indentGuideStyle"
+        | "wordNavigation"
         | "explorerPersonalWorkbookMode"
         | "explorerFolderAutoCollapse"
         | "explorerModuleAutoCollapse"
@@ -225,6 +226,17 @@ function buildOptions(): SettingRowDefinition[] {
     },
 
     // Editor (Code Style formatting, auto-styling & Smart Enter style live in the Code Style modal)
+    {
+      key: "wordNavigation",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.wordNavigation.label"),
+      description: uiT("ui.vbide.settings.wordNavigation.description"),
+      choices: [
+        { value: "wordStart", label: uiT("ui.vbide.settings.wordNavigation.wordStart") },
+        { value: "wordEnd", label: uiT("ui.vbide.settings.wordNavigation.wordEnd") },
+      ],
+    },
     {
       key: "immediateFreeEditMode",
       category: "editor",
@@ -788,6 +800,18 @@ export function openSettingsDialog(
         "word",
         "click",
         "highlight",
+      );
+    } else if (option.key === "wordNavigation") {
+      parts.push(
+        "editor.wordNavigation",
+        "ctrl+right",
+        "ctrl+left",
+        "cursor",
+        "arrow",
+        "vbe",
+        "vscode",
+        "wordstart",
+        "wordend",
       );
     }
     return parts.join(" ").toLowerCase();

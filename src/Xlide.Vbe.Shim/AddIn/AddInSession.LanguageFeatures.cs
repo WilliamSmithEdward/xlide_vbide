@@ -126,6 +126,13 @@ internal sealed partial class AddInSession
         }
     }
 
+    private static bool IsReadOnlyImmediateExpression(string line)
+    {
+        var trimmed = line.TrimStart();
+        return trimmed.StartsWith('?')
+            || Regex.IsMatch(trimmed, @"^(?:Debug\.)?Print\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
     private static string? ExtractProfilerDoneMarker(string line)
     {
         const string prefix = "[XLIDE_PROF_DONE]|";
@@ -528,11 +535,11 @@ internal sealed partial class AddInSession
                 return true;
 
             case VbeCommands.Command.Find:
-                _editorSurface?.RunEditorCommand("actions.find");
+                _editorSurface?.RunEditorCommand("xlide.search.open");
                 return true;
 
             case VbeCommands.Command.Replace:
-                _editorSurface?.RunEditorCommand("editor.action.startFindReplaceAction");
+                _editorSurface?.RunEditorCommand("xlide.search.replace");
                 return true;
 
             // Windows the surface has its own version of. The native ones were closed at start-up
@@ -740,14 +747,22 @@ internal sealed partial class AddInSession
 
         var surface = _editorSurface;
 
-        if (_inBreak && _lastStopFollowed is { } stop && stop.Line >= 1)
+        if (_inBreak)
         {
-            var module = stop.Module;
-            var stopLine = stop.Line;
+            var (frameModule, frameProjectId, _, frameLine) = ResolveActivePausedWatchFrame();
+            var module = frameModule ?? _lastStopFollowed?.Module;
+            var projectId = frameProjectId ?? _lastStopFollowed?.ProjectId ?? _shownProject;
+            var rawLine = frameLine >= 1 ? frameLine : (_lastStopFollowed?.Line ?? 0);
 
-            if (surface?.TextOf(module, DisplayFromProjectId(stop.ProjectId ?? _shownProject)) is { } stopped)
+            if (
+                module is not null && rawLine >= 1 && surface?.TextOf(module, DisplayFromProjectId(projectId)) is {
+                } stopped
+            )
             {
-                // The start of the stopped line, counted the way the engine counts offsets.
+                var stopLine = MapSurfaceLineIfDeferred(projectId, null, module, rawLine);
+
+                // The start of the stopped (or viewed Call Stack frame's) line, counted the way the engine counts
+                // offsets.
                 var at = 0;
 
                 for (var seen = 1; seen < stopLine && at >= 0; seen++)
@@ -760,7 +775,7 @@ internal sealed partial class AddInSession
                 {
                     return new ImmediateScope(
                         module,
-                        stop.ProjectId ?? _shownProject,
+                        projectId,
                         stopped[..at] + statement + "\r\n" + stopped[at..],
                         at,
                         questionAt,
@@ -985,6 +1000,28 @@ internal sealed partial class AddInSession
         var stopLine = trueStop?.Line ?? _lastStopFollowed?.Line;
         var stopProcedure = _breakStop.TrueStopProcedure;
 
+        // When the developer selected a caller frame in the Call Stack panel, VBE7 evaluates
+        // Locals, Watches, and Immediate in that viewed frame rather than frame 0 (#636).
+        if (_breakStop.ViewingFrameIndex > 0 && _callStackFrames.Count > 0)
+        {
+            var idx = Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+            var frame = _callStackFrames[idx];
+
+            if (!string.IsNullOrWhiteSpace(frame.Module))
+            {
+                stopModule = frame.Module;
+
+                if (!string.IsNullOrWhiteSpace(frame.Project))
+                {
+                    stopProjectId = ProjectIdFromDisplay(frame.Project) ?? stopProjectId;
+                }
+
+                stopProcedure = string.IsNullOrWhiteSpace(frame.Procedure) ? null : frame.Procedure.Trim();
+                stopLine = idx < _callStackNativeLines.Count
+                    && _callStackNativeLines[idx] is { } nl and >= 1 ? nl : frame.Line;
+            }
+        }
+
         string? nativeBaseline = null;
         string? hoveredDisplay = null;
         var otherPending = Array.Empty<(string Edited, string? Baseline)>();
@@ -1092,7 +1129,7 @@ internal sealed partial class AddInSession
             return null;
         }
 
-        var candidate = HoverExpression.ExtractCandidate(source, offset);
+        var candidate = HoverExpression.ExtractCandidate(source, offset, allowLiteralSubscripts: true);
 
         if (candidate is null)
         {
@@ -1101,35 +1138,14 @@ internal sealed partial class AddInSession
 
         var expr = candidate.Value.Expression;
 
-        if (!HoverExpression.IsSafeToEvaluate(expr, staticSignature, staticDetails))
+        if (!HoverExpression.IsSafeToEvaluate(expr, staticSignature, staticDetails, allowLiteralSubscripts: true))
         {
             return null;
         }
 
         var rootIdent = HoverExpression.RootIdentifier(expr);
-        var isSimpleExpr = !expr.Contains('.');
-        var snapshot = _ghostReaders?.Locals;
-        var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 };
-        var isBoundInNativeLocals = false;
-        string? localSnapshotValue = null;
-
-        if (hasLocalsSnapshot)
-        {
-            foreach (var row in snapshot!.Rows)
-            {
-                if (
-                    row.Depth == 0
-                    && !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
-                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    isBoundInNativeLocals = true;
-                    localSnapshotValue = row.Value;
-                    break;
-                }
-            }
-        }
-
+        var hasSubscripts = expr.Contains('(');
+        var isSimpleExpr = !expr.Contains('.') && !hasSubscripts;
         var pausedProcedure = hoverContext?.StopProcedure;
 
         if (
@@ -1140,25 +1156,170 @@ internal sealed partial class AddInSession
             pausedProcedure = HoverExpression.EnclosingProcedureNameAtLine(procSource, stopLine);
         }
 
-        // Fast path: serve top-level locals of the paused procedure straight from the mirrored
-        // Locals snapshot without touching VBE7's Immediate window.
+        var snapshot = _ghostReaders?.Locals;
+        var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 }
+            && HoverExpression.LocalsContextMatchesFrame(snapshot.Context, module, pausedProcedure);
+        var isBoundInNativeLocals = false;
+        string? localSnapshotValue = null;
+        string? localSnapshotType = null;
+        var moduleArrayInLocals = false;
+
+        if (hasLocalsSnapshot)
+        {
+            var rows = snapshot!.Rows;
+
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+
+                if (
+                    row.Depth == 0
+                    && !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
+                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    isBoundInNativeLocals = true;
+                    localSnapshotValue = row.Value;
+                    localSnapshotType = row.Type;
+                    break;
+                }
+
+                if (
+                    row.Depth == 1
+                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                    && HoverExpression.IsAllocatedArrayDebuggerType(row.Type)
+                )
+                {
+                    moduleArrayInLocals = true;
+                }
+            }
+        }
+
+        var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
+        var inOtherHoveredProc = !string.IsNullOrEmpty(hoveredProc)
+            && !string.IsNullOrEmpty(pausedProcedure)
+            && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase);
+        var shadowedInOtherHoveredProc = inOtherHoveredProc
+            && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc!, rootIdent);
+
+        // Fast path: serve top-level locals of the active paused/viewed procedure straight from
+        // the mirrored Locals snapshot without touching VBE7's Immediate window (including
+        // `[Type]` summaries for allocated arrays, UDTs, and objects whose Value cell VBE7 leaves
+        // blank, #636). Depth-0 locals (other than `Me`) belong strictly to `pausedProcedure`.
         if (isSimpleExpr && isBoundInNativeLocals)
         {
-            var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
-
             if (
-                !string.IsNullOrEmpty(hoveredProc)
-                && !string.IsNullOrEmpty(pausedProcedure)
-                && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
-                && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc, rootIdent)
+                shadowedInOtherHoveredProc
+                || (inOtherHoveredProc && !string.Equals(rootIdent, "Me", StringComparison.OrdinalIgnoreCase))
             )
             {
                 return null;
             }
 
-            return string.IsNullOrEmpty(localSnapshotValue)
-                ? null
-                : (expr, localSnapshotValue, candidate.Value.Start, candidate.Value.End);
+            if (!string.IsNullOrEmpty(localSnapshotValue))
+            {
+                return localSnapshotValue.StartsWith('<') && localSnapshotValue.EndsWith('>')
+                    ? null
+                    : (expr, localSnapshotValue, candidate.Value.Start, candidate.Value.End);
+            }
+
+            return !string.IsNullOrWhiteSpace(localSnapshotType)
+                ? (expr, $"[{localSnapshotType.Trim()}]", candidate.Value.Start, candidate.Value.End)
+                : null;
+        }
+
+        // For literal-subscripted expressions (such as `myarray(0, 0)` or `pts(1).X`), first try
+        // expanded Locals/Watches rows directly, then strictly require proof that the root symbol
+        // is an allocated array variable so hover can never invoke a Function or default member (#636).
+        if (hasSubscripts)
+        {
+            if (shadowedInOtherHoveredProc)
+            {
+                return null;
+            }
+
+            var normalizedTarget = Regex.Replace(expr, @"\s+", string.Empty);
+
+            if (hasLocalsSnapshot)
+            {
+                var lRows = snapshot!.Rows;
+
+                for (var i = 0; i < lRows.Count; i++)
+                {
+                    if (lRows[i].Depth <= 0) continue;
+
+                    var qualified = QualifyTreeExpression(
+                        i,
+                        lRows.Count,
+                        idx => (lRows[idx].Expression, lRows[idx].Depth)
+                    );
+                    var normalizedQual = Regex.Replace(qualified, @"\s+", string.Empty);
+                    var strippedModulePrefix = qualified.StartsWith(module + ".", StringComparison.OrdinalIgnoreCase)
+                        ? Regex.Replace(qualified[(module.Length + 1)..], @"\s+", string.Empty)
+                        : null;
+
+                    if (
+                        string.Equals(normalizedQual, normalizedTarget, StringComparison.OrdinalIgnoreCase)
+                        || (strippedModulePrefix is not null
+                            && string.Equals(
+                                strippedModulePrefix,
+                                normalizedTarget,
+                                StringComparison.OrdinalIgnoreCase
+                            ))
+                    )
+                    {
+                        var val = lRows[i].Value;
+
+                        if (!string.IsNullOrEmpty(val) && !(val.StartsWith('<') && val.EndsWith('>')))
+                        {
+                            return (expr, val, candidate.Value.Start, candidate.Value.End);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(lRows[i].Type))
+                        {
+                            return (expr, $"[{lRows[i].Type.Trim()}]", candidate.Value.Start, candidate.Value.End);
+                        }
+                    }
+                }
+            }
+
+            if (_ghostReaders?.Watches is { Count: > 0 } wRows)
+            {
+                for (var i = 0; i < wRows.Count; i++)
+                {
+                    var qualified = QualifyTreeExpression(
+                        i,
+                        wRows.Count,
+                        idx => (wRows[idx].Expression, wRows[idx].Depth)
+                    );
+                    var normalizedQual = Regex.Replace(qualified, @"\s+", string.Empty);
+
+                    if (string.Equals(normalizedQual, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var val = wRows[i].Value;
+
+                        if (!string.IsNullOrEmpty(val) && !(val.StartsWith('<') && val.EndsWith('>')))
+                        {
+                            return (expr, val, candidate.Value.Start, candidate.Value.End);
+                        }
+                    }
+                }
+            }
+
+            var rootProvenAllocatedArray = (isBoundInNativeLocals
+                && HoverExpression.IsAllocatedArrayDebuggerType(localSnapshotType))
+                || moduleArrayInLocals
+                || (_ghostReaders?.Watches is { Count: > 0 } watchSnap
+                    && watchSnap.Any(
+                        w => w.Depth == 0
+                            && string.Equals(w.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                            && HoverExpression.IsAllocatedArrayDebuggerType(w.Type)
+                    ));
+
+            if (!rootProvenAllocatedArray)
+            {
+                return null;
+            }
         }
 
         // Guard VBE7's Immediate window: evaluating `? unboundIdent` in Break Mode ignores
@@ -1334,8 +1495,8 @@ internal sealed partial class AddInSession
                         answered.Signature,
                         answered.Details,
                         answered.Documentation,
-                        answered.Span.Start,
-                        answered.Span.End,
+                        live is { } lStart ? lStart.Start : answered.Span.Start,
+                        live is { } lEnd ? lEnd.End : answered.Span.End,
                         live?.Expression,
                         live?.Value
                     );

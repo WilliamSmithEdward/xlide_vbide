@@ -10,6 +10,11 @@ import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { alignAsKeywords } from "./alignas.js";
 import {
+  isLineContinuationCursor,
+  linePrefixIsInComment,
+  shouldSkipAutoTrigger,
+} from "./completiongate.js";
+import {
   buildProcedureDocComment,
   hasDocCommentAbove,
   parseProcedureAtLine,
@@ -184,6 +189,13 @@ export function registerHostActions(
       monaco.KeyCode.F9,
       3,
     ],
+    [
+      "xlide.quickWatch",
+      "ui.vbide.action.quickWatch",
+      "quickWatch",
+      monaco.KeyMod.Shift | monaco.KeyCode.F9,
+      3.5,
+    ],
     // The Call Stack is the native editor's own window still, on the native editor's key.
     [
       "xlide.callStack",
@@ -205,6 +217,15 @@ export function registerHostActions(
       id: "xlide.openCodeStyle",
       label: uiT("ui.vbide.action.openCodeStyle"),
       run: () => pqActions.openCodeStyle(),
+    });
+
+    addAction({
+      id: "xlide.addWatch",
+      label: uiT("ui.vbide.action.addWatch"),
+      contextMenuGroupId: "1_xlide_debug",
+      contextMenuOrder: 3.4,
+      precondition: "editorLangId == vba",
+      run: () => bridge.runCommand({ id: "addWatchAtCursor", target: "host" }),
     });
 
     for (const [id, labelKey, command, key, order] of hostActions) {
@@ -1215,81 +1236,23 @@ const COMPLETION_KINDS: Record<string, monaco.languages.CompletionItemKind> = {
   function: monaco.languages.CompletionItemKind.Function,
   runtime: monaco.languages.CompletionItemKind.Function,
   module: monaco.languages.CompletionItemKind.Module,
+  library: monaco.languages.CompletionItemKind.Module,
   type: monaco.languages.CompletionItemKind.Struct,
+  primitive: monaco.languages.CompletionItemKind.Struct,
+  userType: monaco.languages.CompletionItemKind.Struct,
+  ambiguous: monaco.languages.CompletionItemKind.Struct,
+  external: monaco.languages.CompletionItemKind.Interface,
+  host: monaco.languages.CompletionItemKind.Class,
+  class: monaco.languages.CompletionItemKind.Class,
+  document: monaco.languages.CompletionItemKind.Class,
+  userform: monaco.languages.CompletionItemKind.Class,
   object: monaco.languages.CompletionItemKind.Class,
   collection: monaco.languages.CompletionItemKind.Class,
   keyword: monaco.languages.CompletionItemKind.Keyword,
   color: monaco.languages.CompletionItemKind.Color,
 };
 
-/** Fast line-local check for whether `prefix` ends inside a VBA string literal or comment. */
-function linePrefixIsInStringOrComment(prefix: string): boolean {
-  let inString = false;
-  for (let i = 0; i < prefix.length; i += 1) {
-    const ch = prefix[i]!;
-    if (inString) {
-      if (ch === '"') {
-        if (prefix[i + 1] === '"') {
-          i += 1;
-        } else {
-          inString = false;
-        }
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "'") {
-      return true;
-    }
-  }
-  return inString;
-}
-
-/** True when the end of `prefix` sits inside a VBA comment (but NOT a string literal). */
-export function linePrefixIsInComment(prefix: string): boolean {
-  let inString = false;
-  for (let i = 0; i < prefix.length; i += 1) {
-    const ch = prefix[i];
-    if (inString) {
-      if (ch === '"') {
-        if (prefix[i + 1] === '"') {
-          i += 1;
-        } else {
-          inString = false;
-        }
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "'") {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Cheap client-side gate for auto-triggered completions so typing spaces or punctuation in
- * comments, strings, indentation, or after already-completed literals skips IPC completely.
- */
-export function shouldSkipAutoTrigger(linePrefix: string, triggerCharacter: string): boolean {
-  if (linePrefixIsInStringOrComment(linePrefix)) {
-    return true;
-  }
-  if (triggerCharacter === " ") {
-    const trimmed = linePrefix.replace(/[ \t]+$/, "");
-    if (trimmed.length === 0) {
-      return true;
-    }
-    const last = trimmed[trimmed.length - 1]!;
-    if (last === ")" || last === '"') {
-      return true;
-    }
-  }
-  return false;
-}
+export { isLineContinuationCursor, linePrefixIsInComment, shouldSkipAutoTrigger };
 
 /** Replacement range at `position`, handling `#` directives, `$` suffixes, and `[Bracketed]` members. */
 export function completionRangeAt(

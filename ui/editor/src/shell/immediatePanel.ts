@@ -7,6 +7,7 @@ import {
 import { isAltGraphEvent, shortcutKeyFromEvent } from "../hotkeys.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import {
+  appendBufferCommand,
   insertBufferResult,
   insertPlainNewline,
   prepareLineExecution,
@@ -289,8 +290,30 @@ export class ImmediatePanel {
   }
 
   onPaneShown(): void {
+    this.focus();
+    if (this.freeEdit) {
+      this.buffer.scrollTop = this.buffer.scrollHeight;
+    } else {
+      this.log.scrollTop = this.log.scrollHeight;
+    }
+  }
+
+  /** Populates the active Immediate entry (prompt or Free-Edit buffer) with a ready-to-run line (#636). */
+  seedExpression(command: string): void {
+    const trimmed = command.trim();
+    if (!trimmed) {
+      return;
+    }
+    if (this.freeEdit) {
+      const updated = appendBufferCommand(this.buffer.value, trimmed);
+      this.buffer.value = updated.nextValue;
+      this.buffer.setSelectionRange(updated.nextCaret, updated.nextCaret);
+      this.buffer.scrollTop = this.buffer.scrollHeight;
+      this.buffer.focus();
+      return;
+    }
+    this.input.setValue(trimmed);
     this.input.focus();
-    this.log.scrollTop = this.log.scrollHeight;
   }
 
   setPlaceholder(text: string): void {

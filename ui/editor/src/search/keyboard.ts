@@ -14,6 +14,8 @@ export interface SearchKeyboardActions {
   open(options?: { scope?: string; withReplace?: boolean; autoScope?: boolean }): void;
   recordActiveInputsToHistory(includeReplace: boolean): void;
   isLocalScope(): boolean;
+  hasLoadedScopedMatches(): boolean;
+  hasScopedMatches(): boolean;
   runScoped(replace: boolean): void;
   replaceCurrent(): void;
 }
@@ -142,6 +144,29 @@ export function handleSearchWidgetKeyDown(
   }
 
   if (
+    event.key === "Delete" &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    event.target instanceof HTMLElement &&
+    ui.results.contains(event.target)
+  ) {
+    const dismissSelector = event.target.classList.contains("search-row")
+      ? '[data-search-act="dismiss"]'
+      : event.target.classList.contains("search-group")
+        ? '[data-search-group-act="dismiss"]'
+        : null;
+    const dismissBtn = dismissSelector
+      ? event.target.querySelector<HTMLButtonElement>(dismissSelector)
+      : null;
+    if (dismissBtn) {
+      event.preventDefault();
+      dismissBtn.click();
+      return;
+    }
+  }
+
+  if (
     (event.ctrlKey || event.metaKey) &&
     event.key.toLowerCase() === "c" &&
     event.target instanceof HTMLElement &&
@@ -169,19 +194,27 @@ export function handleSearchWidgetKeyDown(
     }
   }
 
-  // Handle Ctrl+F / Ctrl+H / Ctrl+Shift+F while focus is inside the search widget itself.
+  // Handle Ctrl+F / Ctrl+H / Ctrl+Shift+F / Ctrl+Shift+H while focus is inside the search widget itself.
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     const k = event.key.toLowerCase();
     if (k === "f") {
       event.preventDefault();
       event.stopPropagation();
-      actions.open(event.shiftKey ? { scope: "project" } : { autoScope: true });
+      actions.open(
+        event.shiftKey
+          ? { scope: "project", withReplace: false }
+          : { autoScope: true, withReplace: false },
+      );
       return;
     }
-    if (k === "h" && !event.shiftKey) {
+    if (k === "h") {
       event.preventDefault();
       event.stopPropagation();
-      actions.open({ autoScope: true, withReplace: true });
+      actions.open(
+        event.shiftKey
+          ? { scope: "project", withReplace: true }
+          : { autoScope: true, withReplace: true },
+      );
       return;
     }
   }
@@ -200,7 +233,7 @@ export function handleSearchWidgetKeyDown(
   if (event.key === "Enter" && event.target === ui.findInput) {
     event.preventDefault();
     actions.recordActiveInputsToHistory(false);
-    if (actions.isLocalScope()) {
+    if (actions.isLocalScope() || actions.hasLoadedScopedMatches()) {
       if (event.shiftKey) {
         actions.previous();
       } else {
@@ -215,7 +248,7 @@ export function handleSearchWidgetKeyDown(
   if (event.key === "Enter" && event.target === ui.replaceInput) {
     event.preventDefault();
     actions.recordActiveInputsToHistory(true);
-    if (actions.isLocalScope()) {
+    if (actions.isLocalScope() || actions.hasScopedMatches()) {
       actions.replaceCurrent();
     } else {
       actions.runScoped(false);
@@ -253,7 +286,7 @@ export function registerSearchEditor(
       id: "xlide.search.open",
       label: uiT("ui.vbide.search.action.find"),
       keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF],
-      run: () => host.open({ autoScope: true }),
+      run: () => host.open({ autoScope: true, withReplace: false }),
     }),
     editor.addAction({
       id: "xlide.search.replace",
@@ -277,7 +310,7 @@ export function registerSearchEditor(
       id: "xlide.search.project",
       label: uiT("ui.vbide.search.action.searchProject"),
       keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF],
-      run: () => host.open({ scope: "project" }),
+      run: () => host.open({ scope: "project", withReplace: false }),
     }),
     editor.addAction({
       id: "xlide.search.next",

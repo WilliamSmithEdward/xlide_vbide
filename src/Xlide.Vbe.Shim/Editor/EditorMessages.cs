@@ -392,7 +392,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether the startup Code Style welcome popup has been dismissed.</summary>
     [property: JsonPropertyName("codeStyleWelcomeDismissed")] bool CodeStyleWelcomeDismissed = false,
     /// <summary>Whether clicking or selecting a word highlights other matching occurrences (#609).</summary>
-    [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true
+    [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true,
+    /// <summary>Word navigation style for Ctrl+Right / Left: "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634).</summary>
+    [property: JsonPropertyName("wordNavigation")] string WordNavigation = "wordStart"
 );
 
 /// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>
@@ -435,8 +437,17 @@ public sealed record SearchResultMessage(
     [property: JsonPropertyName("matches")] SurfaceSearchMatch[] Matches,
     [property: JsonPropertyName("truncated")] bool Truncated,
     [property: JsonPropertyName("replaced")] int Replaced = 0,
-    [property: JsonPropertyName("invalid")] bool Invalid = false
+    [property: JsonPropertyName("invalid")] bool Invalid = false,
+    [property: JsonPropertyName("singleModule"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? SingleModule = null,
+    [property: JsonPropertyName("singleProject"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? SingleProject = null
 );
+
+/// <summary>Identifies one specific search match coordinate for selective or single-match replacement (#644).</summary>
+public readonly record struct SearchReplaceTarget(string? Project, string Module, int Line, int Column);
 
 /// <summary>One row of the Watch panel: a watch expression and where it stands.</summary>
 public sealed record SurfaceWatchRow(
@@ -516,11 +527,12 @@ public sealed record SetDebugStateMessage(
     [property: JsonPropertyName("blockingReason")] string? BlockingReason = null
 );
 
-/// <summary>The Watch panel's rows, replaced whole; stopped false is the idle state.</summary>
+/// <summary>The Watch panel's rows, replaced whole, with the active paused context when stopped (#636).</summary>
 public sealed record SetWatchesMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows
+    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows,
+    [property: JsonPropertyName("context")] string? Context = null
 );
 
 /// <summary>

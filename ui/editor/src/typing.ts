@@ -25,6 +25,7 @@ import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import { autoStyleCommittedLine } from "./codestyle/engine.js";
+import { isLineContinuationCursor } from "./completiongate.js";
 import { markNotTyped } from "./format.js";
 import { currentSettings } from "./settings.js";
 import {
@@ -359,6 +360,39 @@ class TypingAutomation {
     }
 
     this.trackForRecase(model, event.changes);
+
+    // Dismiss an already-open suggest widget (for example an enum or value list opened by a
+    // preceding space/comma/equals trigger whose items contain `_`, such as `Status_Open`) when
+    // typing, pasting, replacing a selection, or multi-cursor inserting a standalone
+    // line-continuation `_`, so pressing Enter continues the line cleanly (#650).
+    const typedUnderscoreContinuation = event.changes.some((c) => {
+      if (!c.text.endsWith("_") || /[\r\n]/.test(c.text)) {
+        return false;
+      }
+      const lineNumber = c.range.startLineNumber;
+      if (lineNumber < 1 || lineNumber > model.getLineCount()) {
+        return false;
+      }
+      const col = c.range.startColumn + c.text.length;
+      const linePrefix = model.getLineContent(lineNumber).slice(0, col - 1);
+      return isLineContinuationCursor(linePrefix);
+    });
+    if (typedUnderscoreContinuation) {
+      this.editor.trigger("xlide", "hideSuggestWidget", null);
+      queueMicrotask(() => {
+        if (this.editor.getModel() !== model || model.isDisposed()) {
+          return;
+        }
+        const pos = this.editor.getPosition();
+        if (!pos) {
+          return;
+        }
+        const currentPrefix = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+        if (isLineContinuationCursor(currentPrefix)) {
+          this.editor.trigger("xlide", "hideSuggestWidget", null);
+        }
+      });
+    }
 
     if (event.changes.length !== 1) {
       return;

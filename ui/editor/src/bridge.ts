@@ -297,6 +297,7 @@ export class EditorBridge {
       hostActiveCodeModel: () => this.hostActiveCodeModel(),
       hostActiveDocument: () => this.hostActive,
       resolveModel: (module, project) => this.documents.get(module, project),
+      getModelModuleName: (model) => this.documents.idOf(model)?.module ?? null,
       onSelectionChanged: () => this.announceCaret(true),
       runCommand: (command) => this.runCommand(command),
       onBreakpointsChanged: (project, module, lines, model, lineShifts) => {
@@ -354,8 +355,8 @@ export class EditorBridge {
       consumeStubReveal: (module) => this.docSync.consumeStubReveal(module),
       setPendingCaret: (caret) => this.docSync.setPendingCaret(caret),
       applyPendingCaret: () => this.docSync.applyPendingCaret(),
-      navigate: (module, line, column, selectLine, project) =>
-        this.docSync.navigate(module, line, column, selectLine, project),
+      navigate: (module, line, column, selectLine, project, endColumn) =>
+        this.docSync.navigate(module, line, column, selectLine, project, endColumn),
       runEditorCommand: (id) => this.runEditorCommand(id),
       runCommand: (command) => this.runCommand(command),
       setHostActive: (active, revision) => {
@@ -407,6 +408,7 @@ export class EditorBridge {
       },
       setLocals: (stopped, context, rows) => this.debug.setLocals(stopped, context, rows),
       setCallStack: (stopped, frames, activeIndex, fullChain) => {
+        this.debug.setCallStack(stopped, frames, activeIndex);
         this.callStackChanged?.(stopped, frames, activeIndex, fullChain);
       },
       setDebugState: (mode, pendingEdits, blockingModule, blockingReason) =>
@@ -609,8 +611,9 @@ export class EditorBridge {
     column: number,
     selectLine = false,
     project?: string,
+    endColumn?: number,
   ): void {
-    this.docSync.navigate(module, line, column, selectLine, project);
+    this.docSync.navigate(module, line, column, selectLine, project, endColumn);
   }
 
   expectStubReveal(module: string, project: string | null): void {
@@ -1101,8 +1104,9 @@ export class EditorBridge {
   localValue(
     model: monaco.editor.ITextModel,
     name: string,
+    lineNumber?: number,
   ): { value: string; kind: string } | null {
-    return this.debug.localValue(model, name);
+    return this.debug.localValue(model, name, lineNumber);
   }
 
   modelForLocation(location: HostLocation): monaco.editor.ITextModel | null {
@@ -1210,6 +1214,18 @@ export class EditorBridge {
     preserveCase: boolean,
     scope: string,
     replacement: string,
+    targets?: readonly {
+      project?: string | undefined;
+      module: string;
+      line: number;
+      column: number;
+    }[],
+    excludeTargets?: readonly {
+      project?: string | undefined;
+      module: string;
+      line: number;
+      column: number;
+    }[],
   ): number {
     const id = this.nextSearchId++;
     this.transport.post({
@@ -1223,6 +1239,45 @@ export class EditorBridge {
       preserveCase,
       scope,
       replacement,
+      ...(targets ? { targets } : {}),
+      ...(excludeTargets ? { excludeTargets } : {}),
+    });
+    return id;
+  }
+
+  /** Sends a single-match replace in Project or All scope; answers with that module's updated matches. */
+  requestReplaceMatch(
+    query: string,
+    matchCase: boolean,
+    wholeWord: boolean,
+    regex: boolean,
+    codeOnly: boolean,
+    preserveCase: boolean,
+    scope: string,
+    replacement: string,
+    target: {
+      project?: string | undefined;
+      module: string;
+      line: number;
+      column: number;
+    },
+  ): number {
+    const id = this.nextSearchId++;
+    this.transport.post({
+      type: "replaceMatch",
+      id,
+      query,
+      matchCase,
+      wholeWord,
+      regex,
+      codeOnly,
+      preserveCase,
+      scope,
+      replacement,
+      targetModule: target.module,
+      ...(target.project ? { targetProject: target.project } : {}),
+      targetLine: target.line,
+      targetColumn: target.column,
     });
     return id;
   }
@@ -1231,51 +1286,51 @@ export class EditorBridge {
     this.transport.post({ type: "trace", text });
   }
 
-  private runEditorCommand(id: string): void {
-    this.trace(`editorCommand ${id}`);
+  private runEditorCommand(rawId: string): void {
+    this.trace(`editorCommand ${rawId}`);
 
-    if (id === "xlide.openSettings") {
+    if (rawId === "xlide.openSettings") {
       this.openSettings?.();
       return;
     }
 
-    if (id === "xlide.panel.immediate") {
+    if (rawId === "xlide.panel.immediate") {
       this.shell?.toggleImmediateFocus();
       return;
     }
 
-    if (id === "xlide.panel.locals") {
+    if (rawId === "xlide.panel.locals") {
       this.shell?.showLocalsPanel();
       return;
     }
 
-    if (id === "xlide.panel.properties") {
+    if (rawId === "xlide.panel.properties") {
       this.shell?.revealProperties();
       return;
     }
 
-    if (id === "xlide.panel.explorer") {
+    if (rawId === "xlide.panel.explorer") {
       this.shell?.showExplorer();
       return;
     }
 
-    if (id === "xlide.tab.close") {
+    if (rawId === "xlide.tab.close") {
       this.workspace?.closeActive();
       return;
     }
 
-    if (id === "xlide.tab.next" || id === "xlide.tab.previous") {
-      const target = this.workspace?.cycleTab(id === "xlide.tab.next" ? 1 : -1);
+    if (rawId === "xlide.tab.next" || rawId === "xlide.tab.previous") {
+      const target = this.workspace?.cycleTab(rawId === "xlide.tab.next" ? 1 : -1);
       this.trace(`cycle -> ${target ?? "(nothing)"}`);
       return;
     }
 
-    if (id === "xlide.split.right" || id === "xlide.split.down") {
-      this.workspace?.splitActive(id === "xlide.split.right" ? "right" : "down");
+    if (rawId === "xlide.split.right" || rawId === "xlide.split.down") {
+      this.workspace?.splitActive(rawId === "xlide.split.right" ? "right" : "down");
       return;
     }
 
-    if ((id === "undo" || id === "redo") && this.workspace?.runActiveDesignerCommand(id)) {
+    if ((rawId === "undo" || rawId === "redo") && this.workspace?.runActiveDesignerCommand(rawId)) {
       return;
     }
 
@@ -1288,15 +1343,24 @@ export class EditorBridge {
     // that does not have it, and the ones that open a widget put it somewhere the developer cannot type.
     editor.focus();
 
-    if (id === "undo") {
+    if (rawId === "undo") {
       this.undoOnSurface(editor);
       return;
     }
 
-    if (id === "redo") {
-      editor.trigger("xlide", id, null);
+    if (rawId === "redo") {
+      editor.trigger("xlide", rawId, null);
       return;
     }
+
+    const activeDoc = this.workspace?.activeDocument() ?? null;
+    const isCodeOrPq = activeDoc === null || !activeDoc.face || isPowerQueryFace(activeDoc);
+    const id =
+      isCodeOrPq && rawId === "actions.find"
+        ? "xlide.search.open"
+        : isCodeOrPq && rawId === "editor.action.startFindReplaceAction"
+          ? "xlide.search.replace"
+          : rawId;
 
     const action = editor.getAction(id);
     if (action) {

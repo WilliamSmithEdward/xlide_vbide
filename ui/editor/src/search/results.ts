@@ -3,8 +3,9 @@ import { showContextMenu } from "../contextmenu.js";
 import { uiT } from "../i18n.js";
 import "../i18nCatalog.js";
 import { expandReplacement, isValidPattern } from "../searchreplace.js";
+import { sfSlot } from "../sf.js";
 import { createSearchNote } from "./dom.js";
-import type { RenderedMatchItem, ScopedPayload } from "./types.js";
+import type { DeletePreviewTarget, RenderedMatchItem, ScopedPayload } from "./types.js";
 
 export function resolveActiveModuleLabel(
   model: monaco.editor.ITextModel | null,
@@ -67,6 +68,13 @@ export function previewReplacementForMatch(
   return expandReplacement(replacement, groups, true, preserveCase, namedGroups);
 }
 
+/**
+ * Maximum leading characters rendered before a match in a `Find All` preview row before
+ * left-windowing with a leading ellipsis so right-hand matches on long lines remain visible (#644).
+ */
+export const PREVIEW_LEFT_WINDOW_THRESHOLD = 44;
+export const PREVIEW_LEFT_CONTEXT_CHARS = 20;
+
 export function renderPreviewLine(
   container: HTMLElement,
   rawLine: string,
@@ -82,10 +90,18 @@ export function renderPreviewLine(
   const end = Math.max(start, Math.min(trimmed.length, rawEnd - leadingTrimmed));
 
   const hitVisibleInPreview = length === 0 ? rawStart <= rawLine.length : rawStart < rawLine.length;
+  const leftWindowed = start > PREVIEW_LEFT_WINDOW_THRESHOLD;
 
   container.replaceChildren();
-  if (start > 0) {
-    container.appendChild(document.createTextNode(trimmed.slice(0, start)));
+  if (leftWindowed) {
+    container.title = trimmed;
+    const prefixFrom = Math.max(0, start - PREVIEW_LEFT_CONTEXT_CHARS);
+    container.appendChild(document.createTextNode(`\u2026${trimmed.slice(prefixFrom, start)}`));
+  } else {
+    container.removeAttribute?.("title");
+    if (start > 0) {
+      container.appendChild(document.createTextNode(trimmed.slice(0, start)));
+    }
   }
 
   if (replacementText !== null && hitVisibleInPreview) {
@@ -117,21 +133,85 @@ export function renderPreviewLine(
   }
 }
 
+export interface SearchGroupHandlers {
+  readonly showReplaceAction?: boolean | undefined;
+  readonly onReplaceGroup?:
+    ((project: string | null | undefined, module: string) => void) | undefined;
+  readonly onDismissGroup?:
+    ((project: string | null | undefined, module: string) => void) | undefined;
+  readonly onPreviewDelete?: ((target: DeletePreviewTarget | null) => void) | undefined;
+}
+
+export function applyEmptyReplaceDeletePreview(
+  resultsContainer: HTMLElement,
+  target: DeletePreviewTarget | null,
+  activeIndex: number,
+): void {
+  for (const prev of resultsContainer.querySelectorAll<HTMLElement>(
+    "mark.search-hit.search-hit-del",
+  )) {
+    prev.classList.remove("search-hit-del");
+  }
+  if (!target || resultsContainer.hidden) {
+    return;
+  }
+  if (target.kind === "all") {
+    for (const mark of resultsContainer.querySelectorAll<HTMLElement>("mark.search-hit")) {
+      mark.classList.add("search-hit-del");
+    }
+    return;
+  }
+  if (target.kind === "current" || target.kind === "row") {
+    const idx = target.kind === "row" ? target.index : activeIndex;
+    if (idx < 0) {
+      return;
+    }
+    const mark = resultsContainer.querySelector<HTMLElement>(
+      `.search-row[data-match-index="${idx}"] mark.search-hit`,
+    );
+    mark?.classList.add("search-hit-del");
+    return;
+  }
+  for (const mark of resultsContainer.querySelectorAll<HTMLElement>(
+    `.search-row[data-group="${CSS.escape(target.groupKey)}"] mark.search-hit`,
+  )) {
+    mark.classList.add("search-hit-del");
+  }
+}
+
 export function appendGroupedMatchResults(
   resultsContainer: HTMLElement,
   fragment: DocumentFragment,
   items: readonly RenderedMatchItem[],
   summaryText: string,
   copyAllLines?: () => string,
+  groupHandlers?: SearchGroupHandlers,
 ): void {
-  const grouped: { key: string; label: string; items: RenderedMatchItem[] }[] = [];
-  const byKey = new Map<string, { key: string; label: string; items: RenderedMatchItem[] }>();
+  const grouped: {
+    key: string;
+    project: string | null | undefined;
+    module: string;
+    label: string;
+    items: RenderedMatchItem[];
+  }[] = [];
+  const byKey = new Map<
+    string,
+    {
+      key: string;
+      project: string | null | undefined;
+      module: string;
+      label: string;
+      items: RenderedMatchItem[];
+    }
+  >();
   for (const item of items) {
     const key = `${(item.project ?? "").toLowerCase()}|${item.module.toLowerCase()}`;
     let bucket = byKey.get(key);
     if (!bucket) {
       bucket = {
         key,
+        project: item.project,
+        module: item.module,
         label: item.project ? `${item.module} - ${item.project}` : item.module,
         items: [],
       };
@@ -147,7 +227,7 @@ export function appendGroupedMatchResults(
     if (!toggleAllBtn) {
       return;
     }
-    const headers = [...resultsContainer.querySelectorAll<HTMLButtonElement>(".search-group")];
+    const headers = [...resultsContainer.querySelectorAll<HTMLElement>(".search-group")];
     const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");
     toggleAllBtn.textContent = anyOpen
       ? uiT("ui.vbide.outline.collapseAll")
@@ -160,7 +240,7 @@ export function appendGroupedMatchResults(
     toggleAll.className = "search-collapse-all";
     toggleAll.textContent = uiT("ui.vbide.outline.collapseAll");
     toggleAll.addEventListener("click", () => {
-      const headers = [...resultsContainer.querySelectorAll<HTMLButtonElement>(".search-group")];
+      const headers = [...resultsContainer.querySelectorAll<HTMLElement>(".search-group")];
       const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");
       for (const h of headers) {
         h.setAttribute("aria-expanded", anyOpen ? "false" : "true");
@@ -178,10 +258,13 @@ export function appendGroupedMatchResults(
   }
   fragment.appendChild(summaryBar);
 
+  const previewDelete = groupHandlers?.onPreviewDelete;
+
   for (const bucket of grouped) {
-    const header = document.createElement("button");
-    header.type = "button";
+    const header = document.createElement("div");
     header.className = "search-group";
+    header.tabIndex = 0;
+    header.setAttribute("role", "button");
     header.dataset.group = bucket.key;
     header.setAttribute("aria-expanded", "true");
 
@@ -191,13 +274,81 @@ export function appendGroupedMatchResults(
     const title = document.createElement("span");
     title.className = "search-group-name";
     title.textContent = bucket.label;
+    header.append(chevron, title);
+
+    const groupKey = bucket.key;
+    const canReplaceGroup = Boolean(
+      groupHandlers?.showReplaceAction && groupHandlers?.onReplaceGroup,
+    );
+    const canDismissGroup = Boolean(groupHandlers?.onDismissGroup);
+
+    if (canReplaceGroup || canDismissGroup) {
+      const groupActions = document.createElement("span");
+      groupActions.className = "search-row-actions";
+
+      if (canReplaceGroup && groupHandlers?.onReplaceGroup) {
+        const replaceGroupBtn = document.createElement("button");
+        replaceGroupBtn.type = "button";
+        replaceGroupBtn.className = "search-widget-icon";
+        replaceGroupBtn.dataset.sf = sfSlot("xl-search-widget", "@icon");
+        replaceGroupBtn.dataset.searchGroupAct = "replace";
+        const replaceAllTitle = uiT("ui.webviews.moduleSearch.replaceAll");
+        replaceGroupBtn.title = replaceAllTitle;
+        replaceGroupBtn.setAttribute("aria-label", replaceAllTitle);
+        const glyph = document.createElement("span");
+        glyph.className = "codicon codicon-replace-all";
+        glyph.setAttribute("aria-hidden", "true");
+        replaceGroupBtn.appendChild(glyph);
+        const runGroupReplace = groupHandlers.onReplaceGroup;
+        const bucketProj = bucket.project;
+        const bucketMod = bucket.module;
+        replaceGroupBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          previewDelete?.(null);
+          runGroupReplace(bucketProj, bucketMod);
+        });
+        if (previewDelete) {
+          const target: DeletePreviewTarget = { kind: "group", groupKey };
+          replaceGroupBtn.addEventListener("pointerenter", () => previewDelete(target));
+          replaceGroupBtn.addEventListener("focusin", () => previewDelete(target));
+          replaceGroupBtn.addEventListener("pointerleave", () => previewDelete(null));
+          replaceGroupBtn.addEventListener("focusout", () => previewDelete(null));
+        }
+        groupActions.appendChild(replaceGroupBtn);
+      }
+
+      if (canDismissGroup && groupHandlers?.onDismissGroup) {
+        const dismissGroupBtn = document.createElement("button");
+        dismissGroupBtn.type = "button";
+        dismissGroupBtn.className = "search-widget-icon";
+        dismissGroupBtn.dataset.sf = sfSlot("xl-search-widget", "@icon");
+        dismissGroupBtn.dataset.searchGroupAct = "dismiss";
+        const dismissTitle = uiT("ui.vbide.settings.ignored.remove");
+        dismissGroupBtn.title = dismissTitle;
+        dismissGroupBtn.setAttribute("aria-label", dismissTitle);
+        const glyph = document.createElement("span");
+        glyph.className = "codicon codicon-close";
+        glyph.setAttribute("aria-hidden", "true");
+        dismissGroupBtn.appendChild(glyph);
+        const runGroupDismiss = groupHandlers.onDismissGroup;
+        const bucketProj = bucket.project;
+        const bucketMod = bucket.module;
+        dismissGroupBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          runGroupDismiss(bucketProj, bucketMod);
+        });
+        groupActions.appendChild(dismissGroupBtn);
+      }
+
+      header.appendChild(groupActions);
+    }
+
     const badge = document.createElement("span");
     badge.className = "search-group-count";
     badge.textContent = String(bucket.items.length);
-    header.append(chevron, title, badge);
+    header.appendChild(badge);
 
-    const groupKey = bucket.key;
-    header.addEventListener("click", () => {
+    const toggleGroup = (): void => {
       const expanded = header.getAttribute("aria-expanded") !== "false";
       header.setAttribute("aria-expanded", expanded ? "false" : "true");
       chevron.className = `search-group-chevron codicon codicon-chevron-${expanded ? "right" : "down"}`;
@@ -207,17 +358,33 @@ export function appendGroupedMatchResults(
         r.hidden = expanded;
       }
       syncToggleAll();
+    };
+    header.addEventListener("click", (event) => {
+      if ((event.target as Element | null)?.closest?.(".search-row-actions")) {
+        return;
+      }
+      toggleGroup();
+    });
+    header.addEventListener("keydown", (event) => {
+      if ((event.key === "Enter" || event.key === " ") && event.target === header) {
+        event.preventDefault();
+        toggleGroup();
+      }
     });
     fragment.appendChild(header);
 
     for (const item of bucket.items) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "search-row";
+      const row = document.createElement("div");
+      row.className = item.active ? "search-row active" : "search-row";
+      row.tabIndex = 0;
       row.dataset.group = groupKey;
+      row.dataset.matchIndex = String(item.index);
       row.dataset.copyLine = item.preview.trim();
       row.dataset.copyLocation = `${item.module}:${item.line}`;
       row.setAttribute("role", "listitem");
+      if (item.active) {
+        row.setAttribute("aria-current", "true");
+      }
 
       const where = document.createElement("span");
       where.className = "search-line";
@@ -229,7 +396,76 @@ export function appendGroupedMatchResults(
       renderPreviewLine(preview, item.preview, item.column, item.length, item.replacementText);
       row.appendChild(preview);
 
-      row.addEventListener("click", item.onActivate);
+      if (item.onReplace || item.onDismiss) {
+        const actions = document.createElement("span");
+        actions.className = "search-row-actions";
+
+        if (item.onReplace) {
+          const replaceBtn = document.createElement("button");
+          replaceBtn.type = "button";
+          replaceBtn.className = "search-widget-icon";
+          replaceBtn.dataset.sf = sfSlot("xl-search-widget", "@icon");
+          replaceBtn.dataset.searchAct = "replace";
+          const replaceTitle = uiT("ui.webviews.moduleSearch.replaceOne");
+          replaceBtn.title = replaceTitle;
+          replaceBtn.setAttribute("aria-label", replaceTitle);
+          const glyph = document.createElement("span");
+          glyph.className = "codicon codicon-replace";
+          glyph.setAttribute("aria-hidden", "true");
+          replaceBtn.appendChild(glyph);
+          const runReplace = item.onReplace;
+          const rowIndex = item.index;
+          replaceBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            previewDelete?.(null);
+            runReplace();
+          });
+          if (previewDelete) {
+            const target: DeletePreviewTarget = { kind: "row", index: rowIndex };
+            replaceBtn.addEventListener("pointerenter", () => previewDelete(target));
+            replaceBtn.addEventListener("focusin", () => previewDelete(target));
+            replaceBtn.addEventListener("pointerleave", () => previewDelete(null));
+            replaceBtn.addEventListener("focusout", () => previewDelete(null));
+          }
+          actions.appendChild(replaceBtn);
+        }
+
+        if (item.onDismiss) {
+          const dismissBtn = document.createElement("button");
+          dismissBtn.type = "button";
+          dismissBtn.className = "search-widget-icon";
+          dismissBtn.dataset.sf = sfSlot("xl-search-widget", "@icon");
+          dismissBtn.dataset.searchAct = "dismiss";
+          const dismissTitle = uiT("ui.vbide.settings.ignored.remove");
+          dismissBtn.title = dismissTitle;
+          dismissBtn.setAttribute("aria-label", dismissTitle);
+          const glyph = document.createElement("span");
+          glyph.className = "codicon codicon-close";
+          glyph.setAttribute("aria-hidden", "true");
+          dismissBtn.appendChild(glyph);
+          const runDismiss = item.onDismiss;
+          dismissBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            runDismiss();
+          });
+          actions.appendChild(dismissBtn);
+        }
+
+        row.appendChild(actions);
+      }
+
+      row.addEventListener("click", (event) => {
+        if ((event.target as Element | null)?.closest?.(".search-row-actions")) {
+          return;
+        }
+        item.onActivate();
+      });
+      row.addEventListener("keydown", (event) => {
+        if ((event.key === "Enter" || event.key === " ") && event.target === row) {
+          event.preventDefault();
+          item.onActivate();
+        }
+      });
       row.addEventListener("contextmenu", (event) => {
         event.preventDefault();
         showContextMenu(event.clientX, event.clientY, [
@@ -263,11 +499,47 @@ export function appendGroupedMatchResults(
   }
 }
 
+export function syncActiveResultRow(
+  resultsContainer: HTMLElement,
+  activeIndex: number,
+  scroll = false,
+): void {
+  if (resultsContainer.hidden) {
+    return;
+  }
+  const rows = [...resultsContainer.querySelectorAll<HTMLElement>(".search-row")];
+  let activeRow: HTMLElement | null = null;
+  for (const row of rows) {
+    const isCurrent = Number(row.dataset.matchIndex) === activeIndex && activeIndex >= 0;
+    row.classList.toggle("active", isCurrent);
+    if (isCurrent) {
+      row.setAttribute("aria-current", "true");
+      activeRow = row;
+    } else {
+      row.removeAttribute("aria-current");
+    }
+  }
+  if (scroll && activeRow) {
+    if (activeRow.hidden && activeRow.dataset.group) {
+      const groupKey = activeRow.dataset.group;
+      const header = resultsContainer.querySelector<HTMLElement>(
+        `.search-group[data-group="${CSS.escape(groupKey)}"]`,
+      );
+      if (header && header.getAttribute("aria-expanded") === "false") {
+        header.click();
+      }
+    }
+    activeRow.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
 export function renderScopedPayloadToContainer(
   resultsContainer: HTMLElement,
   payload: ScopedPayload,
   params: {
     previewReplace: boolean;
+    showReplaceAction?: boolean;
+    currentIndex?: number;
     query: string;
     replacement: string;
     regex: boolean;
@@ -279,9 +551,17 @@ export function renderScopedPayloadToContainer(
       column: number,
       selectLine: boolean,
       project?: string,
+      endColumn?: number,
     ) => void;
+    onActivateIndex?: (index: number) => void;
+    onReplaceIndex?: (index: number) => void;
+    onDismissIndex?: (index: number) => void;
+    onReplaceGroup?: (project: string | null | undefined, module: string) => void;
+    onDismissGroup?: (project: string | null | undefined, module: string) => void;
+    onPreviewDelete?: (target: DeletePreviewTarget | null) => void;
   },
 ): void {
+  const scrollTop = resultsContainer.scrollTop;
   const { matches, truncated, replaced, invalid } = payload;
   resultsContainer.hidden = false;
 
@@ -319,7 +599,10 @@ export function renderScopedPayloadToContainer(
   const singleLineMatcher = params.previewReplace
     ? buildPreviewMatcher(params.query, params.regex, params.matchCase)
     : null;
-  const items: RenderedMatchItem[] = matches.map((match) => ({
+  const activeIdx = params.currentIndex ?? -1;
+  const items: RenderedMatchItem[] = matches.map((match, index) => ({
+    index,
+    active: index === activeIdx,
     module: match.module,
     project: match.project,
     line: match.line,
@@ -338,8 +621,24 @@ export function renderScopedPayloadToContainer(
         )
       : null,
     onActivate: () => {
-      params.navigate(match.module, match.line, match.column, true, match.project ?? undefined);
+      if (params.onActivateIndex) {
+        params.onActivateIndex(index);
+        return;
+      }
+      const endColumn = match.length > 0 ? match.column + match.length : undefined;
+      params.navigate(
+        match.module,
+        match.line,
+        match.column,
+        false,
+        match.project ?? undefined,
+        endColumn,
+      );
     },
+    ...(params.showReplaceAction && params.onReplaceIndex
+      ? { onReplace: () => params.onReplaceIndex!(index) }
+      : {}),
+    ...(params.onDismissIndex ? { onDismiss: () => params.onDismissIndex!(index) } : {}),
   }));
 
   const summaryText = truncated
@@ -347,8 +646,16 @@ export function renderScopedPayloadToContainer(
     : matches.length === 1
       ? uiT("ui.vbide.search.matchCountOne")
       : uiT("ui.vbide.search.matchCountMany", { count: matches.length });
-  appendGroupedMatchResults(resultsContainer, fragment, items, summaryText);
+  appendGroupedMatchResults(resultsContainer, fragment, items, summaryText, undefined, {
+    showReplaceAction: params.showReplaceAction,
+    onReplaceGroup: params.onReplaceGroup,
+    onDismissGroup: params.onDismissGroup,
+    onPreviewDelete: params.onPreviewDelete,
+  });
   resultsContainer.replaceChildren(fragment);
+  if (scrollTop !== 0) {
+    resultsContainer.scrollTop = scrollTop;
+  }
 }
 
 export function renderLocalResultsToContainer(
@@ -357,10 +664,12 @@ export function renderLocalResultsToContainer(
     model: monaco.editor.ITextModel | null;
     moduleName: string;
     matches: readonly monaco.editor.FindMatch[];
+    currentIndex?: number;
     emptySelectionScope: boolean;
     invalidPattern: boolean;
     runawayPattern: boolean;
     previewReplace: boolean;
+    showReplaceAction?: boolean;
     query: string;
     regex: boolean;
     matchCase: boolean;
@@ -369,6 +678,11 @@ export function renderLocalResultsToContainer(
       prebuiltMatcher?: RegExp | null,
     ) => string;
     onActivateIndex: (index: number) => void;
+    onReplaceIndex?: (index: number) => void;
+    onDismissIndex?: (index: number) => void;
+    onReplaceGroup?: (project: string | null | undefined, module: string) => void;
+    onDismissGroup?: (project: string | null | undefined, module: string) => void;
+    onPreviewDelete?: (target: DeletePreviewTarget | null) => void;
     copyAllLines: () => string;
   },
 ): void {
@@ -425,6 +739,8 @@ export function renderLocalResultsToContainer(
     const hitLen = Math.max(0, sameLineEndCol - range.startColumn);
     const index = i;
     items.push({
+      index,
+      active: index === (params.currentIndex ?? -1),
       module: params.moduleName,
       line: range.startLineNumber,
       column: range.startColumn,
@@ -432,10 +748,19 @@ export function renderLocalResultsToContainer(
       preview: line,
       replacementText: params.previewReplace ? params.replacementFor(match, namedMatcher) : null,
       onActivate: () => params.onActivateIndex(index),
+      ...(params.showReplaceAction && params.onReplaceIndex
+        ? { onReplace: () => params.onReplaceIndex!(index) }
+        : {}),
+      ...(params.onDismissIndex ? { onDismiss: () => params.onDismissIndex!(index) } : {}),
     });
   }
 
-  appendGroupedMatchResults(resultsContainer, fragment, items, summaryText, params.copyAllLines);
+  appendGroupedMatchResults(resultsContainer, fragment, items, summaryText, params.copyAllLines, {
+    showReplaceAction: params.showReplaceAction,
+    onReplaceGroup: params.onReplaceGroup,
+    onDismissGroup: params.onDismissGroup,
+    onPreviewDelete: params.onPreviewDelete,
+  });
 
   resultsContainer.replaceChildren(fragment);
   if (scrollTop !== 0) {

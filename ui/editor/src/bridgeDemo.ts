@@ -485,6 +485,13 @@ export function demoTransport(): HostTransport {
     }
   };
 
+  const demoWatchesStopped = true;
+  const demoWatchesContext: string | null = "VBAProject.Module1.Demo";
+  let demoWatches = [
+    { expression: "counter > 40", value: "True", kind: "Boolean", context: "Module1.Demo" },
+    { expression: "label", value: '"hello"', kind: "String", context: "Module1.Demo" },
+  ];
+
   const sendProjects = (): void => {
     const shown = soleProject ? demoProjects.slice(0, 1) : demoProjects;
     send({ type: "setProjects", projects: shown.map((one) => ({ ...one })) });
@@ -539,11 +546,9 @@ export function demoTransport(): HostTransport {
         });
         send({
           type: "setWatches",
-          stopped: true,
-          rows: [
-            { expression: "counter > 40", value: "True", kind: "Boolean", context: "Module1.Demo" },
-            { expression: "label", value: '"hello"', kind: "String", context: "Module1.Demo" },
-          ],
+          stopped: demoWatchesStopped,
+          context: demoWatchesContext,
+          rows: demoWatches,
         });
         sendProjects();
         send({
@@ -1025,34 +1030,69 @@ export function demoTransport(): HostTransport {
       }
       // The demo persists nothing, so the echo IS the write: what the dialog asks for comes
       // straight back, which exercises the same applied-on-echo path the host uses.
-      if (message.type === "search" || message.type === "replaceAll") {
-        send({
-          type: "searchResult",
-          id: message.id,
-          matches:
-            message.type === "replaceAll"
-              ? []
-              : [
-                  {
-                    project: "Book1.xlsm",
-                    module: "Module1",
-                    line: 4,
-                    column: 8,
-                    length: message.query.length,
-                    preview: "    Const Banner As String = (demo match)",
-                  },
-                  {
-                    project: "Book1.xlsm",
-                    module: "Module2",
-                    line: 12,
-                    column: 5,
-                    length: message.query.length,
-                    preview: "    total = total + 1 (demo match)",
-                  },
-                ],
-          truncated: false,
-          replaced: message.type === "replaceAll" ? 2 : 0,
-        });
+      if (
+        message.type === "search" ||
+        message.type === "replaceAll" ||
+        message.type === "replaceMatch"
+      ) {
+        if (message.type === "replaceMatch") {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches: [],
+            truncated: false,
+            replaced: 1,
+            singleModule: message.targetModule,
+            singleProject: message.targetProject ?? "Book1.xlsm",
+          });
+        } else if (
+          message.type === "replaceAll" &&
+          message.targets?.length === 1 &&
+          message.targets[0]!.line <= 0
+        ) {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches: [],
+            truncated: false,
+            replaced: 1,
+            singleModule: message.targets[0]!.module,
+            singleProject: message.targets[0]!.project ?? "Book1.xlsm",
+          });
+        } else {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches:
+              message.type === "replaceAll"
+                ? []
+                : [
+                    {
+                      project: "Book1.xlsm",
+                      module: "Module1",
+                      line: 4,
+                      column: 8,
+                      length: message.query.length,
+                      preview: "    Const Banner As String = (demo match)",
+                    },
+                    {
+                      project: "Book1.xlsm",
+                      module: "Module2",
+                      line: 12,
+                      column: 5,
+                      length: message.query.length,
+                      preview: "    total = total + 1 (demo match)",
+                    },
+                  ],
+            truncated: false,
+            replaced:
+              message.type === "replaceAll"
+                ? message.targets
+                  ? message.targets.length
+                  : Math.max(0, 2 - (message.excludeTargets?.length ?? 0))
+                : 0,
+          });
+        }
       }
       // No git behind a plain browser, and the pane says so in its own empty state rather than
       // waiting out its budget: the demo answers noGit, or its fake repository under `?scm=1`.
@@ -1142,6 +1182,19 @@ export function demoTransport(): HostTransport {
       }
       if (message.type === "requestFormMarkupVocabulary") {
         send({ type: "formMarkupVocabulary", kinds: [] });
+      }
+      if (message.type === "hostAction" && message.command === "deleteWatchRow") {
+        const targetExpr = message.arguments[1] ?? "";
+        const targetCtx = message.arguments[2] ?? "";
+        demoWatches = demoWatches.filter(
+          (w) => !(w.expression === targetExpr && (!targetCtx || w.context === targetCtx)),
+        );
+        send({
+          type: "setWatches",
+          stopped: demoWatchesStopped,
+          context: demoWatchesContext,
+          rows: demoWatches,
+        });
       }
       if (message.type === "canonicalCase") {
         send({ type: "canonicalCaseResult", id: message.id, edits: [] });

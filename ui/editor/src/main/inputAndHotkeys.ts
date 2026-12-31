@@ -300,6 +300,26 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       case "xlide.outline":
         shell?.showOutline(true);
         return true;
+      case "actions.find":
+      case "xlide.search.open": {
+        const activeDoc = workspace.activeDocument();
+        const targetId =
+          !activeDoc || !activeDoc.face || isPowerQueryFace(activeDoc)
+            ? "xlide.search.open"
+            : commandId;
+        workspace.activeEditor().getAction(targetId)?.run();
+        return true;
+      }
+      case "editor.action.startFindReplaceAction":
+      case "xlide.search.replace": {
+        const activeDoc = workspace.activeDocument();
+        const targetId =
+          !activeDoc || !activeDoc.face || isPowerQueryFace(activeDoc)
+            ? "xlide.search.replace"
+            : commandId;
+        workspace.activeEditor().getAction(targetId)?.run();
+        return true;
+      }
       case "xlide.search.project":
         workspace.activeEditor().getAction("xlide.search.project")?.run();
         return true;

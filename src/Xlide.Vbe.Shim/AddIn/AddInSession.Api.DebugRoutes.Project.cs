@@ -243,6 +243,9 @@ internal sealed partial class AddInSession
                             IndentGuideStyle = request.Query.TryGetValue("indentGuideStyle", out var indentGuide)
                                 ? indentGuide
                                 : settings.IndentGuideStyle,
+                            WordNavigation = request.Query.TryGetValue("wordNavigation", out var wordNav)
+                                ? wordNav
+                                : settings.WordNavigation,
                             ExplorerHideProblemBadges = Flag(
                                 "explorerHideProblemBadges",
                                 settings.ExplorerHideProblemBadges
@@ -387,7 +390,8 @@ internal sealed partial class AddInSession
                             settings.CallStackMode ?? "current",
                             settings.CodeStyle,
                             settings.CodeStyleWelcomeDismissed,
-                            settings.HighlightOccurrences
+                            settings.HighlightOccurrences,
+                            settings.WordNavigation ?? "wordStart"
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );
@@ -711,7 +715,8 @@ internal sealed partial class AddInSession
                         return HostError($"unknown command name {name}");
                     }
 
-                    var outcome = ExecuteEditorCommand(command);
+                    var forceEditorCaret = string.Equals(name, "addWatchAtCursor", StringComparison.Ordinal);
+                    var outcome = ExecuteEditorCommand(command, forceEditorCaret: forceEditorCaret);
                     return System.Text.Json.JsonSerializer.Serialize(
                         new DebugCommandReply(outcome.Ran, command, outcome.Detail),
                         DebugJsonContext.Default.DebugCommandReply

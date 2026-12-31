@@ -431,6 +431,7 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "search":
             case "replaceAll":
+            case "replaceMatch":
                 if (root.GetOptionalInt32("id") is { } searchRequestId && root.GetNonEmptyString("query") is { } query)
                 {
                     var matchCase = root.GetBooleanFlag("matchCase");
@@ -453,9 +454,37 @@ internal sealed partial class EditorSurface : IDisposable
                         );
                     }
 
+                    else if (messageType == "replaceMatch")
+                    {
+                        if (
+                            root.GetNonEmptyString("targetModule") is { } targetModule
+                            && root.GetOptionalInt32("targetLine") is { } targetLine
+                            && root.GetOptionalInt32("targetColumn") is { } targetColumn
+                        )
+                        {
+                            var replacement = root.GetOptionalString("replacement") ?? string.Empty;
+                            var targetProject = root.GetOptionalString("targetProject");
+                            ReplaceMatchRequested?.Invoke(
+                                searchRequestId,
+                                query,
+                                matchCase,
+                                wholeWord,
+                                asPattern,
+                                codeOnly,
+                                preserveCase,
+                                scope,
+                                replacement,
+                                new SearchReplaceTarget(targetProject, targetModule, targetLine, targetColumn)
+                            );
+                        }
+                    }
+
                     else
                     {
                         var replacement = root.GetOptionalString("replacement") ?? string.Empty;
+                        var targets = ParseSearchReplaceTargets(root, "targets");
+                        var excludeTargets = ParseSearchReplaceTargets(root, "excludeTargets");
+
                         ReplaceAllRequested?.Invoke(
                             searchRequestId,
                             query,
@@ -465,7 +494,9 @@ internal sealed partial class EditorSurface : IDisposable
                             codeOnly,
                             preserveCase,
                             scope,
-                            replacement
+                            replacement,
+                            targets,
+                            excludeTargets
                         );
                     }
                 }
@@ -475,5 +506,30 @@ internal sealed partial class EditorSurface : IDisposable
             default:
                 return false;
         }
+    }
+
+    private static SearchReplaceTarget[]? ParseSearchReplaceTargets(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var list = new List<SearchReplaceTarget>();
+
+        foreach (var item in element.EnumerateArray())
+        {
+            if (
+                item.ValueKind == JsonValueKind.Object
+                && item.GetNonEmptyString("module") is { } mod
+                && item.GetOptionalInt32("line") is { } ln
+                && item.GetOptionalInt32("column") is { } col
+            )
+            {
+                list.Add(new SearchReplaceTarget(item.GetOptionalString("project"), mod, ln, col));
+            }
+        }
+
+        return [.. list];
     }
 }

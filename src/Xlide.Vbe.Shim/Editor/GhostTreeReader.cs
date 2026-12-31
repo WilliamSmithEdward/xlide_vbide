@@ -51,11 +51,20 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         /// <summary>Total ListItem elements seen during the initial walk before truncation.</summary>
         public int RawItemCount;
 
+        /// <summary>Count of reachable ListItem elements that did not parse as variable rows.</summary>
+        public int UnparsedReachableCount;
+
+        /// <summary>Whether the initial reachable walk itself exceeded <see cref="MaxTailRows"/> descendants.</summary>
+        public bool ReachableOverflowed;
+
         /// <summary>The reachable rows stopped before the end of the painted list, so rows may follow.</summary>
         public bool Truncated;
 
         /// <summary>Whether this reading recovered the rows below the block itself.</summary>
         public bool TailRead;
+
+        /// <summary>Whether tail recovery stopped at the row or time budget and emitted a truncation placeholder.</summary>
+        public bool TailCapped;
         public string Structure = string.Empty;
 
         /// <summary>The identities of the rows read so far, so a recovery stops where it meets one.</summary>
@@ -78,23 +87,57 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
     }
 
+    private sealed record CachedTailRow(TRow Row, string Text, string? Identity, int State);
+
+    private sealed record ToggleTailHint(
+        string? Context,
+        string PreToggleStructure,
+        long Epoch,
+        int PreToggleReachable,
+        int ToggledRowIndex,
+        string ToggledExpression,
+        int ToggledDepth,
+        List<CachedTailRow> OldTail
+    );
+
     /// <summary>
     /// The rows recovered below an expanded block at the last recovery, the reachable-row
     /// signature they were recovered against, and the session tail epoch (bumped on execution
     /// steps, call-stack frame switches, Immediate evaluations, value edits, watch dialogs, and
     /// break-mode module writes so stationary Break Mode editing never re-polls tail recovery, #638).
     /// </summary>
-    private List<TRow>? _tail;
+    private List<CachedTailRow>? _tail;
     private string? _tailFor;
     private long _tailEpoch;
+    private int _tailReachable;
+    private bool _tailCapped;
+    private ToggleTailHint? _toggleHint;
+    internal const string TruncatedRowExpression = "More members";
+    internal const string TruncatedRowValue = "Not read (time limit)";
 
-    /// <summary>More rows below an expanded block than any typical interactive expansion.</summary>
-    private const int MaxTailRows = 512;
+    /// <summary>Upper bound on rows recovered below an expanded block (~100+ 20-column SQL rows or 2,000-item 1D arrays, #639).</summary>
+    private const int MaxTailRows = 2048;
+
+    /// <summary>Minimum UIA-walked rows always recovered before applying <see cref="MaxTailWalkMs"/> so medium arrays stay deterministic.</summary>
+    private const int MinGuaranteedTailRows = 640;
+
+    /// <summary>Wall-clock UIA walk budget (ms) once <see cref="MinGuaranteedTailRows"/> have been read so F8 stepping stays bounded on huge arrays.</summary>
+    private const long MaxTailWalkMs = 2500;
+
+    /// <summary>Maximum trailing rows recovered from the end of the list via <c>VK_END</c> when an earlier expanded array overflows.</summary>
+    private const int MaxTrailingRows = 64;
+    private const int MaxDirectToggleRowIndex = 200_000;
+    private const uint WmNull = 0x0000;
     private const uint WmKeyDown = 0x0100;
     private const uint WmKeyUp = 0x0101;
+    private const nint VkEnd = 0x23;
     private const nint VkHome = 0x24;
     private const nint VkDown = 0x28;
+    private const nint VkDelete = 0x2E;
     private ComHandle<IUIAutomationTreeWalker>? _walker;
+    private nint _cachedListWindow;
+    private ComHandle<IUIAutomationElement>? _cachedList;
+    private ComHandle<IUIAutomationElement>? _cachedContextElement;
 
     protected GhostTreeReader(nint window, string who) : base(window, who) { }
 
@@ -103,11 +146,87 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         _tail = null;
         _tailFor = null;
         _tailEpoch = 0;
+        _tailReachable = 0;
+        _tailCapped = false;
+        _toggleHint = null;
     }
+
+    private void ArmToggleHint(RowsReading preToggleReading, int rowIndex, string expression, int depth)
+    {
+        if (
+            !_tailCapped
+            && _tail is { Count: > 0 } oldTail
+            && _tailFor is { } oldStructure
+            && preToggleReading.Reachable == _tailReachable
+            && string.Equals(preToggleReading.Structure, oldStructure, StringComparison.Ordinal)
+        )
+        {
+            _toggleHint = new ToggleTailHint(
+                preToggleReading.Context,
+                oldStructure,
+                _tailEpoch,
+                _tailReachable,
+                rowIndex,
+                expression,
+                depth,
+                oldTail
+            );
+        }
+
+        else
+        {
+            _toggleHint = null;
+        }
+
+        _tail = null;
+    }
+
+    private void ClearCachedControls()
+    {
+        _cachedContextElement?.Dispose();
+        _cachedContextElement = null;
+        _cachedList?.Dispose();
+        _cachedList = null;
+        _cachedListWindow = 0;
+    }
+
+    private ComHandle<IUIAutomationElement>? BorrowOrResolveListElement(nint listWindow)
+    {
+        if (
+            _cachedList is not null
+                && (_cachedListWindow == 0 || listWindow == 0 || _cachedListWindow == listWindow)
+                && (_cachedListWindow == 0 || Win32.IsWindow(_cachedListWindow))
+        )
+        {
+            return ComHandle<IUIAutomationElement>.Borrow(_cachedList.Pointer);
+        }
+
+        if (
+            listWindow != 0
+            && Win32.IsWindow(listWindow)
+            && Automation is { } automation
+            && automation.ElementFromHandle(listWindow, out var pointer) >= 0
+            && pointer != 0
+        )
+        {
+            _cachedList?.Dispose();
+            _cachedList = ComHandle<IUIAutomationElement>.Own(pointer);
+            _cachedListWindow = listWindow;
+            return _cachedList is null ? null : ComHandle<IUIAutomationElement>.Borrow(_cachedList.Pointer);
+        }
+
+        return null;
+    }
+
+    protected abstract bool HasResolvedHeaders { get; }
+    protected virtual bool NeedsExtraContext => false;
 
     protected virtual bool WantExtraControlType(int controlType) => false;
 
-    protected virtual void OnExtraElement(RowsReading reading, WalkedElement element) { }
+    protected virtual bool OnExtraElement(RowsReading reading, WalkedElement element) => false;
+
+    protected virtual bool MatchesRowTarget(TRow row, string expression, string? context) =>
+        string.Equals(DescribeRow(row).Expression, expression, StringComparison.Ordinal);
 
     protected abstract void UpdateHeaders(IReadOnlyList<string>? headerNames);
 
@@ -119,6 +238,10 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
     protected abstract TRow WithExpandState(TRow row, bool expandable, bool expanded);
 
+    protected abstract TRow WithNativeIndex(TRow row, int? nativeIndex);
+
+    protected abstract TRow CreateTruncationPlaceholder(int depth);
+
     /// <summary>
     /// Horizontal offset (in 96-DPI pixels) from a row's left edge to the center of its expander
     /// box when falling back to a synthetic Win32 click.
@@ -127,9 +250,17 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
     protected (string? Context, List<TRow> Rows)? ReadTree(long tailEpoch = 0, Func<bool>? shouldCancel = null)
     {
+        var hint = _toggleHint;
+        _toggleHint = null;
+
+        if (hint is not null && hint.Epoch != tailEpoch)
+        {
+            hint = null;
+        }
+
         bool TailDue(string structure) => _tail is null || structure != _tailFor || tailEpoch != _tailEpoch;
 
-        if (ReadAll(tailDue: TailDue, needLive: false, shouldCancel: shouldCancel) is not { } reading)
+        if (ReadAll(tailDue: TailDue, needLive: false, shouldCancel: shouldCancel, toggleHint: hint) is not { } reading)
         {
             return null;
         }
@@ -149,14 +280,24 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
             if (reading.Truncated && reading.TailRead)
             {
-                _tail = [.. rows.Skip(reading.Reachable)];
+                _tail =
+                [
+                    .. reading.Rows
+                        .Skip(reading.Reachable)
+                        .Select(row => new CachedTailRow(row.Row, row.Text, row.Identity, row.State))
+                ];
                 _tailFor = reading.Structure;
                 _tailEpoch = tailEpoch;
+                _tailReachable = reading.Reachable;
+                _tailCapped = reading.TailCapped;
             }
 
             else if (reading.Truncated)
             {
-                rows.AddRange(_tail ?? []);
+                if (_tail is not null)
+                {
+                    rows.AddRange(_tail.Select(row => row.Row));
+                }
             }
 
             else
@@ -164,6 +305,8 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                 _tail = null;
                 _tailFor = null;
                 _tailEpoch = tailEpoch;
+                _tailReachable = 0;
+                _tailCapped = false;
             }
         }
 
@@ -178,62 +321,163 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         return (context, rows);
     }
 
-    private RowsReading? ReadAll(Func<string, bool> tailDue, bool needLive = false, Func<bool>? shouldCancel = null)
+    private RowsReading? ReadAll(
+        Func<string, bool> tailDue,
+        bool needLive = false,
+        Func<bool>? shouldCancel = null,
+        ToggleTailHint? toggleHint = null
+    )
     {
         var reading = new RowsReading();
         List<string>? headerNames = null;
         List<(string Text, string? Identity, int State, ComHandle<IUIAutomationElement>? Element)>? rawItems = null;
-        var walked = TryWalk(
-            type => type is UiAutomationIds.ListItemControl
-                or UiAutomationIds.ListControl
-                or UiAutomationIds.HeaderItemControl
-                || WantExtraControlType(type),
-            element =>
+        var totalListChildren = 0;
+
+        if (_cachedListWindow != 0 && !Win32.IsWindow(_cachedListWindow))
+        {
+            ClearCachedControls();
+        }
+
+        var canUseDirectListWalk = HasResolvedHeaders
+            && _cachedList is not null && (!NeedsExtraContext || _cachedContextElement is not null);
+        var usedDirectListWalk = false;
+        var walked = false;
+
+        if (canUseDirectListWalk && _cachedList is { } cachedList)
+        {
+            usedDirectListWalk = true;
+            reading.ListWindow = _cachedListWindow;
+
+            if (needLive)
             {
-                if (element.ControlType == UiAutomationIds.HeaderItemControl)
-                {
-                    var trimmedHeader = element.Text.Trim();
+                reading.List = ComHandle<IUIAutomationElement>.Borrow(cachedList.Pointer);
+            }
 
-                    if (trimmedHeader.Length > 0)
+            walked = TryReadListChildren(
+                cachedList.Target,
+                _cachedContextElement?.Target,
+                type => type == UiAutomationIds.ListItemControl || WantExtraControlType(type),
+                element =>
+                {
+                    if (element.ControlType == UiAutomationIds.ListItemControl)
                     {
-                        (headerNames ??= []).Add(trimmedHeader);
-                    }
-                }
-
-                else if (element.ControlType == UiAutomationIds.ListItemControl)
-                {
-                    (rawItems ??= []).Add(
-                        (
-                            element.Text,
-                            element.Identity,
-                            element.State,
-                            needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
-                        )
-                    );
-                }
-
-                else if (element.ControlType == UiAutomationIds.ListControl)
-                {
-                    if (reading.ListWindow == 0)
-                    {
-                        reading.ListWindow = element.Window;
+                        (rawItems ??= []).Add(
+                            (
+                                element.Text,
+                                element.Identity,
+                                element.State,
+                                needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
+                            )
+                        );
                     }
 
-                    if (needLive && reading.List is null)
+                    else
                     {
-                        reading.List = ComHandle<IUIAutomationElement>.Borrow(element.Element);
+                        _ = OnExtraElement(reading, element);
                     }
+                },
+                live: needLive,
+                shouldCancel: shouldCancel,
+                maxChildren: MaxTailRows + MaxTrailingRows,
+                onTotalChildren: total => totalListChildren = total
+            );
+
+            // If VBE recreated a child control or the cached context element lost its text while
+            // rows exist, invalidate cached controls and fall through to a full discovery walk.
+            if (
+                !walked
+                || (NeedsExtraContext
+                    && string.IsNullOrEmpty(reading.Context)
+                    && rawItems is { Count: > 0 }
+                    && rawItems.Any(item => ParseRowText(item.Text) is not null))
+            )
+            {
+                if (rawItems is not null)
+                {
+                    foreach (var item in rawItems) item.Element?.Dispose();
+
+                    rawItems = null;
                 }
 
-                else
+                reading.List?.Dispose();
+                reading.List = null;
+                reading.Context = null;
+                ClearCachedControls();
+                usedDirectListWalk = false;
+                walked = false;
+            }
+        }
+
+        if (!usedDirectListWalk)
+        {
+            var captureControls = !HasResolvedHeaders
+                || _cachedList is null || (NeedsExtraContext && _cachedContextElement is null);
+            var walkLive = needLive || captureControls;
+
+            walked = TryWalk(
+                type => type is UiAutomationIds.ListItemControl
+                    or UiAutomationIds.ListControl
+                    or UiAutomationIds.HeaderItemControl
+                    || WantExtraControlType(type),
+                element =>
                 {
-                    OnExtraElement(reading, element);
-                }
-            },
-            live: needLive,
-            descendRows: false,
-            shouldCancel: shouldCancel
-        );
+                    if (element.ControlType == UiAutomationIds.HeaderItemControl)
+                    {
+                        var trimmedHeader = element.Text.Trim();
+
+                        if (trimmedHeader.Length > 0)
+                        {
+                            (headerNames ??= []).Add(trimmedHeader);
+                        }
+                    }
+
+                    else if (element.ControlType == UiAutomationIds.ListItemControl)
+                    {
+                        totalListChildren++;
+
+                        if ((rawItems?.Count ?? 0) < MaxTailRows + MaxTrailingRows)
+                        {
+                            (rawItems ??= []).Add(
+                                (
+                                    element.Text,
+                                    element.Identity,
+                                    element.State,
+                                    needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
+                                )
+                            );
+                        }
+                    }
+
+                    else if (element.ControlType == UiAutomationIds.ListControl)
+                    {
+                        if (reading.ListWindow == 0)
+                        {
+                            reading.ListWindow = element.Window;
+                        }
+
+                        if (walkLive && _cachedList is null && element.Element != 0)
+                        {
+                            _cachedList = ComHandle<IUIAutomationElement>.Borrow(element.Element);
+                            _cachedListWindow = element.Window;
+                        }
+
+                        if (needLive && reading.List is null)
+                        {
+                            reading.List = ComHandle<IUIAutomationElement>.Borrow(element.Element);
+                        }
+                    }
+
+                    else if (OnExtraElement(reading, element) && walkLive && element.Element != 0)
+                    {
+                        _cachedContextElement?.Dispose();
+                        _cachedContextElement = ComHandle<IUIAutomationElement>.Borrow(element.Element);
+                    }
+                },
+                live: walkLive,
+                descendRows: false,
+                shouldCancel: shouldCancel
+            );
+        }
 
         if (!walked || shouldCancel?.Invoke() == true)
         {
@@ -246,9 +490,13 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             return null;
         }
 
-        // Resolve live headers AFTER the full walk so UIA tree order never causes first-poll
-        // list items to be parsed before headers arrive (#545).
-        UpdateHeaders(headerNames);
+        if (!usedDirectListWalk)
+        {
+            // Resolve live headers AFTER the full walk so UIA tree order never causes first-poll
+            // list items to be parsed before headers arrive (#545).
+            UpdateHeaders(headerNames);
+        }
+
         reading.RawItemCount = rawItems?.Count ?? 0;
 
         if (rawItems is not null)
@@ -262,6 +510,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
                 else
                 {
+                    reading.UnparsedReachableCount++;
                     item.Element?.Dispose();
                 }
             }
@@ -269,30 +518,58 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         try
         {
-            reading.Structure = (reading.Context ?? string.Empty)
-                + "\n"
-                + string.Join('\n', reading.Rows.Select(row => $"{row.Identity} {row.State} {row.Text}"));
+            var descendantCount = 0;
+            var trimStart = -1;
 
             for (var i = 0; i < reading.Rows.Count; i++)
             {
-                Place(reading, i, i == 0 ? 0 : ChainDepth(reading.Rows[i - 1]));
+                var rowDepth = i == 0 ? 0 : ChainDepth(reading.Rows[i - 1]);
+
+                if (rowDepth > 0)
+                {
+                    if (descendantCount >= MaxTailRows)
+                    {
+                        trimStart = i;
+                        break;
+                    }
+
+                    descendantCount++;
+                }
+
+                Place(reading, i, rowDepth);
             }
+
+            if (trimStart >= 0)
+            {
+                for (var i = trimStart; i < reading.Rows.Count; i++)
+                {
+                    reading.Rows[i].Element?.Dispose();
+                }
+
+                reading.Rows.RemoveRange(trimStart, reading.Rows.Count - trimStart);
+                reading.ReachableOverflowed = true;
+            }
+
+            reading.Structure = $"{reading.Context ?? string.Empty}\ntotal={Math.Max(totalListChildren, reading.RawItemCount)}\n"
+                + string.Join('\n', reading.Rows.Select(row => $"{row.Identity} {row.State} {row.Text}"));
 
             reading.Reachable = reading.Rows.Count;
             var lastDepth = reading.Rows.Count > 0 ? DescribeRow(reading.Rows[^1].Row).Depth : 0;
             var lastState = reading.Rows.Count > 0 ? reading.Rows[^1].State : -1;
-            reading.Truncated = LocalsNestingResolver.IsReadingTruncated(reading.Rows.Count, lastDepth, lastState);
+            reading.Truncated = reading.ReachableOverflowed
+                || LocalsNestingResolver.IsReadingTruncated(reading.Rows.Count, lastDepth, lastState);
 
             if (reading.Truncated && tailDue(reading.Structure) && shouldCancel?.Invoke() != true)
             {
-                if (!needLive)
+                reading.List ??= BorrowOrResolveListElement(reading.ListWindow);
+
+                if (reading.List is null && !needLive)
                 {
-                    // Tail recovery needs live UIA elements for the list and recovered rows.
                     reading.Dispose();
-                    return ReadAll(tailDue, needLive: true, shouldCancel: shouldCancel);
+                    return ReadAll(tailDue, needLive: true, shouldCancel: shouldCancel, toggleHint: toggleHint);
                 }
 
-                RecoverTail(reading, shouldCancel);
+                RecoverTail(reading, retainElements: needLive, shouldCancel: shouldCancel, toggleHint: toggleHint);
 
                 if (shouldCancel?.Invoke() != true)
                 {
@@ -359,6 +636,11 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                 candidateMeta.Value,
                 candidate.State
             );
+        }
+
+        if (LocalsNestingResolver.TryResolveArrayChildDepth(path, reading.Reachable, expression, out var arrayDepth))
+        {
+            return arrayDepth;
         }
 
         var previous = reading.Rows.Count > 0 ? reading.Rows[^1] : null;
@@ -449,6 +731,13 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         {
             Win32.PostMessage(window, WmKeyDown, virtualKey, 0);
             Win32.PostMessage(window, WmKeyUp, virtualKey, 0);
+
+            // Drain VBE7's Win32 message queue every 1,000 key pairs (2,000 messages) so deep
+            // direct jumps never approach Windows' 10,000-message USERPostMessageLimit (#639).
+            if ((i + 1) % 1000 == 0 && i + 1 < count)
+            {
+                _ = Win32.SendMessageTimeout(window, WmNull, 0, 0, Win32.SmtoBlock | Win32.SmtoAbortIfHung, 50, out _);
+            }
         }
     }
 
@@ -462,15 +751,138 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
     }
 
+    private ComHandle<IUIAutomationElement>? TryReuseToggledSelection(
+        ComHandle<IUIAutomationSelectionPattern> selection,
+        RowsReading reading,
+        string expectedExpression
+    )
+    {
+        var candidate = SelectedRow(selection);
+
+        if (candidate is null || ElementRequest == 0)
+        {
+            candidate?.Dispose();
+            return null;
+        }
+
+        if (candidate.Target.BuildUpdatedCache(ElementRequest, out var cachedPointer) >= 0 && cachedPointer != 0)
+        {
+            using var cached = ComHandle<IUIAutomationElement>.Own(cachedPointer);
+
+            if (
+                cached is not null
+                    && Describe(cached.Pointer, 0) is { Identity: not null } found
+                    && !reading.Seen.Contains(found.Identity)
+                    && ParseRowText(found.Text) is { } parsed
+                    && string.Equals(DescribeRow(parsed).Expression, expectedExpression, StringComparison.Ordinal)
+            )
+            {
+                return candidate;
+            }
+        }
+
+        candidate.Dispose();
+        return null;
+    }
+
+    private void ResetReadingToReachable(RowsReading reading)
+    {
+        for (var i = reading.Reachable; i < reading.Rows.Count; i++)
+        {
+            reading.Rows[i].Element?.Dispose();
+        }
+
+        if (reading.Rows.Count > reading.Reachable)
+        {
+            reading.Rows.RemoveRange(reading.Reachable, reading.Rows.Count - reading.Reachable);
+        }
+
+        reading.Seen.Clear();
+        reading.Path.Clear();
+        reading.Counts.Clear();
+
+        for (var i = 0; i < reading.Reachable; i++)
+        {
+            Place(reading, i, i == 0 ? 0 : ChainDepth(reading.Rows[i - 1]));
+        }
+    }
+
+    private Dictionary<(RowMeta First, RowMeta Second), int> BuildUniqueSuffixAnchors(
+        IReadOnlyList<CachedTailRow> oldTail,
+        int oldSuffixStart
+    )
+    {
+        var anchors = new Dictionary<(RowMeta First, RowMeta Second), int>();
+
+        if (oldSuffixStart + 2 >= oldTail.Count)
+        {
+            return anchors;
+        }
+
+        for (var i = 0; i < oldTail.Count - 1; i++)
+        {
+            var pair = (DescribeRow(oldTail[i].Row), DescribeRow(oldTail[i + 1].Row));
+
+            if (i < oldSuffixStart || i + 2 >= oldTail.Count)
+            {
+                anchors[pair] = -1;
+            }
+
+            else if (!anchors.TryAdd(pair, i))
+            {
+                anchors[pair] = -1;
+            }
+        }
+
+        return anchors;
+    }
+
+    private bool TrySpliceUniqueSuffix(
+        RowsReading reading,
+        ToggleTailHint hint,
+        Dictionary<(RowMeta First, RowMeta Second), int> uniqueSuffixAnchors,
+        ref int recovered
+    )
+    {
+        if (uniqueSuffixAnchors.Count == 0 || reading.Rows.Count < Math.Max(2, hint.ToggledRowIndex + 3))
+        {
+            return false;
+        }
+
+        var pair = (DescribeRow(reading.Rows[^2].Row), DescribeRow(reading.Rows[^1].Row));
+
+        if (!uniqueSuffixAnchors.TryGetValue(pair, out var matchIndex) || matchIndex < 0)
+        {
+            return false;
+        }
+
+        for (var s = matchIndex + 2; s < hint.OldTail.Count && recovered < MaxTailRows; s++)
+        {
+            var tailEntry = hint.OldTail[s];
+            var tailDepth = DescribeRow(tailEntry.Row).Depth;
+            reading.Rows.Add(new WalkedRow(tailEntry.Row, tailEntry.Text, null, tailEntry.State, null));
+            Place(reading, reading.Rows.Count - 1, tailDepth);
+            recovered++;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Recovers rows below an expanded block without calling <c>SelectionItemPattern.Select()</c>
     /// or posting <c>WM_LBUTTONDOWN</c> (both of which steal Win32 focus and foreground onto the
     /// off-screen ghost palette, causing caret blinking and lost keystrokes while editing in Break
-    /// Mode, #638). Instead, posts non-focusing <c>VK_HOME</c> / <c>VK_DOWN</c> key messages
-    /// directly to <see cref="RowsReading.ListWindow"/> and page-scrolls near the viewport bottom
-    /// so each <c>GetNextSiblingElementBuildCache</c> chain reads up to a full page at once.
+    /// Mode, #638). When <paramref name="toggleHint"/> comes from an expand/collapse at the exact
+    /// same stationary Break Mode epoch (#639), replays unchanged tail rows above the toggled row
+    /// (verifying the live boundary row in UIA) and splices unchanged suffix rows after verifying
+    /// two consecutive post-subtree UIA anchor rows so per-click cost stays O(delta) instead of O(N).
     /// </summary>
-    private void RecoverTail(RowsReading reading, Func<bool>? shouldCancel = null)
+    private void RecoverTail(
+        RowsReading reading,
+        bool retainElements = false,
+        Func<bool>? shouldCancel = null,
+        ToggleTailHint? toggleHint = null
+    )
     {
         if (
             shouldCancel?.Invoke() == true
@@ -499,47 +911,169 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             return;
         }
 
+        var activeHint = !retainElements
+            && toggleHint is not null
+            && string.Equals(
+                reading.Context ?? string.Empty,
+                toggleHint.Context ?? string.Empty,
+                StringComparison.Ordinal
+            )
+            ? toggleHint
+            : null;
+
+        var prefixCount = 0;
+        var verifyPrefixBoundary = false;
+
+        if (
+            activeHint is not null
+                && activeHint.ToggledRowIndex > reading.Reachable
+                && string.Equals(reading.Structure, activeHint.PreToggleStructure, StringComparison.Ordinal)
+        )
+        {
+            prefixCount = Math.Min(activeHint.OldTail.Count, activeHint.ToggledRowIndex - reading.Reachable);
+
+            for (var p = 0; p < prefixCount; p++)
+            {
+                var entry = activeHint.OldTail[p];
+                var entryDepth = DescribeRow(entry.Row).Depth;
+                reading.Rows.Add(new WalkedRow(entry.Row, entry.Text, entry.Identity, entry.State, null));
+                Place(reading, reading.Rows.Count - 1, entryDepth);
+            }
+
+            verifyPrefixBoundary = prefixCount > 0;
+        }
+
+        Dictionary<(RowMeta First, RowMeta Second), int>? uniqueSuffixAnchors = null;
+
+        if (activeHint is not null)
+        {
+            var oldSuffixStart = Math.Max(0, activeHint.ToggledRowIndex + 1 - activeHint.PreToggleReachable);
+
+            while (
+                oldSuffixStart < activeHint.OldTail.Count
+                && DescribeRow(activeHint.OldTail[oldSuffixStart].Row).Depth > activeHint.ToggledDepth
+            )
+            {
+                oldSuffixStart++;
+            }
+
+            if (oldSuffixStart + 2 < activeHint.OldTail.Count)
+            {
+                uniqueSuffixAnchors = BuildUniqueSuffixAnchors(activeHint.OldTail, oldSuffixStart);
+            }
+        }
+
+        var passedToggledRow = activeHint is not null && activeHint.ToggledRowIndex < reading.Reachable;
+        var recovered = prefixCount;
+
+        // When a top row (inside Reachable) collapses, its following rows move up into Reachable,
+        // so the end of reading.Rows may already match a unique 2-row anchor inside OldTail before
+        // posting a single key message (#639).
+        if (
+            passedToggledRow
+            && activeHint is not null
+                && uniqueSuffixAnchors is { Count: > 0 }
+                && TrySpliceUniqueSuffix(reading, activeHint, uniqueSuffixAnchors, ref recovered)
+        )
+        {
+            Log.Verbose($"{Who}: spliced {recovered} tail row(s) directly from reachable suffix anchor");
+            return;
+        }
+
         var restore = scroll is not null && scroll.Target.GetCurrentVerticalScrollPercent(out var percent) >= 0
             ? percent
             : (double?)null;
-        var recovered = 0;
+
+        if (reading.ReachableOverflowed && !retainElements)
+        {
+            try
+            {
+                AppendCappedPlaceholderAndTrailingRows(reading, selection, walker, shouldCancel, ref recovered);
+            }
+
+            catch (Exception ex)
+            {
+                Log.Verbose($"{Who}: recovering trailing rows after reachable cap stopped: {ex.Message}");
+            }
+
+            finally
+            {
+                if (restore is { } back && scroll is not null && shouldCancel?.Invoke() != true)
+                {
+                    _ = scroll.Target.SetScrollPercent(UiAutomationIds.NoScroll, back);
+                }
+            }
+
+            return;
+        }
+
         var firstStep = true;
-        var pendingDownSteps = Math.Max(1, reading.RawItemCount);
+        var pendingDownSteps = Math.Max(1, reading.Reachable + reading.UnparsedReachableCount + prefixCount);
         string? lastSelectedIdentity = null;
         var seenNudges = 0;
+        var splicedSuffix = false;
+        var stoppedByCap = false;
+        var uiWalkedRows = 0;
+        var walkStartedMs = Environment.TickCount64;
 
         try
         {
-            while (recovered < MaxTailRows && shouldCancel?.Invoke() != true)
+            while (!splicedSuffix && !stoppedByCap && shouldCancel?.Invoke() != true)
             {
+                ComHandle<IUIAutomationElement>? selected;
+
                 if (firstStep)
                 {
-                    SelectDisplayRowByKeys(reading.ListWindow, pendingDownSteps);
                     firstStep = false;
+                    selected = verifyPrefixBoundary && activeHint is not null
+                        ? TryReuseToggledSelection(selection, reading, activeHint.ToggledExpression)
+                        : null;
+
+                    if (selected is null)
+                    {
+                        SelectDisplayRowByKeys(reading.ListWindow, pendingDownSteps);
+                        selected = shouldCancel?.Invoke() == true ? null : SelectedRow(selection);
+                    }
                 }
 
                 else
                 {
                     PostKey(reading.ListWindow, VkDown, Math.Max(1, pendingDownSteps));
+                    selected = shouldCancel?.Invoke() == true ? null : SelectedRow(selection);
                 }
 
                 if (shouldCancel?.Invoke() == true)
                 {
+                    selected?.Dispose();
                     break;
                 }
 
-                // Answered on the host UI thread after the posted key messages queued ahead of it.
-                using var selected = SelectedRow(selection);
+                using var ownedSelected = selected;
 
-                if (selected is null)
+                if (ownedSelected is null)
                 {
+                    if (verifyPrefixBoundary)
+                    {
+                        ResetReadingToReachable(reading);
+                        activeHint = null;
+                        uniqueSuffixAnchors = null;
+                        verifyPrefixBoundary = false;
+                        passedToggledRow = false;
+                        recovered = 0;
+                        uiWalkedRows = 0;
+                        firstStep = true;
+                        pendingDownSteps = Math.Max(1, reading.Reachable + reading.UnparsedReachableCount);
+                        lastSelectedIdentity = null;
+                        continue;
+                    }
+
                     Log.Verbose($"{Who}: tail stop: no selected row after key step");
                     break;
                 }
 
                 if (
                     shouldCancel?.Invoke() == true
-                    || selected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0
+                    || ownedSelected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0
                     || currentPointer == 0
                 )
                 {
@@ -548,6 +1082,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
                 var current = ComHandle<IUIAutomationElement>.Own(currentPointer);
                 var before = reading.Rows.Count;
+                var restartFullWalk = false;
 
                 try
                 {
@@ -567,20 +1102,28 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
                     if (selectedIdentity is not null && reading.Seen.Contains(selectedIdentity))
                     {
-                        if (seenNudges < 2)
+                        if (verifyPrefixBoundary)
+                        {
+                            restartFullWalk = true;
+                        }
+
+                        else if (seenNudges < 2)
                         {
                             seenNudges++;
                             pendingDownSteps = 1;
                             continue;
                         }
 
-                        Log.Verbose($"{Who}: tail stop: already seen {selectedIdentity}");
-                        break;
+                        else
+                        {
+                            Log.Verbose($"{Who}: tail stop: already seen {selectedIdentity}");
+                            break;
+                        }
                     }
 
                     seenNudges = 0;
 
-                    while (current is not null && recovered < MaxTailRows && shouldCancel?.Invoke() != true)
+                    while (!restartFullWalk && current is not null && shouldCancel?.Invoke() != true)
                     {
                         // A chain is taken only while it runs to the next row on screen.
                         var first = reading.Rows.Count == before;
@@ -588,12 +1131,24 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
                         if (found is null || found.Value.Identity is null)
                         {
+                            if (verifyPrefixBoundary)
+                            {
+                                restartFullWalk = true;
+                                break;
+                            }
+
                             Log.Verbose($"{Who}: tail stop: unreadable element (first={first})");
                             break;
                         }
 
                         if (reading.Seen.Contains(found.Value.Identity))
                         {
+                            if (verifyPrefixBoundary)
+                            {
+                                restartFullWalk = true;
+                                break;
+                            }
+
                             Log.Verbose(
                                 $"{Who}: tail stop: already seen {found.Value.Identity} '{found.Value.Text}' (first={first})"
                             );
@@ -602,6 +1157,12 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
                         if (ParseRowText(found.Value.Text) is not { } parsed)
                         {
+                            if (verifyPrefixBoundary)
+                            {
+                                restartFullWalk = true;
+                                break;
+                            }
+
                             Log.Verbose($"{Who}: tail stop: unparsed '{found.Value.Text}' (first={first})");
                             break;
                         }
@@ -614,23 +1175,55 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                             break;
                         }
 
+                        var parsedMeta = DescribeRow(parsed);
                         var depth = RecoveredDepth(
                             reading,
                             current,
-                            DescribeRow(parsed).Expression,
+                            parsedMeta.Expression,
                             isChainContinuation: !first
                         );
+
+                        if (verifyPrefixBoundary)
+                        {
+                            if (
+                                activeHint is null
+                                    || depth != activeHint.ToggledDepth
+                                    || !string.Equals(
+                                        parsedMeta.Expression,
+                                        activeHint.ToggledExpression,
+                                        StringComparison.Ordinal
+                                    )
+                            )
+                            {
+                                restartFullWalk = true;
+                                break;
+                            }
+
+                            verifyPrefixBoundary = false;
+                        }
+
+                        // Cap huge expanded containers (only on depth >= 1 descendant rows, never on
+                        // top-level depth 0 variables) so UIA walks stay bounded and never falsely
+                        // nest a collapsed top-level variable above a synthetic placeholder (#639).
+                        if (
+                            !retainElements
+                            && depth > 0
+                            && (recovered >= MaxTailRows
+                                || (uiWalkedRows >= MinGuaranteedTailRows
+                                    && Environment.TickCount64 - walkStartedMs >= MaxTailWalkMs))
+                        )
+                        {
+                            stoppedByCap = true;
+                            break;
+                        }
+
                         var owned = current;
                         current = null;
-                        reading.Rows.Add(
-                            new WalkedRow(parsed, found.Value.Text, found.Value.Identity, found.Value.State, owned)
-                        );
-                        Place(reading, reading.Rows.Count - 1, depth);
-                        recovered++;
+                        ComHandle<IUIAutomationElement>? next = null;
 
-                        if (recovered < MaxTailRows && shouldCancel?.Invoke() != true)
+                        if (shouldCancel?.Invoke() != true)
                         {
-                            current = walker.Target.GetNextSiblingElementBuildCache(
+                            next = walker.Target.GetNextSiblingElementBuildCache(
                                 owned.Pointer,
                                 ElementRequest,
                                 out var nextPointer
@@ -639,12 +1232,74 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                                 ? ComHandle<IUIAutomationElement>.Own(nextPointer)
                                 : null;
                         }
+
+                        if (retainElements)
+                        {
+                            reading.Rows.Add(
+                                new WalkedRow(parsed, found.Value.Text, found.Value.Identity, found.Value.State, owned)
+                            );
+                        }
+
+                        else
+                        {
+                            owned.Dispose();
+                            reading.Rows.Add(
+                                new WalkedRow(parsed, found.Value.Text, found.Value.Identity, found.Value.State, null)
+                            );
+                        }
+
+                        var placedIndex = reading.Rows.Count - 1;
+                        Place(reading, placedIndex, depth);
+                        recovered++;
+                        uiWalkedRows++;
+
+                        if (activeHint is not null && placedIndex == activeHint.ToggledRowIndex)
+                        {
+                            passedToggledRow = true;
+                        }
+
+                        if (
+                            passedToggledRow
+                            && activeHint is not null
+                                && uniqueSuffixAnchors is { Count: > 0 }
+                                && reading.Rows.Count >= reading.Reachable + 2
+                                && TrySpliceUniqueSuffix(reading, activeHint, uniqueSuffixAnchors, ref recovered)
+                        )
+                        {
+                            next?.Dispose();
+                            next = null;
+                            splicedSuffix = true;
+                            break;
+                        }
+
+                        current = next;
                     }
                 }
 
                 finally
                 {
                     current?.Dispose();
+                }
+
+                if (restartFullWalk)
+                {
+                    ResetReadingToReachable(reading);
+                    activeHint = null;
+                    uniqueSuffixAnchors = null;
+                    verifyPrefixBoundary = false;
+                    passedToggledRow = false;
+                    recovered = 0;
+                    uiWalkedRows = 0;
+                    firstStep = true;
+                    pendingDownSteps = Math.Max(1, reading.Reachable + reading.UnparsedReachableCount);
+                    lastSelectedIdentity = null;
+                    seenNudges = 0;
+                    continue;
+                }
+
+                if (splicedSuffix || stoppedByCap)
+                {
+                    break;
                 }
 
                 var added = reading.Rows.Count - before;
@@ -655,6 +1310,11 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                 }
 
                 pendingDownSteps = added;
+            }
+
+            if (stoppedByCap && shouldCancel?.Invoke() != true)
+            {
+                AppendCappedPlaceholderAndTrailingRows(reading, selection, walker, shouldCancel, ref recovered);
             }
         }
 
@@ -672,6 +1332,259 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
 
         Log.Verbose($"{Who}: recovered {recovered} row(s) below an expanded object");
+    }
+
+    /// <summary>
+    /// Appends the localized <c>"More members"</c> truncation placeholder when an expanded
+    /// container exceeds <see cref="MaxTailRows"/> or <see cref="MaxTailWalkMs"/>, and probes from
+    /// the bottom of VBE7's list via <c>VK_END</c> + <c>GetPreviousSiblingElementBuildCache</c> so
+    /// trailing top-level variables declared below a huge array stay visible and interactive (#639).
+    /// </summary>
+    private void AppendCappedPlaceholderAndTrailingRows(
+        RowsReading reading,
+        ComHandle<IUIAutomationSelectionPattern> selection,
+        ComHandle<IUIAutomationTreeWalker> walker,
+        Func<bool>? shouldCancel,
+        ref int recovered
+    )
+    {
+        if (reading.Rows.Count == 0 || ElementRequest == 0)
+        {
+            return;
+        }
+
+        var lastForwardDepth = Math.Max(1, DescribeRow(reading.Rows[^1].Row).Depth);
+        var lastForwardDisplayIdx = DisplayIndex(reading.Rows[^1].Identity);
+        var cappedRoot = reading.Path.Count > 0 ? reading.Path[0] : (Row: -1, Place: -1);
+        var cappedRootExpression = cappedRoot.Row >= 0 && cappedRoot.Row < reading.Rows.Count
+            ? DescribeRow(reading.Rows[cappedRoot.Row].Row).Expression.Trim()
+            : string.Empty;
+        var cappedRootPlace = cappedRoot.Place;
+        var rawReachableOffset = reading.UnparsedReachableCount;
+
+        var reversedTrailing =
+            new List<(
+                TRow Row,
+                string Text,
+                string Identity,
+                int State,
+                bool ParentIsListItem,
+                int? ParentPlace,
+                int? DisplayIdx
+            )>();
+
+        PostKey(reading.ListWindow, VkEnd);
+        using var endSelected = shouldCancel?.Invoke() == true ? null : SelectedRow(selection);
+
+        if (
+            endSelected is not null && shouldCancel?.Invoke() != true
+            && endSelected.Target.BuildUpdatedCache(ElementRequest, out var endPointer) >= 0
+            && endPointer != 0
+        )
+        {
+            var cursor = ComHandle<IUIAutomationElement>.Own(endPointer);
+
+            try
+            {
+                while (cursor is not null && reversedTrailing.Count < MaxTrailingRows && shouldCancel?.Invoke() != true)
+                {
+                    var found = Describe(cursor.Pointer, 0);
+
+                    if (
+                        found is null
+                            || found.Value.Identity is null
+                            || reading.Seen.Contains(found.Value.Identity)
+                            || ParseRowText(found.Value.Text) is not { } parsed
+                    )
+                    {
+                        break;
+                    }
+
+                    var meta = DescribeRow(parsed);
+
+                    // Stop as soon as the backward walk reaches an indexed element of the capped array.
+                    if (
+                        cappedRootExpression.Length > 0
+                        && meta.Expression.Length > cappedRootExpression.Length + 1
+                        && meta.Expression.StartsWith(cappedRootExpression, StringComparison.OrdinalIgnoreCase)
+                        && meta.Expression[cappedRootExpression.Length] == '('
+                    )
+                    {
+                        break;
+                    }
+
+                    var parentIsListItem = false;
+                    int? parentPlace = null;
+
+                    if (
+                        walker.Target.GetParentElementBuildCache(cursor.Pointer, ElementRequest, out var parentPointer)
+                            >= 0
+                        && parentPointer != 0
+                    )
+                    {
+                        using var parent = ComHandle<IUIAutomationElement>.Own(parentPointer);
+
+                        if (parent is not null)
+                        {
+                            var controlType = parent.Target.GetCachedPropertyValue(
+                                UiAutomationIds.ControlTypeProperty,
+                                out var kind
+                            )
+                                >= 0
+                                ? kind.TakeInt32()
+                                : 0;
+                            parentIsListItem = controlType == UiAutomationIds.ListItemControl;
+
+                            if (parentIsListItem)
+                            {
+                                parentPlace = parent.Target.GetCachedPropertyValue(
+                                    UiAutomationIds.RuntimeIdProperty,
+                                    out var runtimeId
+                                )
+                                    >= 0
+                                    ? DisplayIndex(runtimeId.TakeRuntimeId())
+                                    : null;
+                            }
+                        }
+                    }
+
+                    // Stop if this row is still inside the capped root container (for example a large
+                    // Collection/object).
+                    if (
+                        parentIsListItem
+                        && cappedRootPlace >= 0
+                        && (parentPlace is null || parentPlace <= cappedRootPlace)
+                    )
+                    {
+                        break;
+                    }
+
+                    var displayIdx = DisplayIndex(found.Value.Identity);
+
+                    if (
+                        reversedTrailing.Count > 0
+                        && reversedTrailing[^1].DisplayIdx is { } nextBelowIdx
+                        && displayIdx is { } currentIdx
+                        && currentIdx + 1 != nextBelowIdx
+                    )
+                    {
+                        break;
+                    }
+
+                    var prev = reversedTrailing.Count + 1 < MaxTrailingRows && shouldCancel?.Invoke() != true
+                        && walker.Target.GetPreviousSiblingElementBuildCache(
+                            cursor.Pointer,
+                            ElementRequest,
+                            out var prevPointer
+                        )
+                            >= 0
+                        ? ComHandle<IUIAutomationElement>.Own(prevPointer)
+                        : null;
+
+                    cursor.Dispose();
+                    cursor = prev;
+
+                    reversedTrailing.Add(
+                        (
+                            parsed,
+                            found.Value.Text,
+                            found.Value.Identity,
+                            found.Value.State,
+                            parentIsListItem,
+                            parentPlace,
+                            displayIdx
+                        )
+                    );
+                }
+            }
+
+            finally
+            {
+                cursor?.Dispose();
+            }
+        }
+
+        // If the backward walk met the forward walk without skipping any rows, place them directly without a
+        // placeholder.
+        var contiguousWithForward = reversedTrailing.Count > 0
+            && lastForwardDisplayIdx is { } lastFwd
+            && reversedTrailing[^1].DisplayIdx == lastFwd + 1;
+
+        if (!contiguousWithForward)
+        {
+            while (reversedTrailing.Count > 0 && reversedTrailing[^1].ParentIsListItem)
+            {
+                reversedTrailing.RemoveAt(reversedTrailing.Count - 1);
+            }
+
+            var placeholder = CreateTruncationPlaceholder(lastForwardDepth);
+            reading.Rows.Add(new WalkedRow(placeholder, string.Empty, null, -1, null));
+            Place(reading, reading.Rows.Count - 1, lastForwardDepth);
+            reading.TailCapped = true;
+            recovered++;
+        }
+
+        for (var t = reversedTrailing.Count - 1; t >= 0; t--)
+        {
+            var entry = reversedTrailing[t];
+            var path = new LocalsNestingResolver.PathEntry[reading.Path.Count];
+
+            for (var p = 0; p < reading.Path.Count; p++)
+            {
+                var (rowIdx, at) = reading.Path[p];
+                var candidate = reading.Rows[rowIdx];
+                var candidateMeta = DescribeRow(candidate.Row);
+                path[p] = new LocalsNestingResolver.PathEntry(
+                    rowIdx,
+                    at,
+                    candidateMeta.Expression,
+                    candidateMeta.Value,
+                    candidate.State
+                );
+            }
+
+            var prevRow = reading.Rows[^1];
+            var prevDepth = DescribeRow(prevRow.Row).Depth;
+            var entryExpr = DescribeRow(entry.Row).Expression;
+            var trailDepth = !entry.ParentIsListItem
+                ? 0
+                : LocalsNestingResolver.ResolveRecoveredDepth(
+                    path,
+                    reading.Reachable,
+                    entryExpr,
+                    parentAvailable: true,
+                    parentIsListItem: true,
+                    parentPlace: entry.ParentPlace,
+                    isChainContinuation: true,
+                    previousDepth: prevDepth,
+                    previousState: prevRow.State
+                );
+
+            // If another expanded top-level block was skipped above this trailing top-level variable,
+            // align Counts[0] to its child's reported parentPlace so nested trailing fields resolve cleanly.
+            if (
+                trailDepth == 0
+                && t > 0
+                && reversedTrailing[t - 1].ParentIsListItem
+                && reversedTrailing[t - 1].ParentPlace is { } childReportedPlace
+                && reading.Counts.Count > 0
+                && childReportedPlace > reading.Counts[0]
+            )
+            {
+                reading.Counts[0] = childReportedPlace;
+            }
+
+            var taggedRow = !contiguousWithForward && entry.DisplayIdx is { } dIdx
+                ? WithNativeIndex(entry.Row, Math.Max(0, dIdx - rawReachableOffset))
+                : entry.Row;
+            reading.Rows.Add(new WalkedRow(taggedRow, entry.Text, entry.Identity, entry.State, null));
+            Place(reading, reading.Rows.Count - 1, trailDepth);
+            recovered++;
+        }
+
+        Log.Verbose(
+            $"{Who}: tail capped at {recovered} row(s) (placeholder={!contiguousWithForward}, trailing={reversedTrailing.Count})"
+        );
     }
 
     private static ComHandle<TPattern>? Pattern<TPattern>(
@@ -701,25 +1614,291 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             : null;
     }
 
+    private bool TryPostExpanderClick(
+        nint listWindow,
+        (double X, double Y, double Width, double Height) box,
+        (double X, double Y, double Width, double Height)? row,
+        int depth,
+        string expression,
+        int rowIndex,
+        (double X, double Y, double Width, double Height)? beforeBounds
+    )
+    {
+        var dpi = Win32.GetDpiForWindow(listWindow);
+        var scale = dpi == 0 ? 1.0 : dpi / 96.0;
+        var x = -1;
+        var y = -1;
+
+        if (row is { } at && !double.IsInfinity(at.Y))
+        {
+            var screenPt = new Point
+            {
+                X = (int)(at.X + ExpanderOffsetPx(depth) * scale),
+                Y = (int)(at.Y + at.Height / 2)
+            };
+
+            if (Win32.ScreenToClient(listWindow, ref screenPt))
+            {
+                x = screenPt.X;
+                y = screenPt.Y;
+            }
+
+            else
+            {
+                x = (int)(at.X - box.X + ExpanderOffsetPx(depth) * scale);
+                y = (int)(at.Y - box.Y + at.Height / 2);
+            }
+        }
+
+        if (Log.VerboseEnabled)
+        {
+            var moved = beforeBounds == row ? string.Empty : $" then {row?.ToString() ?? "none"}";
+            Log.Verbose(
+                $"{Who}: toggle '{expression}' row {rowIndex}: list {box}, row {beforeBounds?.ToString() ?? "none"}{moved}, {dpi} dpi, click {x},{y}"
+            );
+        }
+
+        if (row is not { } rect || double.IsInfinity(rect.Y)) return false;
+
+        if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) return false;
+
+        var point = (nint)((y << 16) | (x & 0xffff));
+        Win32.PostMessage(listWindow, 0x0201, 1, point);
+        Win32.PostMessage(listWindow, 0x0202, 0, point);
+        return true;
+    }
+
+    /// <summary>
+    /// Selects a top-level (<c>Depth == 0</c>) row in VBE7's native tree-list control via
+    /// non-focusing <c>VK_HOME</c>/<c>VK_DOWN</c> key messages, verifies through UIA
+    /// <see cref="IUIAutomationSelectionPattern"/> that the selected row matches the target, and
+    /// optionally deletes it in place via <c>VK_DELETE</c> (#636).
+    /// </summary>
+    public bool SelectTopLevelRow(
+        int preferredIndex,
+        string expression,
+        string? context,
+        bool deleteSelected = false,
+        Func<bool>? shouldCancel = null
+    )
+    {
+        if (string.IsNullOrEmpty(expression) || shouldCancel?.Invoke() == true)
+        {
+            return false;
+        }
+
+        using var reading = ReadAll(tailDue: _ => false, needLive: true, shouldCancel: shouldCancel);
+
+        if (reading is null || shouldCancel?.Invoke() == true)
+        {
+            return false;
+        }
+
+        int FindTargetIndex()
+        {
+            if (
+                preferredIndex >= 0
+                && preferredIndex < reading.Rows.Count
+                && DescribeRow(reading.Rows[preferredIndex].Row).Depth == 0
+                && MatchesRowTarget(reading.Rows[preferredIndex].Row, expression, context)
+            )
+            {
+                return preferredIndex;
+            }
+
+            var best = -1;
+            var bestDistance = int.MaxValue;
+
+            for (var i = 0; i < reading.Rows.Count; i++)
+            {
+                if (
+                    DescribeRow(reading.Rows[i].Row).Depth == 0
+                    && MatchesRowTarget(reading.Rows[i].Row, expression, context)
+                )
+                {
+                    var distance = preferredIndex >= 0 ? Math.Abs(i - preferredIndex) : i;
+
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = i;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        var targetIndex = FindTargetIndex();
+
+        if (targetIndex < 0 && reading.Truncated)
+        {
+            RecoverTail(reading, retainElements: true, shouldCancel: shouldCancel);
+            targetIndex = FindTargetIndex();
+        }
+
+        if (
+            shouldCancel?.Invoke() == true
+            || targetIndex < 0
+            || targetIndex >= reading.Rows.Count
+            || reading.List is not { } list
+            || reading.ListWindow == 0
+        )
+        {
+            return false;
+        }
+
+        var targetRow = reading.Rows[targetIndex];
+        SelectDisplayRowByKeys(reading.ListWindow, targetIndex);
+
+        using var selection = Pattern<IUIAutomationSelectionPattern>(
+            list,
+            UiAutomationIds.SelectionPatternId,
+            UiAutomationIds.SelectionPattern
+        );
+
+        if (selection is null)
+        {
+            return false;
+        }
+
+        var verified = false;
+
+        for (var attempt = 0; attempt < 12 && shouldCancel?.Invoke() != true; attempt++)
+        {
+            Thread.Sleep(25);
+
+            using var selected = SelectedRow(selection);
+
+            if (
+                selected is null
+                    || selected.Target.BuildUpdatedCache(ElementRequest, out var selectedPointer) < 0
+                    || selectedPointer == 0
+            )
+            {
+                continue;
+            }
+
+            using var cached = ComHandle<IUIAutomationElement>.Own(selectedPointer);
+
+            if (cached is null || Describe(cached.Pointer, 0) is not { } found)
+            {
+                continue;
+            }
+
+            if (
+                string.Equals(found.Text, targetRow.Text, StringComparison.Ordinal)
+                || (ParseRowText(found.Text) is { } parsedSel && MatchesRowTarget(parsedSel, expression, context))
+            )
+            {
+                verified = true;
+                break;
+            }
+        }
+
+        if (!verified || shouldCancel?.Invoke() == true)
+        {
+            Log.Verbose($"{Who}: select '{expression}' row {targetIndex} could not verify selection");
+            return false;
+        }
+
+        if (deleteSelected)
+        {
+            PostKey(reading.ListWindow, VkDelete);
+            _tail = null;
+            Thread.Sleep(45);
+            Log.Verbose($"{Who}: deleted '{expression}' at row {targetIndex}");
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Asks VBE's native tree-list control to expand or collapse a row at the break.
     ///
     /// Tries UIA <see cref="IUIAutomationExpandCollapsePattern"/> first and confirms an actual
-    /// state transition before returning; falls back to a DPI-scaled click on the row's expander
-    /// box for recovered rows where VBE7's pattern reports <c>LeafNode</c> without toggling.
+    /// state transition before returning; for rows in the off-screen tail, jumps directly to
+    /// <paramref name="rowIndex"/> in O(1) UIA calls without walking preceding tail rows (#639),
+    /// falling back to full tail recovery only if the display index did not match.
     /// </summary>
     public void Toggle(int rowIndex, string expression, int depth, Func<bool>? shouldCancel = null)
     {
-        if (rowIndex < 0 || rowIndex > 10000 || shouldCancel?.Invoke() == true) return;
+        if (rowIndex < 0 || rowIndex > MaxDirectToggleRowIndex || shouldCancel?.Invoke() == true) return;
 
         using var reading = ReadAll(tailDue: _ => false, needLive: true, shouldCancel: shouldCancel);
 
         if (reading is null || shouldCancel?.Invoke() == true) return;
 
-        // The tail is recovered only when the row asked for lies in it.
-        if (rowIndex >= reading.Rows.Count && reading.Truncated)
+        reading.List ??= BorrowOrResolveListElement(reading.ListWindow);
+
+        // Fast O(1) direct jump for rows in the off-screen tail (#639): avoids running a full
+        // RecoverTail walk over hundreds of preceding rows before clicking the target expander.
+        if (
+            rowIndex >= reading.Rows.Count
+            && reading.Truncated
+            && reading.List is { } directList
+            && reading.ListWindow != 0
+            && CurrentBounds(directList.Target) is { } directBox
+        )
         {
-            RecoverTail(reading, shouldCancel);
+            using var directSelection = Pattern<IUIAutomationSelectionPattern>(
+                directList,
+                UiAutomationIds.SelectionPatternId,
+                UiAutomationIds.SelectionPattern
+            );
+
+            if (directSelection is not null)
+            {
+                var displayRowIndex = rowIndex + reading.UnparsedReachableCount;
+                SelectDisplayRowByKeys(reading.ListWindow, displayRowIndex);
+                using var selectedDirect = SelectedRow(directSelection);
+
+                if (
+                    selectedDirect is not null && shouldCancel?.Invoke() != true
+                    && ElementRequest != 0
+                    && selectedDirect.Target.BuildUpdatedCache(ElementRequest, out var cachedDirectPointer) >= 0
+                    && cachedDirectPointer != 0
+                )
+                {
+                    using var cachedDirect = ComHandle<IUIAutomationElement>.Own(cachedDirectPointer);
+
+                    if (
+                        cachedDirect is not null
+                            && Describe(cachedDirect.Pointer, 0) is { } directFound
+                            && ParseRowText(directFound.Text) is { } directParsed
+                            && DescribeRow(directParsed) is var directMeta
+                            && string.Equals(directMeta.Expression, expression, StringComparison.Ordinal)
+                            && LocalsNestingResolver.IsRowExpandable(
+                                directFound.State == UiAutomationIds.Expanded,
+                                directMeta.Value,
+                                directMeta.Type
+                            )
+                    )
+                    {
+                        var directBounds = CurrentBounds(selectedDirect.Target);
+
+                        if (
+                            TryPostExpanderClick(
+                                reading.ListWindow,
+                                directBox,
+                                directBounds,
+                                depth,
+                                expression,
+                                rowIndex,
+                                directBounds
+                            )
+                        )
+                        {
+                            ArmToggleHint(reading, rowIndex, expression, depth);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Display index did not match (for example an unparsed row shifted display indices);
+            // fall back to full tail recovery.
+            RecoverTail(reading, retainElements: true, shouldCancel: shouldCancel);
         }
 
         if (
@@ -783,7 +1962,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                     Log.Verbose(
                         $"{Who}: toggle '{expression}' row {rowIndex} via UIA ({(wantExpand ? "expand" : "collapse")} {beforeState}->{afterState})"
                     );
-                    _tail = null;
+                    ArmToggleHint(reading, rowIndex, expression, depth);
                     return;
                 }
 
@@ -798,7 +1977,8 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         // RecoverTail leaves the last tail row selected off-screen, and VBE7's WM_LBUTTONDOWN
         // focus handler scrolls that off-screen selection back into view before hit-testing (x,y).
         var before = CurrentBounds(element.Target);
-        SelectDisplayRowByKeys(reading.ListWindow, rowIndex);
+        var tier2DisplayRowIndex = rowIndex + reading.UnparsedReachableCount;
+        SelectDisplayRowByKeys(reading.ListWindow, tier2DisplayRowIndex);
 
         using var selection = Pattern<IUIAutomationSelectionPattern>(
             list,
@@ -808,54 +1988,16 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         using var selectedNow = selection is null ? null : SelectedRow(selection);
         var row = selectedNow is not null ? CurrentBounds(selectedNow.Target) : CurrentBounds(element.Target);
 
-        var dpi = Win32.GetDpiForWindow(reading.ListWindow);
-        var scale = dpi == 0 ? 1.0 : dpi / 96.0;
-        var x = -1;
-        var y = -1;
-
-        if (row is { } at && !double.IsInfinity(at.Y))
+        if (TryPostExpanderClick(reading.ListWindow, box, row, depth, expression, rowIndex, before))
         {
-            var screenPt = new Point
-            {
-                X = (int)(at.X + ExpanderOffsetPx(depth) * scale),
-                Y = (int)(at.Y + at.Height / 2)
-            };
-
-            if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
-            {
-                x = screenPt.X;
-                y = screenPt.Y;
-            }
-
-            else
-            {
-                x = (int)(at.X - box.X + ExpanderOffsetPx(depth) * scale);
-                y = (int)(at.Y - box.Y + at.Height / 2);
-            }
+            // The rows below an expanded block are read again at once, not a second from now.
+            ArmToggleHint(reading, rowIndex, expression, depth);
         }
-
-        if (Log.VerboseEnabled)
-        {
-            var moved = before == row ? string.Empty : $" then {row?.ToString() ?? "none"}";
-            Log.Verbose(
-                $"{Who}: toggle '{expression}' row {rowIndex}: list {box}, row {before?.ToString() ?? "none"}{moved}, {dpi} dpi, click {x},{y}"
-            );
-        }
-
-        if (row is not { } rect || double.IsInfinity(rect.Y)) return;
-
-        if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) return;
-
-        var point = (nint)((y << 16) | (x & 0xffff));
-        Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
-        Win32.PostMessage(reading.ListWindow, 0x0202, 0, point);
-
-        // The rows below an expanded block are read again at once, not a second from now.
-        _tail = null;
     }
 
     public override void Dispose()
     {
+        ClearCachedControls();
         _walker?.Dispose();
         _walker = null;
         base.Dispose();
