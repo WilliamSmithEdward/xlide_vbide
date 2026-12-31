@@ -152,7 +152,7 @@ internal sealed partial class AddInSession
         return false;
     }
 
-    private string? EffectiveLocalsContext(LocalsReader.LocalsSnapshot? snapshot)
+    private string? EffectiveLocalsContext(LocalsReader.LocalsSnapshot? snapshot, bool allowWhenSnapshotEmpty = false)
     {
         if (snapshot?.Context is { Length: > 0 } nativeContext)
         {
@@ -160,6 +160,14 @@ internal sealed partial class AddInSession
         }
 
         if (!_inBreak || _callStackFrames.Count == 0)
+        {
+            return null;
+        }
+
+        if (
+            !allowWhenSnapshotEmpty
+            && (snapshot is null || snapshot.Rows.Count == 0 || IsStaleFrameLocalsSnapshot(snapshot))
+        )
         {
             return null;
         }
@@ -175,6 +183,74 @@ internal sealed partial class AddInSession
         if (!string.IsNullOrWhiteSpace(frame.Procedure)) parts.Add(frame.Procedure.Trim());
 
         return parts.Count > 0 ? string.Join('.', parts) : (string.IsNullOrWhiteSpace(frame.Raw) ? null : frame.Raw);
+    }
+
+    /// <summary>
+    /// Detects when the background Locals UIA snapshot still holds rows from the previous
+    /// call-stack module right after a cross-module Step Into / frame switch: row 0 in VBE7's
+    /// Locals window is either the standard-module container row (<c>Module</c> with empty Value
+    /// and Type) or the class/document <c>Me</c> row (<c>ClassName/ClassName</c>), so when its
+    /// owner differs from the active call-stack frame's module we wait for the fresh ghost read
+    /// rather than stamping the new procedure context onto the old module's rows.
+    /// </summary>
+    private bool IsStaleFrameLocalsSnapshot(LocalsReader.LocalsSnapshot snapshot)
+    {
+        if (snapshot.Context is { Length: > 0 } || snapshot.Rows.Count == 0 || !_inBreak || _callStackFrames.Count == 0)
+        {
+            return false;
+        }
+
+        var idx = Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+        var activeModule = _callStackFrames[idx].Module?.Trim();
+
+        if (string.IsNullOrEmpty(activeModule))
+        {
+            return false;
+        }
+
+        var first = snapshot.Rows[0];
+
+        if (first.Depth != 0 || !string.IsNullOrEmpty(first.Value))
+        {
+            return false;
+        }
+
+        var expr = first.Expression.Trim();
+
+        if (expr.Length == 0 || expr.StartsWith('<'))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(first.Type))
+        {
+            return !string.Equals(expr, activeModule, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var slash = first.Type.IndexOf('/');
+
+        if (slash <= 0 || slash != first.Type.LastIndexOf('/'))
+        {
+            return false;
+        }
+
+        var left = first.Type[..slash].Trim();
+        var right = first.Type[(slash + 1)..].Trim();
+
+        if (left.Length == 0 || !string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (
+            !string.Equals(expr, left, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(expr, "Me", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        return !string.Equals(left, activeModule, StringComparison.OrdinalIgnoreCase);
     }
 
     private void ToggleLocalFromPanel(int index, string expression, int depth, string? context)

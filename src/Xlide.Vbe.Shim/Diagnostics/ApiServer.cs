@@ -37,7 +37,12 @@ namespace Xlide.Vbe.Shim.Diagnostics;
 internal sealed partial class ApiServer : IDisposable
 {
     /// <summary>One parsed request: the route, its query arguments, and its body when it sent one.</summary>
-    public sealed record ApiRequest(string Route, IReadOnlyDictionary<string, string> Query, string Body);
+    public sealed record ApiRequest(
+        string Route,
+        IReadOnlyDictionary<string, string> Query,
+        string Body,
+        string Method = "GET"
+    );
 
     /// <summary>One answer: its content type and its bytes. JSON is the norm; capture is not.</summary>
     public sealed record ApiReply(string ContentType, byte[] Bytes)
@@ -308,7 +313,7 @@ internal sealed partial class ApiServer : IDisposable
 
             try
             {
-                body = _answer(new ApiRequest(route, query, requestBody));
+                body = _answer(new ApiRequest(route, query, requestBody, method));
             }
 
             catch (Exception ex)

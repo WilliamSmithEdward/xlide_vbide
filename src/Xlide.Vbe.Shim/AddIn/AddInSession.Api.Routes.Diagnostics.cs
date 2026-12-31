@@ -493,6 +493,12 @@ internal sealed partial class AddInSession
                     // renders. The first landing kept mirror fields; the thread made them
                     // unnecessary.
                     var snapshot = _ghostReaders?.Locals;
+
+                    if (snapshot is not null && IsStaleFrameLocalsSnapshot(snapshot))
+                    {
+                        snapshot = null;
+                    }
+
                     var context = EffectiveLocalsContext(snapshot);
                     var rows = snapshot is null ? [] : SurfaceLocals(snapshot, context);
 
@@ -509,7 +515,9 @@ internal sealed partial class AddInSession
                     var reading = _ghostReaders?.Watches;
                     var rows = reading is null ? [] : SurfaceWatches(reading);
                     var stopped = _inBreak;
-                    var context = stopped ? EffectiveLocalsContext(_ghostReaders?.Locals) : null;
+                    var context = stopped
+                        ? EffectiveLocalsContext(_ghostReaders?.Locals, allowWhenSnapshotEmpty: true)
+                        : null;
 
                     // _inBreak is written on the host thread; a bool read is atomic and a poll
                     // tick of staleness is the nature of this api.

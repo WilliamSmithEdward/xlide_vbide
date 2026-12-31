@@ -985,7 +985,12 @@ internal sealed partial class AddInSession
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectVbaNames = new(
         StringComparer.OrdinalIgnoreCase
     );
-    private readonly Dictionary<nint, (string ProjectId, string Display, bool TearingDown)> _projectComIdentities = [];
+    private readonly Dictionary<nint, (
+        string ProjectId,
+        string Display,
+        bool HadSavedPath,
+        bool TearingDown
+    )> _projectComIdentities = [];
     private readonly Dictionary<string, bool?> _lastPublishedSavedByDisplay = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -2444,7 +2449,12 @@ internal sealed partial class AddInSession
 
                         if (_projectComIdentities.TryGetValue(comId, out var prevTear))
                         {
-                            _projectComIdentities[comId] = (prevTear.ProjectId, prevTear.Display, TearingDown: true);
+                            _projectComIdentities[comId] = (
+                                prevTear.ProjectId,
+                                prevTear.Display,
+                                prevTear.HadSavedPath,
+                                TearingDown: true
+                            );
                         }
                     }
 
@@ -2474,7 +2484,12 @@ internal sealed partial class AddInSession
                         sawProjectRename = true;
                     }
 
-                    _projectComIdentities[comId] = (identity, display, TearingDown: false);
+                    _projectComIdentities[comId] = (
+                        identity,
+                        display,
+                        HadSavedPath: !string.IsNullOrEmpty(savedPath),
+                        TearingDown: false
+                    );
                 }
 
                 var projectName = project.GetString("Name");
@@ -2709,7 +2724,7 @@ internal sealed partial class AddInSession
                 return true;
             }
 
-            if (!prev.ProjectId.StartsWith("vbaproject#", StringComparison.OrdinalIgnoreCase))
+            if (prev.HadSavedPath)
             {
                 return true;
             }

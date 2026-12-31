@@ -716,7 +716,7 @@ try {
         rows.some(
           (r) =>
             r.expression === "Label" &&
-            String(r.value ?? "").trim() === "Checking" &&
+            String(r.value ?? "").trim() === '"Checking"' &&
             r.depth === 1,
         )
       );
@@ -755,7 +755,7 @@ try {
       rowsAfterCollapseAbove.some(
         (r) =>
           r.expression === "Label" &&
-          String(r.value ?? "").trim() === "Checking" &&
+          String(r.value ?? "").trim() === '"Checking"' &&
           r.depth === 1,
       ),
   );
@@ -996,7 +996,7 @@ try {
         rows.some(
           (r) =>
             r.expression === "Label" &&
-            String(r.value ?? "").trim() === "Checking" &&
+            String(r.value ?? "").trim() === '"Checking"' &&
             r.depth === 1,
         )
       );

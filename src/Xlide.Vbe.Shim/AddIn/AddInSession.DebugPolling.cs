@@ -22,6 +22,8 @@ internal sealed partial class AddInSession
     private long _lastStationaryGhostPollAtMs;
     private long _lastNativeImmediateTailInvalidateAtMs;
     private string? _lastGhostStopSignature;
+    private string? _lastGhostFrameSignature;
+    private string? _lastGhostProcedure;
     private int _ghostPublishScheduled;
 
     private bool IsResetPending => _resetPendingUntilMs > 0 && Environment.TickCount64 < _resetPendingUntilMs;
@@ -109,6 +111,19 @@ internal sealed partial class AddInSession
         }
 
         var snapshot = _ghostReaders?.Locals ?? new LocalsReader.LocalsSnapshot(null, []);
+
+        if (IsStaleFrameLocalsSnapshot(snapshot))
+        {
+            if (!IsResetPending)
+            {
+                _ghostReaders?.SetLocalsEnabled(true);
+                _ghostReaders?.Resume();
+                _ghostReaders?.RequestRead();
+            }
+
+            return;
+        }
+
         var context = EffectiveLocalsContext(snapshot);
 
         var rows = SurfaceLocals(snapshot, context);
@@ -285,7 +300,7 @@ internal sealed partial class AddInSession
 
         var reading = _ghostReaders?.Watches ?? [];
         var rows = SurfaceWatches(reading);
-        var context = stopped ? EffectiveLocalsContext(_ghostReaders?.Locals) : null;
+        var context = stopped ? EffectiveLocalsContext(_ghostReaders?.Locals, allowWhenSnapshotEmpty: true) : null;
 
         var key =
             $"{(stopped ? "1" : "0")}\u0001{context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}@{r.Context}:{r.Expandable}:{r.Expanded}"))}";
@@ -504,6 +519,9 @@ internal sealed partial class AddInSession
                     _breakStop.OnLeaveBreak();
                     _editorSurface?.ShowCurrentLine(null);
                     _lastStopFollowed = null;
+                    _lastGhostStopSignature = null;
+                    _lastGhostFrameSignature = null;
+                    _lastGhostProcedure = null;
                     _markerJudgedFor = null;
                     _markerCarries = false;
                     _debugStopUnplaced = false;
@@ -676,12 +694,40 @@ internal sealed partial class AddInSession
                 || poll.StopChanged
                 || poll.PaneNavigationChanged
                 || !string.Equals(stopSignature, _lastGhostStopSignature, StringComparison.Ordinal);
+            var frameOwnerSignature = $"{stoppedIn}\u0001{name}\u0001{_breakStop.ViewingFrameIndex}";
+            var procChanged = !string.IsNullOrEmpty(observedProcedure)
+                && !string.IsNullOrEmpty(_lastGhostProcedure)
+                && !string.Equals(observedProcedure, _lastGhostProcedure, StringComparison.OrdinalIgnoreCase);
+            var frameChanged = _lastGhostFrameSignature is not null
+                && (!string.Equals(frameOwnerSignature, _lastGhostFrameSignature, StringComparison.Ordinal)
+                    || procChanged);
 
             if (stopMoved)
             {
                 _lastGhostStopSignature = stopSignature;
+                _lastGhostFrameSignature = frameOwnerSignature;
+
+                if (!string.IsNullOrEmpty(observedProcedure))
+                {
+                    _lastGhostProcedure = observedProcedure;
+                }
+
+                else if (frameChanged)
+                {
+                    _lastGhostProcedure = null;
+                }
+
                 _lastStationaryGhostPollAtMs = 0;
-                _ghostReaders?.InvalidateTail();
+
+                if (frameChanged)
+                {
+                    _ghostReaders?.ClearLocalsReadings();
+                }
+
+                else
+                {
+                    _ghostReaders?.InvalidateTail();
+                }
             }
 
             var nowTick = Environment.TickCount64;
@@ -2147,7 +2193,7 @@ internal sealed partial class AddInSession
         {
             ClearBreakHoverCache();
             ClearClassLocalExpansions();
-            _ghostReaders?.InvalidateTail();
+            _ghostReaders?.ClearLocalsReadings();
             _ghostReaders?.SetLocalsEnabled(true);
             _ghostReaders?.Resume();
             _ghostReaders?.RequestRead();
@@ -2235,7 +2281,7 @@ internal sealed partial class AddInSession
 
                 ClearBreakHoverCache();
                 ClearClassLocalExpansions();
-                _ghostReaders?.InvalidateTail();
+                _ghostReaders?.ClearLocalsReadings();
                 _ghostReaders?.SetLocalsEnabled(true);
                 _ghostReaders?.Resume();
                 _ghostReaders?.RequestRead();
@@ -2482,7 +2528,7 @@ internal sealed partial class AddInSession
                 {
                     ClearBreakHoverCache();
                     ClearClassLocalExpansions();
-                    _ghostReaders?.InvalidateTail();
+                    _ghostReaders?.ClearLocalsReadings();
                     _ghostReaders?.SetLocalsEnabled(true);
                     _ghostReaders?.Resume();
                     _ghostReaders?.RequestRead();
