@@ -15,13 +15,17 @@ const DRIVE = `(async () => {
   for (let waited = 0; waited < 10000; waited += 100) {
     const hasMargin = Boolean(document.querySelector(".editor-group .monaco-editor .glyph-margin"));
     const hasLines = document.querySelectorAll(".editor-group .monaco-editor .view-line").length > 5;
+    const badge = document.querySelector('.panel-tab[data-panel="breakpoints"] .tab-badge')?.textContent?.trim();
     // Wait for boot-time CodeLens view zones to mount so StableEditorScrollState.restore()
     // does not fire onDidScrollChange mid-hover and dismiss an active glyph tooltip.
     const lensesReady = (window.xlideUi?.state?.()?.lenses?.planned?.length ?? 0) > 0;
-    if (hasMargin && hasLines && (lensesReady || waited >= 2500)) {
+    if (hasMargin && hasLines && badge === "2" && (lensesReady || waited >= 2500)) {
       break;
     }
     await sleep(100);
+  }
+  if (document.fonts && document.fonts.ready) {
+    await Promise.race([document.fonts.ready, sleep(2000)]);
   }
   await sleep(50);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -304,7 +308,21 @@ await runPageProbe({
       return s.hoverText.includes("Breakpoint not allowed on this line")
         ? s
         : null;
-    }, 3000);
+    }, 4000);
+    const refusedHoverDiag = refusedTooltip
+      ? null
+      : await inPage(`(() => {
+          const ed = window.xlideBridge?.workspace?.activeEditor?.();
+          const c = ed?.getContribution?.("editor.contrib.marginHover");
+          const w = c?._glyphWidget;
+          return {
+            scrollTop: ed?.getScrollTop?.() ?? null,
+            hasContrib: Boolean(c),
+            isVisible: Boolean(w?._isVisible),
+            opts: w?._hoverComputerOptions ?? null,
+            opState: w?._hoverOperation?._state ?? null,
+          };
+        })()`);
     await clickStationary(coords.x, coords.nonBreakableY);
     await wait(150);
     const refusedAfterClick = await readGutterAtY(coords.nonBreakableY);
@@ -319,6 +337,7 @@ await runPageProbe({
       ),
       JSON.stringify({
         refusedTooltip: refusedTooltip?.hoverText,
+        refusedHoverDiag,
         refusedAfterClick,
       }),
     );

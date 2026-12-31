@@ -242,6 +242,37 @@ assert.match(
   "#changes-full-splitter must promote #changes-full-grip contrast on hover, focus, and drag (#633)",
 );
 
+// 12. Monaco's base codicon rule must stay layered inside @layer sf.reset so StarfallCSS layered
+//     rules (.tab .tab-dirty { display: none; font-size: 9px }, .tab-close { font-size: 13px },
+//     and workbench icon sizes) win the cascade instead of leaving a permanent 16px unsaved dot
+//     visible on every clean tab (#658).
+assert.match(
+  builtCss,
+  /@layer\s+sf\.reset\s*\{\s*\.codicon\[class\*=codicon-\]\s*\{[^}]*display\s*:\s*inline-block/,
+  "base .codicon[class*=codicon-] rule must be wrapped in @layer sf.reset (#658)",
+);
+assert.doesNotMatch(
+  builtCss,
+  /\}\s*\.codicon\[class\*=codicon-\]\s*\{/,
+  "dist/editor.css must not contain an unlayered top-level .codicon[class*=codicon-] rule (#658)",
+);
+assert.match(
+  blockFor(".tab .tab-dirty"),
+  /display\s*:\s*none\s*;[\s\S]*font-size\s*:\s*9px\s*;/,
+  ".tab .tab-dirty must hide clean tab dots and size dirty dots at 9px (#658)",
+);
+assert.match(
+  blockFor(".tab.dirty:not(:hover) .tab-close"),
+  /display\s*:\s*none\s*;/,
+  ".tab.dirty:not(:hover) .tab-close must yield its slot to the unsaved dot (#658)",
+);
+const editorGroupTs = await readFile(path.join(root, "src/workspace/editorgroup.ts"), "utf8");
+assert.match(
+  editorGroupTs,
+  /unsaved\.hidden\s*=\s*!dirty\s*;/,
+  "editorgroup.ts must set unsaved.hidden = !dirty on clean tabs (#658)",
+);
+
 // Note: Dead CSS class detection across both index.html and src/**/*.ts is enforced natively
 // by StarfallCSS 1.6 (`noDeadClasses` in starfall.config.json) inside test/starfall-metrics.mjs.
 

@@ -12,6 +12,7 @@ const {
   formatHitCountInput,
   hasVbaLineContinuation,
   isHitCountSatisfied,
+  isMarginHoverActiveOrScheduled,
   linesCanCarryBreakpoint,
   parseHitCountInput,
   resolvePersistedBreakpointLine,
@@ -602,4 +603,49 @@ assert.deepEqual(multiScopeStore.getRuleAt("AddIn.xlam", "ModB", 20), {
 });
 console.log(
   "ok   hit-count modes (= N, % N, >= N), clipboard formatting, and workbook-scoped mute/clear work cleanly",
+);
+
+// Margin hover recovery guard recognizes visible and actively-ticking hovers without resetting them,
+// and detects dropped/idle or wrong-line hovers so BridgeDebugger can self-heal them.
+assert.equal(isMarginHoverActiveOrScheduled(null, 24), false);
+assert.equal(isMarginHoverActiveOrScheduled(undefined, 24), false);
+assert.equal(isMarginHoverActiveOrScheduled({ _isVisible: true }, 24), false);
+assert.equal(
+  isMarginHoverActiveOrScheduled(
+    { _isVisible: true, _hoverComputerOptions: { lineNumber: 24 }, _hoverOperation: { _state: 0 } },
+    24,
+  ),
+  true,
+);
+assert.equal(
+  isMarginHoverActiveOrScheduled(
+    { _isVisible: true, _hoverComputerOptions: { lineNumber: 20 }, _hoverOperation: { _state: 0 } },
+    24,
+  ),
+  false,
+);
+assert.equal(
+  isMarginHoverActiveOrScheduled(
+    {
+      _isVisible: false,
+      _hoverComputerOptions: { lineNumber: 24 },
+      _hoverOperation: { _state: 1 },
+    },
+    24,
+  ),
+  true,
+);
+assert.equal(
+  isMarginHoverActiveOrScheduled(
+    {
+      _isVisible: false,
+      _hoverComputerOptions: { lineNumber: 24 },
+      _hoverOperation: { _state: 0 },
+    },
+    24,
+  ),
+  false,
+);
+console.log(
+  "ok   isMarginHoverActiveOrScheduled distinguishes visible/ticking hovers from dropped or wrong-line hovers",
 );

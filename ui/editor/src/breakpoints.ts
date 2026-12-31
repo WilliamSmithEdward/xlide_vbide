@@ -1491,6 +1491,31 @@ function inlineCodeSpan(raw: string): string {
   return `${fence}${pad}${raw}${pad}${fence}`;
 }
 
+/** Minimal shape of Monaco's internal GlyphHoverWidget inspected for stationary hover recovery. */
+export interface MarginHoverWidgetState {
+  readonly _isVisible?: boolean;
+  readonly _hoverComputerOptions?: { readonly lineNumber?: number } | undefined;
+  readonly _hoverOperation?: { readonly _state?: number } | undefined;
+}
+
+/**
+ * True when Monaco's GlyphHoverWidget is already visible for `lineNumber` or has a non-idle
+ * hover operation actively scheduled for `lineNumber`. Used by `BridgeDebugger`'s post-frame
+ * hover guard so a slow-but-running hover timer is never reset while a dropped hover recovers.
+ */
+export function isMarginHoverActiveOrScheduled(
+  widget: MarginHoverWidgetState | null | undefined,
+  lineNumber: number,
+): boolean {
+  if (!widget || widget._hoverComputerOptions?.lineNumber !== lineNumber) {
+    return false;
+  }
+  if (widget._isVisible) {
+    return true;
+  }
+  return (widget._hoverOperation?._state ?? 0) !== 0;
+}
+
 /** Formats the Monaco glyph-margin Markdown hover tooltip for an active breakpoint. */
 export function formatBreakpointHoverMarkdown(title: string, pills: readonly string[]): string {
   if (pills.length === 0) {

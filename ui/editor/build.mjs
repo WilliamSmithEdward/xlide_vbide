@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { access, copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { starfallEsbuild } from "starfallcss/esbuild";
 
 const require = createRequire(import.meta.url);
@@ -201,6 +201,33 @@ const monacoNlsPlugin = {
   },
 };
 
+// Wrap Monaco's base codicon rule inside @layer sf.reset so StarfallCSS layered rules
+// (such as .tab .tab-dirty { display: none; font-size: 9px }, .tab-close { font-size: 13px },
+// and workbench icon sizes) beat Monaco's default 16px/inline-block rule, while keeping
+// @font-face top-level and leaving Monaco's own scoped unlayered widget rules untouched (#658).
+let codiconCssWrapped = 0;
+const monacoCodiconLayerPlugin = {
+  name: "monaco-codicon-layer",
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]monaco-editor[\\/].*[\\/]codicon\.css$/ }, async (args) => {
+      const source = await readFile(args.path, "utf8");
+      const fontFaces = [];
+      const remainder = source.replace(/@font-face\s*\{[\s\S]*?\}/g, (block) => {
+        fontFaces.push(block);
+        return "";
+      });
+      if (!remainder.includes(".codicon[class*=")) {
+        throw new Error(
+          `Expected base .codicon rule in ${args.path}, but none was found; update monacoCodiconLayerPlugin.`,
+        );
+      }
+      codiconCssWrapped++;
+      const contents = `${fontFaces.join("\n")}\n@layer sf.reset {\n${remainder}\n}\n`;
+      return { contents, loader: "css", resolveDir: path.dirname(args.path) };
+    });
+  },
+};
+
 // Official StarfallCSS 1.8 esbuild plugin: reads starfall.config.json (single-source
 // @theme bridge, compile-time @interface contracts, native hidden/focus resets, semantic $z.*
 // tokens, RTL attr selectors, tree-shaken stdlib) and compiles src/starfall/index.sf.css into
@@ -253,7 +280,7 @@ async function main() {
       ".svg": "file",
     },
     logLevel: "warning",
-    plugins: [dompurifyFromPackage, monacoNlsPlugin, starfallCssPlugin],
+    plugins: [dompurifyFromPackage, monacoNlsPlugin, monacoCodiconLayerPlugin, starfallCssPlugin],
   };
 
   const results = await Promise.all([
@@ -284,6 +311,12 @@ async function main() {
     );
   }
   console.log(`Monaco NLS bridge active (${monacoNlsRedirects} redirected import(s))`);
+  if (codiconCssWrapped === 0) {
+    throw new Error(
+      "The build must wrap Monaco's codicon.css base rule into @layer sf.reset, but 0 files matched.",
+    );
+  }
+  console.log(`Monaco codicon.css layered into sf.reset (${codiconCssWrapped} file(s))`);
 
   // By what the build READ, not by what the alias asked for: of monaco-vim exactly its ESM
   // build, and of Monaco's editor.api exactly one file.
