@@ -957,6 +957,73 @@ try {
             propSet: propSetExit.map((i) => i.label),
         }),
     );
+
+    // 19. Post-v1.11.1 audit regressions: `Dim b As ` Space trigger includes `New`, block-If `Else Exit `,
+    //     and `#If` / `#Else` sibling `Next` closers do not double-pop an outer loop (#629, #651).
+    const asSpaceItems = await completeSpecial('Dim b As ', ' ');
+    check(
+        '`Dim b As ` space trigger includes prioritized `New` keyword alongside types (#629)',
+        Boolean(
+            asSpaceItems.find(
+                (i) => i.label === 'New' && i.kind === 'keyword' && i.sortText === '0:New',
+            ),
+        ),
+        asSpaceItems
+            .slice(0, 8)
+            .map((i) => i.label)
+            .join(', '),
+    );
+
+    const blockElseExitSrc = [
+        'Public Sub BlockElseSub()',
+        '    For i = 1 To 3',
+        '        If i = 2 Then',
+        '            Debug.Print i',
+        '        Else Exit ',
+        '        End If',
+        '    Next i',
+        'End Sub',
+    ].join(CRLF);
+    const blockElseExit = await completeRaw(blockElseExitSrc, '        Else Exit ', ' ');
+
+    const lineNumElseExitSrc = [
+        'Public Function NumberedElseFn() As Long',
+        '    If True Then',
+        '        NumberedElseFn = 1',
+        '    20 Else Exit ',
+        '    End If',
+        'End Function',
+    ].join(CRLF);
+    const lineNumElseExit = await completeRaw(lineNumElseExitSrc, '    20 Else Exit ', ' ');
+
+    const condSiblingClosersSrc = [
+        'Public Sub SiblingClosers()',
+        '    Dim outerIdx As Long, innerIdx As Long',
+        '    For outerIdx = 1 To 3',
+        '        For innerIdx = 1 To 3',
+        '#If Win64 Then',
+        '        Next innerIdx',
+        '#Else',
+        '        Next innerIdx',
+        '#End If',
+        '        Exit ',
+        '    Next outerIdx',
+        'End Sub',
+    ].join(CRLF);
+    const condSiblingClosersExit = await completeRaw(condSiblingClosersSrc, '        Exit ', ' ');
+
+    check(
+        'block `Else Exit ` / `20 Else Exit ` offer exact Exit targets and `#If`/`#Else` sibling `Next` preserves outer loop (#651)',
+        JSON.stringify(blockElseExit.map((i) => i.label)) === JSON.stringify(['For', 'Sub']) &&
+            JSON.stringify(lineNumElseExit.map((i) => i.label)) === JSON.stringify(['Function']) &&
+            JSON.stringify(condSiblingClosersExit.map((i) => i.label)) ===
+                JSON.stringify(['For', 'Sub']),
+        JSON.stringify({
+            blockElseExit: blockElseExit.map((i) => i.label),
+            lineNumElseExit: lineNumElseExit.map((i) => i.label),
+            condSiblingClosersExit: condSiblingClosersExit.map((i) => i.label),
+        }),
+    );
 } finally {
     await stop();
 }

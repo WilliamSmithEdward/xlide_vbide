@@ -202,8 +202,13 @@ internal sealed partial class AddInSession
 
         try
         {
-            using var project = _editor.GetObject("ActiveVBProject");
-            mode = project?.GetInt32("Mode") ?? -1;
+            mode = EffectiveProjectMode();
+
+            if (mode < 0)
+            {
+                using var project = _editor.GetObject("ActiveVBProject");
+                mode = project?.GetInt32("Mode") ?? -1;
+            }
         }
 
         catch (Exception ex)
@@ -271,8 +276,10 @@ internal sealed partial class AddInSession
             evaluator = _immediate = new ImmediateEvaluator(_editor);
 
             // Its scratch module is removed under the same pane-tracker hold as every other
-            // remove this product makes (CodePaneTracker.Hold).
+            // remove this product makes (CodePaneTracker.Hold), and mounted only onto a live
+            // unlocked VBProject rather than a closed project lingering mid-teardown.
             evaluator.HoldPanes = HoldCodePanes;
+            evaluator.SelectHostProject = ResolveLiveWritableProject;
 
             // PUT THE PROJECT BACK when an evaluation leaves it stopped. A line that will not
             // compile raises the editor's own "Compile error" box, and behind it the project is
@@ -344,7 +351,7 @@ internal sealed partial class AddInSession
 
         try
         {
-            using var project = _editor.GetObject("ActiveVBProject");
+            using var project = ResolveLiveWritableProject();
             stopped = (project?.GetInt32("Mode") ?? DesignMode) != DesignMode;
         }
 
@@ -413,6 +420,25 @@ internal sealed partial class AddInSession
         {
             _analysis?.Reanalyse();
         }
+
+        InvalidateWorkbookSavedCache();
+        _lastFollowSubstance = null;
+
+        if (
+            !_inBreak
+            && ActivePaneSelection() is { Module: { Length: > 0 } activeMod, ProjectId: var activeProj }
+            && !IsEphemeralComponent(activeMod)
+            && (!string.Equals(activeMod, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(activeProj, _shownProject, StringComparison.OrdinalIgnoreCase))
+        )
+        {
+            _activeDesignerTab = null;
+            _activeHistoryTab = null;
+            _activePqTab = null;
+            ShowModuleInSurface(activeMod, activeProj);
+        }
+
+        PublishModules();
 
         return result;
     }
@@ -1167,25 +1193,32 @@ internal sealed partial class AddInSession
         if (hasLocalsSnapshot)
         {
             var rows = snapshot!.Rows;
+            string? currentDepth0Expr = null;
 
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
 
-                if (
-                    row.Depth == 0
-                    && !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
-                    && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
-                )
+                if (row.Depth == 0)
                 {
-                    isBoundInNativeLocals = true;
-                    localSnapshotValue = row.Value;
-                    localSnapshotType = row.Type;
-                    break;
+                    currentDepth0Expr = row.Expression;
+
+                    if (
+                        !(row.Expandable && string.Equals(row.Expression, module, StringComparison.OrdinalIgnoreCase))
+                        && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        isBoundInNativeLocals = true;
+                        localSnapshotValue = row.Value;
+                        localSnapshotType = row.Type;
+                        break;
+                    }
                 }
 
                 if (
                     row.Depth == 1
+                    && (string.Equals(currentDepth0Expr, module, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(currentDepth0Expr, "Me", StringComparison.OrdinalIgnoreCase))
                     && string.Equals(row.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
                     && HoverExpression.IsAllocatedArrayDebuggerType(row.Type)
                 )
@@ -1285,8 +1318,24 @@ internal sealed partial class AddInSession
 
             if (_ghostReaders?.Watches is { Count: > 0 } wRows)
             {
+                var currentWatchInScope = true;
+
                 for (var i = 0; i < wRows.Count; i++)
                 {
+                    if (wRows[i].Depth == 0)
+                    {
+                        currentWatchInScope = HoverExpression.WatchContextMatchesFrame(
+                            wRows[i].Context,
+                            module,
+                            pausedProcedure
+                        );
+                    }
+
+                    if (!currentWatchInScope)
+                    {
+                        continue;
+                    }
+
                     var qualified = QualifyTreeExpression(
                         i,
                         wRows.Count,
@@ -1312,6 +1361,7 @@ internal sealed partial class AddInSession
                 || (_ghostReaders?.Watches is { Count: > 0 } watchSnap
                     && watchSnap.Any(
                         w => w.Depth == 0
+                            && HoverExpression.WatchContextMatchesFrame(w.Context, module, pausedProcedure)
                             && string.Equals(w.Expression, rootIdent, StringComparison.OrdinalIgnoreCase)
                             && HoverExpression.IsAllocatedArrayDebuggerType(w.Type)
                     ));

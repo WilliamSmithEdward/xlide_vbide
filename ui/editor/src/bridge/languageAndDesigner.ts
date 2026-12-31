@@ -99,6 +99,30 @@ export class BridgeLanguageAndDesigner {
     this.inFlightOutlines.clear();
   }
 
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextLow = newProject.trim().toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    const rekeyMap = <T>(map: Map<string, T>): void => {
+      for (const [k, val] of [...map]) {
+        if (k.startsWith(prefix)) {
+          map.delete(k);
+          map.set(`${nextPrefix}${k.slice(prefix.length)}`, val);
+        }
+      }
+    };
+    rekeyMap(this.formMarkupWatchers);
+    rekeyMap(this.formMarkupAppliedWatchers);
+    rekeyMap(this.formMarkupLintWatchers);
+    rekeyMap(this.designerApplySaveWatchers);
+    rekeyMap(this.docAnalysisEpoch);
+    this.clearCaches();
+  }
+
   onAnalysisMoved(): void {
     this.analysisEpoch += 1;
     this.colouringByDoc.clear();
@@ -133,6 +157,14 @@ export class BridgeLanguageAndDesigner {
     });
   }
 
+  private static removeWatcher<T>(map: Map<string, T>, watcher: T): void {
+    for (const [k, candidate] of map) {
+      if (candidate === watcher) {
+        map.delete(k);
+      }
+    }
+  }
+
   /** Watches a form's projection answers; returns the unwatch. One watcher per form. */
   onFormMarkup(
     module: string,
@@ -142,9 +174,7 @@ export class BridgeLanguageAndDesigner {
     const key = docKeyOf(module, project);
     this.formMarkupWatchers.set(key, watcher);
     return () => {
-      if (this.formMarkupWatchers.get(key) === watcher) {
-        this.formMarkupWatchers.delete(key);
-      }
+      BridgeLanguageAndDesigner.removeWatcher(this.formMarkupWatchers, watcher);
     };
   }
 
@@ -172,9 +202,7 @@ export class BridgeLanguageAndDesigner {
     const key = docKeyOf(module, project);
     this.formMarkupAppliedWatchers.set(key, watcher);
     return () => {
-      if (this.formMarkupAppliedWatchers.get(key) === watcher) {
-        this.formMarkupAppliedWatchers.delete(key);
-      }
+      BridgeLanguageAndDesigner.removeWatcher(this.formMarkupAppliedWatchers, watcher);
     };
   }
 
@@ -231,9 +259,7 @@ export class BridgeLanguageAndDesigner {
     const key = docKeyOf(module, project);
     this.formMarkupLintWatchers.set(key, watcher);
     return () => {
-      if (this.formMarkupLintWatchers.get(key) === watcher) {
-        this.formMarkupLintWatchers.delete(key);
-      }
+      BridgeLanguageAndDesigner.removeWatcher(this.formMarkupLintWatchers, watcher);
     };
   }
 
@@ -257,9 +283,7 @@ export class BridgeLanguageAndDesigner {
     const key = docKeyOf(module, project);
     this.designerApplySaveWatchers.set(key, watcher);
     return () => {
-      if (this.designerApplySaveWatchers.get(key) === watcher) {
-        this.designerApplySaveWatchers.delete(key);
-      }
+      BridgeLanguageAndDesigner.removeWatcher(this.designerApplySaveWatchers, watcher);
     };
   }
 

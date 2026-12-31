@@ -415,7 +415,7 @@ internal static partial class FormDesignService
         try
         {
             touchedDesigner = true;
-            designer = component.GetObject("Designer");
+            designer = OpenDesigner(component);
 
             if (designer is null)
             {
@@ -652,22 +652,49 @@ internal static partial class FormDesignService
 
             if (vbe is not null && ownerProject is not null)
             {
-                vbe.SetObject("ActiveVBProject", ownerProject);
+                using var previousActiveProject = vbe.GetObject("ActiveVBProject");
+                var switchedActive = previousActiveProject is null
+                    || Engine.ProjectReader.ComIdentityOf(previousActiveProject)
+                        != Engine.ProjectReader.ComIdentityOf(ownerProject);
 
-                using var retriedWindow = component.CallObject("DesignerWindow");
-
-                if (retriedWindow is not null)
+                if (switchedActive)
                 {
-                    if (!retriedWindow.GetBool("Visible"))
-                    {
-                        retriedWindow.SetBool("Visible", true);
-                    }
+                    vbe.SetObject("ActiveVBProject", ownerProject);
+                }
 
-                    designer = component.GetObject("Designer");
-                    Log.Verbose(
-                        $"designer: OpenDesigner({name}) activated owning project to reopen designer -> {(designer is not null ? "ok" : "null")}"
-                    );
-                    return designer;
+                try
+                {
+                    using var retriedWindow = component.CallObject("DesignerWindow");
+
+                    if (retriedWindow is not null)
+                    {
+                        if (!retriedWindow.GetBool("Visible"))
+                        {
+                            retriedWindow.SetBool("Visible", true);
+                        }
+
+                        designer = component.GetObject("Designer");
+                        Log.Verbose(
+                            $"designer: OpenDesigner({name}) activated owning project to reopen designer -> {(designer is not null ? "ok" : "null")}"
+                        );
+                        return designer;
+                    }
+                }
+
+                finally
+                {
+                    if (switchedActive && previousActiveProject is not null)
+                    {
+                        try
+                        {
+                            vbe.SetObject("ActiveVBProject", previousActiveProject);
+                        }
+
+                        catch (Exception)
+                        {
+                            // Best-effort restore of the previous active project.
+                        }
+                    }
                 }
             }
 

@@ -214,10 +214,16 @@ internal sealed partial class ImmediateEvaluator
 
     private Result Run(string body, bool wantsValue)
     {
-        using var project = _editor.GetObject("ActiveVBProject");
-        using var components = project?.GetObject("VBComponents");
+        using var project = SelectHostProject is not null ? SelectHostProject() : _editor.GetObject("ActiveVBProject");
 
-        if (components is null)
+        if (project is null || Engine.ProjectReader.IsLocked(project))
+        {
+            return new Result("No unlocked project is open.", Failed: true);
+        }
+
+        using var components = project.GetObject("VBComponents");
+
+        if (components is null || (Engine.HostApp.Name is "excel" or "word" && components.GetInt32("Count") == 0))
         {
             return new Result("No project is open.", Failed: true);
         }
@@ -237,6 +243,13 @@ internal sealed partial class ImmediateEvaluator
                 HostRunUnavailable: true
             );
         }
+
+        var fullPath = project is null ? null : Engine.ProjectReader.FileNameOf(project);
+        var fileName = string.IsNullOrEmpty(fullPath) ? null : Path.GetFileName(fullPath);
+        using var hostDoc = FindHostDocument(application, fileName);
+        var wasSavedBefore = TryGetBool(hostDoc, "Saved");
+        var autoSaveOn = TryGetBool(hostDoc, "AutoSaveOn") == true;
+        var diskStampBefore = TryGetFileStamp(fullPath);
 
         Remove(components);
 
@@ -286,7 +299,19 @@ internal sealed partial class ImmediateEvaluator
         }
 
         using var ownedComponent = component;
+        DispatchObject? hostDocAfter = null;
         var notifiedStopped = false;
+        bool? savedAfterRun = null;
+        var savedToDiskDuringRun = false;
+        var savedAsDifferentPath = false;
+
+        if (wasSavedBefore == true && !autoSaveOn)
+        {
+            // Keep pre-clean workbooks clean before running so read-only queries (`? 1 + 1`) stay
+            // saved while mutating statements (`Range("A1").Value = 99`) naturally flip Saved back
+            // to false inside the host.
+            TrySetBool(hostDoc, "Saved", true);
+        }
 
         try
         {
@@ -301,7 +326,7 @@ internal sealed partial class ImmediateEvaluator
              * the host's own words about a macro that may not be available in this workbook -
              * true, and unhelpful, because it exists in the other one (2026-08-07).
              */
-            var target = Engine.HostApp.RunTarget(SafeFileName(project), ScratchModule, ScratchProcedure);
+            var target = Engine.HostApp.RunTarget(fileName, ScratchModule, ScratchProcedure);
 
             var value = application.CallToString("Run", target);
 
@@ -337,6 +362,26 @@ internal sealed partial class ImmediateEvaluator
                 return new Result("The line could not be compiled.", Failed: true);
             }
 
+            var fullPathAfter = project is null ? null : Engine.ProjectReader.FileNameOf(project);
+            savedAsDifferentPath = !string.IsNullOrEmpty(fullPathAfter)
+                && !string.Equals(fullPath, fullPathAfter, StringComparison.OrdinalIgnoreCase);
+
+            if (savedAsDifferentPath)
+            {
+                hostDocAfter = FindHostDocument(application, Path.GetFileName(fullPathAfter));
+                savedAfterRun = TryGetBool(hostDocAfter, "Saved");
+                savedToDiskDuringRun = TryGetFileStamp(fullPathAfter) is not null;
+            }
+
+            else
+            {
+                savedAfterRun = TryGetBool(hostDoc, "Saved");
+                var diskStampAfter = TryGetFileStamp(fullPath);
+                savedToDiskDuringRun = diskStampBefore is not null
+                    && diskStampAfter is not null
+                    && diskStampAfter != diskStampBefore;
+            }
+
             // A statement that succeeded says nothing, which is what the editor's own Immediate
             // window does: output belongs to the code (Debug.Print), not to the ceremony. An
             // explicit `? expr` query always has output, even when `expr` evaluates to `""` (#532).
@@ -347,36 +392,65 @@ internal sealed partial class ImmediateEvaluator
 
         finally
         {
-            /*
-             * THE MODE IS READ FIRST, BEFORE THE CLEAN-UP, because the clean-up is the thing most
-             * likely to throw when the mode is wrong.
-             *
-             * A project stopped inside the scratch procedure will not let its module be removed,
-             * so `Remove` throws, and anything after it in this block never runs. The arming used
-             * to sit after it, so the one case it existed for -- the project left stopped -- was
-             * the one case it never fired in (2026-08-07).
-             */
-            if (!notifiedStopped && LeftDesignMode(project))
-            {
-                // Armed for the NEXT evaluation, which resets before deciding it is looking at a
-                // debugging session, and reported now as well so the reset can start rather than
-                // waiting for somebody to type again.
-                _leftItRunning = true;
-                StoppedUnexpectedly?.Invoke();
-            }
-
-            // Always. A scratch module left behind would be compiled with the project, would appear
-            // in the explorer, and would be saved into the workbook. Attempted even when the
-            // project was stopped, since the reset above may have already freed it, and a failure
-            // here must not replace the answer the developer was waiting for.
             try
             {
-                Remove(components);
+                /*
+                 * THE MODE IS READ FIRST, BEFORE THE CLEAN-UP, because the clean-up is the thing most
+                 * likely to throw when the mode is wrong.
+                 *
+                 * A project stopped inside the scratch procedure will not let its module be removed,
+                 * so `Remove` throws, and anything after it in this block never runs. The arming used
+                 * to sit after it, so the one case it existed for -- the project left stopped -- was
+                 * the one case it never fired in (2026-08-07).
+                 */
+                if (!notifiedStopped && LeftDesignMode(project))
+                {
+                    // Armed for the NEXT evaluation, which resets before deciding it is looking at a
+                    // debugging session, and reported now as well so the reset can start rather than
+                    // waiting for somebody to type again.
+                    _leftItRunning = true;
+                    StoppedUnexpectedly?.Invoke();
+                }
+
+                // Always. A scratch module left behind would be compiled with the project, would appear
+                // in the explorer, and would be saved into the workbook. Attempted even when the
+                // project was stopped, since the reset above may have already freed it, and a failure
+                // here must not replace the answer the developer was waiting for.
+                try
+                {
+                    Remove(components);
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info($"immediate: the scratch module could not be removed ({ex.GetType().Name})");
+                }
+
+                if (!notifiedStopped && !_leftItRunning && !HasScratch(components))
+                {
+                    var activeDoc = savedAsDifferentPath ? hostDocAfter : hostDoc;
+
+                    if (savedToDiskDuringRun && savedAfterRun == true)
+                    {
+                        // The evaluated line saved the workbook while XlideImmediateScratch was mounted
+                        // (e.g. `ThisWorkbook.Save` or `ActiveWorkbook.SaveAs`). Re-save once now that
+                        // the scratch module is gone so the file on disk never retains
+                        // XlideImmediateScratch and Saved stays true.
+                        TrySaveDocument(activeDoc);
+                    }
+
+                    else if (!savedToDiskDuringRun && savedAfterRun == true && !autoSaveOn)
+                    {
+                        // Removing the scratch module flipped Saved to false even though the evaluated
+                        // expression left the pre-clean workbook clean (e.g. `? 1 + 1`).
+                        TrySetBool(activeDoc, "Saved", true);
+                    }
+                }
             }
 
-            catch (Exception ex)
+            finally
             {
-                Log.Info($"immediate: the scratch module could not be removed ({ex.GetType().Name})");
+                hostDocAfter?.Dispose();
             }
         }
     }
@@ -390,19 +464,183 @@ internal sealed partial class ImmediateEvaluator
     /// marker on it. Handled here, the error comes back as a marked value instead, and the panel
     /// shows the language's own message the way it shows any other answer.
     /// </summary>
-    /// <summary>
-    /// The workbook file name a project belongs to, or null when it has never been saved.
-    ///
-    /// Only the name, not the path: that is what `Application.Run` wants between its quotes, and
-    /// a path there fails to resolve.
-    /// </summary>
-    private static string? SafeFileName(DispatchObject? project)
+    private static bool HasScratch(DispatchObject components)
     {
-        // Through the one reader every caller shares, which answers null for an unsaved project
-        // rather than throwing, and the document's own name for a Word project that names its
-        // save-time temp. The unqualified name stands on null.
-        var full = project is null ? null : Engine.ProjectReader.FileNameOf(project);
-        return string.IsNullOrEmpty(full) ? null : Path.GetFileName(full);
+        try
+        {
+            var count = components.GetInt32("Count");
+
+            for (var i = count; i >= 1; i--)
+            {
+                using var candidate = components.GetItem(i);
+
+                if (candidate?.GetString("Name") == ScratchModule)
+                {
+                    return true;
+                }
+            }
+        }
+
+        catch (Exception)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static DispatchObject? FindHostDocument(DispatchObject application, string? display)
+    {
+        if (string.IsNullOrEmpty(display))
+        {
+            return null;
+        }
+
+        var collection = Engine.HostApp.Name switch
+        {
+            "excel" => "Workbooks",
+            "word" => "Documents",
+            _ => null
+        };
+
+        if (collection is null)
+        {
+            return null;
+        }
+
+        return FindInCollection(application, collection, display)
+            ?? (Engine.HostApp.Name == "word" ? FindInCollection(application, "Templates", display) : null);
+    }
+
+    private static DispatchObject? FindInCollection(
+        DispatchObject application,
+        string collectionProperty,
+        string display
+    )
+    {
+        try
+        {
+            using var items = application.GetObject(collectionProperty);
+
+            if (items is null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var direct = items.CallObject("Item", display);
+
+                if (direct is not null)
+                {
+                    var transferred = false;
+
+                    try
+                    {
+                        if (string.Equals(direct.GetString("Name"), display, StringComparison.OrdinalIgnoreCase))
+                        {
+                            transferred = true;
+                            return direct;
+                        }
+                    }
+
+                    finally
+                    {
+                        if (!transferred)
+                        {
+                            direct.Dispose();
+                        }
+                    }
+                }
+            }
+
+            catch (Exception)
+            {
+                // Fall back to linear scan when direct lookup raises.
+            }
+
+            return items.FirstItemMatching(
+                item => string.Equals(item.GetString("Name"), display, StringComparison.OrdinalIgnoreCase)
+            );
+        }
+
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool? TryGetBool(DispatchObject? obj, string property)
+    {
+        if (obj is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return obj.GetBool(property);
+        }
+
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void TrySetBool(DispatchObject? obj, string property, bool value)
+    {
+        if (obj is null)
+        {
+            return;
+        }
+
+        try
+        {
+            obj.SetBool(property, value);
+        }
+
+        catch (Exception)
+        {
+            // Host documents without a writable boolean property keep their native flag.
+        }
+    }
+
+    private static void TrySaveDocument(DispatchObject? obj)
+    {
+        if (obj is null)
+        {
+            return;
+        }
+
+        try
+        {
+            obj.Invoke("Save");
+        }
+
+        catch (Exception ex)
+        {
+            Log.Info($"immediate: could not re-save clean document after scratch removal ({ex.GetType().Name})");
+        }
+    }
+
+    private static (long Length, long Ticks)? TryGetFileStamp(string? fullPath)
+    {
+        if (string.IsNullOrEmpty(fullPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var info = new FileInfo(fullPath);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : null;
+        }
+
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static string Compose(string body, bool wantsValue)
@@ -426,6 +664,13 @@ internal sealed partial class ImmediateEvaluator
     /// (CodePaneTracker.Hold). Null holds nothing, which is what an evaluator with no tracker gets.
     /// </summary>
     public Func<IDisposable>? HoldPanes { get; set; }
+
+    /// <summary>
+    /// Optional resolver for a live, unlocked <c>VBProject</c> to mount the temporary scratch
+    /// module into. Prevents mounting into a closed workbook's <c>ActiveVBProject</c> during
+    /// VBE7's post-close teardown beat.
+    /// </summary>
+    public Func<DispatchObject?>? SelectHostProject { get; set; }
 
     private void Remove(DispatchObject components)
     {

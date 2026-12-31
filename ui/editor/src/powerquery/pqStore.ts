@@ -694,4 +694,57 @@ export class PowerQueryStore {
     if (!entry) return true;
     return entry.formulaHash !== hashFormula(this.getEffectiveFormula(project, queryName));
   }
+
+  /**
+   * Migrates dirty M formula drafts and analysis/diagnostic/preview/schema caches in place when
+   * an open workbook changes display name on `Save As` (#658).
+   */
+  public renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    const rekeyMap = <T>(map: Map<string, T>): boolean => {
+      let moved = false;
+      for (const [key, val] of [...map.entries()]) {
+        if (key.startsWith(prefix)) {
+          map.delete(key);
+          map.set(`${nextPrefix}${key.slice(prefix.length)}`, val);
+          moved = true;
+        }
+      }
+      return moved;
+    };
+
+    const movedDrafts = rekeyMap(this.drafts);
+    rekeyMap(this.analysisCache);
+    rekeyMap(this.externalRefsCache);
+    const movedDiags = rekeyMap(this.diagnosticsByKey);
+    const movedPreviews = rekeyMap(this.previewsByStepKey);
+    rekeyMap(this.schemaByKey);
+    rekeyMap(this.schemaIsFinalByKey);
+
+    let snapshotMoved = false;
+    if (this.snapshot.workbooks.some((wb) => wb.display.toLowerCase() === oldLow)) {
+      this.snapshot = {
+        ...this.snapshot,
+        workbooks: this.snapshot.workbooks.map((wb) =>
+          wb.display.toLowerCase() === oldLow ? { ...wb, display: nextTrimmed } : wb,
+        ),
+      };
+      snapshotMoved = true;
+    }
+
+    if (snapshotMoved || movedDrafts || movedDiags) {
+      this.emit(snapshotMoved ? "snapshot" : movedDrafts ? "draft" : "diagnostics");
+    }
+    if (movedPreviews) {
+      this.emitPreview();
+    }
+  }
 }

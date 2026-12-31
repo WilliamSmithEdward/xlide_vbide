@@ -922,6 +922,11 @@ export class Shell {
     this.debugPanels.setLocals(stopped, context, rows);
   }
 
+  /** Cancels any active inline Locals/Watch value editor on step, frame switch, or mode change. */
+  cancelActiveLocalEdit(): void {
+    this.debugPanels?.cancelActiveInlineEdit();
+  }
+
   /** Shows or hides the Immediate pane's "Native Immediate window is open" banner (#464). */
   setNativeImmediateOpen(open: boolean): void {
     this.immediatePanel.setNativeOpen(open);
@@ -955,6 +960,9 @@ export class Shell {
     blockingReason?: string | null,
   ): void {
     this.debugMode = mode;
+    if (mode !== "break") {
+      this.debugPanels?.cancelActiveInlineEdit();
+    }
     this.debugPendingEdits = mode === "break" ? (pendingEdits ?? "none") : null;
     this.debugBlockingModule = mode === "break" ? (blockingModule ?? null) : null;
     this.debugBlockingReason = mode === "break" ? (blockingReason ?? null) : null;

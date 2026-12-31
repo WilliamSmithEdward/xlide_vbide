@@ -453,22 +453,36 @@ export function findAdjacentBreakpoint(
   return entries[entries.length - 1]!;
 }
 
+const FALSE_VBA_LITERALS = new Set([
+  "false",
+  "#false#",
+  "falsch",
+  "faux",
+  "falso",
+  "ложь",
+  "いいえ",
+  "伪",
+  "거짓",
+  "empty",
+  "null",
+]);
+
 /** Evaluates a VBA Immediate `? <expr>` result string as a boolean truth value. */
 export function isTruthyVbaResult(raw: string): boolean {
   const trimmed = raw.trim().toLowerCase();
-  if (
-    !trimmed ||
-    trimmed === "false" ||
-    trimmed === "0" ||
-    trimmed === "empty" ||
-    trimmed === "null"
-  ) {
+  if (!trimmed || FALSE_VBA_LITERALS.has(trimmed)) {
     return false;
   }
-  if (trimmed === "true") {
+  if (/^[-+]?0+(?:[.,]0+)?(?:e[-+]?\d+)?$/.test(trimmed)) {
+    return false;
+  }
+  if (trimmed === "true" || trimmed === "#true#") {
     return true;
   }
-  const num = Number(trimmed);
+  const normalizedNum = /^[-+]?\d+,\d+(?:e[-+]?\d+)?$/.test(trimmed)
+    ? trimmed.replace(",", ".")
+    : trimmed;
+  const num = Number(normalizedNum);
   if (Number.isFinite(num)) {
     return num !== 0;
   }
@@ -1001,16 +1015,39 @@ export class BreakpointStore {
     return pendingHit ? pendingHit.enabled !== false : false;
   }
 
-  hasAnyEnabled(projectFilter?: string | null): boolean {
-    const list = projectFilter ? this.all([projectFilter]) : this.all();
+  isArmedInHostAt(project: string | null, module: string, line: number): boolean {
+    const entry = this.getAt(project, module, line);
+    return entry ? entry.enabled !== false : false;
+  }
+
+  hasAnyEnabled(projectFilter?: string | null, openProjects?: readonly string[]): boolean {
+    const list = projectFilter
+      ? this.all([projectFilter])
+      : openProjects !== undefined
+        ? this.all(openProjects)
+        : this.all();
     return list.some((e) => e.enabled !== false);
   }
 
-  /** Sets `enabled` across tracked breakpoints (optionally scoped to `projectFilter`) and returns flipped entries. */
-  setAllEnabled(enabled: boolean, projectFilter?: string | null): BreakpointEntry[] {
-    const matchesProj = (proj: string | null): boolean =>
-      !projectFilter || !proj || sameBreakpointProject(proj, projectFilter);
-    const flipped: BreakpointEntry[] = [];
+  /**
+   * Sets `enabled` across tracked breakpoints (optionally scoped to `projectFilter` or `openProjects`)
+   * and returns flipped entries along with whether each entry was already restored into `byModule`.
+   */
+  setAllEnabled(
+    enabled: boolean,
+    projectFilter?: string | null,
+    openProjects?: readonly string[],
+  ): Array<BreakpointEntry & { wasRestoredInHost?: boolean }> {
+    const matchesProj = (proj: string | null): boolean => {
+      if (projectFilter) {
+        return !proj || sameBreakpointProject(proj, projectFilter);
+      }
+      if (openProjects !== undefined) {
+        return !proj || openProjects.some((op) => sameBreakpointProject(proj, op));
+      }
+      return true;
+    };
+    const flipped: Array<BreakpointEntry & { wasRestoredInHost?: boolean }> = [];
     for (const list of this.byModule.values()) {
       for (const entry of list) {
         if (!matchesProj(entry.project)) continue;
@@ -1018,7 +1055,7 @@ export class BreakpointStore {
         if (wasEnabled !== enabled) {
           if (enabled) delete entry.enabled;
           else entry.enabled = false;
-          flipped.push({ ...entry });
+          flipped.push({ ...entry, wasRestoredInHost: true });
         }
       }
     }
@@ -1029,7 +1066,7 @@ export class BreakpointStore {
         if (wasEnabled !== enabled) {
           if (enabled) delete rec.enabled;
           else rec.enabled = false;
-          flipped.push({ ...rec });
+          flipped.push({ ...rec, wasRestoredInHost: false });
         }
       }
     }
@@ -1306,10 +1343,116 @@ export class BreakpointStore {
     }
   }
 
-  /** Clears tracked breakpoints (scoped to `openProjects` when non-empty, or all when omitted). */
-  clearAll(openProjects?: readonly string[]): void {
+  /**
+   * Advances tracked breakpoint lines in `byModule` when live Monaco decorations shift during
+   * editing (essential for muted `enabled: false` breakpoints that receive no VBE echo, #637).
+   */
+  syncLineShiftsForModule(
+    project: string | null,
+    module: string,
+    lineShifts: ReadonlyMap<number, number>,
+    lineText?: (line: number) => string,
+  ): boolean {
+    const key = BreakpointStore.keyOf(project, module);
+    const prev = this.byModule.get(key);
+    if (!prev || prev.length === 0 || lineShifts.size === 0) {
+      return false;
+    }
+    const reverseShift = new Map<number, number>();
+    for (const [newLine, oldLine] of lineShifts) {
+      if (!reverseShift.has(oldLine)) {
+        reverseShift.set(oldLine, newLine);
+      }
+    }
     let changed = false;
-    if (!openProjects || openProjects.length === 0) {
+    const seenLines = new Set<number>();
+    const next: BreakpointEntry[] = [];
+    for (const entry of prev) {
+      const landedLine = reverseShift.get(entry.line) ?? entry.line;
+      if (landedLine < 1 || seenLines.has(landedLine)) {
+        changed = true;
+        continue;
+      }
+      const nextText = lineText ? lineText(landedLine).trim() || entry.text : entry.text;
+      if (landedLine !== entry.line || nextText !== entry.text) {
+        changed = true;
+      }
+      seenLines.add(landedLine);
+      next.push({
+        ...entry,
+        line: landedLine,
+        text: nextText,
+      });
+    }
+    if (!changed) {
+      return false;
+    }
+    next.sort((a, b) => a.line - b.line);
+    if (next.length === 0) {
+      this.byModule.delete(key);
+    } else {
+      this.byModule.set(key, next);
+    }
+    this.emit();
+    return true;
+  }
+
+  /** Re-keys tracked, unrestored, and session-restored breakpoint entries on Save As (#658). */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldKey = projectBasenameKey(oldProject);
+    const nextTrimmed = newProject.trim();
+    const nextKey = projectBasenameKey(nextTrimmed);
+    if (!oldKey || !nextKey || oldKey === nextKey) {
+      return;
+    }
+    const prefix = `${oldKey}\u0000`;
+    let changed = false;
+    for (const [k, list] of [...this.byModule]) {
+      if (k.startsWith(prefix)) {
+        this.byModule.delete(k);
+        const modPart = k.slice(prefix.length);
+        this.byModule.set(
+          `${nextKey}\u0000${modPart}`,
+          list.map((e) => ({ ...e, project: nextTrimmed })),
+        );
+        changed = true;
+      }
+    }
+    for (const [k, list] of [...this.unrestoredPersisted]) {
+      if (k.startsWith(prefix)) {
+        this.unrestoredPersisted.delete(k);
+        const modPart = k.slice(prefix.length);
+        this.unrestoredPersisted.set(
+          `${nextKey}\u0000${modPart}`,
+          list.map((r) => ({ ...r, project: nextTrimmed })),
+        );
+        changed = true;
+      }
+    }
+    for (const k of [...this.restoredSessionModules]) {
+      if (k.startsWith(prefix)) {
+        this.restoredSessionModules.delete(k);
+        this.restoredSessionModules.add(`${nextKey}\u0000${k.slice(prefix.length)}`);
+      }
+    }
+    for (const [k, pending] of [...this.pendingRules]) {
+      if (k.startsWith(prefix)) {
+        this.pendingRules.delete(k);
+        this.pendingRules.set(`${nextKey}\u0000${k.slice(prefix.length)}`, pending);
+      }
+    }
+    if (changed) {
+      this.emit();
+    }
+  }
+
+  /** Clears tracked breakpoints (scoped to `openProjects` when provided, or all when omitted). */
+  clearAll(openProjects?: readonly string[]): void {
+    if (openProjects !== undefined && openProjects.length === 0) {
+      return;
+    }
+    let changed = false;
+    if (openProjects === undefined) {
       if (
         this.byModule.size > 0 ||
         this.pendingRules.size > 0 ||
@@ -1347,6 +1490,70 @@ export class BreakpointStore {
     }
   }
 
+  /**
+   * Reconciles `byModule` against open projects: when a workbook closes, parks its breakpoints
+   * back into `unrestoredPersisted` (and resets `restoredSessionModules` so reopening the workbook
+   * in the same session re-hydrates and re-arms them, #637). Only prunes modules missing from an
+   * open, unlocked project.
+   */
+  reconcileOpenProjects(
+    isProjectOpen: (project: string | null) => boolean,
+    moduleExistsInOpenProject: (project: string | null, module: string) => boolean,
+  ): void {
+    let changed = false;
+    for (const [key, entries] of [...this.byModule]) {
+      const sample = entries[0];
+      if (!sample) {
+        this.byModule.delete(key);
+        changed = true;
+        continue;
+      }
+      if (!isProjectOpen(sample.project)) {
+        this.byModule.delete(key);
+        this.restoredSessionModules.delete(key);
+        this.unrestoredPersisted.set(
+          key,
+          entries.map((e) => ({
+            project: e.project,
+            module: e.module,
+            line: e.line,
+            text: e.text,
+            ...(e.enabled === false ? { enabled: false } : {}),
+            ...(e.condition ? { condition: e.condition } : {}),
+            ...(e.hitCount !== undefined ? { hitCount: e.hitCount } : {}),
+            ...(e.hitCount !== undefined && e.hitCountMode ? { hitCountMode: e.hitCountMode } : {}),
+            ...(e.logMessage ? { logMessage: e.logMessage } : {}),
+          })),
+        );
+        changed = true;
+      } else if (!moduleExistsInOpenProject(sample.project, sample.module)) {
+        this.byModule.delete(key);
+        changed = true;
+      }
+    }
+    for (const key of [...this.restoredSessionModules]) {
+      const [projKey] = key.split("\u0000");
+      if (projKey && !isProjectOpen(projKey)) {
+        this.restoredSessionModules.delete(key);
+      }
+    }
+    for (const [key, records] of [...this.unrestoredPersisted]) {
+      const sample = records[0];
+      if (
+        sample &&
+        sample.project &&
+        isProjectOpen(sample.project) &&
+        !moduleExistsInOpenProject(sample.project, sample.module)
+      ) {
+        this.unrestoredPersisted.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.emit();
+    }
+  }
+
   /** Drops entries belonging to modules that are no longer open in the host. */
   prune(exists: (project: string | null, module: string) => boolean): void {
     let changed = false;
@@ -1365,14 +1572,10 @@ export class BreakpointStore {
   /** Returns all tracked breakpoints ordered by project, module, then ascending line number. */
   all(openProjects?: readonly string[]): BreakpointEntry[] {
     const rows: BreakpointEntry[] = [];
-    const filterByProjects = Boolean(openProjects && openProjects.length > 0);
+    const filterByProjects = openProjects !== undefined;
     for (const entries of this.byModule.values()) {
       const proj = entries[0]?.project ?? null;
-      if (
-        filterByProjects &&
-        proj &&
-        !openProjects!.some((op) => sameBreakpointProject(proj, op))
-      ) {
+      if (filterByProjects && proj && !openProjects.some((op) => sameBreakpointProject(proj, op))) {
         continue;
       }
       rows.push(...entries);
@@ -1380,11 +1583,7 @@ export class BreakpointStore {
     for (const [key, entries] of this.unrestoredPersisted) {
       if (this.byModule.has(key)) continue;
       const proj = entries[0]?.project ?? null;
-      if (
-        filterByProjects &&
-        proj &&
-        !openProjects!.some((op) => sameBreakpointProject(proj, op))
-      ) {
+      if (filterByProjects && proj && !openProjects.some((op) => sameBreakpointProject(proj, op))) {
         continue;
       }
       for (const rec of entries) {

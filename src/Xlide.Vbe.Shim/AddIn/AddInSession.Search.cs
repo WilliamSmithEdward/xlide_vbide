@@ -262,7 +262,22 @@ internal sealed partial class AddInSession
                     _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
                 }
 
-                _editorSurface?.ShowSearchResults(id, [], truncated: false, replaced, invalid, singleModule: moduleTarget.Module, singleProject: display);
+                var remainingMatches = replaced > 0
+                    ? []
+                    : matches
+                        .Select(
+                            m => new SurfaceSearchMatch(
+                                DisplayFromProjectId(m.ProjectId) ?? display,
+                                m.Module,
+                                m.Line,
+                                m.Column,
+                                m.Length,
+                                m.Preview
+                            )
+                        )
+                        .ToArray();
+
+                _editorSurface?.ShowSearchResults(id, remainingMatches, truncated: false, replaced, invalid, singleModule: moduleTarget.Module, singleProject: display);
             });
         }
 
@@ -479,11 +494,12 @@ internal sealed partial class AddInSession
                         }
                     }
 
-                    // A replace answers with its count and an empty list rather than the matches
-                    // it just destroyed: re-listing the old previews read as "still matching".
+                    // A replace that wrote changes answers with its count and an empty list rather than
+                    // the matches it just destroyed; when a replace was refused (`replaced == 0`), preserve
+                    // the standing search results so the developer does not lose their match list (#644).
                     _editorSurface?.ShowSearchResults(
                         id,
-                        replacement is not null
+                        replacement is not null && (replaced > 0 || matches.Length == 0)
                             ? []
                             :
                             [
@@ -624,15 +640,32 @@ internal sealed partial class AddInSession
                         return;
                     }
 
-                    using var codeModule = comp.GetObject("CodeModule");
-                    var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+                    var display = DisplayFromProjectId(currentProjectId);
+                    string source;
 
-                    if (lineCount <= 0)
+                    if (_editorSurface?.TryGetPendingDocText(compName, display, out var pendingText) == true)
+                    {
+                        source = pendingText;
+                    }
+
+                    else
+                    {
+                        using var codeModule = comp.GetObject("CodeModule");
+                        var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+
+                        if (lineCount <= 0)
+                        {
+                            return;
+                        }
+
+                        source = codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty;
+                    }
+
+                    if (source.Length == 0)
                     {
                         return;
                     }
 
-                    var source = codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty;
                     var lines = source.Split('\n');
 
                     for (var lineIdx = 0; lineIdx < lines.Length && !truncated; lineIdx++)
@@ -845,6 +878,16 @@ internal sealed partial class AddInSession
                 }
 
                 var modMode = ProjectModeOf(resolvedOwner);
+
+                if (modMode != DesignMode && modMode != BreakMode)
+                {
+                    Log.Warn($"search: replace refused because target project '{display}' is running");
+                    _editorSurface?.Notify(
+                        "Replace cannot write while code is running. Break or Reset the run, then try again."
+                    );
+                    return 0;
+                }
+
                 IReadOnlyList<Core.Editor.LineDiff> breakChanges = [];
 
                 if (modMode == BreakMode)

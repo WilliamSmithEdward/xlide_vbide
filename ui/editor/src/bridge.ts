@@ -163,6 +163,22 @@ export class EditorBridge {
       ) => void)
     | null = null;
 
+  /** Fired when live model edits shift tracked breakpoint decorations (including muted ones). */
+  breakpointLinesShifted:
+    | ((
+        project: string | null,
+        module: string,
+        model: monaco.editor.ITextModel,
+        lineShifts: ReadonlyMap<number, number>,
+      ) => void)
+    | null = null;
+
+  /** Fired when an unsaved project is saved under a new file name (Save As, #658). */
+  projectRenamed: ((oldProject: string, newProject: string) => void) | null = null;
+
+  /** Fired when `setModules` updates the host-active document (#637). */
+  hostActiveChanged: ((active: DocumentId | null) => void) | null = null;
+
   /** Fired when all breakpoints across the session are cleared. */
   breakpointsClearedAll: (() => void) | null = null;
 
@@ -303,6 +319,9 @@ export class EditorBridge {
       onBreakpointsChanged: (project, module, lines, model, lineShifts) => {
         this.breakpointsChanged?.(project, module, lines, model, lineShifts);
       },
+      onModelBreakpointLinesShifted: (project, module, model, lineShifts) => {
+        this.breakpointLinesShifted?.(project, module, model, lineShifts);
+      },
       onBreakpointsClearedAll: () => {
         this.breakpointsClearedAll?.();
       },
@@ -321,16 +340,20 @@ export class EditorBridge {
       getWorkspace: () => this.workspace,
       activeEditor: () => this.ed(),
       trace: (text) => this.trace(text),
-      onModelAdopted: (id, model) => this.refactorings.noteModelAdopted(id, model),
+      onModelAdopted: (id, model) => {
+        this.refactorings.noteModelAdopted(id, model);
+        this.debug.refreshBreakpointDecorations();
+      },
       onDocumentTextChanged: (module, project) => this.onDocumentTextChanged?.(module, project),
       onPowerQueryTextChanged: (queryName, project, model) =>
         this.onPowerQueryTextChanged?.(queryName, project, model),
+      onModelLinesChanged: (id, model) => this.debug.onModelContentChanged(id, model),
       onClearAll: () => {
         this.lang.clearCaches();
         this.refactorings.clearUndoable();
-        this.debug.setCurrentLine(null);
-        this.debug.setBreakpoints([], { clearAll: true });
         this.hostActive = null;
+        this.debug.setCurrentLine(null);
+        this.debug.setBreakpoints([]);
       },
     });
 
@@ -349,6 +372,20 @@ export class EditorBridge {
       adoptLines: (moduleName, project, seq, lines) =>
         this.docSync.adoptLines(moduleName, project, seq, lines),
       clearDocuments: () => this.docSync.clearDocuments(),
+      renameProject: (oldProject, newProject) => {
+        this.documents.renameProject(oldProject, newProject);
+        this.docSync.renameProject(oldProject, newProject);
+        this.lang.renameProject(oldProject, newProject);
+        this.debug.renameProject(oldProject, newProject);
+        if (
+          this.hostActive &&
+          (this.hostActive.project ?? "").toLowerCase() === oldProject.trim().toLowerCase()
+        ) {
+          this.hostActive = { ...this.hostActive, project: newProject.trim() };
+        }
+        this.workspace?.renameProject(oldProject, newProject);
+        this.projectRenamed?.(oldProject, newProject);
+      },
       syncDocument: (moduleName, project, text) =>
         this.docSync.syncDocument(moduleName, project, text),
       clearStubReveal: () => this.docSync.clearStubReveal(),
@@ -363,6 +400,7 @@ export class EditorBridge {
         this.hostActive = active;
         this.modulesRevision = revision;
         this.debug.onHostActiveChanged();
+        this.hostActiveChanged?.(active);
       },
       setAnalysisStatus: (status, detail) => {
         const previous = this.analysisStatusState;
@@ -1411,6 +1449,11 @@ export class EditorBridge {
     return this.hostActive && !this.hostActive.face
       ? this.documents.get(this.hostActive.module, this.hostActive.project)
       : null;
+  }
+
+  /** Known host-armed breakpoint lines most recently reported for `(project, module)`. */
+  activeHostBreakpointLines(project: string | null, module: string): readonly number[] {
+    return this.debug.activeBreakpointLinesFor(project, module);
   }
 
   traceNotHostActive(feature: string, model: monaco.editor.ITextModel): void {

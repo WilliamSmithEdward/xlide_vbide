@@ -2499,16 +2499,48 @@ await runPageProbe({
           cr.right <= window.innerWidth + 1 &&
           cr.bottom <= window.innerHeight + 1;
         const cond = document.getElementById("bp-rule-condition");
+        const saveBtn = document.getElementById("bp-rule-save");
+        const baseCardRect = card.getBoundingClientRect();
+        const baseHeadRect = head?.getBoundingClientRect();
+        const baseSaveRect = saveBtn?.getBoundingClientRect();
+        if (cond && saveBtn) {
+          cond.value = "flag = (";
+          saveBtn.click();
+          await pause(30);
+        }
+        const errBox = document.getElementById("bp-rule-error");
+        const errShown = Boolean(errBox && !errBox.hidden);
+        const errCardRect = card.getBoundingClientRect();
+        const errHeadRect = head?.getBoundingClientRect();
+        const errSaveRect = saveBtn?.getBoundingClientRect();
+        const zeroShiftOnError =
+          errShown &&
+          Math.round(Math.abs(errCardRect.top - baseCardRect.top)) === 0 &&
+          Math.round(Math.abs(errCardRect.height - baseCardRect.height)) === 0 &&
+          Boolean(baseHeadRect && errHeadRect && Math.round(Math.abs(errHeadRect.top - baseHeadRect.top)) === 0) &&
+          Boolean(baseSaveRect && errSaveRect && Math.round(Math.abs(errSaveRect.top - baseSaveRect.top)) === 0);
+        if (cond) {
+          cond.value = "x > 0";
+          cond.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         cond?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
         await pause(30);
         const closedOnEnter = !document.getElementById("bp-rule-card");
         return {
-          ok: nowrapOk && padOk && insetOk && fitsViewport && headPos === "static" && closedOnEnter,
+          ok:
+            nowrapOk &&
+            padOk &&
+            insetOk &&
+            fitsViewport &&
+            headPos === "static" &&
+            zeroShiftOnError &&
+            closedOnEnter,
           headPos,
           nowrapOk,
           padOk,
           insetOk,
           fitsViewport,
+          zeroShiftOnError,
           closedOnEnter,
           w: Math.round(cr.width),
           h: Math.round(cr.height),
@@ -2536,10 +2568,29 @@ await runPageProbe({
       const card = document.getElementById("bp-rule-card");
       if (!card) return { ok: false, reason: "no-card-narrow" };
       const cr = card.getBoundingClientRect();
+      const saveBtn = document.getElementById("bp-rule-save");
+      const cond = document.getElementById("bp-rule-condition");
+      const baseSave = saveBtn?.getBoundingClientRect();
+      if (cond && saveBtn) {
+        cond.value = "flag = (";
+        saveBtn.click();
+        await pause(30);
+      }
+      const errCard = card.getBoundingClientRect();
+      const errSave = saveBtn?.getBoundingClientRect();
+      const zeroShift =
+        Math.round(Math.abs(errCard.top - cr.top)) === 0 &&
+        Math.round(Math.abs(errCard.height - cr.height)) === 0 &&
+        Boolean(baseSave && errSave && Math.round(Math.abs(errSave.top - baseSave.top)) === 0);
       const fits = cr.left >= 0 && cr.right <= window.innerWidth + 1 && cr.bottom <= window.innerHeight + 1;
       document.getElementById("bp-rule-close")?.click();
       await pause(30);
-      return { ok: fits && !document.getElementById("bp-rule-card"), w: Math.round(cr.width), vw: window.innerWidth };
+      return {
+        ok: fits && zeroShift && !document.getElementById("bp-rule-card"),
+        zeroShift,
+        w: Math.round(cr.width),
+        vw: window.innerWidth,
+      };
     })()`);
     await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
 

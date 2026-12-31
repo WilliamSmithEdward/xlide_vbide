@@ -105,6 +105,39 @@ export class ExplorerPowerQuerySection {
   }
 
   /** Marks the active M step row under an unfolded Power Query without rebuilding the tree. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+    if (this.expandedSections.delete(oldLow)) {
+      this.expandedSections.add(nextLow);
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    for (const key of [...this.collapsedGroups]) {
+      if (key.startsWith(prefix)) {
+        this.collapsedGroups.delete(key);
+        this.collapsedGroups.add(`${nextPrefix}${key.slice(prefix.length)}`);
+      }
+    }
+    for (const key of [...this.expandedQueries]) {
+      if (key.startsWith(prefix)) {
+        this.expandedQueries.delete(key);
+        this.expandedQueries.add(`${nextPrefix}${key.slice(prefix.length)}`);
+      }
+    }
+    if (this.activeQuery && this.activeQuery.project.toLowerCase() === oldLow) {
+      this.activeQuery = { ...this.activeQuery, project: nextTrimmed };
+    }
+    if (this.currentStep && this.currentStep.project.toLowerCase() === oldLow) {
+      this.currentStep = { ...this.currentStep, project: nextTrimmed };
+    }
+  }
+
+  /** Marks the active M step row under an unfolded Power Query without rebuilding the tree. */
   setCaret(
     root: HTMLElement,
     project: string | null,

@@ -526,6 +526,13 @@ export class Workspace {
     }
   }
 
+  /** Re-keys open tabs across all split groups when an unsaved project is saved under a new name (#658). */
+  renameProject(oldProject: string, newProject: string): void {
+    for (const group of this.groups) {
+      group.renameProject(oldProject, newProject);
+    }
+  }
+
   /** Empties everything: the host said every pane is closed. */
   clear(): void {
     this.drag.clearPlacement(false);

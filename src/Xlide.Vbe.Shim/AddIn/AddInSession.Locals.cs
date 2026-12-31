@@ -299,7 +299,9 @@ internal sealed partial class AddInSession
                         }
 
                         var answer = EvaluateImmediateAway($"? {receiver}.{member.Name}", ImmediateCaller.Locals, 3000);
-                        var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
+                        var value = answer.Ran && !answer.Failed
+                            ? FormatClassMemberValue(answer.Text, member.Kind)
+                            : "<unavailable>";
                         rows.Add(new SurfaceLocalRow(member.Name, value, member.Kind, depth + 1));
                     }
                 }
@@ -334,6 +336,21 @@ internal sealed partial class AddInSession
         );
     }
 
+    private static string FormatClassMemberValue(string text, string kind)
+    {
+        var trimmedKind = kind.Trim();
+
+        if (
+            string.Equals(trimmedKind, "String", StringComparison.OrdinalIgnoreCase)
+            || trimmedKind.EndsWith(".String", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return $"\"{text}\"";
+        }
+
+        return text;
+    }
+
     private ClassMember[] PublicClassMembers(string kind)
     {
         var names = kind.Split('/');
@@ -342,41 +359,50 @@ internal sealed partial class AddInSession
 
         var members = new List<ClassMember>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var preferredProject = _breakStop.TrueStop?.ProjectId ?? _shownProject;
 
         // The first half is the declared interface; querying members found only on the
         // runtime class would fail to compile for an interface-typed local.
         foreach (var className in names.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            using var component = FindComponent(className, _shownProject, out _);
+            var component = FindComponent(className, preferredProject, out _);
 
-            if (component is null || component.GetInt32("Type") != ClassModuleType) continue;
-
-            var source = ProjectReader.ReadSource(component) ?? string.Empty;
-
-            foreach (Match match in Regex.Matches(
-                source,
-                @"(?im)^\s*(?:Public\s+)?Property\s+Get\s+([\p{L}_][\p{L}\p{N}_]*)\s*\(\s*\)\s*(?:As\s+([\p{L}_][\p{L}\p{N}_.]*))?"
-            ))
+            if (component is null && preferredProject is not null)
             {
-                if (seen.Add(match.Groups[1].Value))
-                    members.Add(
-                        new ClassMember(
-                            match.Groups[1].Value,
-                            match.Groups[2].Success ? match.Groups[2].Value : "Variant"
-                        )
-                    );
+                component = FindComponent(className, null, out _);
             }
 
-            foreach (Match match in Regex.Matches(
-                source,
-                @"(?im)^\s*Public\s+([\p{L}_][\p{L}\p{N}_]*)\s+As\s+([\p{L}_][\p{L}\p{N}_.]*)"
-            ))
+            using (component)
             {
-                if (seen.Add(match.Groups[1].Value))
-                    members.Add(new ClassMember(match.Groups[1].Value, match.Groups[2].Value));
-            }
+                if (component is null || component.GetInt32("Type") != ClassModuleType) continue;
 
-            break;
+                var source = ProjectReader.ReadSource(component) ?? string.Empty;
+
+                foreach (Match match in Regex.Matches(
+                    source,
+                    @"(?im)^\s*(?:Public\s+)?Property\s+Get\s+([\p{L}_][\p{L}\p{N}_]*)\s*\(\s*\)\s*(?:As\s+([\p{L}_][\p{L}\p{N}_.]*))?"
+                ))
+                {
+                    if (seen.Add(match.Groups[1].Value))
+                        members.Add(
+                            new ClassMember(
+                                match.Groups[1].Value,
+                                match.Groups[2].Success ? match.Groups[2].Value : "Variant"
+                            )
+                        );
+                }
+
+                foreach (Match match in Regex.Matches(
+                    source,
+                    @"(?im)^\s*Public\s+([\p{L}_][\p{L}\p{N}_]*)\s+As\s+([\p{L}_][\p{L}\p{N}_.]*)"
+                ))
+                {
+                    if (seen.Add(match.Groups[1].Value))
+                        members.Add(new ClassMember(match.Groups[1].Value, match.Groups[2].Value));
+                }
+
+                break;
+            }
         }
 
         // An object model can expose hundreds of getters, some expensive or stateful. Keep an
@@ -441,7 +467,7 @@ internal sealed partial class AddInSession
             return;
         }
 
-        if (!_inBreak || ProjectModeNow() != BreakMode)
+        if (!_inBreak || EffectiveProjectMode() != BreakMode)
         {
             _editorSurface?.ShowSetLocalValueResult(
                 requestId,
@@ -630,7 +656,7 @@ internal sealed partial class AddInSession
             {
                 if (_classLocalRows.TryGetValue(key, out var rows) && index < rows.Length)
                 {
-                    rows[index] = rows[index] with { Value = answer.Text };
+                    rows[index] = rows[index] with { Value = FormatClassMemberValue(answer.Text, rows[index].Kind) };
                 }
             }
 
@@ -638,7 +664,7 @@ internal sealed partial class AddInSession
             {
                 if (_classWatchRows.TryGetValue(key, out var rows) && index < rows.Length)
                 {
-                    rows[index] = rows[index] with { Value = answer.Text };
+                    rows[index] = rows[index] with { Value = FormatClassMemberValue(answer.Text, rows[index].Kind) };
                 }
             }
         }
@@ -809,10 +835,15 @@ internal sealed partial class AddInSession
 
                             for (var i = 0; i < rows.Length; i++)
                             {
-                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{receiver}.{rows[i].Expression}", out var nextValue) && !string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{receiver}.{rows[i].Expression}", out var rawValue))
                                 {
-                                    rows[i] = rows[i] with { Value = nextValue };
-                                    updatedLocals = true;
+                                    var nextValue = FormatClassMemberValue(rawValue, rows[i].Kind);
+
+                                    if (!string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                    {
+                                        rows[i] = rows[i] with { Value = nextValue };
+                                        updatedLocals = true;
+                                    }
                                 }
                             }
                         }
@@ -826,10 +857,15 @@ internal sealed partial class AddInSession
 
                             for (var i = 0; i < rows.Length; i++)
                             {
-                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{receiver}.{rows[i].Expression}", out var nextValue) && !string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                if (rows[i].Kind.Length > 0 && evaluated.TryGetValue($"{receiver}.{rows[i].Expression}", out var rawValue))
                                 {
-                                    rows[i] = rows[i] with { Value = nextValue };
-                                    updatedWatches = true;
+                                    var nextValue = FormatClassMemberValue(rawValue, rows[i].Kind);
+
+                                    if (!string.Equals(rows[i].Value, nextValue, StringComparison.Ordinal))
+                                    {
+                                        rows[i] = rows[i] with { Value = nextValue };
+                                        updatedWatches = true;
+                                    }
                                 }
                             }
                         }
@@ -1005,7 +1041,7 @@ internal sealed partial class AddInSession
                     }
 
                     var answer = EvaluateImmediateAway($"? {receiver}.{member.Name}", ImmediateCaller.Locals, 3000);
-                    var value = answer.Ran && !answer.Failed ? answer.Text : "<unavailable>";
+                    var value = answer.Ran && !answer.Failed ? FormatClassMemberValue(answer.Text, member.Kind) : "<unavailable>";
                     rows.Add(new SurfaceWatchRow(member.Name, value, member.Kind, "", depth + 1));
                 }
             }
@@ -1047,30 +1083,36 @@ internal sealed partial class AddInSession
             return;
         }
 
-        _ = Task.Run(
-            async () =>
+        _ = Task.Run(async () =>
+        {
+            bool selected;
+
+            try
             {
-                try
-                {
-                    _ = await readers
-                        .SelectWatchAsync(index, expression, string.IsNullOrEmpty(context) ? null : context)
-                        .ConfigureAwait(false);
-                }
-
-                catch
-                {
-                    // Fall back to invoking EditWatch directly on the host thread below.
-                }
-
-                surface.RunOnHostThread(() =>
-                {
-                    if (!_stopped && !_nativeVbeMode && !IsResetPending)
-                    {
-                        RunCommand("editWatch", null);
-                    }
-                });
+                selected = await readers
+                    .SelectWatchAsync(index, expression, string.IsNullOrEmpty(context) ? null : context)
+                    .ConfigureAwait(false);
             }
-        );
+
+            catch
+            {
+                selected = false;
+            }
+
+            if (!selected)
+            {
+                Log.Info($"watch: edit skipped because '{expression}' at index {index} could not be selected");
+                return;
+            }
+
+            surface.RunOnHostThread(() =>
+            {
+                if (!_stopped && !_nativeVbeMode && !IsResetPending)
+                {
+                    RunCommand("editWatch", null);
+                }
+            });
+        });
     }
 
     private void DeleteWatchFromPanel(int index, string expression, string? context)

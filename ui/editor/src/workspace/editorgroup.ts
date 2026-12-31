@@ -526,6 +526,44 @@ export class EditorGroup {
     }
   }
 
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextTrimmed.toLowerCase()}\0`;
+    let touched = false;
+    for (const tab of this.tabs) {
+      if ((tab.id.project ?? "").toLowerCase() === oldLow) {
+        tab.id = { ...tab.id, project: nextTrimmed };
+        touched = true;
+      }
+    }
+    if (this.active && (this.active.project ?? "").toLowerCase() === oldLow) {
+      this.active = { ...this.active, project: nextTrimmed };
+      touched = true;
+    }
+    if (this.pending && (this.pending.project ?? "").toLowerCase() === oldLow) {
+      this.pending = { ...this.pending, project: nextTrimmed };
+      touched = true;
+    }
+    this.shownHere = this.shownHere.map((k) =>
+      k.startsWith(prefix) ? `${nextPrefix}${k.slice(prefix.length)}` : k,
+    );
+    for (const [k, state] of [...this.viewStates]) {
+      if (k.startsWith(prefix)) {
+        this.viewStates.delete(k);
+        this.viewStates.set(`${nextPrefix}${k.slice(prefix.length)}`, state);
+      }
+    }
+    if (touched) {
+      this.lastTabsKey = null;
+      this.renderTabs();
+    }
+  }
+
   dispose(): void {
     this.codeBar?.dispose();
     this.pqBar?.dispose();

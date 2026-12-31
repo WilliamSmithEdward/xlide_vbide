@@ -1136,4 +1136,74 @@ test("VS Code PQ parity: 18 database connectors are registered in M catalog", ()
   }
 });
 
+test("PowerQueryStore.renameProject migrates dirty drafts, diagnostics, previews, and schemas on Save As (#658)", () => {
+  const store = new storeMod.PowerQueryStore();
+  store.setSnapshot({
+    ok: true,
+    supported: true,
+    host: "excel",
+    stamp: 1,
+    workbooks: [
+      {
+        projectId: "vbaproject#123",
+        display: "VBAProject",
+        supported: true,
+        fastCombine: false,
+        groups: [],
+        queries: [
+          {
+            name: "SalesQry",
+            formula: "let Source = 1 in Source",
+            description: "orig",
+            isParameterQuery: false,
+            connection: {
+              loadTarget: "connectionOnly",
+              ranges: [],
+              inModel: false,
+              refreshWithRefreshAll: false,
+              backgroundQuery: true,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  store.setDraft("VBAProject", "SalesQry", "let Source = 42 in Source");
+  store.setDiagnostics("VBAProject", "SalesQry", [
+    {
+      code: "pq-test",
+      severity: "warning",
+      message: "Check step",
+      line: 1,
+      column: 1,
+      endLine: 1,
+      endColumn: 4,
+      start: 0,
+      end: 3,
+    },
+  ]);
+  store.setPreview("VBAProject", "SalesQry", null, "let Source = 42 in Source", {
+    ok: true,
+    source: "mashup",
+    kind: "table",
+    elapsedMs: 2,
+    draft: true,
+    truncated: false,
+    columns: [{ name: "Amount", typeName: "Number.Type", kind: "number", nullable: false }],
+    rows: [[42]],
+  });
+
+  store.renameProject("VBAProject", "SavedReport.xlsm");
+
+  assert.equal(store.isDirty("SavedReport.xlsm", "SalesQry"), true);
+  assert.equal(
+    store.getEffectiveFormula("SavedReport.xlsm", "SalesQry"),
+    "let Source = 42 in Source",
+  );
+  assert.equal(store.getDiagnostics("SavedReport.xlsm", "SalesQry").length, 1);
+  assert.ok(store.getPreview("SavedReport.xlsm", "SalesQry", null));
+  assert.equal(store.getSchemaColumns("SavedReport.xlsm", "SalesQry")[0]?.name, "Amount");
+  assert.equal(store.isDirty("VBAProject", "SalesQry"), false);
+});
+
 console.log(`powerquery: ${passed}/${passed} passed`);

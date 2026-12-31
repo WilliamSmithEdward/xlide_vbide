@@ -41,13 +41,6 @@ export function resolveInlineValuesLine(
   activeFrame: BreakFrameReference | null = null,
 ): number | null {
   if (
-    currentLine !== null &&
-    isLineInActiveBreakScope(lines, currentLine, currentLine, activeContext, modelModuleName)
-  ) {
-    return currentLine;
-  }
-
-  if (
     activeFrame &&
     activeFrame.line !== null &&
     isLineInActiveBreakScope(
@@ -59,6 +52,13 @@ export function resolveInlineValuesLine(
     )
   ) {
     return activeFrame.line;
+  }
+
+  if (
+    currentLine !== null &&
+    isLineInActiveBreakScope(lines, currentLine, currentLine, activeContext, modelModuleName)
+  ) {
+    return currentLine;
   }
 
   return null;

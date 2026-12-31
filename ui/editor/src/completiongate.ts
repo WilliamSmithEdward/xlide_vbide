@@ -31,9 +31,15 @@ interface LinePrefixState {
   readonly inBracket: boolean;
 }
 
+function isAsciiDigit(ch: string): boolean {
+  return ch >= "0" && ch <= "9";
+}
+
 function scanLinePrefixState(prefix: string): LinePrefixState {
   let inString = false;
   let inBracket = false;
+  let atStatementStart = true;
+  let allowLineNumber = true;
   for (let i = 0; i < prefix.length; i += 1) {
     const ch = prefix[i]!;
     if (inString) {
@@ -52,6 +58,31 @@ function scanLinePrefixState(prefix: string): LinePrefixState {
       }
       continue;
     }
+    if (isVbaHorizontalSpace(ch)) {
+      continue;
+    }
+    if (allowLineNumber && isAsciiDigit(ch)) {
+      while (i + 1 < prefix.length && isAsciiDigit(prefix[i + 1]!)) {
+        i += 1;
+      }
+      allowLineNumber = false;
+      continue;
+    }
+    allowLineNumber = false;
+    if (ch === ":") {
+      atStatementStart = true;
+      continue;
+    }
+    if (
+      atStatementStart &&
+      (ch === "R" || ch === "r") &&
+      prefix.slice(i, i + 3).toLowerCase() === "rem" &&
+      i + 3 < prefix.length &&
+      isVbaHorizontalSpace(prefix[i + 3]!)
+    ) {
+      return { inString: false, inComment: true, inBracket: false };
+    }
+    atStatementStart = false;
     if (ch === '"') {
       inString = true;
     } else if (ch === "'") {
@@ -112,6 +143,9 @@ export function shouldSkipAutoTrigger(linePrefix: string, triggerCharacter: stri
   }
   if (triggerCharacter === "#") {
     return !/^[ \t]*#$/.test(linePrefix);
+  }
+  if (triggerCharacter === "[") {
+    return !/\.[ \t]*\[$/.test(linePrefix);
   }
   if (triggerCharacter === " ") {
     const trimmed = linePrefix.replace(/[ \t]+$/, "");

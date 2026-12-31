@@ -16,6 +16,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { docUriOf } from "./documents.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 
 /** The scheme of a live module's model (documents.ts docUriOf). */
@@ -131,6 +132,31 @@ export class Bookmarks {
       }
     }
     if (dropped) {
+      this.changed();
+    }
+  }
+
+  /** Re-keys held bookmark entries when an unsaved project changes display name on Save As (#658). */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    let moved = false;
+    for (const [key, marks] of [...this.held]) {
+      const uri = monaco.Uri.parse(key);
+      if (uri.scheme !== LIVE_SCHEME) {
+        continue;
+      }
+      const { module, projectKey } = nameOf(uri);
+      if (projectKey.toLowerCase() === oldLow) {
+        this.held.delete(key);
+        this.held.set(docUriOf(module, nextTrimmed).toString(), marks);
+        moved = true;
+      }
+    }
+    if (moved) {
       this.changed();
     }
   }

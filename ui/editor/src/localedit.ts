@@ -383,14 +383,77 @@ export function isWatchRowEditable(
   return isAssignableVbaLvalue(qualifiedExpression);
 }
 
+const NUMERIC_FLOAT_KINDS = new Set([
+  "single",
+  "double",
+  "currency",
+  "decimal",
+  "variant/single",
+  "variant/double",
+  "variant/currency",
+  "variant/decimal",
+]);
+
+function isStringDebuggerKind(kind: string | undefined): boolean {
+  if (!kind) {
+    return false;
+  }
+  const low = kind.trim().toLowerCase();
+  return low === "string" || low === "variant/string" || low.endsWith(".string");
+}
+
+function normalizeVbeDisplayedStringLiteral(trimmed: string): string {
+  if (trimmed.length < 2 || !trimmed.startsWith('"') || !trimmed.endsWith('"')) {
+    return trimmed;
+  }
+  // Scan from index 0 as a standard VBA string literal (`""` escapes interior quotes).
+  let pos = 1;
+  let closedAt = -1;
+  while (pos < trimmed.length) {
+    if (trimmed[pos] === '"') {
+      if (pos + 1 < trimmed.length && trimmed[pos + 1] === '"') {
+        pos += 2;
+        continue;
+      }
+      closedAt = pos;
+      break;
+    }
+    pos += 1;
+  }
+  if (closedAt === trimmed.length - 1) {
+    return trimmed;
+  }
+  if (closedAt > 0) {
+    const afterFirstLiteral = trimmed.slice(closedAt + 1).trimStart();
+    if (afterFirstLiteral.startsWith("&") || afterFirstLiteral.startsWith("+")) {
+      return trimmed;
+    }
+  }
+  // VBE7 Locals/Watch renders interior quotes unescaped (`"say "hi""`); double odd interior runs.
+  const inner = trimmed.slice(1, -1);
+  const escapedInner = inner.replace(/"+/g, (run) => (run.length % 2 === 1 ? `${run}"` : run));
+  return `"${escapedInner}"`;
+}
+
 /**
- * Validates and normalizes user input for an inline Locals value edit.
+ * Validates and normalizes user input for an inline Locals/Watch value edit.
  * Returns the trimmed single-line VBA RHS expression, or `null` when empty or invalid.
  */
-export function normalizeLocalEditInput(raw: string): string | null {
+export function normalizeLocalEditInput(raw: string, kind?: string): string | null {
   if (hasControlChar(raw)) {
     return null;
   }
   const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  if (trimmed.length === 0) {
+    return null;
+  }
+  if (isStringDebuggerKind(kind)) {
+    return normalizeVbeDisplayedStringLiteral(trimmed);
+  }
+  if (kind && NUMERIC_FLOAT_KINDS.has(kind.trim().toLowerCase())) {
+    if (/^[-+]?\d+,\d+(?:[eE][-+]?\d+)?$/.test(trimmed)) {
+      return trimmed.replace(",", ".");
+    }
+  }
+  return trimmed;
 }

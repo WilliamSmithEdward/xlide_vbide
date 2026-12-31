@@ -1373,7 +1373,7 @@ class TypingAutomation {
     if (previous && previous.model === model) {
       if (previous.position.lineNumber !== event.position.lineNumber) {
         this.lastAutoCaseAdjust = null;
-        this.prevLineIndent = null;
+        this.captureLandingLineIndent(model, event.position.lineNumber);
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
         if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
@@ -1455,6 +1455,26 @@ class TypingAutomation {
     const model = this.editor.getModel();
     const position = this.editor.getPosition();
     this.candidate = model && position ? { model, position } : null;
+    if (model && position) {
+      this.captureLandingLineIndent(model, position.lineNumber);
+    }
+  }
+
+  private captureLandingLineIndent(model: monaco.editor.ITextModel, lineNumber: number): void {
+    if (lineNumber < 1 || lineNumber > model.getLineCount()) {
+      this.prevLineIndent = null;
+      return;
+    }
+    const lineText = model.getLineContent(lineNumber);
+    if (/^case(?![\p{L}\p{M}\p{N}_])/iu.test(lineText.trimStart())) {
+      this.prevLineIndent = null;
+      return;
+    }
+    this.prevLineIndent = {
+      model,
+      line: lineNumber,
+      indent: /^[ \t]*/.exec(lineText)?.[0] ?? "",
+    };
   }
 
   private forgetModel(model: monaco.editor.ITextModel): void {

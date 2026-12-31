@@ -1037,6 +1037,7 @@ function boot(): void {
     views,
     pqRuntime,
     outline,
+    searchWidget,
   });
 
   pqRuntime.wireBridgeAndFocusHandlers();

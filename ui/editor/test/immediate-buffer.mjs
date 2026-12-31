@@ -54,6 +54,19 @@ const immediateInput = {
   closest: (s) => (s.includes("#immediate-input") ? {} : null),
 };
 const panelFilter = { tagName: "INPUT", closest: () => null };
+const panelSelect = { tagName: "SELECT", closest: () => null };
+const searchRowBtn = {
+  tagName: "BUTTON",
+  closest: (s) => (s.includes("#search-widget") ? {} : null),
+};
+const modalActionBtn = {
+  tagName: "BUTTON",
+  closest: (s) => (s.includes('[role="dialog"]') ? {} : null),
+};
+const alertBtn = {
+  tagName: "BUTTON",
+  closest: (s) => (s.includes('[role="alertdialog"]') ? {} : null),
+};
 const toolbarBtn = { tagName: "BUTTON", closest: () => null };
 
 assert.equal(
@@ -70,6 +83,26 @@ assert.equal(
   shouldPreserveControlFocus(panelFilter, mainEditorDom),
   true,
   "preserves external panel input",
+);
+assert.equal(
+  shouldPreserveControlFocus(panelSelect, mainEditorDom),
+  true,
+  "preserves external panel select dropdown",
+);
+assert.equal(
+  shouldPreserveControlFocus(searchRowBtn, mainEditorDom),
+  true,
+  "preserves XLIDE #search-widget buttons and result rows",
+);
+assert.equal(
+  shouldPreserveControlFocus(modalActionBtn, mainEditorDom),
+  true,
+  "preserves open modal dialog controls",
+);
+assert.equal(
+  shouldPreserveControlFocus(alertBtn, mainEditorDom),
+  true,
+  "preserves open alertdialog controls",
 );
 assert.equal(
   shouldPreserveControlFocus(mainEditorInput, mainEditorDom),

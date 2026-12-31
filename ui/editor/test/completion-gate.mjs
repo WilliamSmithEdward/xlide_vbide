@@ -106,6 +106,10 @@ check(
     assert.equal(shouldSkipAutoTrigger('    MsgBox "hi", ', " "), false);
     assert.equal(shouldSkipAutoTrigger("    #", "#"), false);
     assert.equal(shouldSkipAutoTrigger("    d = #", "#"), true);
+    assert.equal(shouldSkipAutoTrigger("    Me.[", "["), false);
+    assert.equal(shouldSkipAutoTrigger("    [", "["), true);
+    assert.equal(shouldSkipAutoTrigger('    s = "Me.[', "["), true);
+    assert.equal(shouldSkipAutoTrigger("    ' Me.[", "["), true);
   },
 );
 
@@ -116,6 +120,27 @@ check("string and comment prefix helpers handle doubled quotes and brackets accu
   assert.equal(linePrefixIsInComment('s = "ok" \' now comment'), true);
   assert.equal(linePrefixIsInStringOrComment('s = "ok" \' now comment'), true);
 });
+
+check(
+  "Rem comment prefix detection handles statement starts, line numbers, colons, and identifiers",
+  () => {
+    assert.equal(linePrefixIsInComment("    Rem "), true);
+    assert.equal(linePrefixIsInComment("    rem\thello "), true);
+    assert.equal(linePrefixIsInComment("100 Rem line numbered comment _"), true);
+    assert.equal(linePrefixIsInComment("    x = 1 : Rem trailing comment "), true);
+    assert.equal(isLineContinuationCursor("    Rem comment ending with _"), false);
+    assert.equal(shouldSkipAutoTrigger("    Rem comment ", " "), true);
+    assert.equal(shouldSkipAutoTrigger("    Rem Me.[", "["), true);
+    // Typing `Rem` on the way to `Remark` or `Remove` (no trailing space yet) is NOT in a comment body.
+    assert.equal(linePrefixIsInComment("    Rem"), false);
+    assert.equal(linePrefixIsInComment("    Remark "), false);
+    assert.equal(linePrefixIsInComment("    obj.Rem "), false);
+    assert.equal(linePrefixIsInComment("    Call Rem "), false);
+    assert.equal(linePrefixIsInComment('    s = "Rem inside string '), false);
+    assert.equal(linePrefixIsInStringOrComment('    s = "Rem inside string '), true);
+    assert.equal(linePrefixIsInComment("    [Rem "), false);
+  },
+);
 
 console.log(failed === 0 ? "\ncompletion-gate: all passed" : `\ncompletion-gate: ${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

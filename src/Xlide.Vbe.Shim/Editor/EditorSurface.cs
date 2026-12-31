@@ -44,7 +44,7 @@ internal sealed partial class EditorSurface : IDisposable
     private sealed class OpenDoc
     {
         public required string Module { get; set; }
-        public string? Project { get; init; }
+        public string? Project { get; set; }
         public required string Text { get; set; }
         public string? NativeBaseline { get; set; }
         public bool Unwritten { get; set; }
@@ -145,7 +145,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// matches the committed native module, so clean saved baselines update without re-writing
     /// or re-dirtying the workbook (#658).
     /// </summary>
-    public Action? AdoptedTextSynced { get; set; }
+    public Action<string, string?, string, string>? AdoptedTextSynced { get; set; }
 
     /// <summary>Typing is held for the caret to leave its line; see <see cref="CommitsOnLineLeave"/>.</summary>
     private (string DocKey, int CaretLine)? _heldForLineLeave;
@@ -1533,10 +1533,23 @@ internal sealed partial class EditorSurface : IDisposable
     /// whose module changed underneath adopts the new text as a sync - an in-place edit that
     /// keeps the model's undo stack and caret - never as a reload.
     /// </summary>
+    private string? _departedDocPendingStoredLines;
+
     public void Show(string moduleName, string? project, string text)
     {
+        var previousActiveKey = _activeKey;
         var key = DocKey(moduleName, project);
         _activeKey = key;
+
+        if (
+            previousActiveKey is not null
+                && !string.Equals(previousActiveKey, key, StringComparison.Ordinal)
+                && _docs.TryGetValue(previousActiveKey, out var departedDoc)
+        )
+        {
+            OfferStoredLines(departedDoc);
+            _departedDocPendingStoredLines = departedDoc.StoredLines is { Length: > 0 } ? previousActiveKey : null;
+        }
 
         if (!_docs.TryGetValue(key, out var doc))
         {

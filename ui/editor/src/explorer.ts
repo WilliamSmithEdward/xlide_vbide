@@ -1488,4 +1488,111 @@ export class Explorer {
   ): void {
     this.pq.setCaret(this.root, project, queryName, line, stepName);
   }
+
+  /**
+   * Migrates expanded project, unfolded module, outline, folder, Type-view bucket, selection,
+   * and Power Query tree keys in place when a workbook changes identity on `Save As` (#658).
+   */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldTrimmed = oldProject.trim();
+    const nextTrimmed = newProject.trim();
+    const oldLow = oldTrimmed.toLowerCase();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    for (const [key, val] of [...this.expandedProjects]) {
+      if (key.toLowerCase() === oldLow) {
+        this.expandedProjects.delete(key);
+        this.expandedProjects.set(nextTrimmed, val);
+      }
+    }
+    for (const [key, val] of [...this.folderTreeCache]) {
+      if (key.toLowerCase() === oldLow) {
+        this.folderTreeCache.delete(key);
+        this.folderTreeCache.set(nextTrimmed, val);
+      }
+    }
+
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    const rekeyPrefixedSet = (set: Set<string>): void => {
+      for (const key of [...set]) {
+        if (key.startsWith(prefix)) {
+          set.delete(key);
+          set.add(`${nextPrefix}${key.slice(prefix.length)}`);
+        }
+      }
+    };
+    const rekeyPrefixedMap = <T>(map: Map<string, T>, mapVal?: (v: T) => T): void => {
+      const entries = [...map.entries()];
+      if (!entries.some(([k]) => k.startsWith(prefix))) {
+        return;
+      }
+      map.clear();
+      for (const [k, v] of entries) {
+        if (k.startsWith(prefix)) {
+          map.set(`${nextPrefix}${k.slice(prefix.length)}`, mapVal ? mapVal(v) : v);
+        } else {
+          map.set(k, v);
+        }
+      }
+    };
+
+    rekeyPrefixedMap(this.problemCounts);
+    rekeyPrefixedMap(this.outlines);
+    rekeyPrefixedMap(this.expandedModules, (v) => ({ ...v, project: nextTrimmed }));
+    if (this.lastExpandedKey?.startsWith(prefix)) {
+      this.lastExpandedKey = `${nextPrefix}${this.lastExpandedKey.slice(prefix.length)}`;
+    }
+    rekeyPrefixedSet(this.collapsedFolders);
+    rekeyPrefixedSet(this.collapsedTypeGroups);
+    rekeyPrefixedSet(this.outlineFetching);
+    rekeyPrefixedSet(this.outlineRefetch);
+    for (const key of [...this.outlineRefreshTimers.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.clearOutlineRefreshTimer(key);
+      }
+    }
+
+    if (this.activeProject?.toLowerCase() === oldLow) {
+      this.activeProject = nextTrimmed;
+    }
+    if (this.selectedProject?.toLowerCase() === oldLow) {
+      this.selectedProject = nextTrimmed;
+    }
+    if (this.attentionProject?.toLowerCase() === oldLow) {
+      this.attentionProject = nextTrimmed;
+    }
+    if (this.attentionFolder?.startsWith(prefix)) {
+      this.attentionFolder = `${nextPrefix}${this.attentionFolder.slice(prefix.length)}`;
+    }
+    if (this.attentionTypeGroup?.startsWith(prefix)) {
+      this.attentionTypeGroup = `${nextPrefix}${this.attentionTypeGroup.slice(prefix.length)}`;
+    }
+    if (this.currentProcedure?.project?.toLowerCase() === oldLow) {
+      this.currentProcedure = { ...this.currentProcedure, project: nextTrimmed };
+    }
+    if (this.pendingManualOpen?.project?.toLowerCase() === oldLow) {
+      this.pendingManualOpen = { ...this.pendingManualOpen, project: nextTrimmed };
+    }
+
+    let renamedInList = false;
+    this.projects = this.projects.map((proj) => {
+      if (proj.name.toLowerCase() === oldLow) {
+        renamedInList = true;
+        return { ...proj, name: nextTrimmed };
+      }
+      return proj;
+    });
+    if (renamedInList) {
+      this.projectsKey = "";
+    }
+
+    this.pq.renameProject(oldTrimmed, nextTrimmed);
+    if (renamedInList) {
+      this.render();
+    }
+  }
 }

@@ -23,12 +23,15 @@ export function shouldPreserveControlFocus(
   }
   if (
     typeof active.closest === "function" &&
-    active.closest("#immediate-input, .find-widget, .monaco-findInput")
+    active.closest(
+      '#immediate-input, #search-widget, .find-widget, .monaco-findInput, [role="dialog"], [role="alertdialog"]',
+    )
   ) {
     return true;
   }
   const tag = (active.tagName ?? "").toUpperCase();
-  const isEditable = tag === "INPUT" || tag === "TEXTAREA" || active.isContentEditable === true;
+  const isEditable =
+    tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable === true;
   if (!isEditable) {
     return false;
   }

@@ -12,8 +12,11 @@ import { alignAsKeywords } from "./alignas.js";
 import {
   isLineContinuationCursor,
   linePrefixIsInComment,
+  linePrefixIsInStringOrComment,
   shouldSkipAutoTrigger,
 } from "./completiongate.js";
+import { alignSelectCaseSnippetToCodeStyle, shouldIndentCaseArms } from "./selectcaseindent.js";
+import { currentSettings } from "./settings.js";
 import {
   buildProcedureDocComment,
   hasDocCommentAbove,
@@ -1262,7 +1265,7 @@ export function completionRangeAt(
   const line = model.getLineContent(position.lineNumber);
   const col0 = position.column - 1;
 
-  // Bracketed member after a dot: `Me.[Unit` or `Me.[Unit Price]`.
+  // Bracketed identifier or member: `Me.[Unit`, `Me.[Unit Price]`, or bare `[Control Name]`.
   let openBracket = col0;
   while (openBracket > 0 && line[openBracket - 1] !== "[" && line[openBracket - 1] !== "]") {
     openBracket -= 1;
@@ -1270,7 +1273,7 @@ export function completionRangeAt(
   if (
     openBracket > 0 &&
     line[openBracket - 1] === "[" &&
-    /\.[ \t]*$/.test(line.slice(0, openBracket - 1))
+    !linePrefixIsInStringOrComment(line.slice(0, openBracket - 1))
   ) {
     const closeBracket = line.indexOf("]", openBracket);
     const end0 = closeBracket >= 0 ? closeBracket + 1 : col0;
@@ -1337,7 +1340,7 @@ export function captureCompletionRequestSnapshot(
   };
 }
 
-const IN_FLIGHT_COMPLETION_TOKEN_RE = /^(?:#?[\p{L}\p{M}0-9_]+\$?|\.?\[[^\]\r\n]*\]?)?$/u;
+const IN_FLIGHT_COMPLETION_TOKEN_RE = /^(?:#?[\p{L}\p{M}_][\p{L}\p{M}0-9_]*\$?|\[[^\]\r\n]*\]?)?$/u;
 
 /**
  * Checks whether an async completion response whose IPC round-trip overlapped further same-word
@@ -1394,15 +1397,31 @@ export function isCompletionResponseStillApplicable(
   ) {
     return false;
   }
+  if (
+    (currentToken.startsWith("#") && !reqTokenPrefix.startsWith("#")) ||
+    (currentToken.startsWith("[") && !reqTokenPrefix.startsWith("["))
+  ) {
+    return false;
+  }
   return IN_FLIGHT_COMPLETION_TOKEN_RE.test(currentToken);
 }
 
 export function toSuggestion(
   item: HostCompletionItem,
   range: monaco.Range,
+  bracketedRange = false,
 ): monaco.languages.CompletionItem {
-  const rawInsertText = item.insertText ?? item.label;
-  const isSnippet = rawInsertText.includes("${") || rawInsertText.includes("$0");
+  const styledInsertText = alignSelectCaseSnippetToCodeStyle(
+    item.insertText ?? item.label,
+    shouldIndentCaseArms(currentSettings().codeStyle),
+  );
+  const isSnippet = styledInsertText.includes("${") || styledInsertText.includes("$0");
+  const rawInsertText =
+    bracketedRange &&
+    !isSnippet &&
+    !(styledInsertText.startsWith("[") && styledInsertText.endsWith("]"))
+      ? `[${styledInsertText}]`
+      : styledInsertText;
   const insertText = isSnippet ? indentSnippetBlankLines(rawInsertText) : rawInsertText;
   // Show enum/color numeric values inline on every row (Monaco only shows `detail` on the
   // focused row, whereas CompletionItemLabel.description renders on every visible row).
@@ -1430,7 +1449,10 @@ export function toSuggestion(
   if (item.documentation) {
     suggestion.documentation = { value: item.documentation };
   }
-  if (item.filterText) {
+  if (bracketedRange && !isSnippet) {
+    const baseFilter = item.filterText ?? item.label;
+    suggestion.filterText = baseFilter.startsWith("[") ? baseFilter : `[${baseFilter}]`;
+  } else if (item.filterText) {
     suggestion.filterText = item.filterText;
   } else if (typeof label !== "string") {
     suggestion.filterText = item.label;

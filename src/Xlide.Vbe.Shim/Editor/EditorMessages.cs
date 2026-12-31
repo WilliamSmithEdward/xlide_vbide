@@ -217,6 +217,16 @@ public sealed record FormMarkupControl(
 /// </summary>
 public sealed record ClearDocumentMessage([property: JsonPropertyName("type")] string Type);
 
+/// <summary>
+/// Re-keys an open project's tabs, Monaco models, breakpoints, and bookmarks in place when an
+/// unsaved workbook (<c>Book1</c>) is saved under a new file name (<c>Save As</c>) (#658).
+/// </summary>
+public sealed record RenameProjectMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("oldProject")] string OldProject,
+    [property: JsonPropertyName("newProject")] string NewProject
+);
+
 /// <summary>One squiggle. Positions are one-based lines and columns, as the surface expects.</summary>
 public sealed record EditorMarker(
     [property: JsonPropertyName("startLine")] int StartLine,
@@ -1507,6 +1517,7 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(FormMarkupProperty))]
 [JsonSerializable(typeof(FormMarkupEnumMember))]
 [JsonSerializable(typeof(ClearDocumentMessage))]
+[JsonSerializable(typeof(RenameProjectMessage))]
 [JsonSerializable(typeof(SetDiagnosticsMessage))]
 [JsonSerializable(typeof(RevealLineMessage))]
 [JsonSerializable(typeof(SetCaretMessage))]

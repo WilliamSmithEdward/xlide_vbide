@@ -203,9 +203,10 @@ internal sealed partial class AddInSession
         }
 
         RefreshSurfacePlacement();
+        InvalidateWorkbookSavedCache();
         PublishProjects();
-        PublishModules();
         ResyncFromModule();
+        PublishModules();
         PublishProperties();
         SyncNativeImmediateState();
 

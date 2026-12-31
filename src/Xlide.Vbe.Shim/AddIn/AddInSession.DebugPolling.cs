@@ -1284,6 +1284,8 @@ internal sealed partial class AddInSession
 
         if (adopted)
         {
+            InvalidateWorkbookSavedCache();
+            PublishModules();
             _analysis?.Reanalyse();
         }
     }
@@ -1323,9 +1325,20 @@ internal sealed partial class AddInSession
                 using var project = projects!.GetItem(i);
 
                 // Nothing inside a locked project can change where the tree can see it.
-                if (project is null || ProjectReader.IsLocked(project))
+                if (project is null)
                 {
                     shape.Append("|-");
+                    continue;
+                }
+
+                var identity = ProjectReader.Identity(project).Id;
+
+                if (ProjectReader.IsLocked(project))
+                {
+                    shape
+                        .Append('|')
+                        .Append(identity)
+                        .Append(":-");
                     continue;
                 }
 
@@ -1351,6 +1364,8 @@ internal sealed partial class AddInSession
 
                 shape
                     .Append('|')
+                    .Append(identity)
+                    .Append(':')
                     .Append(count)
                     .Append(':')
                     .Append(last);
@@ -1463,6 +1478,7 @@ internal sealed partial class AddInSession
             }
 
             WatchOpenProjects();
+            WatchSavedStateOnIdle();
             return;
         }
 

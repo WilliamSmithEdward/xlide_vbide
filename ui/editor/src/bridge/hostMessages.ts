@@ -125,6 +125,7 @@ export interface HostMessageContext {
     lines: { line: number; expected: string; text: string }[],
   ): void;
   clearDocuments(): void;
+  renameProject(oldProject: string, newProject: string): void;
   syncDocument(moduleName: string, project: string | null, text: string): void;
   clearStubReveal(): void;
   consumeStubReveal(module: string | undefined): {
@@ -283,7 +284,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
 
       workspace?.setOpen(open, message.dirty ?? [], hostActive);
       shell?.setWorkspaceEmpty(open.length === 0);
-      const resolvedActive = hostActive ?? workspace?.activeDocument() ?? null;
+      const resolvedActive = workspace?.activeDocument() ?? hostActive ?? null;
       shell?.setActiveModule(
         resolvedActive?.module ?? null,
         resolvedActive?.project ?? null,
@@ -294,6 +295,9 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       ctx.applyPendingCaret();
       return;
     }
+    case "renameProject":
+      ctx.renameProject(message.oldProject, message.newProject);
+      return;
     case "setFindings": {
       const mapped = message.findings.map((finding) => ({
         ...finding,

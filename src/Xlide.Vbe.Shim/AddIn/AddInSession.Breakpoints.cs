@@ -258,7 +258,10 @@ internal sealed partial class AddInSession
 
             if (!stillShown)
             {
-                continue;
+                if (ShowModule(toggle.Component, DisplayFromProjectId(toggle.ProjectId)) is not null)
+                {
+                    continue;
+                }
             }
 
             if (ApplyUserToggleBreakpointNow(toggle.Component, toggle.Line))
