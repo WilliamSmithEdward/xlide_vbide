@@ -832,7 +832,7 @@ export type ClientMessage =
       revision: number;
       changes: HostTextChange[];
       fullLength: number;
-      source?: "format";
+      source?: "format" | "adopt";
       seq?: number;
     }
   | { type: "documentText"; moduleName: string; project?: string; seq: number; text: string }

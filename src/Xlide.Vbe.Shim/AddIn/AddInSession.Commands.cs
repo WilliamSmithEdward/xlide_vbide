@@ -766,8 +766,9 @@ internal sealed partial class AddInSession
             _formatBeforeSaveBreakRestore = null;
         }
 
-        // When saving from an active Power Query or Designer tab across multiple open workbooks,
-        // activate that tab's project first so VBE's File -> Save persists the right workbook.
+        // When saving across multiple open workbooks, ensure VBE's ActiveVBProject matches the
+        // active tab's workbook (Power Query, Designer, or Code) so VBE's File -> Save persists
+        // the right workbook instead of another open project such as PERSONAL.XLSB (#658).
         var saveProjectId = _shownProject;
 
         if (command == VbeCommands.Command.Save)
@@ -792,6 +793,15 @@ internal sealed partial class AddInSession
                 {
                     ActivateProject(designDisp);
                 }
+            }
+
+            else if (
+                saveProjectId is { Length: > 0 }
+                && DisplayFromProjectId(saveProjectId) is { Length: > 0 } shownDisp
+                && !IsActiveVbeProject(saveProjectId)
+            )
+            {
+                ActivateProject(shownDisp);
             }
         }
 
@@ -1159,13 +1169,14 @@ internal sealed partial class AddInSession
         }
 
         // A save just cleaned the workbook - but the flag flips a beat AFTER the command
-        // returns, so one immediate republish read the old value and the dot lingered. The
-        // next few polls re-derive it; the change-key keeps the repeats free.
+        // returns because VBE posts Save asynchronously. Open the post-save settle window so
+        // an immediate pre-save `Saved = false` read never poisons the 500 ms cache, and arm
+        // fast resync polls so the dot clears on the first tick after Excel finishes saving (#658).
         if (ran && command == VbeCommands.Command.Save)
         {
-            InvalidateWorkbookSavedCache();
+            NoteWorkbookSaveRequested();
             PublishModules();
-            _resyncPanePolls = Math.Max(_resyncPanePolls, 3);
+            _resyncPanePolls = Math.Max(_resyncPanePolls, 5);
 
             // SAVING EXPORTS. The folder a project keeps under source control always equals the
             // last saved workbook, so somebody on the folder with another editor sees an ordinary

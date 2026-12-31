@@ -6,7 +6,7 @@ import {
   type DocumentId,
   type DocumentStore,
 } from "../documents.js";
-import { markNotTyped, takeFormattingMark } from "../format.js";
+import { takeFormattingMark } from "../format.js";
 import { isImmediateModel } from "../immediateentry.js";
 import { widenIfEmpty } from "../markerspan.js";
 import { getModelMParse } from "../powerquery/mLanguage.js";
@@ -77,6 +77,9 @@ export class BridgeDocumentSync {
 
   /** Echo suppression: true while a host edit is being written into the model. */
   private applyingHostEdit = false;
+
+  /** Models currently applying VBE-adopted line rewrites so the host marks them cleanly without re-dirtying (#658). */
+  private readonly adoptingModels = new WeakSet<monaco.editor.ITextModel>();
 
   /**
    * A caret waiting for its module to be shown; applied when the active document matches. With
@@ -499,9 +502,13 @@ export class BridgeDocumentSync {
       return;
     }
 
-    markNotTyped(model);
     const selections = showing?.getSelections() ?? null;
-    model.pushEditOperations(selections, edits, () => selections);
+    this.adoptingModels.add(model);
+    try {
+      model.pushEditOperations(selections, edits, () => selections);
+    } finally {
+      this.adoptingModels.delete(model);
+    }
   }
 
   /** The host has lost track of a document's text and asks for all of it. */
@@ -581,6 +588,12 @@ export class BridgeDocumentSync {
     // the change: one line, no newline. A format that moves a single line has that shape, and
     // running one made the squiggle on that line vanish until the caret was moved off it. The
     // editor's change event carries no source, so the formatter marks its own edit.
+    const editSource: "format" | "adopt" | undefined = this.adoptingModels.has(model)
+      ? "adopt"
+      : takeFormattingMark(model)
+        ? "format"
+        : undefined;
+
     this.hooks.transport.post({
       type: "contentChanged",
       moduleName: id.module,
@@ -589,7 +602,7 @@ export class BridgeDocumentSync {
       changes,
       fullLength: model.getValueLength(),
       ...(hostSeq === undefined ? {} : { seq: hostSeq }),
-      ...(takeFormattingMark(model) ? { source: "format" as const } : {}),
+      ...(editSource === undefined ? {} : { source: editSource }),
     });
   }
 

@@ -2289,6 +2289,121 @@ await runPageProbe({
       };
     })()`);
 
+    // Verify tab unsaved-dot visibility, 9px sizing, hover swap choreography, and workbench
+    // codicon sizing (#658: Monaco's base codicon.css must stay inside @layer sf.reset).
+    await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      window.xlideBridge.handle({
+        type: "setModules",
+        modules: ["ThisWorkbook", "Module1"],
+        projects: ["Book1.xlsm", "Book1.xlsm"],
+        active: "ThisWorkbook",
+        activeProject: "Book1.xlsm",
+        activeFace: null,
+        dirty: [false, true],
+      });
+      await pause(80);
+    })()`);
+
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 300 }, sessionId);
+    await sleep(60);
+    const tabDotBeforeHover = await inPage(`(() => {
+      const cleanTab = document.querySelector('.tab[data-module="ThisWorkbook"]');
+      const dirtyTab = document.querySelector('.tab[data-module="Module1"]');
+      const cleanDot = cleanTab?.querySelector('.tab-dirty');
+      const cleanClose = cleanTab?.querySelector('.tab-close');
+      const dirtyDot = dirtyTab?.querySelector('.tab-dirty');
+      const dirtyClose = dirtyTab?.querySelector('.tab-close');
+      const emptyIcon = document.querySelector('#empty-view .codicon, .empty-view .codicon');
+      const dockCloseIcon = document.querySelector('.dock-close .codicon');
+      const rect = dirtyTab?.getBoundingClientRect();
+      return {
+        cleanHidden: cleanDot?.hidden === true,
+        cleanDotDisplay: cleanDot ? getComputedStyle(cleanDot).display : null,
+        cleanDotWidth: cleanDot ? cleanDot.getBoundingClientRect().width : null,
+        cleanCloseDisplay: cleanClose ? getComputedStyle(cleanClose).display : null,
+        cleanCloseFontSize: cleanClose ? getComputedStyle(cleanClose).fontSize : null,
+        dirtyHidden: dirtyDot?.hidden === false,
+        dirtyDotDisplay: dirtyDot ? getComputedStyle(dirtyDot).display : null,
+        dirtyDotFontSize: dirtyDot ? getComputedStyle(dirtyDot).fontSize : null,
+        dirtyDotWidth: dirtyDot ? dirtyDot.getBoundingClientRect().width : null,
+        dirtyCloseDisplay: dirtyClose ? getComputedStyle(dirtyClose).display : null,
+        emptyIconFontSize: emptyIcon ? getComputedStyle(emptyIcon).fontSize : null,
+        dockCloseFontSize: dockCloseIcon ? getComputedStyle(dockCloseIcon).fontSize : null,
+        dirtyCenter: rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null,
+      };
+    })()`);
+
+    let tabDotHovered = null;
+    if (tabDotBeforeHover?.dirtyCenter) {
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: tabDotBeforeHover.dirtyCenter.x, y: tabDotBeforeHover.dirtyCenter.y },
+        sessionId,
+      );
+      await sleep(80);
+      tabDotHovered = await inPage(`(() => {
+        const dirtyTab = document.querySelector('.tab[data-module="Module1"]');
+        const dirtyDot = dirtyTab?.querySelector('.tab-dirty');
+        const dirtyClose = dirtyTab?.querySelector('.tab-close');
+        return {
+          dirtyDotDisplay: dirtyDot ? getComputedStyle(dirtyDot).display : null,
+          dirtyCloseDisplay: dirtyClose ? getComputedStyle(dirtyClose).display : null,
+          dirtyCloseOpacity: dirtyClose ? getComputedStyle(dirtyClose).opacity : null,
+        };
+      })()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 300 }, sessionId);
+      await sleep(50);
+    }
+
+    // Transition dirty -> clean (simulating Save) and verify dot disappears cleanly.
+    const tabDotAfterSave = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.xlideBridge.handle({
+        type: "setModules",
+        modules: ["ThisWorkbook", "Module1"],
+        projects: ["Book1.xlsm", "Book1.xlsm"],
+        active: "ThisWorkbook",
+        activeProject: "Book1.xlsm",
+        activeFace: null,
+        dirty: [false, false],
+      });
+      await pause(80);
+      const savedTab = document.querySelector('.tab[data-module="Module1"]');
+      const savedDot = savedTab?.querySelector('.tab-dirty');
+      return {
+        hasDirtyClass: savedTab?.classList.contains('dirty') === true,
+        savedDotHidden: savedDot?.hidden === true,
+        savedDotDisplay: savedDot ? getComputedStyle(savedDot).display : null,
+        savedDotWidth: savedDot ? savedDot.getBoundingClientRect().width : null,
+      };
+    })()`);
+
+    check(
+      "Clean tabs hide .tab-dirty, dirty tabs swap close box for 9px dot and restore close box on hover, and workbench codicons keep StarfallCSS sizes (#658)",
+      tabDotBeforeHover?.cleanHidden === true &&
+        tabDotBeforeHover?.cleanDotDisplay === "none" &&
+        tabDotBeforeHover?.cleanDotWidth === 0 &&
+        tabDotBeforeHover?.cleanCloseDisplay !== "none" &&
+        tabDotBeforeHover?.cleanCloseFontSize === "13px" &&
+        tabDotBeforeHover?.dirtyHidden === true &&
+        tabDotBeforeHover?.dirtyDotDisplay !== "none" &&
+        tabDotBeforeHover?.dirtyDotFontSize === "9px" &&
+        tabDotBeforeHover?.dirtyDotWidth > 0 &&
+        tabDotBeforeHover?.dirtyCloseDisplay === "none" &&
+        tabDotBeforeHover?.emptyIconFontSize === "44px" &&
+        tabDotBeforeHover?.dockCloseFontSize === "13px" &&
+        tabDotHovered?.dirtyDotDisplay === "none" &&
+        tabDotHovered?.dirtyCloseDisplay !== "none" &&
+        tabDotHovered?.dirtyCloseOpacity === "1" &&
+        tabDotAfterSave?.hasDirtyClass === false &&
+        tabDotAfterSave?.savedDotHidden === true &&
+        tabDotAfterSave?.savedDotDisplay === "none" &&
+        tabDotAfterSave?.savedDotWidth === 0,
+      JSON.stringify({ tabDotBeforeHover, tabDotHovered, tabDotAfterSave }),
+    );
+
     // Restore demo tabs and dark theme cleanly.
     await inPage(`(async () => {
       const pause = (ms) => new Promise((r) => setTimeout(r, ms));
