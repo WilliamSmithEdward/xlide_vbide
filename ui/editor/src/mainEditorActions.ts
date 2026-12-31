@@ -1207,6 +1207,7 @@ export interface CompletionRequestSnapshot {
   readonly rangeStartOffset: number;
   readonly linePrefixBeforeRange: string;
   readonly lineSuffixAfterRange: string;
+  readonly tokenPrefixAtRequest: string;
 }
 
 export function captureCompletionRequestSnapshot(
@@ -1228,6 +1229,10 @@ export function captureCompletionRequestSnapshot(
     }),
     linePrefixBeforeRange: line.slice(0, range.startColumn - 1),
     lineSuffixAfterRange: line.slice(range.endColumn - 1),
+    tokenPrefixAtRequest: line.slice(
+      range.startColumn - 1,
+      Math.max(range.startColumn - 1, position.column - 1),
+    ),
   };
 }
 
@@ -1278,8 +1283,11 @@ export function isCompletionResponseStillApplicable(
     return false;
   }
   const currentToken = lineNow.slice(prefixLen, lineNow.length - suffixLen);
-  const minTokenLen = Math.max(0, snapshot.column - snapshot.range.startColumn);
-  if (currentToken.length < minTokenLen) {
+  const reqTokenPrefix = snapshot.tokenPrefixAtRequest;
+  if (
+    currentToken.length < reqTokenPrefix.length ||
+    currentToken.slice(0, reqTokenPrefix.length).toLowerCase() !== reqTokenPrefix.toLowerCase()
+  ) {
     return false;
   }
   return IN_FLIGHT_COMPLETION_TOKEN_RE.test(currentToken);

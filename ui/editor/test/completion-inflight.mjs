@@ -247,6 +247,10 @@ check(
     model.setLineAndBump(3, "    If True Then e");
     assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), false);
 
+    // Replaced token with a different prefix of equal/greater length ("If True Then dim")
+    model.setLineAndBump(3, "    If True Then dim");
+    assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), false);
+
     // Restored valid token, then inserted a line above (shifting rangeStartOffset)
     model.setLineAndBump(3, "    If True Then exi");
     assert.equal(actions.isCompletionResponseStillApplicable(model, model, snap), true);

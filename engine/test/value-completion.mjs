@@ -734,6 +734,101 @@ try {
             topLevel: topLevelFallback.map((i) => i.label),
         }),
     );
+
+    // Hardened edge cases: #If/#Else alternative loop openers, Then: colon idiom, Unicode
+    // identifiers starting with For/Do/Next/Loop, line continuations, and Property Let/Set (#651).
+    const condLoopSrc = [
+        'Public Sub CondLoop()',
+        '    Dim i As Long',
+        '#If VBA7 Then',
+        '    For i = 1 To 10',
+        '#Else',
+        '    For i = 1 To 5',
+        '#End If',
+        '        If i = 3 Then Exit ',
+        '    Next i',
+        '    Exit ',
+        'End Sub',
+    ].join(CRLF);
+    const condInsideOffset =
+        condLoopSrc.indexOf('If i = 3 Then Exit ') + 'If i = 3 Then Exit '.length;
+    const condAfterOffset = condLoopSrc.lastIndexOf('    Exit ') + '    Exit '.length;
+    const condInside =
+        (
+            await call('textDocument/completion', {
+                projectId: 'ValComp',
+                moduleName: 'Main',
+                moduleType: 'standard',
+                source: condLoopSrc,
+                offset: condInsideOffset,
+                triggerCharacter: ' ',
+            })
+        ).items ?? [];
+    const condAfter =
+        (
+            await call('textDocument/completion', {
+                projectId: 'ValComp',
+                moduleName: 'Main',
+                moduleType: 'standard',
+                source: condLoopSrc,
+                offset: condAfterOffset,
+                triggerCharacter: ' ',
+            })
+        ).items ?? [];
+
+    const thenColonLoopSrc = [
+        'Public Sub ThenColon()',
+        '    If True Then: Do',
+        '        Exit ',
+        '    Loop',
+        'End Sub',
+    ].join(CRLF);
+    const thenColonLoopExit = await completeRaw(thenColonLoopSrc, '        Exit ', ' ');
+
+    const unicodeVarSrc = [
+        'Public Sub UnicodeNames()',
+        '    Dim Forä As Long, Doя As Long, Nextü As Long',
+        '    Forä = 1',
+        '    Doя = 2',
+        '    Nextü = 3',
+        '    Exit ',
+        'End Sub',
+    ].join(CRLF);
+    const unicodeVarExit = await completeRaw(unicodeVarSrc, '    Exit ', ' ');
+
+    const continuationSrc = [
+        'Public Static Function ContFn() As Long',
+        '    If True _',
+        '        Then Exit ',
+        'End Function',
+    ].join(CRLF);
+    const continuationExit = await completeRaw(continuationSrc, '        Then Exit ', ' ');
+
+    const propSetSrc = [
+        'Friend Property Set Target(ByVal obj As Object)',
+        '    If obj Is Nothing Then: Exit ',
+        'End Property',
+    ].join(CRLF);
+    const propSetExit = await completeRaw(propSetSrc, 'Then: Exit ', ' ');
+
+    check(
+        '#If/#Else loop arms close cleanly without phantom targets, Then: Do/Exit, Unicode names, _ continuations, and Static/Friend headers resolve exact Exit targets (#651)',
+        JSON.stringify(condInside.map((i) => i.label)) === JSON.stringify(['For', 'Sub']) &&
+            JSON.stringify(condAfter.map((i) => i.label)) === JSON.stringify(['Sub']) &&
+            JSON.stringify(thenColonLoopExit.map((i) => i.label)) ===
+                JSON.stringify(['Do', 'Sub']) &&
+            JSON.stringify(unicodeVarExit.map((i) => i.label)) === JSON.stringify(['Sub']) &&
+            JSON.stringify(continuationExit.map((i) => i.label)) === JSON.stringify(['Function']) &&
+            JSON.stringify(propSetExit.map((i) => i.label)) === JSON.stringify(['Property']),
+        JSON.stringify({
+            condInside: condInside.map((i) => i.label),
+            condAfter: condAfter.map((i) => i.label),
+            thenColonLoop: thenColonLoopExit.map((i) => i.label),
+            unicodeVar: unicodeVarExit.map((i) => i.label),
+            continuation: continuationExit.map((i) => i.label),
+            propSet: propSetExit.map((i) => i.label),
+        }),
+    );
 } finally {
     await stop();
 }

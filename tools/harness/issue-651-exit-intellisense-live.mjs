@@ -182,6 +182,14 @@ try {
     "    20 If True Then Exit",
     "    Do: x = x + 1: If x > 2 Then Exit",
     "    Loop",
+    "#If VBA7 Then",
+    "    For x = 1 To 3",
+    "#Else",
+    "    For x = 1 To 2",
+    "#End If",
+    "        If x = 2 Then: Exit",
+    "    Next x",
+    "    Exit",
     "End Sub",
     "",
     "Public Function MatrixFn() As Long",
@@ -287,20 +295,51 @@ try {
   const colonDoLabels = (
     (await api.act("completions", { ...colonDoPos, trigger: " " })).data ?? []
   ).map(labelText);
+  const condInLoopPos = await ensureTrailingSpace(
+    matrixLines,
+    "If x = 2 Then: Exit",
+  );
+  const condInLoopLabels = (
+    (await api.act("completions", { ...condInLoopPos, trigger: " " })).data ??
+    []
+  ).map(labelText);
+  const subEndIdx = matrixLines.findIndex((l) => l.trim() === "End Sub");
+  const condAfterLoopIdx = subEndIdx - 1;
+  await api.act("select", {
+    clear: 1,
+    line: condAfterLoopIdx + 1,
+    column: matrixLines[condAfterLoopIdx].length + 1,
+  });
+  await api.type(" ");
+  await wait(120);
+  matrixLines[condAfterLoopIdx] += " ";
+  const condAfterLoopLabels = (
+    (
+      await api.act("completions", {
+        line: condAfterLoopIdx + 1,
+        column: matrixLines[condAfterLoopIdx].length + 1,
+        trigger: " ",
+      })
+    ).data ?? []
+  ).map(labelText);
 
   check(
-    "ElseIf Then, Else, line-numbered 10/20 Exit, and colon Do: Exit offer exact legal targets (#651)",
+    "ElseIf Then, Else, line-numbered 10/20 Exit, colon Do: Exit, and #If/#Else loop Exit offer exact legal targets (#651)",
     JSON.stringify(elseIfLabels) === JSON.stringify(["Sub"]) &&
       JSON.stringify(elseLabels) === JSON.stringify(["Sub"]) &&
       JSON.stringify(line10Labels) === JSON.stringify(["Sub"]) &&
       JSON.stringify(line20Labels) === JSON.stringify(["Sub"]) &&
-      JSON.stringify(colonDoLabels) === JSON.stringify(["Do", "Sub"]),
+      JSON.stringify(colonDoLabels) === JSON.stringify(["Do", "Sub"]) &&
+      JSON.stringify(condInLoopLabels) === JSON.stringify(["For", "Sub"]) &&
+      JSON.stringify(condAfterLoopLabels) === JSON.stringify(["Sub"]),
     JSON.stringify({
       elseIfLabels,
       elseLabels,
       line10Labels,
       line20Labels,
       colonDoLabels,
+      condInLoopLabels,
+      condAfterLoopLabels,
     }),
   );
 

@@ -585,21 +585,64 @@ function isProcedureExitTarget(target: ExitTarget): boolean {
 }
 
 function singleLineIfLoopOpener(seg: string): 'For' | 'Do' | undefined {
-    if (!/^(?:If|ElseIf|Else)\b/i.test(seg) || BLOCK_IF_HEADER_END_RE.test(seg)) {
+    if (
+        !/^(?:If|ElseIf|Else)(?![\p{L}\p{M}\p{N}_])/iu.test(seg) ||
+        BLOCK_IF_HEADER_END_RE.test(seg)
+    ) {
         return undefined;
     }
     const parts = seg.split(/(?<![.!])\b(?:Then|Else)\b/i);
-    const tail = parts[parts.length - 1]!.trim();
+    const tail = parts[parts.length - 1]!.trim().replace(/^:+\s*/, '');
     if (!tail || EXIT_TYPE_FIELD_RE.test(tail)) {
         return undefined;
     }
-    if (/^For\b/i.test(tail)) {
+    if (/^For(?![\p{L}\p{M}\p{N}_])/iu.test(tail)) {
         return 'For';
     }
-    if (/^Do\b/i.test(tail)) {
+    if (/^Do(?![\p{L}\p{M}\p{N}_])/iu.test(tail)) {
         return 'Do';
     }
     return undefined;
+}
+
+interface ConditionalArm {
+    readonly chain: number;
+    arm: number;
+}
+
+interface ExitFrame {
+    readonly target: ExitTarget;
+    readonly branch: readonly ConditionalArm[];
+}
+
+function armsDiverge(a: readonly ConditionalArm[], b: readonly ConditionalArm[]): boolean {
+    for (const outer of a) {
+        for (const inner of b) {
+            if (outer.chain === inner.chain) {
+                return outer.arm !== inner.arm;
+            }
+        }
+    }
+    return false;
+}
+
+function commonBranchPrefix(
+    a: readonly ConditionalArm[],
+    b: readonly ConditionalArm[],
+): ConditionalArm[] {
+    const shared: ConditionalArm[] = [];
+    const len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i += 1) {
+        if (a[i]!.chain !== b[i]!.chain || a[i]!.arm !== b[i]!.arm) {
+            break;
+        }
+        shared.push({ chain: a[i]!.chain, arm: a[i]!.arm });
+    }
+    return shared;
+}
+
+function snapshotArms(arms: readonly ConditionalArm[]): ConditionalArm[] {
+    return arms.map((a) => ({ chain: a.chain, arm: a.arm }));
 }
 
 const exitTargetsCache: { prefix: string; targets: ExitTarget[] }[] = [];
@@ -620,19 +663,36 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
     }
 
     const logical = logicalLinesFromStripped(lexerStrippedLines(prefix));
-    const stack: ExitTarget[] = [];
+    const stack: ExitFrame[] = [];
+    const activeArms: ConditionalArm[] = [];
+    let nextChain = 0;
 
     const closeLoop = (kind: 'For' | 'Do'): void => {
         for (let k = stack.length - 1; k >= 0; k -= 1) {
             const frame = stack[k]!;
-            if (frame === kind) {
+            if (frame.target === kind) {
                 stack.length = k;
                 return;
             }
-            if (isProcedureExitTarget(frame)) {
+            if (isProcedureExitTarget(frame.target)) {
                 return;
             }
         }
+    };
+
+    const pushLoop = (kind: 'For' | 'Do'): void => {
+        const branch = snapshotArms(activeArms);
+        const top = stack[stack.length - 1];
+        if (top && top.target === kind && armsDiverge(top.branch, branch)) {
+            // Alternative `#If` / `#Else` arm opening the same loop: keep one logical loop frame
+            // so a single `Next` / `Loop` after `#End If` closes it cleanly.
+            stack[stack.length - 1] = {
+                target: kind,
+                branch: commonBranchPrefix(top.branch, branch),
+            };
+            return;
+        }
+        stack.push({ target: kind, branch });
     };
 
     for (const ll of logical) {
@@ -640,11 +700,27 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
             .trim()
             .replace(/^\d+\s+/, '')
             .trim();
-        if (!seg || seg.startsWith('#') || EXIT_TYPE_FIELD_RE.test(seg)) {
+        if (!seg) {
             continue;
         }
-        if (/^Next\b/i.test(seg)) {
-            const rest = seg.replace(/^Next\b/i, '').trim();
+        if (seg.startsWith('#')) {
+            if (/^#\s*If(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
+                activeArms.push({ chain: nextChain++, arm: 0 });
+            } else if (/^#\s*(?:ElseIf|Else)(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
+                const current = activeArms[activeArms.length - 1];
+                if (current) {
+                    current.arm += 1;
+                }
+            } else if (/^#\s*End\s*If(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
+                activeArms.pop();
+            }
+            continue;
+        }
+        if (EXIT_TYPE_FIELD_RE.test(seg)) {
+            continue;
+        }
+        if (/^Next(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
+            const rest = seg.replace(/^Next(?![\p{L}\p{M}\p{N}_])/iu, '').trim();
             const count = rest === '' ? 1 : rest.split(',').length;
             for (let n = 0; n < count; n += 1) {
                 closeLoop('For');
@@ -654,14 +730,14 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
         const closer = matchCloser(seg);
         if (closer === 'Sub' || closer === 'Function' || closer === 'Property') {
             for (let k = stack.length - 1; k >= 0; k -= 1) {
-                if (stack[k] === closer) {
+                if (stack[k]!.target === closer) {
                     stack.length = k;
                     break;
                 }
             }
             continue;
         }
-        if (closer === 'Do') {
+        if (closer === 'Do' && /^Loop(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
             closeLoop('Do');
             continue;
         }
@@ -669,21 +745,24 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
         if (opener) {
             if (opener.kind === 'Sub' || opener.kind === 'Function' || opener.kind === 'Property') {
                 stack.length = 0;
-                stack.push(opener.kind);
-            } else if (opener.kind === 'For' || opener.kind === 'Do') {
-                stack.push(opener.kind);
+                stack.push({ target: opener.kind, branch: snapshotArms(activeArms) });
+            } else if (
+                (opener.kind === 'For' && /^For(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) ||
+                (opener.kind === 'Do' && /^Do(?![\p{L}\p{M}\p{N}_])/iu.test(seg))
+            ) {
+                pushLoop(opener.kind);
             }
             continue;
         }
         const tailLoop = singleLineIfLoopOpener(seg);
         if (tailLoop) {
-            stack.push(tailLoop);
+            pushLoop(tailLoop);
         }
     }
 
     const targets: ExitTarget[] = [];
     for (let i = stack.length - 1; i >= 0; i -= 1) {
-        const target = stack[i]!;
+        const target = stack[i]!.target;
         if (!targets.includes(target)) {
             targets.push(target);
         }
