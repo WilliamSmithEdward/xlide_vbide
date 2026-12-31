@@ -8,10 +8,6 @@
     max-height: 260px;
     padding: 4px;
     border-radius: $radius.md;
-
-    &[hidden] {
-      display: none;
-    }
   }
 
   @block surface {
@@ -221,10 +217,6 @@
     color: $color.muted;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-
-  #tests-ran[hidden] {
-    display: none;
   }
 
   #tests-list {

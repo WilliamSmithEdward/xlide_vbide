@@ -75,7 +75,6 @@ const codeSql = [
 ].join(CRLF);
 
 function driveWatchDialog(pid, expectedTitle, { setExpr = null, setProcIndex = null, clickId = 1 } = {}) {
-  const exprB64 = setExpr !== null ? Buffer.from(setExpr, "utf8").toString("base64") : "";
   const procIdx = setProcIndex !== null ? setProcIndex : -1;
   const script = `
 Add-Type -TypeDefinition @'
@@ -141,8 +140,8 @@ if (${procIdx} -ge 0 -and $procCb -ne [IntPtr]::Zero) {
   [void][X636Live.Dlg]::SendMessageW($dlg, 0x0111, $wparam, $procCb)
   Start-Sleep -Milliseconds 40
 }
-if ('${exprB64}' -ne '' -and $edit -ne [IntPtr]::Zero) {
-  $expr = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${exprB64}'))
+$expr = $env:XLIDE_WATCH_EXPR
+if (-not [string]::IsNullOrEmpty($expr) -and $edit -ne [IntPtr]::Zero) {
   [void][X636Live.Dlg]::SendMessageStr($edit, 0x000C, [IntPtr]::Zero, (New-Object System.Text.StringBuilder ""))
   foreach ($ch in $expr.ToCharArray()) {
     [void][X636Live.Dlg]::SendMessageW($edit, 0x0102, [IntPtr][int]$ch, [IntPtr]::Zero)
@@ -158,7 +157,9 @@ exit 0
 `;
   return new Promise((resolve) => {
     let stdout = "";
-    const child = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]);
+    const child = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], {
+      env: { ...process.env, XLIDE_WATCH_EXPR: setExpr ?? "" },
+    });
     child.stdout.on("data", (d) => { stdout += d.toString(); });
     child.on("exit", (code) => {
       const info = {};
