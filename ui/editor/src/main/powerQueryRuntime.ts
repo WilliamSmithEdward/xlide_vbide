@@ -124,6 +124,7 @@ export interface PowerQueryRuntime {
     column: number,
   ): { title: string; run: () => void }[];
   wireBridgeAndFocusHandlers(): void;
+  renameProject(oldProject: string, newProject: string): void;
   reanalyzeOnLanguageChange(): void;
   buildQuickOpenEntries(
     pqOpenRank: Map<string, { rank: number; active: boolean }>,
@@ -1065,6 +1066,54 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       analyzeWithEngine,
     });
 
+  const renameProject = (oldProject: string, newProject: string): void => {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    pqStore.renameProject(oldProject, newProject);
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    const rescheduled: string[] = [];
+    for (const [key, timer] of [...pqDiagTimers.entries()]) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        pqDiagTimers.delete(key);
+        rescheduled.push(key.slice(prefix.length));
+      }
+    }
+    for (const [key, seq] of [...pqEngineQuerySeq.entries()]) {
+      if (key.startsWith(prefix)) {
+        pqEngineQuerySeq.delete(key);
+        pqEngineQuerySeq.set(`${nextPrefix}${key.slice(prefix.length)}`, seq);
+      }
+    }
+    pqEngineBatchSeq++;
+    if (pendingPqJump && pendingPqJump.project.toLowerCase() === oldLow) {
+      pendingPqJump = { ...pendingPqJump, project: nextTrimmed };
+    }
+    pqModal.renameProject(oldProject, newProject);
+    pushFindingsToShell();
+    if (rescheduled.length > 0) {
+      const wb = pqStore.findWorkbook(nextTrimmed);
+      if (wb) {
+        for (const queryLow of rescheduled) {
+          const item = wb.queries.find((q) => q.name.toLowerCase() === queryLow);
+          if (item) {
+            analyzeWithEngine(
+              wb.display,
+              item.name,
+              pqStore.getEffectiveFormula(wb.display, item.name),
+            );
+          }
+        }
+      }
+    }
+  };
+
   const buildQuickOpenEntries = (
     pqOpenRank: Map<string, { rank: number; active: boolean }>,
   ): PowerQueryQuickOpenEntry[] => buildPowerQueryQuickOpenEntries(pqStore, pqOpenRank);
@@ -1108,6 +1157,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
     handleTabClose,
     getQuickFixes,
     wireBridgeAndFocusHandlers,
+    renameProject,
     reanalyzeOnLanguageChange,
     buildQuickOpenEntries,
     devSurfaceAdapter,

@@ -66,6 +66,51 @@ internal sealed partial class AddInSession
 
     private static string DriftKey(string projectId, string module) => $"{projectId}\0{module}";
 
+    private void AdoptAttributeProjectRename(string oldId, string newId)
+    {
+        if (string.Equals(oldId, newId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        lock (_attributeFindings)
+        {
+            if (_attributeFindings.Remove(oldId, out var findings))
+            {
+                _attributeFindings[newId] =
+                [
+                    .. findings.Select(
+                        f => string.Equals(f.Project, oldId, StringComparison.OrdinalIgnoreCase)
+                            ? f with { Project = newId }
+                            : f
+                    )
+                ];
+            }
+        }
+
+        lock (_annotationShapes)
+        {
+            if (_annotationShapes.Remove(oldId, out var shapes))
+            {
+                _annotationShapes[newId] = shapes;
+            }
+        }
+
+        var prefix = oldId + "\0";
+
+        lock (_attributeDrift)
+        {
+            foreach (var (key, drift) in _attributeDrift.ToArray())
+            {
+                if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    _attributeDrift.Remove(key);
+                    _attributeDrift[newId + key[oldId.Length..]] = drift;
+                }
+            }
+        }
+    }
+
     /// <summary>Every attribute finding, for the Problems pane and the problems route.</summary>
     private List<Finding> AttributeFindings()
     {

@@ -488,6 +488,49 @@ export class ChangesPane {
     this.updateFiles(true);
   }
 
+  /** Migrates the selected workbook option and standing log view when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    const wasChosen = this.file.value.toLowerCase() === oldLow;
+    let oldOpt: HTMLOptionElement | null = null;
+    let existingNext: HTMLOptionElement | null = null;
+    for (const opt of [...this.file.options]) {
+      const low = opt.value.toLowerCase();
+      if (low === oldLow) {
+        oldOpt = opt;
+      } else if (low === nextLow) {
+        existingNext = opt;
+      }
+    }
+    if (oldOpt) {
+      if (existingNext) {
+        oldOpt.remove();
+      } else {
+        oldOpt.value = nextTrimmed;
+        oldOpt.textContent = nextTrimmed;
+      }
+    }
+    if (wasChosen) {
+      this.file.value = nextTrimmed;
+    }
+    if (this.state && this.state.project.toLowerCase() === oldLow) {
+      this.state = { ...this.state, project: nextTrimmed };
+      if (!this.title.hidden) {
+        this.title.textContent = nextTrimmed;
+      }
+    }
+    if (this.highlighted?.project && this.highlighted.project.toLowerCase() === oldLow) {
+      this.highlighted = { ...this.highlighted, project: nextTrimmed };
+    }
+    this.fileSignature = "";
+  }
+
   private updateFiles(allowReload: boolean): void {
     const { names, current } = this.files();
     const signature = JSON.stringify([names, current]);

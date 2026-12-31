@@ -714,6 +714,19 @@ export class Shell {
   /** The set of open files moved. The Changes pane rebuilds its file select from it. */
   projectsChanged?: () => void;
 
+  /** Migrates Problems scope filter and active project label when an unsaved project is saved as a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    if (this.activeModuleProject && this.activeModuleProject.toLowerCase() === oldLow) {
+      this.activeModuleProject = nextTrimmed;
+    }
+    this.problemsPanel.renameProject(oldProject, newProject);
+  }
+
   /** Takes one menu's items from the host: the bar for an empty path, a dropdown otherwise. */
   setMenu(path: number[], items: MenuItem[]): void {
     this.menubar.setItems(path, items);

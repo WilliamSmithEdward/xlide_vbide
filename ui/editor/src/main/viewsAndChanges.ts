@@ -615,6 +615,7 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
       if ((view.id.project ?? "").toLowerCase() === oldLow) {
         designerViews.delete(key);
         view.id.project = nextTrimmed;
+        view.root.dataset.project = nextTrimmed;
         designerViews.set(docKeyOf(view.id.module, nextTrimmed, view.id.face), view);
       }
     }
@@ -623,6 +624,7 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
     for (const [key, view] of [...historyViews]) {
       if (key.startsWith(prefix)) {
         historyViews.delete(key);
+        view.root.dataset.project = nextTrimmed;
         historyViews.set(`${nextPrefix}${key.slice(prefix.length)}`, view);
       }
     }

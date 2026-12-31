@@ -383,8 +383,8 @@ export class EditorBridge {
         ) {
           this.hostActive = { ...this.hostActive, project: newProject.trim() };
         }
-        this.workspace?.renameProject(oldProject, newProject);
         this.projectRenamed?.(oldProject, newProject);
+        this.workspace?.renameProject(oldProject, newProject);
       },
       syncDocument: (moduleName, project, text) =>
         this.docSync.syncDocument(moduleName, project, text),

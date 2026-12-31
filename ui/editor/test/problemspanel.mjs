@@ -125,6 +125,13 @@ class FakeElement {
     this._textContent = "";
     this.append(...nodes);
   }
+  remove() {
+    if (this.parentNode) {
+      const idx = this.parentNode.children.indexOf(this);
+      if (idx >= 0) this.parentNode.children.splice(idx, 1);
+      this.parentNode = null;
+    }
+  }
   contains(node) {
     if (node === this) return true;
     return this.children.some((c) => c.contains(node));
@@ -217,6 +224,7 @@ function makeRoot() {
 }
 
 let reanalyseClicks = 0;
+let mockProjects = [{ name: "Book1.xlsm", components: [], locked: false, ignored: false }];
 const { root, list, filters, statusProblems } = makeRoot();
 const panel = new ProblemsPanel(root, statusProblems, {
   navigate() {},
@@ -227,7 +235,7 @@ const panel = new ProblemsPanel(root, statusProblems, {
   canTurnOffRule: () => false,
   turnOffRule() {},
   openAnalysisRules() {},
-  getProjects: () => [{ name: "Book1.xlsm", components: [], locked: false, ignored: false }],
+  getProjects: () => mockProjects,
   unignoreProject() {},
   reanalyse() {
     reanalyseClicks++;
@@ -319,6 +327,68 @@ panel.setAnalysisStatus("ready");
 assert.equal(list.querySelectorAll(".row[data-line]").length, 2);
 assert.equal(list.querySelectorAll(".panel-status-banner").length, 0);
 
+// 7. Save As project rename preserves narrowed file and module filters in ProblemsPanel + ScopeSelect (#658).
+mockProjects = [
+  {
+    name: "Book1.xlsm",
+    components: [{ name: "ModTarget", kind: "standard" }],
+    locked: false,
+    ignored: false,
+  },
+  {
+    name: "Book2",
+    components: [{ name: "UnsavedMod", kind: "standard" }],
+    locked: false,
+    ignored: false,
+  },
+];
+panel.setFindings([
+  ...staleFindings,
+  {
+    module: "UnsavedMod",
+    project: "Book2",
+    line: 3,
+    column: 5,
+    code: "unused-variable",
+    severity: "warning",
+    message: "Unused in unsaved workbook",
+  },
+]);
+panel.onProjectsChanged();
+const fileSelect = filters.querySelectorAll("select")[0];
+assert.ok(fileSelect, "expected file scope select");
+fileSelect.value = "file:book2";
+fileSelect.dispatchEvent({ type: "change" });
+modSelect.value = "book2\0unsavedmod";
+modSelect.dispatchEvent({ type: "change" });
+assert.equal(list.querySelectorAll(".row[data-line]").length, 1);
+
+mockProjects = [
+  {
+    name: "Book1.xlsm",
+    components: [{ name: "ModTarget", kind: "standard" }],
+    locked: false,
+    ignored: false,
+  },
+  {
+    name: "Saved.xlsm",
+    components: [{ name: "UnsavedMod", kind: "standard" }],
+    locked: false,
+    ignored: false,
+  },
+];
+panel.renameProject("Book2", "Saved.xlsm");
+panel.onProjectsChanged();
+assert.equal(fileSelect.value, "file:saved.xlsm", "file filter must stay narrowed after Save As");
+assert.equal(
+  modSelect.value,
+  "saved.xlsm\0unsavedmod",
+  "module filter must stay narrowed after Save As",
+);
+const migratedRows = list.querySelectorAll(".row[data-line]");
+assert.equal(migratedRows.length, 1);
+assert.equal(migratedRows[0].dataset.project, "Saved.xlsm");
+
 console.log(
-  "ok   ProblemsPanel keeps engine status banner and Retry Analysis visible with stale findings",
+  "ok   ProblemsPanel keeps engine status banner, Retry Analysis, and Save As scope filters intact",
 );

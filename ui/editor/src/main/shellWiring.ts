@@ -913,11 +913,18 @@ export function wireToolPanes(deps: {
         }
       }
     }
+    shell.explorerTree().renameProject(oldProject, newProject);
+    shell.renameProject(oldProject, newProject);
+    breakpointsPane.renameProject(oldProject, newProject);
+    bookmarksPane.renameProject(oldProject, newProject);
+    testsPane.renameProject(oldProject, newProject);
+    tagsPane.renameProject(oldProject, newProject);
+    changesPane.renameProject(oldProject, newProject);
+    scmPane.renameProject(oldProject, newProject);
     breakpointStore.renameProject(oldProject, newProject);
     bookmarks.renameProject(oldProject, newProject);
     views.renameProjectViews(oldProject, newProject);
-    shell.explorerTree().renameProject(oldProject, newProject);
-    pqRuntime.store.renameProject(oldProject, newProject);
+    pqRuntime.renameProject(oldProject, newProject);
     searchWidget?.renameProject(oldProject, newProject);
     outline.renameProject(oldProject, newProject);
   };

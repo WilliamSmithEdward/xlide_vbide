@@ -84,6 +84,65 @@ internal sealed partial class AddInSession
         }
     }
 
+    private void AdoptTestProjectRename(string oldId, string newId, string newDisplay)
+    {
+        if (string.Equals(oldId, newId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        lock (_testsSeen)
+        {
+            if (_testsSeen.Remove(oldId, out var seen))
+            {
+                _testsSeen[newId] = seen with
+                {
+                    ProjectId = newId,
+                    Name = newDisplay
+                };
+            }
+        }
+
+        lock (_moduleShapes)
+        {
+            if (_moduleShapes.Remove(oldId, out var shape))
+            {
+                _moduleShapes[newId] = shape;
+            }
+        }
+
+        var prefix = oldId + "\0";
+
+        foreach (var (key, outcome) in _testOutcomes.ToArray())
+        {
+            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                _testOutcomes.Remove(key);
+                _testOutcomes[newId + key[oldId.Length..]] = outcome;
+            }
+        }
+
+        if (string.Equals(_testsCurrentProject, oldId, StringComparison.OrdinalIgnoreCase))
+        {
+            _testsCurrentProject = newId;
+        }
+
+        if (_testsLive is { } live)
+        {
+            for (var i = 0; i < live.Count; i++)
+            {
+                if (string.Equals(live[i].ProjectId, oldId, StringComparison.OrdinalIgnoreCase))
+                {
+                    live[i] = live[i] with
+                    {
+                        ProjectId = newId,
+                        Name = newDisplay
+                    };
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// The pane's whole picture right now: every open file's tests merged with their latest
     /// outcomes. Discovery walks the live projects on every call - tests are code, and code

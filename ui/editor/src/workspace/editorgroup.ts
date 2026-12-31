@@ -535,6 +535,7 @@ export class EditorGroup {
     const prefix = `${oldLow}\0`;
     const nextPrefix = `${nextTrimmed.toLowerCase()}\0`;
     let touched = false;
+    let activeRenamed = false;
     for (const tab of this.tabs) {
       if ((tab.id.project ?? "").toLowerCase() === oldLow) {
         tab.id = { ...tab.id, project: nextTrimmed };
@@ -544,6 +545,7 @@ export class EditorGroup {
     if (this.active && (this.active.project ?? "").toLowerCase() === oldLow) {
       this.active = { ...this.active, project: nextTrimmed };
       touched = true;
+      activeRenamed = true;
     }
     if (this.pending && (this.pending.project ?? "").toLowerCase() === oldLow) {
       this.pending = { ...this.pending, project: nextTrimmed };
@@ -561,6 +563,10 @@ export class EditorGroup {
     if (touched) {
       this.lastTabsKey = null;
       this.renderTabs();
+    }
+    if (activeRenamed && this.active) {
+      this.codeBar?.show(this.active);
+      this.pqBar?.show(this.active);
     }
   }
 

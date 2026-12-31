@@ -1832,6 +1832,11 @@ internal sealed partial class AddInSession
             {
                 _returnAfterDeferredRestore = (ret.Component, newId, ret.Line, ret.Column);
             }
+
+            AdoptTestProjectRename(oldId, newId, newDisplay);
+            AdoptFolderProjectRename(oldId, newId);
+            AdoptTagsProjectRename(oldId, newId, newDisplay);
+            AdoptAttributeProjectRename(oldId, newId);
         }
 
         static void RekeyDisplayPrefix<TValue>(

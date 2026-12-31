@@ -36,6 +36,27 @@ internal sealed partial class AddInSession
             || string.Equals(moduleName, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase)
             || TestRunService.IsGeneratedModule(moduleName);
 
+    private void AdoptTagsProjectRename(string oldId, string newId, string newDisplay)
+    {
+        if (string.Equals(oldId, newId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        lock (_tagsSeen)
+        {
+            if (_tagsSeen.Remove(oldId, out var project))
+            {
+                if (!string.IsNullOrWhiteSpace(newDisplay))
+                {
+                    project.DisplayName = newDisplay;
+                }
+
+                _tagsSeen[newId] = project;
+            }
+        }
+    }
+
     /// <summary>
     /// Updates cached tags for one project from an analysis snapshot on the worker thread and
     /// hops to the host thread to repaint the Tags pane only when the composed result changed.

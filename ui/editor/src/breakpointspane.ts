@@ -271,6 +271,11 @@ export class BreakpointsPane {
     return true;
   }
 
+  /** Migrates the active file filter when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    this.scope.renameProject(oldProject, newProject);
+  }
+
   /** Updates the live filter input and repaints immediately. */
   setQuery(text: string): void {
     if (this.filterInput) {

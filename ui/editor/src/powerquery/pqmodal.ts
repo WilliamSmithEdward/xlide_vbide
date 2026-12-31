@@ -1139,6 +1139,29 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         open({ project, queryName });
       }
     },
+    renameProject: (oldProject, newProject) => {
+      const oldLow = oldProject.trim().toLowerCase();
+      const nextTrimmed = newProject.trim();
+      const nextLow = nextTrimmed.toLowerCase();
+      if (!oldLow || !nextLow || oldLow === nextLow) {
+        return;
+      }
+      if (selectedProject.toLowerCase() === oldLow) {
+        selectedProject = nextTrimmed;
+      }
+      const prefix = `${oldLow}\0`;
+      if (lastLoadedQueryKey.startsWith(prefix)) {
+        lastLoadedQueryKey = `${nextLow}\0${lastLoadedQueryKey.slice(prefix.length)}`;
+      }
+      if (pendingOpenTarget?.project && pendingOpenTarget.project.toLowerCase() === oldLow) {
+        pendingOpenTarget = { ...pendingOpenTarget, project: nextTrimmed };
+      }
+      if (modal) {
+        syncWorkbooksDropdown();
+        renderTree();
+        syncActionDisabled();
+      }
+    },
     applyCurrent: () => applyCurrentQueryDraft(actionCtx),
     isOpen: () => modal !== null,
     state: () => ({

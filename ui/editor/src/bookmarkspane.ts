@@ -224,6 +224,11 @@ export class BookmarksPane {
     this.clear.click();
   }
 
+  /** Migrates the active file filter when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    this.scope.renameProject(oldProject, newProject);
+  }
+
   private schedule(): void {
     if (this.pending === 0) {
       this.pending = requestAnimationFrame(() => {

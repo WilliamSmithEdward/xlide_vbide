@@ -674,6 +674,31 @@ try {
     return tabs.some((t) => t.module === "UFUnsaved" && t.face === "design");
   });
 
+  // Narrow Breakpoints and Problems scope selects to the unsaved workbook before SaveAs
+  const scopeNarrowedBefore = await api.ask(`(() => {
+    const targetVal = "file:" + ${JSON.stringify(unsavedBook.project.toLowerCase())};
+    const bpSel = document.querySelector("#breakpoints-scope-file");
+    const probSel = document.querySelector("#problems-scope-file");
+    let bpOk = false;
+    let probOk = false;
+    if (bpSel && [...bpSel.options].some((o) => o.value === targetVal)) {
+      bpSel.value = targetVal;
+      bpSel.dispatchEvent(new Event("change"));
+      bpOk = bpSel.value === targetVal;
+    }
+    if (probSel && [...probSel.options].some((o) => o.value === targetVal)) {
+      probSel.value = targetVal;
+      probSel.dispatchEvent(new Event("change"));
+      probOk = probSel.value === targetVal;
+    }
+    return { bpOk, probOk, targetVal };
+  })()`);
+  check(
+    "Breakpoints and Problems scope filters narrow to unsaved workbook before SaveAs",
+    Boolean(scopeNarrowedBefore?.bpOk && scopeNarrowedBefore?.probOk),
+    JSON.stringify(scopeNarrowedBefore),
+  );
+
   await api.immediate(
     `Application.DisplayAlerts = False : Application.Workbooks("${unsavedExcelName.replace(/"/g, '""')}").SaveAs "${saveAsTargetPath.replace(/"/g, '""')}", 52 : Application.DisplayAlerts = True`,
   );
@@ -685,6 +710,18 @@ try {
         projs.find((p) => /savedfromunsavedlive\.xlsm$/i.test(p.project)) ??
         null
       );
+    },
+  );
+  const designerDatasetAfterSaveAs = await waitFor(
+    "mounted UFUnsaved [Design] root dataset.project updated on SaveAs",
+    async () => {
+      const val = await api.ask(
+        `document.querySelector('.designer-view[data-module="UFUnsaved"]')?.dataset?.project ?? null`,
+      );
+      return (val ?? "").toLowerCase() ===
+        savedFromUnsavedProj.project.toLowerCase()
+        ? val
+        : null;
     },
   );
   await api.pane("open", {
@@ -734,12 +771,25 @@ try {
       const searchMigrated = searchGroupLabel.includes(
         savedFromUnsavedProj.project,
       );
+      const expectedScopeVal = `file:${savedFromUnsavedProj.project.toLowerCase()}`;
+      const scopeAndDom = await api.ask(`(() => {
+        const bpSel = document.querySelector("#breakpoints-scope-file");
+        const probSel = document.querySelector("#problems-scope-file");
+        return {
+          bpScope: bpSel?.value ?? null,
+          probScope: probSel?.value ?? null,
+        };
+      })()`);
+      const scopesMigrated =
+        scopeAndDom?.bpScope === expectedScopeVal &&
+        scopeAndDom?.probScope === expectedScopeVal;
       return designOpen &&
         undoReverted &&
         hasBp &&
         explorerStayedExpanded &&
         moduleStayedUnfolded &&
-        searchMigrated
+        searchMigrated &&
+        scopesMigrated
         ? {
             designOpen,
             undoReverted,
@@ -748,21 +798,38 @@ try {
             explorerStayedExpanded,
             moduleStayedUnfolded,
             searchGroupLabel,
+            scopeAndDom,
+            designerDatasetAfterSaveAs,
           }
         : null;
     },
   );
   check(
-    "unsaved Book -> SaveAs preserves open [Design] tab, Monaco Undo history, breakpoints, Explorer expansion, and standing Search results (#658)",
+    "unsaved Book -> SaveAs preserves open [Design] tab + dataset.project, Monaco Undo history, breakpoints, Explorer expansion, ScopeSelect filters, and standing Search results (#658)",
     Boolean(
       afterSaveAsState.designOpen &&
       afterSaveAsState.undoReverted &&
       afterSaveAsState.hasBp &&
       afterSaveAsState.explorerStayedExpanded &&
-      afterSaveAsState.moduleStayedUnfolded,
+      afterSaveAsState.moduleStayedUnfolded &&
+      afterSaveAsState.scopeAndDom?.bpScope ===
+        `file:${savedFromUnsavedProj.project.toLowerCase()}` &&
+      afterSaveAsState.scopeAndDom?.probScope ===
+        `file:${savedFromUnsavedProj.project.toLowerCase()}`,
     ),
     JSON.stringify(afterSaveAsState),
   );
+  // Reset pane file filters back to All Files so subsequent checks see all open projects
+  await api.ask(`(() => {
+    for (const id of ["#breakpoints-scope-file", "#problems-scope-file"]) {
+      const sel = document.querySelector(id);
+      if (sel) {
+        sel.value = "@allfiles";
+        sel.dispatchEvent(new Event("change"));
+      }
+    }
+    return true;
+  })()`);
   // Redo back to the saved `v = 10` statement so disk and persisted breakpoint anchor text match (`v = 1` -> `v = 10`)
   await api.act("undo", { redo: true });
   await waitFor("Redo restored saved line 4 (`v = 10`)", async () => {
