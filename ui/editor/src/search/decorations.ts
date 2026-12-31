@@ -21,6 +21,10 @@ export class SearchDecorations {
     monaco.editor.IStandaloneCodeEditor,
     monaco.editor.IEditorDecorationsCollection
   >();
+  private readonly dismissedTrackersBy = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IEditorDecorationsCollection
+  >();
 
   private getCollection(
     map: Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>,
@@ -48,6 +52,9 @@ export class SearchDecorations {
       for (const collection of this.selectionTrackersBy.values()) {
         collection.clear();
       }
+      for (const collection of this.dismissedTrackersBy.values()) {
+        collection.clear();
+      }
     }
   }
 
@@ -60,6 +67,8 @@ export class SearchDecorations {
     this.scopeDecorationsBy.delete(editor);
     this.selectionTrackersBy.get(editor)?.clear();
     this.selectionTrackersBy.delete(editor);
+    this.dismissedTrackersBy.get(editor)?.clear();
+    this.dismissedTrackersBy.delete(editor);
   }
 
   clearMatches(editor: monaco.editor.IStandaloneCodeEditor): void {
@@ -95,6 +104,29 @@ export class SearchDecorations {
       .filter((r) => !r.isEmpty());
   }
 
+  clearDismissed(editor: monaco.editor.IStandaloneCodeEditor): void {
+    this.getCollection(this.dismissedTrackersBy, editor).clear();
+  }
+
+  addDismissedRange(editor: monaco.editor.IStandaloneCodeEditor, range: monaco.IRange): void {
+    const existing = this.getDismissedRanges(editor);
+    existing.push(monaco.Range.lift(range));
+    this.getCollection(this.dismissedTrackersBy, editor).set(
+      existing.map((r) => ({
+        range: r,
+        options: {
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
+      })),
+    );
+  }
+
+  getDismissedRanges(editor: monaco.editor.IStandaloneCodeEditor): monaco.Range[] {
+    return this.getCollection(this.dismissedTrackersBy, editor)
+      .getRanges()
+      .filter((r) => !r.isEmpty());
+  }
+
   setScopeDecorations(
     editor: monaco.editor.IStandaloneCodeEditor,
     decorations: monaco.editor.IModelDeltaDecoration[],
@@ -108,7 +140,7 @@ export class SearchDecorations {
 
   setMatches(
     editor: monaco.editor.IStandaloneCodeEditor,
-    matches: readonly monaco.editor.FindMatch[],
+    matches: readonly { readonly range: monaco.Range }[],
     currentIndex: number,
   ): void {
     this.getCollection(this.decorationsBy, editor).set(
@@ -129,7 +161,7 @@ export class SearchDecorations {
 
   setCurrentMatch(
     editor: monaco.editor.IStandaloneCodeEditor,
-    active: monaco.editor.FindMatch | undefined,
+    active: { readonly range: monaco.Range } | undefined,
   ): void {
     this.getCollection(this.currentDecorationsBy, editor).set(
       active

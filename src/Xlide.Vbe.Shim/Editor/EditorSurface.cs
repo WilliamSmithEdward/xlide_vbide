@@ -177,9 +177,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// null or "code" activates the module's code pane, "design" a form's designer tab.</summary>
     public Action<string, string?, string?>? ModuleRequested { get; set; }
 
-    /// <summary>Raised when the developer wants to be taken to a place, with the workbook when
-    /// the asker knows it.</summary>
-    public Action<string, int, int, string?>? NavigateRequested { get; set; }
+    /// <summary>Raised when the developer wants to be taken to a place, with the workbook and
+    /// optional exclusive end column when the asker knows them.</summary>
+    public Action<string, int, int, string?, int?>? NavigateRequested { get; set; }
 
     /// <summary>Raised when the developer chooses a command the editor owns.</summary>
     /// <summary>
@@ -1409,11 +1409,14 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>The page asked to search: id, query, matchCase, wholeWord, regex, scope.</summary>
     public Action<int, string, bool, bool, bool, bool, string>? SearchRequested { get; set; }
 
-    /// <summary>The page asked to replace across a scope: the search's shape plus the replacement and preserveCase flag.</summary>
-    public Action<int, string, bool, bool, bool, bool, bool, string, string>? ReplaceAllRequested { get; set; }
+    /// <summary>The page asked to replace across a scope: the search's shape plus the replacement, preserveCase flag, optional subset targets, and optional excluded targets.</summary>
+    public Action<int, string, bool, bool, bool, bool, bool, string, string, SearchReplaceTarget[]?, SearchReplaceTarget[]?>? ReplaceAllRequested { get; set; }
+
+    /// <summary>The page asked to replace one specific match in Project or All scope and refresh that module's hits (#644).</summary>
+    public Action<int, string, bool, bool, bool, bool, bool, string, string, SearchReplaceTarget>? ReplaceMatchRequested { get; set; }
 
     /// <summary>
-    /// Answers a search, echoing its id; replaced counts a replace-all's edits, and invalid
+    /// Answers a search, echoing its id; replaced counts a replace's edits, and invalid
     /// says the query was a pattern that does not parse.
     /// </summary>
     public void ShowSearchResults(
@@ -1421,7 +1424,9 @@ internal sealed partial class EditorSurface : IDisposable
         SurfaceSearchMatch[] matches,
         bool truncated,
         int replaced = 0,
-        bool invalid = false
+        bool invalid = false,
+        string? singleModule = null,
+        string? singleProject = null
     )
     {
         ArgumentNullException.ThrowIfNull(matches);
@@ -1433,7 +1438,16 @@ internal sealed partial class EditorSurface : IDisposable
 
         Post(
             JsonSerializer.Serialize(
-                new SearchResultMessage("searchResult", id, matches, truncated, replaced, invalid),
+                new SearchResultMessage(
+                    "searchResult",
+                    id,
+                    matches,
+                    truncated,
+                    replaced,
+                    invalid,
+                    singleModule,
+                    singleProject
+                ),
                 EditorMessageContext.Default.SearchResultMessage
             )
         );

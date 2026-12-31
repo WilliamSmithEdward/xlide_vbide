@@ -118,9 +118,9 @@ export function preserveCaseReplacement(matched: string, replacement: string): s
 
 /**
  * What one match becomes. For a plain query the replacement is literal. For a pattern it may
- * name what was captured: `$1` to `$99`, `$&` for the whole match, `$$` for a dollar sign, and
- * `\n` and `\t` for a line break and a tab - the notation of the find box in VS Code, which is
- * where the request came from.
+ * name what was captured: `$1` to `$99`, `$<name>` for named capture groups, `$&` for the whole
+ * match, `$$` for a dollar sign, and `\n` and `\t` for a line break and a tab - the notation of
+ * the find box in VS Code, which is where the request came from.
  */
 export function expandReplacement(
     replacement: string,
@@ -132,10 +132,18 @@ export function expandReplacement(
     const expanded = !regex
         ? text
         : text.replace(
-              /\$(\$|&|\d{1,2})|\\([nt\\])/g,
-              (whole, dollar: string | undefined, escaped: string | undefined) => {
+              /\$(\$|&|\d{1,2}|<([^>\r\n]+)>)|\\([nt\\])/g,
+              (
+                  whole,
+                  dollar: string | undefined,
+                  groupName: string | undefined,
+                  escaped: string | undefined,
+              ) => {
                   if (escaped !== undefined) {
                       return escaped === 'n' ? '\n' : escaped === 't' ? '\t' : '\\';
+                  }
+                  if (groupName !== undefined) {
+                      return match.groups !== undefined ? (match.groups[groupName] ?? '') : whole;
                   }
                   if (dollar === '$') {
                       return '$';

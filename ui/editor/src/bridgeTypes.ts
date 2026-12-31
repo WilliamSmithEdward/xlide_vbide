@@ -348,6 +348,8 @@ export type HostMessage =
       truncated: boolean;
       replaced?: number;
       invalid?: boolean;
+      singleModule?: string | null;
+      singleProject?: string | null;
     }
   /** Where the self-updater stands; `open` asks for its dialog now. */
   | { type: "setUpdate"; open: boolean; state: UpdateState }
@@ -848,7 +850,14 @@ export type ClientMessage =
       face?: string;
       answering?: number;
     }
-  | { type: "navigate"; module: string; line: number; column: number; project?: string }
+  | {
+      type: "navigate";
+      module: string;
+      line: number;
+      column: number;
+      endColumn?: number;
+      project?: string;
+    }
   | { type: "command"; name: string; project?: string }
   | { type: "evaluate"; text: string }
   | { type: "setLocalValue"; id: number; expression: string; value: string }
@@ -985,6 +994,34 @@ export type ClientMessage =
       preserveCase: boolean;
       scope: string;
       replacement: string;
+      targets?: readonly {
+        project?: string | undefined;
+        module: string;
+        line: number;
+        column: number;
+      }[];
+      excludeTargets?: readonly {
+        project?: string | undefined;
+        module: string;
+        line: number;
+        column: number;
+      }[];
+    }
+  | {
+      type: "replaceMatch";
+      id: number;
+      query: string;
+      matchCase: boolean;
+      wholeWord: boolean;
+      regex: boolean;
+      codeOnly: boolean;
+      preserveCase: boolean;
+      scope: string;
+      replacement: string;
+      targetModule: string;
+      targetProject?: string | undefined;
+      targetLine: number;
+      targetColumn: number;
     }
   // Spread rather than restated, and that is the whole fix. Written out member by member, this
   // shape fell one member short of the inbound one - syncEngine - and the compiler had no way to

@@ -204,13 +204,24 @@ export class BridgeDocumentSync {
     column: number,
     selectLine = false,
     project?: string,
+    endColumn?: number,
   ): void {
-    this.pendingCaret = { module, project: project ?? null, line, column, selectLine };
+    this.pendingCaret = {
+      module,
+      project: project ?? null,
+      line,
+      column,
+      selectLine,
+      ...(endColumn !== undefined && endColumn > column
+        ? { end: { line, column: endColumn } }
+        : {}),
+    };
     this.hooks.transport.post({
       type: "navigate",
       module,
       line,
       column,
+      ...(endColumn !== undefined && endColumn > column ? { endColumn } : {}),
       ...(project ? { project } : {}),
     });
     this.applyPendingCaret();

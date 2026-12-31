@@ -961,34 +961,69 @@ export function demoTransport(): HostTransport {
       }
       // The demo persists nothing, so the echo IS the write: what the dialog asks for comes
       // straight back, which exercises the same applied-on-echo path the host uses.
-      if (message.type === "search" || message.type === "replaceAll") {
-        send({
-          type: "searchResult",
-          id: message.id,
-          matches:
-            message.type === "replaceAll"
-              ? []
-              : [
-                  {
-                    project: "Book1.xlsm",
-                    module: "Module1",
-                    line: 4,
-                    column: 8,
-                    length: message.query.length,
-                    preview: "    Const Banner As String = (demo match)",
-                  },
-                  {
-                    project: "Book1.xlsm",
-                    module: "Module2",
-                    line: 12,
-                    column: 5,
-                    length: message.query.length,
-                    preview: "    total = total + 1 (demo match)",
-                  },
-                ],
-          truncated: false,
-          replaced: message.type === "replaceAll" ? 2 : 0,
-        });
+      if (
+        message.type === "search" ||
+        message.type === "replaceAll" ||
+        message.type === "replaceMatch"
+      ) {
+        if (message.type === "replaceMatch") {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches: [],
+            truncated: false,
+            replaced: 1,
+            singleModule: message.targetModule,
+            singleProject: message.targetProject ?? "Book1.xlsm",
+          });
+        } else if (
+          message.type === "replaceAll" &&
+          message.targets?.length === 1 &&
+          message.targets[0]!.line <= 0
+        ) {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches: [],
+            truncated: false,
+            replaced: 1,
+            singleModule: message.targets[0]!.module,
+            singleProject: message.targets[0]!.project ?? "Book1.xlsm",
+          });
+        } else {
+          send({
+            type: "searchResult",
+            id: message.id,
+            matches:
+              message.type === "replaceAll"
+                ? []
+                : [
+                    {
+                      project: "Book1.xlsm",
+                      module: "Module1",
+                      line: 4,
+                      column: 8,
+                      length: message.query.length,
+                      preview: "    Const Banner As String = (demo match)",
+                    },
+                    {
+                      project: "Book1.xlsm",
+                      module: "Module2",
+                      line: 12,
+                      column: 5,
+                      length: message.query.length,
+                      preview: "    total = total + 1 (demo match)",
+                    },
+                  ],
+            truncated: false,
+            replaced:
+              message.type === "replaceAll"
+                ? message.targets
+                  ? message.targets.length
+                  : Math.max(0, 2 - (message.excludeTargets?.length ?? 0))
+                : 0,
+          });
+        }
       }
       // No git behind a plain browser, and the pane says so in its own empty state rather than
       // waiting out its budget: the demo answers noGit, or its fake repository under `?scm=1`.
