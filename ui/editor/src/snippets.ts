@@ -11,6 +11,7 @@
  */
 
 import "./i18nCatalog.js";
+import { isLineContinuationCursor } from "./completiongate.js";
 import { uiT } from "./i18n.js";
 import {
   parseJsonSafe,
@@ -108,6 +109,10 @@ export function snippetProblem(snippet: Snippet, others: readonly Snippet[]): st
  * word is answered as "": the list was asked for with nothing typed yet.
  */
 export function snippetWordAt(before: string): string | null {
+  if (isLineContinuationCursor(before)) {
+    return null;
+  }
+
   let inString = false;
   for (let i = 0; i < before.length; i++) {
     const character = before[i];
