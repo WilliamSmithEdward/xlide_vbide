@@ -7,7 +7,8 @@ import { uiT } from "../i18n.js";
 import { formatHoverLiveValue } from "../inlinevalues.js";
 import type { Lenses } from "../lenses.js";
 import {
-  completionRangeAt,
+  captureCompletionRequestSnapshot,
+  isCompletionResponseStillApplicable,
   isLineContinuationCursor,
   linePrefixIsInComment,
   shouldSkipAutoTrigger,
@@ -75,7 +76,7 @@ export function registerVbaLanguageProviders(
         return { suggestions: [] };
       }
 
-      const version = model.getVersionId();
+      const snapshot = captureCompletionRequestSnapshot(model, position, immediate);
       // The Immediate entry line is answered in the scope it will run in (#97).
       const items = immediate
         ? await bridge.requestImmediateCompletions(
@@ -84,10 +85,13 @@ export function registerVbaLanguageProviders(
             triggerCharacter,
           )
         : await bridge.requestCompletions(model.getOffsetAt(position), triggerCharacter);
-      if (token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) {
+      if (
+        token.isCancellationRequested ||
+        !isCompletionResponseStillApplicable(model, bridge.hostActiveModel(), snapshot)
+      ) {
         return { suggestions: [] };
       }
-      const range = completionRangeAt(model, position);
+      const { range } = snapshot;
 
       // A completion that cannot be typed is not a completion - `_CodeName` under ThisWorkbook
       // inserted a line the VBE refuses outright (the owner, 2026-08-30). The page filtered on

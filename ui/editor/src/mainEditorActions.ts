@@ -1299,6 +1299,104 @@ export function completionRangeAt(
   return new monaco.Range(position.lineNumber, start + 1, position.lineNumber, end + 1);
 }
 
+export interface CompletionRequestSnapshot {
+  readonly version: number;
+  readonly immediate: boolean;
+  readonly lineNumber: number;
+  readonly column: number;
+  readonly range: monaco.Range;
+  readonly rangeStartOffset: number;
+  readonly linePrefixBeforeRange: string;
+  readonly lineSuffixAfterRange: string;
+  readonly tokenPrefixAtRequest: string;
+}
+
+export function captureCompletionRequestSnapshot(
+  model: monaco.editor.ITextModel,
+  position: monaco.Position,
+  immediate: boolean,
+): CompletionRequestSnapshot {
+  const range = completionRangeAt(model, position);
+  const line = model.getLineContent(position.lineNumber);
+  return {
+    version: model.getVersionId(),
+    immediate,
+    lineNumber: position.lineNumber,
+    column: position.column,
+    range,
+    rangeStartOffset: model.getOffsetAt({
+      lineNumber: position.lineNumber,
+      column: range.startColumn,
+    }),
+    linePrefixBeforeRange: line.slice(0, range.startColumn - 1),
+    lineSuffixAfterRange: line.slice(range.endColumn - 1),
+    tokenPrefixAtRequest: line.slice(
+      range.startColumn - 1,
+      Math.max(range.startColumn - 1, position.column - 1),
+    ),
+  };
+}
+
+const IN_FLIGHT_COMPLETION_TOKEN_RE = /^(?:#?[\p{L}\p{M}0-9_]+\$?|\.?\[[^\]\r\n]*\]?)?$/u;
+
+/**
+ * Checks whether an async completion response whose IPC round-trip overlapped further same-word
+ * typing or idle same-line canonical recasing still applies cleanly to `model` (#651).
+ */
+export function isCompletionResponseStillApplicable(
+  model: monaco.editor.ITextModel,
+  hostActiveModel: monaco.editor.ITextModel | null,
+  snapshot: CompletionRequestSnapshot,
+): boolean {
+  if (model.isDisposed()) {
+    return false;
+  }
+  if (!snapshot.immediate && model !== hostActiveModel) {
+    return false;
+  }
+  if (model.getVersionId() === snapshot.version) {
+    return true;
+  }
+  if (snapshot.lineNumber < 1 || snapshot.lineNumber > model.getLineCount()) {
+    return false;
+  }
+  const lineNow = model.getLineContent(snapshot.lineNumber);
+  const prefixLen = snapshot.linePrefixBeforeRange.length;
+  const suffixLen = snapshot.lineSuffixAfterRange.length;
+  if (lineNow.length < prefixLen + suffixLen) {
+    return false;
+  }
+  const currentStartOffset = model.getOffsetAt({
+    lineNumber: snapshot.lineNumber,
+    column: snapshot.range.startColumn,
+  });
+  if (currentStartOffset !== snapshot.rangeStartOffset) {
+    return false;
+  }
+  if (lineNow.slice(0, prefixLen).toLowerCase() !== snapshot.linePrefixBeforeRange.toLowerCase()) {
+    return false;
+  }
+  if (
+    suffixLen > 0 &&
+    lineNow.slice(lineNow.length - suffixLen).toLowerCase() !==
+      snapshot.lineSuffixAfterRange.toLowerCase()
+  ) {
+    return false;
+  }
+  const currentToken = lineNow.slice(prefixLen, lineNow.length - suffixLen);
+  if (isLineContinuationCursor(lineNow.slice(0, lineNow.length - suffixLen))) {
+    return false;
+  }
+  const reqTokenPrefix = snapshot.tokenPrefixAtRequest;
+  if (
+    currentToken.length < reqTokenPrefix.length ||
+    currentToken.slice(0, reqTokenPrefix.length).toLowerCase() !== reqTokenPrefix.toLowerCase()
+  ) {
+    return false;
+  }
+  return IN_FLIGHT_COMPLETION_TOKEN_RE.test(currentToken);
+}
+
 export function toSuggestion(
   item: HostCompletionItem,
   range: monaco.Range,
