@@ -1790,6 +1790,14 @@ internal sealed partial class AddInSession : IDisposable
                     ScheduleReclaimStolenFocus();
                 }
 
+                else if (IsGhostPaletteWindow(window))
+                {
+                    // VBE7 programmatically brought an off-screen ghosted Locals or Watches
+                    // floating palette forward (for example after confirming Add Watch); reclaim
+                    // focus without treating it as the developer leaving the editor (#639).
+                    ScheduleReclaimStolenFocus();
+                }
+
                 else
                 {
                     // The developer went to the host. Where the editor's own caret stood as

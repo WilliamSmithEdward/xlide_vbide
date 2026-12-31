@@ -68,6 +68,21 @@ settings.applySettings({ indentGuideStyle: "unknown" });
 assert.equal(settings.currentSettings().indentGuideStyle, "solid");
 console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
 
+assert.equal(settings.DEFAULT_SETTINGS.wordNavigation, "wordStart");
+settings.applySettings({ wordNavigation: "wordEnd" });
+assert.equal(settings.currentSettings().wordNavigation, "wordEnd");
+settings.applySettings({ wordNavigation: "WORDEND" });
+assert.equal(settings.currentSettings().wordNavigation, "wordEnd");
+settings.applySettings({ wordNavigation: "vscode" });
+assert.equal(settings.currentSettings().wordNavigation, "wordEnd");
+settings.applySettings({ wordNavigation: "vbe" });
+assert.equal(settings.currentSettings().wordNavigation, "wordStart");
+settings.applySettings({ wordNavigation: "windows" });
+assert.equal(settings.currentSettings().wordNavigation, "wordStart");
+settings.applySettings({ wordNavigation: "unknown" });
+assert.equal(settings.currentSettings().wordNavigation, "wordStart");
+console.log("ok   applySettings normalizes wordNavigation across wordStart/wordEnd (#634)");
+
 settings.applySettings({
   explorerHideProblemBadges: true,
   editorHideTabProblemBadges: true,

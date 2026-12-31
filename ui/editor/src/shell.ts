@@ -378,8 +378,8 @@ export class Shell {
         handlers.toggleLocal(index, expression, depth, context),
       ...(handlers.toggleWatch
         ? {
-            toggleWatch: (index, expression, depth) =>
-              handlers.toggleWatch!(index, expression, depth),
+            toggleWatch: (index, expression, depth, context, rootOrdinal) =>
+              handlers.toggleWatch!(index, expression, depth, context, rootOrdinal),
           }
         : {}),
       ...(handlers.editWatch

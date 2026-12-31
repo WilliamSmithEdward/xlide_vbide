@@ -30,6 +30,7 @@ const SAFE_SCALAR_KEYS: ReadonlyArray<readonly [keyof EditorSettings, string]> =
   ["highlightOccurrences", "editor.highlightOccurrences"],
   ["editorFontFamily", "editor.fontFamily"],
   ["indentGuideStyle", "editor.indentGuideStyle"],
+  ["wordNavigation", "editor.wordNavigation"],
   ["editorZoom", "editor.zoom"],
   ["uiFontSize", "ui.fontSize"],
   ["toolPaneFontSize", "ui.toolPaneFontSize"],

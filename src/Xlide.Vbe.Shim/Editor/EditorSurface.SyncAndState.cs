@@ -1240,7 +1240,8 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.CallStackMode ?? "current",
                     settings.CodeStyle,
                     settings.CodeStyleWelcomeDismissed,
-                    settings.HighlightOccurrences
+                    settings.HighlightOccurrences,
+                    settings.WordNavigation ?? "wordStart"
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )

@@ -609,6 +609,7 @@ export class DesignerView {
       this.followingSelection = false;
     }
     this.applyMarkupSelection(line);
+    this.editor.focus();
     return `caret on line ${line}, selecting ${this.selectedName === "" ? "the form" : this.selectedName}`;
   }
 
@@ -909,13 +910,15 @@ export class DesignerView {
   }
 
   canvasSnapshot(): CanvasSnapshot {
+    const pos = this.editor.getPosition();
     return buildCanvasSnapshot({
       canvasScroll: this.chrome.canvasScroll,
       draft: this.draftShown,
       dirty: this.dirty,
       undoable: this.model.canUndo(),
       selected: this.selectedName,
-      markupLine: this.editor.getPosition()?.lineNumber ?? 0,
+      markupLine: pos?.lineNumber ?? 0,
+      markupColumn: pos?.column ?? 0,
       markupBlock:
         this.selectedName === null ? null : blockOf(this.model, this.index, this.selectedName),
       group: this.selection(),

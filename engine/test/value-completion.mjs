@@ -270,6 +270,280 @@ try {
         ),
         JSON.stringify({ proc, symChildren: sym?.children?.length }),
     );
+
+    // 17. VBA special literals (Empty, Null, Nothing, True, False), Me, library qualifiers,
+    //     VBA.Collection, Set/Is Space prioritization, As New, # directives, and $ functions (#629).
+    const specialSrc = [
+        'Option Explicit',
+        '#Const MY_DEBUG = 1',
+        'Public Sub SomeMethod(ByVal expression As Variant)',
+        'End Sub',
+        'Public Sub Caller()',
+        '    Dim a As Variant',
+        '    Dim obj As Object',
+        '    Dim col As VBA.Collection',
+        '    __LINE__',
+        'End Sub',
+    ].join(CRLF);
+
+    const specialMarkerOffset = specialSrc.indexOf('__LINE__');
+
+    async function completeSpecial(
+        line,
+        triggerCharacter,
+        moduleType = 'standard',
+        moduleName = 'Main',
+    ) {
+        const source = specialSrc.replace('__LINE__', line);
+        const offset = specialMarkerOffset + line.length;
+        const result = await call('textDocument/completion', {
+            projectId: 'ValComp',
+            moduleName,
+            moduleType,
+            source,
+            offset,
+            ...(triggerCharacter !== undefined ? { triggerCharacter } : {}),
+        });
+        return result.items ?? [];
+    }
+
+    async function hoverSpecial(line, needle, moduleType = 'standard', moduleName = 'Main') {
+        const source = specialSrc.replace('__LINE__', line);
+        const offset = specialMarkerOffset + line.indexOf(needle) + Math.floor(needle.length / 2);
+        const res = await call('textDocument/hover', {
+            projectId: 'ValComp',
+            moduleName,
+            moduleType,
+            source,
+            offset,
+        });
+        return res.hover ?? null;
+    }
+
+    const parenlessEmpty = await completeSpecial('SomeMethod Em');
+    const emptyItem = parenlessEmpty.find((i) => i.label === 'Empty');
+    check(
+        'parenless Variant call argument offers Empty without call parentheses (#629)',
+        Boolean(emptyItem && emptyItem.kind === 'value' && !emptyItem.insertText),
+        JSON.stringify(emptyItem),
+    );
+
+    const cmpAll = await completeSpecial('If a = ');
+    const cmpEmpty = await completeSpecial('If a = Em');
+    check(
+        'comparison expression offers Empty, Null, Nothing, True, and False (#629)',
+        ['Empty', 'Null', 'Nothing', 'True', 'False'].every((lit) =>
+            cmpAll.some((i) => i.label === lit && i.kind === 'value'),
+        ) && cmpEmpty.some((i) => i.label === 'Empty' && i.kind === 'value'),
+        cmpAll
+            .filter((i) => i.kind === 'value')
+            .map((i) => i.label)
+            .join(', '),
+    );
+
+    const emptyHover = await hoverSpecial('If a = Empty Then', 'Empty');
+    const nothingHover = await hoverSpecial('Set obj = Nothing', 'Nothing');
+    const nullHover = await hoverSpecial('a = Null', 'Null');
+    check(
+        'hover describes Empty, Null, and Nothing special literals (#629)',
+        Boolean(
+            emptyHover?.signature?.includes('Empty') &&
+            nullHover?.signature?.includes('Null') &&
+            nothingHover?.signature?.includes('Nothing'),
+        ),
+        JSON.stringify({
+            empty: emptyHover?.signature,
+            null: nullHover?.signature,
+            nothing: nothingHover?.signature,
+        }),
+    );
+
+    const isSpace = await completeSpecial('If obj Is ', ' ');
+    check(
+        'Space after object comparison Is offers prioritized Nothing (#629)',
+        isSpace.length === 1 &&
+            isSpace[0].label === 'Nothing' &&
+            isSpace[0].sortText === '0:Nothing',
+        JSON.stringify(isSpace),
+    );
+
+    const setSpace = await completeSpecial('Set obj = ', ' ');
+    check(
+        'Space after Set assignment offers prioritized Nothing and New (#629)',
+        setSpace.some((i) => i.label === 'Nothing' && i.sortText === '0:Nothing') &&
+            setSpace.some((i) => i.label === 'New' && i.kind === 'keyword'),
+        setSpace.map((i) => `${i.label}:${i.sortText ?? ''}`).join(', '),
+    );
+
+    const asNew = await completeSpecial('Dim x As N');
+    check(
+        'Dim x As N prepends As New keyword completion (#629)',
+        asNew.length > 0 && asNew[0].label === 'New' && asNew[0].kind === 'keyword',
+        JSON.stringify(asNew[0]),
+    );
+
+    const typeOfIs = await completeSpecial('If TypeOf obj Is ', ' ');
+    check(
+        'Space after TypeOf <expr> Is offers host/project types (#629)',
+        typeOfIs.some((i) => i.label === 'Worksheet'),
+        typeOfIs
+            .slice(0, 8)
+            .map((i) => i.label)
+            .join(', '),
+    );
+
+    const vbaDot = await completeSpecial('VBA.', '.');
+    const vbaLeft = vbaDot.find((i) => i.label === 'Left');
+    const vbaCrLf = vbaDot.find((i) => i.label === 'vbCrLf');
+    const stringsMod = vbaDot.find((i) => i.label === 'Strings');
+    const vbaLeftDollar = await completeSpecial('a = VBA.Left$');
+    const leftDollar = vbaLeftDollar.find((i) => i.label === 'Left$');
+    check(
+        'VBA. offers Left, vbCrLf (constant), Strings (module), and VBA.Left$ without brackets (#629)',
+        Boolean(
+            vbaLeft &&
+            vbaCrLf?.kind === 'constant' &&
+            stringsMod?.kind === 'module' &&
+            leftDollar &&
+            leftDollar.insertText === undefined,
+        ),
+        JSON.stringify({ vbaLeft: vbaLeft?.label, vbaCrLf, stringsMod, leftDollar }),
+    );
+
+    const colMembers = await completeSpecial('col.', '.');
+    check(
+        'VBA.Collection variable offers Add, Count, Item, and Remove (#629)',
+        ['Add', 'Count', 'Item', 'Remove'].every((m) => colMembers.some((i) => i.label === m)),
+        colMembers.map((i) => i.label).join(', '),
+    );
+
+    const leftSigSrc = specialSrc.replace('__LINE__', 'a = VBA.Left$(');
+    const leftSigRes = await call('textDocument/signatureHelp', {
+        projectId: 'ValComp',
+        moduleName: 'Main',
+        moduleType: 'standard',
+        source: leftSigSrc,
+        offset: leftSigSrc.indexOf('VBA.Left$(') + 'VBA.Left$('.length,
+    });
+    const leftSig = leftSigRes.signature ?? null;
+    const leftHover = await hoverSpecial('a = VBA.Left$("abc", 1)', 'Left$');
+    check(
+        'VBA.Left$ resolves signature help and hover with glued $ suffix (#629)',
+        Boolean(leftSig?.label?.includes('Left$') && leftHover?.signature?.includes('Left$')),
+        JSON.stringify({ sig: leftSig?.label, hover: leftHover?.signature }),
+    );
+
+    const lineStartHash = await completeSpecial('#', '#');
+    const partialHashConst = await completeSpecial('#Con');
+    const partialHashElse = await completeSpecial('#El');
+    const partialHashEndIf = await completeSpecial('#EndIf');
+    const dateLiteralHash = await completeSpecial('a = #', '#');
+    const condVba = await completeSpecial('#If VB');
+    const condCustom = await completeSpecial('#If MY');
+    const vba7Hover = await hoverSpecial('#If VBA7 Then', 'VBA7');
+    check(
+        'line-start # and partial #Con/#El/#EndIf complete directives, date-literal # stays quiet, and #If completes/hovers VBA7 + #Const (#629)',
+        lineStartHash.some((i) => i.label === '#Const') &&
+            lineStartHash.some((i) => i.label.startsWith('#If')) &&
+            partialHashConst.some((i) => i.label === '#Const') &&
+            partialHashElse.some((i) => i.label === '#ElseIf') &&
+            partialHashElse.some((i) => i.label === '#Else') &&
+            partialHashEndIf.some((i) => i.label === '#End If') &&
+            dateLiteralHash.length === 0 &&
+            condVba.some((i) => i.label === 'VBA7') &&
+            condCustom.some((i) => i.label === 'MY_DEBUG') &&
+            Boolean(vba7Hover?.signature?.includes('VBA7')),
+        JSON.stringify({
+            hashLabels: lineStartHash.map((i) => i.label),
+            partialHashConst: partialHashConst.map((i) => i.label),
+            partialHashElse: partialHashElse.map((i) => i.label),
+            partialHashEndIf: partialHashEndIf.map((i) => i.label),
+            dateHashCount: dateLiteralHash.length,
+            condVba: condVba.map((i) => i.label),
+            condCustom: condCustom.map((i) => i.label),
+            vba7Hover: vba7Hover?.signature,
+        }),
+    );
+
+    await call('project/open', {
+        projectId: 'ValCompObj',
+        generation: 1,
+        modules: [
+            { moduleName: 'Main', type: 'standard', source: specialSrc.replace('__LINE__', '') },
+            {
+                moduleName: 'Sheet1',
+                type: 'document',
+                documentClass: 'Worksheet',
+                source: specialSrc.replace('__LINE__', ''),
+            },
+            {
+                moduleName: 'IWorker',
+                type: 'class',
+                source: 'Option Explicit\r\nPublic Sub Work()\r\nEnd Sub',
+            },
+        ],
+    });
+    const meInStd = await completeSpecial('a = M', undefined, 'standard', 'Main');
+    const sheetSrc = specialSrc.replace('__LINE__', 'Set obj = M');
+    const meInSheet =
+        (
+            await call('textDocument/completion', {
+                projectId: 'ValCompObj',
+                moduleName: 'Sheet1',
+                moduleType: 'document',
+                source: sheetSrc,
+                offset: sheetSrc.indexOf('Set obj = M') + 'Set obj = M'.length,
+            })
+        ).items ?? [];
+    const meItem = meInSheet.find((i) => i.label === 'Me');
+    const implSrc = 'Option Explicit\r\nImplements ';
+    const implItems =
+        (
+            await call('textDocument/completion', {
+                projectId: 'ValCompObj',
+                moduleName: 'Main',
+                moduleType: 'class',
+                source: implSrc,
+                offset: implSrc.length,
+                triggerCharacter: ' ',
+            })
+        ).items ?? [];
+    check(
+        'Me is offered with host-aware detail in object modules, omitted in standard modules, and Implements offers classes (#629)',
+        !meInStd.some((i) => i.label === 'Me') &&
+            Boolean(meItem && /Worksheet/i.test(meItem.detail ?? '')) &&
+            implItems.some((i) => i.label === 'IWorker'),
+        JSON.stringify({
+            stdHasMe: meInStd.some((i) => i.label === 'Me'),
+            meItem,
+            impl: implItems.slice(0, 6).map((i) => i.label),
+        }),
+    );
+
+    // Localized enum-shadowing check: Japanese locale keeps unshadowed enum values bare (no bogus
+    // qualification) and does not duplicate preferred enum entries.
+    await call('workspace/setLocale', { locale: 'ja' });
+    try {
+        const jaSrc = 'Option Explicit\r\nSub S()\r\n    MsgBox "hi", \r\nEnd Sub';
+        const jaItems =
+            (
+                await call('textDocument/completion', {
+                    projectId: 'ValComp',
+                    moduleName: 'Main',
+                    moduleType: 'standard',
+                    source: jaSrc,
+                    offset: jaSrc.indexOf('"hi", ') + '"hi", '.length,
+                })
+            ).items ?? [];
+        const vbYesItems = jaItems.filter((i) => i.label === 'vbYesNo');
+        check(
+            'localized Japanese locale avoids duplicate or falsely qualified enum values (#629)',
+            vbYesItems.length === 1 && !vbYesItems[0].insertText,
+            JSON.stringify(vbYesItems),
+        );
+    } finally {
+        await call('workspace/setLocale', { locale: 'en' });
+    }
 } finally {
     await stop();
 }

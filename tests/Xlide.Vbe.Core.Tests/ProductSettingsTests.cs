@@ -546,6 +546,23 @@ public class ProductSettingsTests
     }
 
     [Theory]
+    [InlineData("wordStart", "wordStart")]
+    [InlineData("WORDSTART", "wordStart")]
+    [InlineData("vbe", "wordStart")]
+    [InlineData("windows", "wordStart")]
+    [InlineData("wordEnd", "wordEnd")]
+    [InlineData("WORDEND", "wordEnd")]
+    [InlineData("vscode", "wordEnd")]
+    [InlineData("bogus", "wordStart")]
+    [InlineData("", "wordStart")]
+    public void WordNavigationRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("wordStart", ProductSettings.Default.WordNavigation);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { WordNavigation = input }.ToJson());
+        Assert.Equal(expected, roundTripped.WordNavigation);
+    }
+
+    [Theory]
     [InlineData("current", "current")]
     [InlineData("CURRENT", "current")]
     [InlineData("fullChain", "fullChain")]

@@ -904,10 +904,8 @@ internal sealed partial class AddInSession
             _ghostReaders?.ClearLocalsReadings();
         }
 
-        var standingDialogsBeforeWatch = command is VbeCommands.Command.AddWatch
-            or VbeCommands.Command.EditWatch
-            or VbeCommands.Command.QuickWatch
-            ? DialogWatch
+        var standingDialogsBeforeWatch = isWatchDialogCommand
+            ? Diagnostics.DialogWatch
                 .Dialogs()
                 .Select(row => row.Window)
                 .ToHashSet(StringComparer.Ordinal)
@@ -1131,10 +1129,11 @@ internal sealed partial class AddInSession
         }
 
         // VBE7's Add Watch, Edit Watch, and Quick Watch commands post WM_COMMAND and return
-        // before the modal opens, whereas References runs synchronously. Watch off-thread for
-        // the Watch dialog to open and close before restoring the Break-Mode selection, refreshing
-        // GhostReaderThread (in both Design Mode and Break Mode), and reclaiming focus (#636).
-        if (command is VbeCommands.Command.AddWatch or VbeCommands.Command.EditWatch or VbeCommands.Command.QuickWatch)
+        // before the #32770 modal opens (~50ms later), whereas References runs synchronously.
+        // Watch off-thread for the modal to open and close before restoring the Break-Mode
+        // selection, invalidating tail caches, refreshing GhostReaderThread in both Design Mode
+        // and Break Mode, and reclaiming keyboard focus from off-screen ghost palettes (#636, #639).
+        if (isWatchDialogCommand)
         {
             if (ran && standingDialogsBeforeWatch is not null)
             {
@@ -1171,12 +1170,9 @@ internal sealed partial class AddInSession
         // Defer the immediate debug-state read after posting Run/Step/SetNextStatement/Reset so we
         // neither synchronously probe VBE7's modal Call Stack dialog on the OLD stop (#560) nor
         // wake GhostReaderThread while a posted Reset is still in VBE7's message queue (#638).
-        var isWatchCommand = command is VbeCommands.Command.AddWatch
-            or VbeCommands.Command.EditWatch
-            or VbeCommands.Command.QuickWatch;
         WatchDebugState(
             immediate: !(ran && (isExecutionStep || endsBreakSession)),
-            clearClassExpansions: !isWatchCommand
+            clearClassExpansions: isExecutionStep || endsBreakSession
         );
 
         // A command can change the native window landscape - the Object Browser above all -

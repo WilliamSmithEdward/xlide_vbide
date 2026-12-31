@@ -421,7 +421,7 @@ Step 'page probes (headless)' {
     # close-confirm-page-probe.mjs is not missing: it runs inside the close-confirm step below,
     # which drives the same file as one of its three legs. Listing it here too would launch
     # Edge twice for the same answer.
-    $probes = 'objbrowser-page-probe.mjs', 'tree-page-probe.mjs', 'folders-page-probe.mjs', 'designer-explorer-page-probe.mjs', 'problems-badge-page-probe.mjs', 'boot-error-page-probe.mjs', 'sole-project-page-probe.mjs', 'drop-page-probe.mjs', 'pane-drag-page-probe.mjs', 'tab-order-page-probe.mjs', 'scm-page-probe.mjs', 'scm-ready-page-probe.mjs', 'scm-folder-page-probe.mjs', 'search-scopes-page-probe.mjs', 'localization-page-probe.mjs', 'i18n-completeness-probe.mjs', 'starfall-ui-audit.mjs', 'watch-panel-page-probe.mjs'
+    $probes = 'objbrowser-page-probe.mjs', 'tree-page-probe.mjs', 'folders-page-probe.mjs', 'designer-explorer-page-probe.mjs', 'problems-badge-page-probe.mjs', 'boot-error-page-probe.mjs', 'sole-project-page-probe.mjs', 'drop-page-probe.mjs', 'pane-drag-page-probe.mjs', 'tab-order-page-probe.mjs', 'scm-page-probe.mjs', 'scm-ready-page-probe.mjs', 'scm-folder-page-probe.mjs', 'search-scopes-page-probe.mjs', 'localization-page-probe.mjs', 'i18n-completeness-probe.mjs', 'starfall-ui-audit.mjs', 'watch-panel-page-probe.mjs', 'word-navigation-page-probe.mjs'
     foreach ($probe in $probes) {
         $answer = node (Join-Path $repoRoot "tools\harness\$probe") 2>&1 | Select-Object -Last 1
         if ($answer -notmatch '"pass":true') { throw "$probe did not pass" }
@@ -972,6 +972,7 @@ if ($Live) {
                                      'issue-607-break-edits-torture-live.mjs',
                                      'issue-608-locals-watch-arrays-live.mjs',
                                      'issue-638-break-locals-crash-live.mjs',
+                                     'issue-639-locals-2d-array-speed-live.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
                                      # menu-keys reads the editor's context menu off the page and
                                      # holds every key it shows to one the page actually gets (#90).

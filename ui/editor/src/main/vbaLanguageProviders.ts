@@ -54,7 +54,7 @@ export function registerVbaLanguageProviders(
   // provider answers only for its model. A background group's model gets no engine answers -
   // honest, where an answer computed against the wrong module's text would not be.
   const completionProvider: monaco.languages.CompletionItemProvider = {
-    triggerCharacters: [".", ",", "(", "=", " ", "+"],
+    triggerCharacters: [".", ",", "(", "=", " ", "+", "#"],
     provideCompletionItems: async (model, position, context, token) => {
       const immediate = isImmediateModel(model);
       if (!immediate && model !== bridge.hostActiveModel()) {
@@ -199,12 +199,15 @@ export function registerVbaLanguageProviders(
         word && !precededByDot ? bridge.localValue(model, word.word, position.lineNumber) : null;
 
       // Client-side pre-gate: when the cursor is not on an identifier and there is no live debug
-      // value, only lines with `@` (attribute/comment annotations), `"` (macro-name strings), or
+      // value, only lines with `@` (attribute/comment annotations), `"` (macro-name strings),
+      // `$` (string-function suffix such as `Left$`), `#` (conditional compilation directives), or
       // Break-Mode `(` (literal array subscripts like `myarray(0, 0)`) can resolve a hover.
       if (!word && !live) {
         if (
           !lineText.includes("@") &&
           !lineText.includes('"') &&
+          !lineText.includes("$") &&
+          !lineText.includes("#") &&
           !(inBreak && lineText.includes("("))
         ) {
           return null;

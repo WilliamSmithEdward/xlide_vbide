@@ -392,7 +392,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether the startup Code Style welcome popup has been dismissed.</summary>
     [property: JsonPropertyName("codeStyleWelcomeDismissed")] bool CodeStyleWelcomeDismissed = false,
     /// <summary>Whether clicking or selecting a word highlights other matching occurrences (#609).</summary>
-    [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true
+    [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true,
+    /// <summary>Word navigation style for Ctrl+Right / Left: "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634).</summary>
+    [property: JsonPropertyName("wordNavigation")] string WordNavigation = "wordStart"
 );
 
 /// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>

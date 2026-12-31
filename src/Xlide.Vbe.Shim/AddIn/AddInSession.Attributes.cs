@@ -903,7 +903,8 @@ internal sealed partial class AddInSession
                         && int.TryParse(Arg(2), out var depth)
                     )
                     {
-                        ToggleWatchFromPanel(index, expression, depth);
+                        int? rootOrdinal = int.TryParse(Arg(4), out var parsedRoot) ? parsedRoot : null;
+                        ToggleWatchFromPanel(index, expression, depth, Arg(3), rootOrdinal);
                     }
 
                     break;

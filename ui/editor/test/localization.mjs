@@ -315,8 +315,14 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      3644,
-      `expected 3644 canonical UI keys, got ${canonicalKeys.length}`,
+      3648,
+      `expected 3648 canonical UI keys, got ${canonicalKeys.length}`,
+    );
+    const readmeText = readFileSync(path.join(localesDir, "README.md"), "utf8");
+    const expectedCountLabel = `${canonicalKeys.length.toLocaleString("en-US")} keys`;
+    assert.ok(
+      readmeText.includes(expectedCountLabel),
+      `locales/README.md must document current UI catalog count (${expectedCountLabel})`,
     );
 
     for (const rel of [
@@ -352,8 +358,8 @@ check(
       const analyzerKeys = Object.keys(analyzerJson).sort();
       assert.equal(
         analyzerKeys.length,
-        2404,
-        `Expected 2404 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+        2434,
+        `Expected 2434 keys in locales/${code}.json, got ${analyzerKeys.length}`,
       );
 
       if (!referenceAnalyzerKeys) {
@@ -643,6 +649,12 @@ check(
     assert.equal(jaJson["ui.vbide.explorer.newUserForm"], "新しいユーザー フォーム");
     assert.equal(jaJson["ui.vbide.action.runSubUserForm"], "Sub/ユーザー フォームの実行");
     assert.equal(jaJson["ui.vbide.native.filter.vbaUserForm"], "VBA ユーザー フォーム");
+    assert.equal(jaJson["ui.vbide.explorer.kind.module"], "標準モジュール");
+    assert.equal(jaJson["ui.vbide.explorer.newModule"], "新しい標準モジュール");
+    assert.equal(jaJson["ui.vbide.codestyle.opt.blankLines"], "空白行");
+    assert.equal(jaJson["ui.vbide.pq.load.connectionOnly"], "接続の作成のみ");
+    assert.equal(jaJson["ui.vbide.pq.preview.evaluateLive"], "クエリを直接評価");
+    assert.equal(jaJson["ui.vbide.designer.hideDocument"], "ユーザー フォームの XML を非表示");
 
     // Locales whose native VBE keeps UserForm continue passing unchanged.
     for (const code of ["de", "es", "fr", "it", "pt-br", "ru"]) {

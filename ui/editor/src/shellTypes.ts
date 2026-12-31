@@ -154,7 +154,13 @@ export interface ShellHandlers {
   /** The developer expands or collapses an object in the Locals panel. */
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
   /** The developer expands or collapses an array or object in the Watch panel (#608). */
-  toggleWatch?(index: number, expression: string, depth: number): void;
+  toggleWatch?(
+    index: number,
+    expression: string,
+    depth: number,
+    context?: string | null,
+    rootOrdinal?: number,
+  ): void;
   /** The developer requested editing a specific top-level Watch row (#636). */
   editWatch?(index: number, expression: string, context: string): void;
   /** The developer requested deleting a specific top-level Watch row (#636). */

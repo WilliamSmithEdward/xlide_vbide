@@ -59,8 +59,6 @@ internal sealed partial class AddInSession
             _immediateEvaluationBusy = true;
         }
 
-        var shouldRefreshAfterBreakMutation = false;
-
         try
         {
             ImmediateEvaluator.Result result;
@@ -86,13 +84,6 @@ internal sealed partial class AddInSession
             if (!silent && _inBreak)
             {
                 ClearBreakHoverCache();
-
-                if (!result.Failed && !IsReadOnlyImmediateExpression(line))
-                {
-                    _ghostReaders?.InvalidateTail();
-                    _ghostReaders?.RequestRead();
-                    shouldRefreshAfterBreakMutation = true;
-                }
             }
 
             if (!silent && !ticket.Answered)
@@ -131,11 +122,6 @@ internal sealed partial class AddInSession
             if (!nested)
             {
                 _immediateEvaluationBusy = false;
-            }
-
-            if (shouldRefreshAfterBreakMutation && _inBreak && !IsResetPending)
-            {
-                RefreshAllExpandedClassMembersAsync();
             }
         }
     }
