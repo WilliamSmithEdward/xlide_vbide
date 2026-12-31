@@ -67,6 +67,7 @@ export interface PowerQueryModalController {
   readonly open: (opts?: PowerQueryModalOpenOptions) => void;
   readonly close: () => void;
   readonly selectQuery: (project: string, queryName: string) => void;
+  readonly renameProject: (oldProject: string, newProject: string) => void;
   readonly applyCurrent: () => Promise<boolean>;
   readonly isOpen: () => boolean;
   readonly state: () => { open: boolean; project: string | null; queryName: string | null };

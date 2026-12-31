@@ -36,9 +36,16 @@ internal sealed partial class AddInSession
     /// The component the panel is aimed at, in the project it was selected in. Anywhere at all
     /// only when that project no longer holds it, which is what the lookup did before.
     /// </summary>
-    private DispatchObject? FindPropertiesComponent(string component, out string? foundProject)
+    private DispatchObject? FindPropertiesComponent(
+        string component,
+        out string? foundProject,
+        string? targetOverride = null,
+        string? projectOverride = null
+    )
     {
-        var owner = _propertiesTarget is null ? _shownProject : _propertiesProject ?? _shownProject;
+        var effectiveTarget = targetOverride ?? _propertiesTarget;
+        var effectiveProject = projectOverride ?? _propertiesProject;
+        var owner = effectiveTarget is null ? _shownProject : effectiveProject ?? _shownProject;
 
         if (owner is not null)
         {
@@ -583,7 +590,13 @@ internal sealed partial class AddInSession
     /// carries the selection with it; the code-behind's handlers stay put, which is the
     /// native designer's own behaviour.
     /// </summary>
-    private void OnControlPropertyEdit(string formName, string controlName, string name, string value)
+    private void OnControlPropertyEdit(
+        string formName,
+        string controlName,
+        string name,
+        string value,
+        string? projectOverride = null
+    )
     {
         if (IsDesignerAccessBlocked())
         {
@@ -593,7 +606,7 @@ internal sealed partial class AddInSession
 
         try
         {
-            using var component = FindPropertiesComponent(formName, out var foundIn);
+            using var component = FindPropertiesComponent(formName, out var foundIn, formName, projectOverride);
 
             if (component is null)
             {
@@ -1090,26 +1103,37 @@ internal sealed partial class AddInSession
     /// holds. A refusal is reported in the editor's own words; a rename is adopted everywhere the
     /// old name was a key.
     /// </summary>
-    private void OnPropertyEdit(string component, string name, string value)
+    private void OnPropertyEdit(
+        string component,
+        string name,
+        string value,
+        string? capturedTarget = null,
+        string? capturedProject = null,
+        string? capturedControl = null
+    )
     {
         using var activityScope = HostActivity.Enter("propertyEdit", component);
+
+        var activeTarget = capturedTarget ?? _propertiesTarget;
+        var activeProject = capturedProject ?? _propertiesProject;
+        var activeControl = capturedControl ?? _propertiesControl;
 
         // The panel aimed at a CONTROL: the edit goes through the designer service - the
         // same write an api `set` makes - and the open designer tab re-projects, liveness
         // and all. The component echo names the control while one is targeted.
         if (
-            _propertiesControl is { Length: > 0 } editedControl
+            activeControl is { Length: > 0 } editedControl
             && string.Equals(component, editedControl, StringComparison.OrdinalIgnoreCase)
-            && _propertiesTarget is { Length: > 0 } owningForm
+            && activeTarget is { Length: > 0 } owningForm
         )
         {
-            OnControlPropertyEdit(owningForm, editedControl, name, value);
+            OnControlPropertyEdit(owningForm, editedControl, name, value, activeProject);
             return;
         }
 
         try
         {
-            using var found = FindPropertiesComponent(component, out var foundIn);
+            using var found = FindPropertiesComponent(component, out var foundIn, activeTarget, activeProject);
 
             if (found is null)
             {
@@ -1327,7 +1351,13 @@ internal sealed partial class AddInSession
     /// window, so it cannot end up behind what the developer is looking at, and closing it
     /// without choosing writes nothing at all.
     /// </summary>
-    private void OnPicturePick(string component, string property)
+    private void OnPicturePick(
+        string component,
+        string property,
+        string? capturedTarget = null,
+        string? capturedProject = null,
+        string? capturedControl = null
+    )
     {
         if (_editorSurface is not { } surface)
         {
@@ -1374,7 +1404,7 @@ internal sealed partial class AddInSession
                 // Where they were last, so the next picture is chosen from the same folder rather
                 // than from wherever the dialog would open on its own.
                 _lastPictureFolder = Path.GetDirectoryName(chosen);
-                OnPropertyEdit(component, property, chosen);
+                OnPropertyEdit(component, property, chosen, capturedTarget, capturedProject, capturedControl);
             }
         );
     }

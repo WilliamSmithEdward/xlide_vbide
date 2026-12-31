@@ -243,9 +243,29 @@ assert.equal(
 assert.equal(normalizeLocalEditInput("  42  "), "42");
 assert.equal(normalizeLocalEditInput('"hello world"'), '"hello world"');
 assert.equal(normalizeLocalEditInput('"12:30:00"'), '"12:30:00"');
+assert.equal(normalizeLocalEditInput('""', "String"), '""');
+assert.equal(normalizeLocalEditInput('"<root>"', "String"), '"<root>"');
+assert.equal(normalizeLocalEditInput('"say "hi""', "String"), '"say ""hi"""');
+assert.equal(normalizeLocalEditInput('"say ""hi"""', "String"), '"say ""hi"""');
+assert.equal(normalizeLocalEditInput('"a" & "b"', "Variant/String"), '"a" & "b"');
+assert.equal(normalizeLocalEditInput("3,14", "Double"), "3.14");
+assert.equal(normalizeLocalEditInput("-0,25", "Variant/Single"), "-0.25");
 assert.equal(normalizeLocalEditInput("   "), null);
 assert.equal(normalizeLocalEditInput("1\n2"), null);
 assert.equal(normalizeLocalEditInput("1\r2"), null);
 assert.equal(normalizeLocalEditInput("a\0b"), null);
+
+// Quoted empty string `""` and quoted sentinel-like `"<root>"` on user-class String rows are editable (#636).
+assert.equal(
+  isLocalRowEditable({ expression: "EmptyStr", value: '""', kind: "String", depth: 1 }, true),
+  true,
+);
+assert.equal(
+  isLocalRowEditable(
+    { expression: "SentinelLike", value: '"<root>"', kind: "String", depth: 1 },
+    true,
+  ),
+  true,
+);
 
 console.log("localedit.mjs: all assertions passed");

@@ -207,6 +207,7 @@ export class DebugPanels {
    * while the editor sits at a breakpoint, whatever the reader managed to see.
    */
   setLocals(stopped: boolean, context: string | null, rows: LocalRow[]): void {
+    const prevContext = this.lastLocalsState.context;
     this.lastLocalsState = { stopped, context, rows };
     if (
       stopped &&
@@ -217,15 +218,21 @@ export class DebugPanels {
       this.setWatches(true, this.lastWatchesState.rows, context);
     }
 
-    // Keep an active inline value editor alive while debug polling ticks in Break Mode (#549).
-    // If Break Mode ended, cancel immediately so stale inputs never linger in Design/Run Mode.
+    // Keep an active inline value editor alive while stationary debug polling ticks in Break Mode (#549).
+    // If Break Mode ended or the paused frame context changed, cancel immediately so stale inputs never linger.
     if (this.activeLocalEdit && !this.activeLocalEdit.isWatch) {
-      if (!stopped) {
+      if (!stopped || (prevContext !== null && context !== null && context !== prevContext)) {
         this.cancelLocalEdit(false);
       } else {
         this.pendingLocalsAfterEdit = { stopped, context, rows };
         return;
       }
+    }
+    if (
+      this.activeLocalEdit?.isWatch &&
+      (!stopped || (prevContext !== null && context !== null && context !== prevContext))
+    ) {
+      this.cancelLocalEdit(false);
     }
 
     const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
@@ -293,6 +300,7 @@ export class DebugPanels {
       if (editable) {
         line.dataset.editable = "1";
         line.dataset.rawValue = row.value;
+        line.dataset.kind = row.kind;
       }
       line.setAttribute("role", "row");
 
@@ -481,7 +489,7 @@ export class DebugPanels {
       return;
     }
 
-    const normalized = normalizeLocalEditInput(edit.input.value);
+    const normalized = normalizeLocalEditInput(edit.input.value, edit.row.dataset.kind);
     if (normalized === null) {
       this.handlers.notify?.(uiT("ui.vbide.locals.editValueInvalid"));
       this.cancelLocalEdit(true);
@@ -524,6 +532,12 @@ export class DebugPanels {
     }
 
     this.flushPendingAfterEdit(isWatch, rowKey);
+  }
+
+  cancelActiveInlineEdit(): void {
+    if (this.activeLocalEdit) {
+      this.cancelLocalEdit(false);
+    }
   }
 
   private cancelLocalEdit(restoreFocus: boolean): void {
@@ -637,6 +651,7 @@ export class DebugPanels {
    * watches scoped to another procedure are highlighted (#636).
    */
   setWatches(stopped: boolean, rows: WatchRow[], context: string | null = null): void {
+    const prevWatchContext = this.lastWatchesState.context;
     const effectiveContext = stopped ? (context ?? this.lastLocalsState.context) : null;
     this.lastWatchesState = { stopped, context: effectiveContext, rows };
 
@@ -659,7 +674,12 @@ export class DebugPanels {
     }
 
     if (this.activeLocalEdit?.isWatch) {
-      if (!stopped) {
+      if (
+        !stopped ||
+        (prevWatchContext !== null &&
+          effectiveContext !== null &&
+          effectiveContext !== prevWatchContext)
+      ) {
         this.cancelLocalEdit(false);
       } else {
         this.pendingWatchesAfterEdit = { stopped, context: effectiveContext, rows };
@@ -744,6 +764,7 @@ export class DebugPanels {
       if (editable) {
         line.dataset.editable = "1";
         line.dataset.rawValue = row.value;
+        line.dataset.kind = row.kind;
       }
       line.setAttribute("role", "row");
 

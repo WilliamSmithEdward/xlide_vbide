@@ -714,6 +714,19 @@ export class Shell {
   /** The set of open files moved. The Changes pane rebuilds its file select from it. */
   projectsChanged?: () => void;
 
+  /** Migrates Problems scope filter and active project label when an unsaved project is saved as a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    if (this.activeModuleProject && this.activeModuleProject.toLowerCase() === oldLow) {
+      this.activeModuleProject = nextTrimmed;
+    }
+    this.problemsPanel.renameProject(oldProject, newProject);
+  }
+
   /** Takes one menu's items from the host: the bar for an empty path, a dropdown otherwise. */
   setMenu(path: number[], items: MenuItem[]): void {
     this.menubar.setItems(path, items);
@@ -922,6 +935,11 @@ export class Shell {
     this.debugPanels.setLocals(stopped, context, rows);
   }
 
+  /** Cancels any active inline Locals/Watch value editor on step, frame switch, or mode change. */
+  cancelActiveLocalEdit(): void {
+    this.debugPanels?.cancelActiveInlineEdit();
+  }
+
   /** Shows or hides the Immediate pane's "Native Immediate window is open" banner (#464). */
   setNativeImmediateOpen(open: boolean): void {
     this.immediatePanel.setNativeOpen(open);
@@ -955,6 +973,9 @@ export class Shell {
     blockingReason?: string | null,
   ): void {
     this.debugMode = mode;
+    if (mode !== "break") {
+      this.debugPanels?.cancelActiveInlineEdit();
+    }
     this.debugPendingEdits = mode === "break" ? (pendingEdits ?? "none") : null;
     this.debugBlockingModule = mode === "break" ? (blockingModule ?? null) : null;
     this.debugBlockingReason = mode === "break" ? (blockingReason ?? null) : null;

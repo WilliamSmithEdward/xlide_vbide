@@ -24,6 +24,28 @@ internal sealed partial class AddInSession
 
     private static string FolderKey(string projectId, string module) => $"{projectId}\0{module}";
 
+    private void AdoptFolderProjectRename(string oldId, string newId)
+    {
+        if (string.Equals(oldId, newId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var prefix = oldId + "\0";
+
+        lock (_folders)
+        {
+            foreach (var (key, folder) in _folders.ToArray())
+            {
+                if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    _folders.Remove(key);
+                    _folders[newId + key[oldId.Length..]] = folder;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// A project's folders, from the snapshot an analysis pass just read. Runs on the pass's
     /// worker thread; republishes the tree through a hop to the host thread, and only when a

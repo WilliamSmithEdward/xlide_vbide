@@ -964,6 +964,9 @@ export function findProjectDropTarget(
     const proj =
       el.dataset.project ??
       el.dataset.inProject ??
+      el.dataset.typeGroupProject ??
+      el.dataset.procProject ??
+      el.dataset.designerProject ??
       el.dataset.folderProject ??
       el.dataset.pqProject ??
       el.dataset.pqRoot ??

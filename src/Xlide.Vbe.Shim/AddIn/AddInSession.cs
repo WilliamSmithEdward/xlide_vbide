@@ -845,7 +845,20 @@ internal sealed partial class AddInSession : IDisposable
                 UpdateDebugState();
             }
         });
-        _editorSurface.AdoptedTextSynced = () => _editorSurface?.RunOnHostThread(PublishModules);
+        _editorSurface.AdoptedTextSynced = (
+            module,
+            project,
+            previousText,
+            adoptedText
+        ) => _editorSurface?.RunOnHostThread(() =>
+        {
+            if (project is { Length: > 0 } && _savedBaselines.TryGetValue(BaselineKey(project, module), out var savedBaseline) && string.Equals(savedBaseline, previousText, StringComparison.Ordinal))
+            {
+                _savedBaselines[BaselineKey(project, module)] = adoptedText;
+            }
+
+            PublishModules();
+        });
         _editorSurface.SearchRequested = OnSearchRequested;
         _editorSurface.ReplaceAllRequested = OnReplaceAllRequested;
         _editorSurface.ReplaceMatchRequested = OnReplaceMatchRequested;
@@ -865,6 +878,12 @@ internal sealed partial class AddInSession : IDisposable
             var followHostCaret = _followHostCaretAtSettle;
             _followHostCaretAtSettle = false;
             ResyncFromModule(followHostCaret);
+
+            if (followHostCaret)
+            {
+                InvalidateWorkbookSavedCache();
+                PublishModules();
+            }
         };
         _editorSurface.EvaluateRequested = EvaluateFromPanel;
         _editorSurface.SetLocalValueRequested = SetLocalValueFromPanel;
@@ -967,10 +986,22 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.MenuExecuteRequested = path => _editorSurface?.RunOnHostThread(
             () => OnMenuExecuteRequested(path)
         );
-        _editorSurface.PropertyEditRequested = (component, name, value) => _editorSurface?.RunOnHostThread(
-            () => OnPropertyEdit(component, name, value)
-        );
-        _editorSurface.PicturePickRequested = OnPicturePick;
+        _editorSurface.PropertyEditRequested = (component, name, value) =>
+        {
+            var capturedTarget = _propertiesTarget;
+            var capturedProject = _propertiesProject;
+            var capturedControl = _propertiesControl;
+            _editorSurface?.RunOnHostThread(
+                () => OnPropertyEdit(component, name, value, capturedTarget, capturedProject, capturedControl)
+            );
+        };
+        _editorSurface.PicturePickRequested = (component, property) =>
+        {
+            var capturedTarget = _propertiesTarget;
+            var capturedProject = _propertiesProject;
+            var capturedControl = _propertiesControl;
+            OnPicturePick(component, property, capturedTarget, capturedProject, capturedControl);
+        };
         _editorSurface.ComponentSelected = OnComponentSelected;
         // The tab's X does not read the outcome: it sees its tab go, or sees the question. The
         // xlide api's caller has neither, so the method answers and this discards.

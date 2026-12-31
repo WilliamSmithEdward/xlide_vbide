@@ -271,6 +271,11 @@ export class BreakpointsPane {
     return true;
   }
 
+  /** Migrates the active file filter when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    this.scope.renameProject(oldProject, newProject);
+  }
+
   /** Updates the live filter input and repaints immediately. */
   setQuery(text: string): void {
     if (this.filterInput) {
@@ -393,6 +398,9 @@ export class BreakpointsPane {
       onClose: () => dismiss(),
     });
 
+    const body = document.createElement("div");
+    body.className = "bp-rule-body";
+
     const makeField = (
       id: string,
       labelKey: string,
@@ -411,11 +419,12 @@ export class BreakpointsPane {
       input.placeholder = uiT(placeholderKey);
       input.value = value;
       wrap.append(lbl, input);
-      card.appendChild(wrap);
+      body.appendChild(wrap);
       return input;
     };
 
     card.appendChild(head);
+    card.appendChild(body);
     const condInput = makeField(
       "bp-rule-condition",
       "ui.vbide.breakpoints.conditionLabel",
@@ -440,7 +449,7 @@ export class BreakpointsPane {
     errorBox.className = "bp-rule-error";
     errorBox.setAttribute("role", "alert");
     errorBox.hidden = true;
-    card.appendChild(errorBox);
+    body.appendChild(errorBox);
 
     const clearValidationError = (): void => {
       errorBox.hidden = true;

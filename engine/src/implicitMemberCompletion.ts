@@ -243,7 +243,8 @@ export function implicitMemberCompletionPrefix(cursor: CompletionCursorContext):
         }
     }
 
-    return partial.toLowerCase();
+    const cleanPartial = partial.startsWith('[') ? partial.slice(1).replace(/\]$/, '') : partial;
+    return cleanPartial.toLowerCase();
 }
 
 /** Lowercased names of declarations in the current module that shadow a form control at `offset`. */

@@ -51,6 +51,7 @@ export interface ViewsAndChangesDeps {
 export interface ViewsAndChangesController {
   designerViews: Map<string, DesignerView>;
   historyViews: Map<string, HistoryView>;
+  renameProjectViews(oldProject: string, newProject: string): void;
   designerViewFor(id: DocumentId): DesignerView;
   designerViewByModule(module: string, project: string | null): DesignerView | null;
   historyViewFor(id: DocumentId): HistoryView;
@@ -604,9 +605,35 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
     return { added, removed };
   };
 
+  const renameProjectViews = (oldProject: string, newProject: string): void => {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    for (const [key, view] of [...designerViews]) {
+      if ((view.id.project ?? "").toLowerCase() === oldLow) {
+        designerViews.delete(key);
+        view.id.project = nextTrimmed;
+        view.root.dataset.project = nextTrimmed;
+        designerViews.set(docKeyOf(view.id.module, nextTrimmed, view.id.face), view);
+      }
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextTrimmed.toLowerCase()}\0`;
+    for (const [key, view] of [...historyViews]) {
+      if (key.startsWith(prefix)) {
+        historyViews.delete(key);
+        view.root.dataset.project = nextTrimmed;
+        historyViews.set(`${nextPrefix}${key.slice(prefix.length)}`, view);
+      }
+    }
+  };
+
   return {
     designerViews,
     historyViews,
+    renameProjectViews,
     designerViewFor: (id) => {
       if (!isDesignFace(id)) {
         throw new Error(`Expected design face for ${id.module}`);

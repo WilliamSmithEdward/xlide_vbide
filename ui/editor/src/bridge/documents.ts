@@ -43,6 +43,7 @@ export interface DocumentSyncHooks {
     project: string | null,
     model: monaco.editor.ITextModel,
   ): void;
+  onModelLinesChanged?(id: DocumentId, model: monaco.editor.ITextModel): void;
   onClearAll(): void;
 }
 
@@ -140,7 +141,9 @@ export class BridgeDocumentSync {
         this.applyMarkers(model, cached);
       }
     }
-    model.onDidChangeContent((event) => this.onModelContentChanged(id, model, event));
+    model.onDidChangeContent((event) =>
+      this.onModelContentChanged(this.hooks.documents.idOf(model) ?? id, model, event),
+    );
   }
 
   onModelClosing(id: DocumentId): void {
@@ -479,10 +482,17 @@ export class BridgeDocumentSync {
     }
 
     const caretLines = new Set<number>();
-    const showing = this.hooks.getWorkspace()?.editorShowing(model) ?? null;
-    for (const selection of showing?.getSelections() ?? []) {
-      for (let line = selection.startLineNumber; line <= selection.endLineNumber; line++) {
-        caretLines.add(line);
+    const workspace = this.hooks.getWorkspace();
+    const showing = workspace?.editorShowing(model) ?? null;
+    const isActiveCodeEditor =
+      showing !== null &&
+      showing === workspace?.activeEditor() &&
+      workspace?.activeDocument()?.face === undefined;
+    if (isActiveCodeEditor) {
+      for (const selection of showing.getSelections() ?? []) {
+        for (let line = selection.startLineNumber; line <= selection.endLineNumber; line++) {
+          caretLines.add(line);
+        }
       }
     }
 
@@ -537,13 +547,41 @@ export class BridgeDocumentSync {
     }
   }
 
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextLow = newProject.trim().toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    const rekeyMap = <T>(map: Map<string, T>): void => {
+      for (const [k, val] of [...map]) {
+        if (k.startsWith(prefix)) {
+          map.delete(k);
+          map.set(`${nextPrefix}${k.slice(prefix.length)}`, val);
+        }
+      }
+    };
+    rekeyMap(this.revisions);
+    rekeyMap(this.markersByDoc);
+    rekeyMap(this.hostSeqs);
+    rekeyMap(this.pendingDocuments);
+    if (this.stubReveal && (this.stubReveal.project ?? "").toLowerCase() === oldLow) {
+      this.stubReveal = { ...this.stubReveal, project: newProject.trim() };
+    }
+  }
+
   private onModelContentChanged(
     id: DocumentId,
     model: monaco.editor.ITextModel,
     event: monaco.editor.IModelContentChangedEvent,
   ): void {
-    if (this.applyingHostEdit || model.isDisposed()) {
+    if (model.isDisposed() || this.applyingHostEdit) {
       return;
+    }
+    if (!isPowerQueryFace(id)) {
+      this.hooks.onModelLinesChanged?.(id, model);
     }
 
     if (isPowerQueryFace(id)) {

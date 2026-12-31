@@ -216,3 +216,25 @@ assert.equal(
 console.log(
   "ok   resolveInlineValuesLine tracks active Call Stack frame without cross-frame leakage",
 );
+
+// Outer recursive Call Stack frame in the same procedure prefers activeFrame.line over leaf currentLine (#636)
+const recursiveLines = [
+  "Public Function Fact(ByVal n As Long) As Long",
+  "    If n <= 1 Then",
+  "        Fact = 1",
+  "        Exit Function",
+  "    End If",
+  "    Fact = n * Fact(n - 1)",
+  "End Function",
+];
+assert.equal(
+  mod.resolveInlineValuesLine(recursiveLines, 3, "Book1.xlsm.Module1.Fact", "Module1", {
+    module: "Module1",
+    procedure: "Fact",
+    line: 6,
+  }),
+  6,
+);
+console.log(
+  "ok   resolveInlineValuesLine prefers outer recursive Call Stack frame line over leaf currentLine",
+);

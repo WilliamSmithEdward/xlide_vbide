@@ -624,4 +624,42 @@ public class HoverExpressionTests
         Assert.True(HoverExpression.LocalsContextMatchesFrame(null, "ReadSQLData", "CallerChain636"));
         Assert.True(HoverExpression.LocalsContextMatchesFrame("ReadSQLData", "ReadSQLData", "CallerChain636"));
     }
+
+    [Fact]
+    public void WatchContextMatchesFrameHandlesWildcardsSingleSegmentAndMismatches()
+    {
+        Assert.True(
+            HoverExpression.WatchContextMatchesFrame(
+                "Bank_7_1.xlsm.ReadSQLData.CallerChain636",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.False(
+            HoverExpression.WatchContextMatchesFrame(
+                "Bank_7_1.xlsm.ReadSQLData.OtherProc",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.False(
+            HoverExpression.WatchContextMatchesFrame(
+                "Bank_7_1.xlsm.OtherMod.CallerChain636",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.True(
+            HoverExpression.WatchContextMatchesFrame("ReadSQLData.(All Procedures)", "ReadSQLData", "CallerChain636")
+        );
+        Assert.True(
+            HoverExpression.WatchContextMatchesFrame("ReadSQLData.（すべてのプロシージャ）", "ReadSQLData", "CallerChain636")
+        );
+        Assert.True(
+            HoverExpression.WatchContextMatchesFrame("(All Modules).(All Procedures)", "ReadSQLData", "CallerChain636")
+        );
+        Assert.True(HoverExpression.WatchContextMatchesFrame("ReadSQLData", "ReadSQLData", "CallerChain636"));
+        Assert.False(HoverExpression.WatchContextMatchesFrame("OtherMod", "ReadSQLData", "CallerChain636"));
+        Assert.True(HoverExpression.WatchContextMatchesFrame("(All Modules)", "ReadSQLData", "CallerChain636"));
+    }
 }

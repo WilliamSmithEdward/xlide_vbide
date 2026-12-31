@@ -2127,4 +2127,44 @@ public static partial class HoverExpression
 
         return true;
     }
+
+    /// <summary>
+    /// True when a Watch root row's <c>Context</c> cell matches the paused/viewed frame
+    /// (<paramref name="module"/> and <paramref name="pausedProcedure"/>), accounting for VBE7's
+    /// localized wildcard scopes (<c>(All Procedures)</c>, <c>(All Modules)</c>, fullwidth
+    /// parentheses) and 1-segment module-wide contexts (#636).
+    /// </summary>
+    public static bool WatchContextMatchesFrame(string? watchContext, string module, string? pausedProcedure)
+    {
+        if (string.IsNullOrWhiteSpace(watchContext) || string.IsNullOrWhiteSpace(module))
+        {
+            return true;
+        }
+
+        static bool IsWildcardSegment(string segment) =>
+            (segment.StartsWith('(') && segment.EndsWith(')')) || (segment.StartsWith('（') && segment.EndsWith('）'));
+
+        var parts = watchContext.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (parts.Length == 0)
+        {
+            return true;
+        }
+
+        if (parts.Length == 1)
+        {
+            var onlyMod = parts[0];
+            return IsWildcardSegment(onlyMod)
+                || string.Equals(onlyMod, module.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        var watchMod = parts[^2];
+        var watchProc = parts[^1];
+        var modMatches = IsWildcardSegment(watchMod)
+            || string.Equals(watchMod, module.Trim(), StringComparison.OrdinalIgnoreCase);
+        var procMatches = string.IsNullOrWhiteSpace(pausedProcedure)
+            || IsWildcardSegment(watchProc)
+            || string.Equals(watchProc, pausedProcedure.Trim(), StringComparison.OrdinalIgnoreCase);
+        return modMatches && procMatches;
+    }
 }

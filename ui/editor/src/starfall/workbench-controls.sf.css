@@ -127,6 +127,12 @@
     color: $color.text;
   }
 
+  .bookmark-remove:focus-visible {
+    opacity: 1;
+    color: $color.text;
+    @include xl-focus-ring-rules();
+  }
+
   /* Wave 3 QoL styles */
 
   .explorer-views-top {

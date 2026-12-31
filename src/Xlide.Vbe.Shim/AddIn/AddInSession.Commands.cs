@@ -33,6 +33,17 @@ internal sealed partial class AddInSession
             return;
         }
 
+        // Stand down while an Immediate evaluation or test run owns Application.Run in RunMode
+        // (for example `Workbooks.Open` creating VbaWindows before VBA storage streams finish
+        // binding, which raises VBE7's "Error accessing file" modal if probed mid-open).
+        // Break-mode stops are handled by UpdateDebugState(), and EvaluateImmediateCoreBody /
+        // TestRunService catch up the active pane as soon as Application.Run returns.
+        if ((_immediateEvaluationBusy || _testsRunning) && !_inBreak)
+        {
+            PlaceSurfaceFast();
+            return;
+        }
+
         using var activityScope = HostActivity.Enter("followActivePane");
 
         try

@@ -526,6 +526,29 @@ export class Workspace {
     }
   }
 
+  /** Re-keys open tabs across all split groups when an unsaved project is saved under a new name (#658). */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+    const prefix = `${oldLow}\0`;
+    const nextPrefix = `${nextLow}\0`;
+    for (const [key, summary] of [...this.findingsByScoped]) {
+      if (key.startsWith(prefix)) {
+        this.findingsByScoped.delete(key);
+        this.findingsByScoped.set(`${nextPrefix}${key.slice(prefix.length)}`, summary);
+      }
+    }
+    for (const group of this.groups) {
+      group.renameProject(oldProject, newProject);
+    }
+    this.announceActive();
+    this.rememberGeometry();
+  }
+
   /** Empties everything: the host said every pane is closed. */
   clear(): void {
     this.drag.clearPlacement(false);

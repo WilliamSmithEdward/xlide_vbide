@@ -411,6 +411,36 @@ export class TestsPane {
     this.syncScopeEntries(this.state);
   }
 
+  /** Migrates the active scope filter and standing rows when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+
+    if (this.activeFile !== null && this.activeFile.toLowerCase() === oldLow) {
+      this.activeFile = nextTrimmed;
+    }
+    this.state = {
+      ...this.state,
+      files: this.state.files.map((file) =>
+        file.file.toLowerCase() === oldLow ? { ...file, file: nextTrimmed } : file,
+      ),
+      rows: this.state.rows.map((row) =>
+        row.file.toLowerCase() === oldLow ? { ...row, file: nextTrimmed } : row,
+      ),
+    };
+    this.scope.renameProject(oldProject, newProject);
+    this.lastPaintedIdleSig = "";
+    if (this.root.hidden) {
+      this.pendingPaintOnShow = true;
+      this.syncScopeEntries(this.state);
+    } else {
+      this.paint(this.state);
+    }
+  }
+
   private syncScopeEntries(state: SetTestsState): void {
     const scopes = new Map<string, ScopeEntry>();
     for (const row of state.rows) {

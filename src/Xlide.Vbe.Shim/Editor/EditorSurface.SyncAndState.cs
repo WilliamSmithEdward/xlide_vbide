@@ -668,6 +668,41 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>
+    /// Drops unwritten surface edits belonging to a workbook being explicitly closed with
+    /// <c>saveChanges=0</c>, so post-close pruning does not attempt to flush discarded buffers
+    /// into a torn-down project.
+    /// </summary>
+    public void DiscardProjectEdits(string? project)
+    {
+        if (string.IsNullOrEmpty(project))
+        {
+            return;
+        }
+
+        foreach (var (key, doc) in _docs)
+        {
+            if (!string.Equals(doc.Project, project, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            doc.Unwritten = false;
+            doc.DeferredInBreak = false;
+            doc.ClosedWhileDeferred = false;
+
+            if (_heldForLineLeave is { } held && held.DocKey == key)
+            {
+                _heldForLineLeave = null;
+            }
+        }
+
+        if (!_docs.Values.Any(other => other.Unwritten && !other.DeferredInBreak))
+        {
+            _overlay?.StopWriteTimer();
+        }
+    }
+
+    /// <summary>
     /// Adopts the editor's version of a module without disturbing what the developer is doing.
     ///
     /// The editor is the text of record and it rewrites what it is given: it respells keywords and
@@ -1290,6 +1325,28 @@ internal sealed partial class EditorSurface : IDisposable
                 EditorMessageContext.Default.SetModulesMessage
             )
         );
+
+        if (
+            _departedDocPendingStoredLines is { } departedKey
+            && !string.Equals(departedKey, _activeKey, StringComparison.Ordinal)
+        )
+        {
+            _departedDocPendingStoredLines = null;
+
+            if (_docs.TryGetValue(departedKey, out var departedDoc))
+            {
+                OfferStoredLines(departedDoc);
+            }
+        }
+
+        if (
+            activeFace is not null
+                && _activeKey is { } backgroundCodeKey
+                && _docs.TryGetValue(backgroundCodeKey, out var backgroundCodeDoc)
+        )
+        {
+            OfferStoredLines(backgroundCodeDoc);
+        }
     }
 
     /// <summary>
@@ -1913,6 +1970,64 @@ internal sealed partial class EditorSurface : IDisposable
 
         _sentByKind.Remove(oldDiag);
         Drop(oldDiag);
+    }
+
+    /// <summary>
+    /// Re-keys open documents, diagnostics caches, and the page's live Monaco models when an
+    /// unsaved project (<c>Book1</c>) changes display name under <c>Save As</c> (#658), preserving
+    /// Undo/Redo history and open tabs without pruning and reloading models.
+    /// </summary>
+    public void AdoptProjectRename(string oldProject, string newProject)
+    {
+        if (
+            string.IsNullOrEmpty(oldProject)
+            || string.IsNullOrEmpty(newProject)
+            || string.Equals(oldProject, newProject, StringComparison.Ordinal)
+        )
+        {
+            return;
+        }
+
+        var moving = _docs
+            .Where(pair => string.Equals(pair.Value.Project, oldProject, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        foreach (var (oldKey, doc) in moving)
+        {
+            _docs.Remove(oldKey);
+            doc.Project = newProject;
+            var newKey = DocKey(doc.Module, newProject);
+            _docs[newKey] = doc;
+
+            if (_activeKey == oldKey)
+            {
+                _activeKey = newKey;
+            }
+
+            if (_heldForLineLeave is { } held && held.DocKey == oldKey)
+            {
+                _heldForLineLeave = (newKey, held.CaretLine);
+            }
+
+            var oldDiag = DiagnosticsKind(doc.Module, oldProject);
+            var newDiag = DiagnosticsKind(doc.Module, newProject);
+
+            if (_lastMarkers.Remove(oldDiag, out var markers))
+            {
+                _lastMarkers[newDiag] = markers;
+            }
+
+            _sentByKind.Remove(oldDiag);
+            Drop(oldDiag);
+        }
+
+        Send(
+            $"renameProject:{oldProject}->{newProject}",
+            JsonSerializer.Serialize(
+                new RenameProjectMessage("renameProject", oldProject, newProject),
+                EditorMessageContext.Default.RenameProjectMessage
+            )
+        );
     }
 
     /// <summary>

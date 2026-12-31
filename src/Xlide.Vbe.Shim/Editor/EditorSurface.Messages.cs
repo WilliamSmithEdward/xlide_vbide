@@ -379,6 +379,7 @@ internal sealed partial class EditorSurface : IDisposable
                 // to see it. VBE-adopted line spacing rewrites already match the
                 // committed CodeModule, so they update the shadow and analyzer mirror
                 // without marking the document unwritten or re-dirtying a saved workbook (#658).
+                var previousText = editedDoc.Text;
                 editedDoc.Text = updated;
 
                 var typedByHand = source is null;
@@ -386,7 +387,7 @@ internal sealed partial class EditorSurface : IDisposable
 
                 if (adoptedFromVbe)
                 {
-                    AdoptedTextSynced?.Invoke();
+                    AdoptedTextSynced?.Invoke(editedDoc.Module, editedDoc.Project, previousText, updated);
                 }
 
                 else

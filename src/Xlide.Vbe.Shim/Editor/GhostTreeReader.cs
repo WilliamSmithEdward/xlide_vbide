@@ -87,7 +87,9 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
     }
 
-    private sealed record CachedTailRow(TRow Row, string Text, string? Identity, int State);
+    private sealed record CachedTailRow(TRow Row, string Text, string? Identity, int State, string ParentPath);
+
+    private readonly record struct AnchoredRowMeta(string ParentPath, RowMeta Meta);
 
     private sealed record ToggleTailHint(
         string? Context,
@@ -280,12 +282,24 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
             if (reading.Truncated && reading.TailRead)
             {
-                _tail =
-                [
-                    .. reading.Rows
-                        .Skip(reading.Reachable)
-                        .Select(row => new CachedTailRow(row.Row, row.Text, row.Identity, row.State))
-                ];
+                var allParentPaths = BuildParentPaths(reading.Rows);
+                var tailList = new List<CachedTailRow>(Math.Max(0, reading.Rows.Count - reading.Reachable));
+
+                for (var idx = reading.Reachable; idx < reading.Rows.Count; idx++)
+                {
+                    var walkedRow = reading.Rows[idx];
+                    tailList.Add(
+                        new CachedTailRow(
+                            walkedRow.Row,
+                            walkedRow.Text,
+                            walkedRow.Identity,
+                            walkedRow.State,
+                            allParentPaths[idx]
+                        )
+                    );
+                }
+
+                _tail = tailList;
                 _tailFor = reading.Structure;
                 _tailEpoch = tailEpoch;
                 _tailReachable = reading.Reachable;
@@ -807,12 +821,70 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
     }
 
-    private Dictionary<(RowMeta First, RowMeta Second), int> BuildUniqueSuffixAnchors(
+    private string[] BuildParentPaths(IReadOnlyList<WalkedRow> rows)
+    {
+        var result = new string[rows.Count];
+        var pathStack = new List<string>();
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var meta = DescribeRow(rows[i].Row);
+            var depth = Math.Max(0, meta.Depth);
+
+            if (pathStack.Count > depth)
+            {
+                pathStack.RemoveRange(depth, pathStack.Count - depth);
+            }
+
+            while (pathStack.Count < depth)
+            {
+                pathStack.Add(string.Empty);
+            }
+
+            result[i] = depth == 0 ? string.Empty : string.Join('\0', pathStack);
+            pathStack.Add(meta.Expression);
+        }
+
+        return result;
+    }
+
+    private string ParentPathAt(IReadOnlyList<WalkedRow> rows, int targetIndex)
+    {
+        if (targetIndex <= 0 || targetIndex >= rows.Count)
+        {
+            return string.Empty;
+        }
+
+        var targetDepth = DescribeRow(rows[targetIndex].Row).Depth;
+
+        if (targetDepth <= 0)
+        {
+            return string.Empty;
+        }
+
+        var ancestors = new string[targetDepth];
+        var needDepth = targetDepth - 1;
+
+        for (var i = targetIndex - 1; i >= 0 && needDepth >= 0; i--)
+        {
+            var meta = DescribeRow(rows[i].Row);
+
+            if (meta.Depth == needDepth)
+            {
+                ancestors[needDepth] = meta.Expression;
+                needDepth--;
+            }
+        }
+
+        return string.Join('\0', ancestors);
+    }
+
+    private Dictionary<(AnchoredRowMeta First, AnchoredRowMeta Second), int> BuildUniqueSuffixAnchors(
         IReadOnlyList<CachedTailRow> oldTail,
         int oldSuffixStart
     )
     {
-        var anchors = new Dictionary<(RowMeta First, RowMeta Second), int>();
+        var anchors = new Dictionary<(AnchoredRowMeta First, AnchoredRowMeta Second), int>();
 
         if (oldSuffixStart + 2 >= oldTail.Count)
         {
@@ -821,7 +893,9 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         for (var i = 0; i < oldTail.Count - 1; i++)
         {
-            var pair = (DescribeRow(oldTail[i].Row), DescribeRow(oldTail[i + 1].Row));
+            var first = new AnchoredRowMeta(oldTail[i].ParentPath, DescribeRow(oldTail[i].Row));
+            var second = new AnchoredRowMeta(oldTail[i + 1].ParentPath, DescribeRow(oldTail[i + 1].Row));
+            var pair = (first, second);
 
             if (i < oldSuffixStart || i + 2 >= oldTail.Count)
             {
@@ -840,16 +914,27 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     private bool TrySpliceUniqueSuffix(
         RowsReading reading,
         ToggleTailHint hint,
-        Dictionary<(RowMeta First, RowMeta Second), int> uniqueSuffixAnchors,
+        int exitedToggledSubtreeAtIndex,
+        Dictionary<(AnchoredRowMeta First, AnchoredRowMeta Second), int> uniqueSuffixAnchors,
         ref int recovered
     )
     {
-        if (uniqueSuffixAnchors.Count == 0 || reading.Rows.Count < Math.Max(2, hint.ToggledRowIndex + 3))
+        if (
+            exitedToggledSubtreeAtIndex < 0
+            || uniqueSuffixAnchors.Count == 0
+            || reading.Rows.Count < Math.Max(2, exitedToggledSubtreeAtIndex + 2)
+            || reading.Rows.Count < Math.Max(2, hint.ToggledRowIndex + 3)
+        )
         {
             return false;
         }
 
-        var pair = (DescribeRow(reading.Rows[^2].Row), DescribeRow(reading.Rows[^1].Row));
+        var firstIdx = reading.Rows.Count - 2;
+        var secondIdx = reading.Rows.Count - 1;
+        var pair = (
+            new AnchoredRowMeta(ParentPathAt(reading.Rows, firstIdx), DescribeRow(reading.Rows[firstIdx].Row)),
+            new AnchoredRowMeta(ParentPathAt(reading.Rows, secondIdx), DescribeRow(reading.Rows[secondIdx].Row))
+        );
 
         if (!uniqueSuffixAnchors.TryGetValue(pair, out var matchIndex) || matchIndex < 0)
         {
@@ -943,7 +1028,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
             verifyPrefixBoundary = prefixCount > 0;
         }
 
-        Dictionary<(RowMeta First, RowMeta Second), int>? uniqueSuffixAnchors = null;
+        Dictionary<(AnchoredRowMeta First, AnchoredRowMeta Second), int>? uniqueSuffixAnchors = null;
 
         if (activeHint is not null)
         {
@@ -964,6 +1049,20 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
 
         var passedToggledRow = activeHint is not null && activeHint.ToggledRowIndex < reading.Reachable;
+        var exitedToggledSubtreeAtIndex = -1;
+
+        if (passedToggledRow && activeHint is not null)
+        {
+            for (var rIdx = activeHint.ToggledRowIndex + 1; rIdx < reading.Rows.Count; rIdx++)
+            {
+                if (DescribeRow(reading.Rows[rIdx].Row).Depth <= activeHint.ToggledDepth)
+                {
+                    exitedToggledSubtreeAtIndex = rIdx;
+                    break;
+                }
+            }
+        }
+
         var recovered = prefixCount;
 
         // When a top row (inside Reachable) collapses, its following rows move up into Reachable,
@@ -971,9 +1070,16 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         // posting a single key message (#639).
         if (
             passedToggledRow
+            && exitedToggledSubtreeAtIndex >= 0
             && activeHint is not null
                 && uniqueSuffixAnchors is { Count: > 0 }
-                && TrySpliceUniqueSuffix(reading, activeHint, uniqueSuffixAnchors, ref recovered)
+                && TrySpliceUniqueSuffix(
+                    reading,
+                    activeHint,
+                    exitedToggledSubtreeAtIndex,
+                    uniqueSuffixAnchors,
+                    ref recovered
+                )
         )
         {
             Log.Verbose($"{Who}: spliced {recovered} tail row(s) directly from reachable suffix anchor");
@@ -1253,17 +1359,34 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                         recovered++;
                         uiWalkedRows++;
 
-                        if (activeHint is not null && placedIndex == activeHint.ToggledRowIndex)
+                        if (activeHint is not null)
                         {
-                            passedToggledRow = true;
+                            if (placedIndex == activeHint.ToggledRowIndex)
+                            {
+                                passedToggledRow = true;
+                            }
+
+                            else if (
+                                passedToggledRow && exitedToggledSubtreeAtIndex < 0 && depth <= activeHint.ToggledDepth
+                            )
+                            {
+                                exitedToggledSubtreeAtIndex = placedIndex;
+                            }
                         }
 
                         if (
                             passedToggledRow
+                            && exitedToggledSubtreeAtIndex >= 0
                             && activeHint is not null
                                 && uniqueSuffixAnchors is { Count: > 0 }
                                 && reading.Rows.Count >= reading.Reachable + 2
-                                && TrySpliceUniqueSuffix(reading, activeHint, uniqueSuffixAnchors, ref recovered)
+                                && TrySpliceUniqueSuffix(
+                                    reading,
+                                    activeHint,
+                                    exitedToggledSubtreeAtIndex,
+                                    uniqueSuffixAnchors,
+                                    ref recovered
+                                )
                         )
                         {
                             next?.Dispose();
@@ -1288,6 +1411,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                     uniqueSuffixAnchors = null;
                     verifyPrefixBoundary = false;
                     passedToggledRow = false;
+                    exitedToggledSubtreeAtIndex = -1;
                     recovered = 0;
                     uiWalkedRows = 0;
                     firstStep = true;
@@ -1401,18 +1525,6 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                     }
 
                     var meta = DescribeRow(parsed);
-
-                    // Stop as soon as the backward walk reaches an indexed element of the capped array.
-                    if (
-                        cappedRootExpression.Length > 0
-                        && meta.Expression.Length > cappedRootExpression.Length + 1
-                        && meta.Expression.StartsWith(cappedRootExpression, StringComparison.OrdinalIgnoreCase)
-                        && meta.Expression[cappedRootExpression.Length] == '('
-                    )
-                    {
-                        break;
-                    }
-
                     var parentIsListItem = false;
                     int? parentPlace = null;
 
@@ -1446,6 +1558,19 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
                                     : null;
                             }
                         }
+                    }
+
+                    // Stop as soon as the backward walk reaches an indexed child element of the capped array
+                    // (avoiding false positives on a separate top-level Watch row such as `arr(1)`).
+                    if (
+                        parentIsListItem
+                        && cappedRootExpression.Length > 0
+                        && meta.Expression.Length > cappedRootExpression.Length + 1
+                        && meta.Expression.StartsWith(cappedRootExpression, StringComparison.OrdinalIgnoreCase)
+                        && meta.Expression[cappedRootExpression.Length] == '('
+                    )
+                    {
+                        break;
                     }
 
                     // Stop if this row is still inside the capped root container (for example a large
@@ -1733,7 +1858,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
 
         if (targetIndex < 0 && reading.Truncated)
         {
-            RecoverTail(reading, retainElements: true, shouldCancel: shouldCancel);
+            RecoverTail(reading, retainElements: false, shouldCancel: shouldCancel);
             targetIndex = FindTargetIndex();
         }
 
@@ -1749,7 +1874,8 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         }
 
         var targetRow = reading.Rows[targetIndex];
-        SelectDisplayRowByKeys(reading.ListWindow, targetIndex);
+        var displayRowIndex = DisplayIndex(targetRow.Identity) ?? (targetIndex + reading.UnparsedReachableCount);
+        SelectDisplayRowByKeys(reading.ListWindow, displayRowIndex);
 
         using var selection = Pattern<IUIAutomationSelectionPattern>(
             list,

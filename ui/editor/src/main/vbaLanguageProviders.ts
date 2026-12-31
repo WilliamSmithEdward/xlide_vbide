@@ -56,7 +56,7 @@ export function registerVbaLanguageProviders(
   // provider answers only for its model. A background group's model gets no engine answers -
   // honest, where an answer computed against the wrong module's text would not be.
   const completionProvider: monaco.languages.CompletionItemProvider = {
-    triggerCharacters: [".", ",", "(", "=", " ", "+", "#"],
+    triggerCharacters: [".", ",", "(", "=", " ", "+", "#", "["],
     provideCompletionItems: async (model, position, context, token) => {
       const immediate = isImmediateModel(model);
       if (!immediate && model !== bridge.hostActiveModel()) {
@@ -92,6 +92,11 @@ export function registerVbaLanguageProviders(
         return { suggestions: [] };
       }
       const { range } = snapshot;
+      const bracketedRange =
+        model.getLineContent(range.startLineNumber)[range.startColumn - 1] === "[";
+      const incomplete =
+        snapshot.tokenPrefixAtRequest.length === 0 &&
+        Boolean(triggerCharacter && triggerCharacter !== "." && triggerCharacter !== "[");
 
       // A completion that cannot be typed is not a completion - `_CodeName` under ThisWorkbook
       // inserted a line the VBE refuses outright (the owner, 2026-08-30). The page filtered on
@@ -100,7 +105,10 @@ export function registerVbaLanguageProviders(
       // itself, so the convention-keyed stopgap retired in favour of the real mechanism. The
       // behaviour stays pinned in language-features.mjs: if the upstream filter ever loses its
       // data, the gate goes red rather than the menu going wrong.
-      return { suggestions: items.map((item) => toSuggestion(item, range)) };
+      return {
+        suggestions: items.map((item) => toSuggestion(item, range, bracketedRange)),
+        ...(incomplete ? { incomplete: true } : {}),
+      };
     },
   };
 

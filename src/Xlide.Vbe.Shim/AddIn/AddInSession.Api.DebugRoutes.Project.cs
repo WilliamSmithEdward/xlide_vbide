@@ -530,8 +530,25 @@ internal sealed partial class AddInSession
                     // Excel Workbook.Close takes a boolean (1/0).
                     var saveIt = saveWord is "1" or "true";
                     var saveArg = saveIt ? (Engine.HostApp.Name == "word" ? -1 : 1) : 0;
-                    book.Invoke("Close", saveArg);
+
+                    if (saveIt)
+                    {
+                        _editorSurface?.FlushEdits();
+                    }
+
+                    else
+                    {
+                        _editorSurface?.DiscardProjectEdits(closeDisplay);
+                    }
+
+                    using (HoldCodePanes())
+                    {
+                        book.Invoke("Close", saveArg);
+                    }
+
                     Log.Info($"workbook: closed {closeDisplay}, changes {(saveIt ? "saved" : "discarded")}");
+                    WatchOpenProjects();
+                    PublishModules();
 
                     return System.Text.Json.JsonSerializer.Serialize(
                         new DebugFileReply(true, closeDisplay!, saveIt),

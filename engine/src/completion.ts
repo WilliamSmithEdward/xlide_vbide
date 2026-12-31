@@ -105,8 +105,7 @@ export function completionsFor(
         model: ctx.hostModel,
     });
     const offerAsNew =
-        cursor.partial.length > 0 &&
-        'new'.startsWith(cursor.partial.toLowerCase()) &&
+        (cursor.partial.length === 0 || 'new'.startsWith(cursor.partial.toLowerCase())) &&
         isAsNewDeclarationContext(typeStatementPrefix);
     if (types.length > 0 || offerAsNew) {
         const typeItems = types.map(typeItem);
@@ -569,11 +568,11 @@ function normalizeKeywordSource(source: string, cursor: CompletionCursorContext)
     }
 
     const head = withoutLineNum[0];
+    const nonPartialCount =
+        cursor.partialToken && withoutLineNum[withoutLineNum.length - 1] === cursor.partialToken
+            ? withoutLineNum.length - 1
+            : withoutLineNum.length;
     if (head && head.end - head.start === 6 && head.rawText.toLowerCase() === 'elseif') {
-        const nonPartialCount =
-            cursor.partialToken && withoutLineNum[withoutLineNum.length - 1] === cursor.partialToken
-                ? withoutLineNum.length - 1
-                : withoutLineNum.length;
         let hasBranchSeparator = false;
         for (let i = 2; i < nonPartialCount; i += 1) {
             const raw = withoutLineNum[i]!.rawText;
@@ -586,6 +585,13 @@ function normalizeKeywordSource(source: string, cursor: CompletionCursorContext)
         if (hasBranchSeparator) {
             normalized = normalized.slice(0, head.start) + '    If' + normalized.slice(head.end);
         }
+    } else if (
+        head &&
+        head.end - head.start === 4 &&
+        head.rawText.toLowerCase() === 'else' &&
+        nonPartialCount >= 2
+    ) {
+        normalized = normalized.slice(0, head.start) + '   :' + normalized.slice(head.end);
     }
 
     return normalized;
@@ -675,14 +681,41 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
 
     const logical = logicalLinesFromStripped(lexerStrippedLines(prefix));
     const stack: ExitFrame[] = [];
+    const closedLoops: {
+        target: 'For' | 'Do';
+        openerBranch: readonly ConditionalArm[];
+        seenArms: ConditionalArm[][];
+    }[] = [];
     const activeArms: ConditionalArm[] = [];
     let nextChain = 0;
 
     const closeLoop = (kind: 'For' | 'Do'): void => {
+        const branch = snapshotArms(activeArms);
+        if (branch.length > 0) {
+            for (let c = 0; c < closedLoops.length; c += 1) {
+                const entry = closedLoops[c]!;
+                if (
+                    entry.target === kind &&
+                    !armsDiverge(entry.openerBranch, branch) &&
+                    entry.seenArms.every((prev) => armsDiverge(prev, branch))
+                ) {
+                    entry.seenArms.push(branch);
+                    return;
+                }
+            }
+        }
+
         for (let k = stack.length - 1; k >= 0; k -= 1) {
             const frame = stack[k]!;
             if (frame.target === kind) {
                 stack.length = k;
+                if (branch.length > 0 && !armsDiverge(frame.branch, branch)) {
+                    closedLoops.push({
+                        target: kind,
+                        openerBranch: frame.branch,
+                        seenArms: [branch],
+                    });
+                }
                 return;
             }
             if (isProcedureExitTarget(frame.target)) {
@@ -723,7 +756,24 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
                     current.arm += 1;
                 }
             } else if (/^#\s*End\s*If(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) {
-                activeArms.pop();
+                const popped = activeArms.pop();
+                if (popped) {
+                    for (let c = closedLoops.length - 1; c >= 0; c -= 1) {
+                        const touchesPopped = closedLoops[c]!.seenArms.some((armList) =>
+                            armList.some((a) => a.chain === popped.chain),
+                        );
+                        const stillNested =
+                            activeArms.length > 0 &&
+                            closedLoops[c]!.seenArms.some((armList) =>
+                                armList.some((a) =>
+                                    activeArms.some((live) => live.chain === a.chain),
+                                ),
+                            );
+                        if (touchesPopped && !stillNested) {
+                            closedLoops.splice(c, 1);
+                        }
+                    }
+                }
             }
             continue;
         }
@@ -740,6 +790,7 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
         }
         const closer = matchCloser(seg);
         if (closer === 'Sub' || closer === 'Function' || closer === 'Property') {
+            closedLoops.length = 0;
             for (let k = stack.length - 1; k >= 0; k -= 1) {
                 if (stack[k]!.target === closer) {
                     stack.length = k;
@@ -756,6 +807,7 @@ function enclosingExitTargets(source: string, statementStart: number): readonly 
         if (opener) {
             if (opener.kind === 'Sub' || opener.kind === 'Function' || opener.kind === 'Property') {
                 stack.length = 0;
+                closedLoops.length = 0;
                 stack.push({ target: opener.kind, branch: snapshotArms(activeArms) });
             } else if (
                 (opener.kind === 'For' && /^For(?![\p{L}\p{M}\p{N}_])/iu.test(seg)) ||

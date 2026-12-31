@@ -274,6 +274,12 @@ check('a control with no event handler still appears in bare completions', () =>
     assert.equal(ctrl.detail, 'Control on the form As ComboBox');
 });
 
+const bracketedBareItems = await bareCompleteInSub('[spP');
+check('bracketed bare control prefix `[spP` matches implicit form controls (#578)', () => {
+    const ctrl = bracketedBareItems.find((item) => item.label === 'spProductNumber');
+    assert.ok(ctrl, JSON.stringify(bracketedBareItems.map((i) => i.label)));
+});
+
 const emptyPrefixItems = await bareCompleteInSub('');
 check('Ctrl+Space with an empty prefix lists all unshadowed controls', () => {
     const labels = emptyPrefixItems.map((item) => item.label);

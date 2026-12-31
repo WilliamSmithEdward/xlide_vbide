@@ -371,6 +371,28 @@ export class TagsPane {
     this.render();
   }
 
+  /** Migrates the active scope filter and standing tag items when an unsaved workbook is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+
+    if (this.activeModule && this.activeModule.file.toLowerCase() === oldLow) {
+      this.activeModule = {
+        key: moduleScopeKey(nextTrimmed, this.activeModule.name),
+        name: this.activeModule.name,
+        file: nextTrimmed,
+      };
+    }
+    this.allItems = this.allItems.map((item) =>
+      item.project.toLowerCase() === oldLow ? { ...item, project: nextTrimmed } : item,
+    );
+    this.scope.renameProject(oldProject, newProject);
+    this.render();
+  }
+
   /** Drawn item rows in visible order. */
   rows(): CodeTagItem[] {
     return [...this.drawnRows];

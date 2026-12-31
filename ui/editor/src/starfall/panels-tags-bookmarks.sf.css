@@ -309,6 +309,11 @@
     align-self: center;
   }
 
+  .bp-enable-check:focus-visible {
+    outline: 1px solid $color.focus;
+    outline-offset: 1px;
+  }
+
   .bookmark-row .message {
     min-width: 0;
     font-family: $font.mono;

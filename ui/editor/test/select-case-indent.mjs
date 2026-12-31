@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { importTsModule, stubMonacoPlugin, xlideSpecAlias } from "./_bundle.mjs";
 
 const {
+  alignSelectCaseSnippetToCodeStyle,
   editTouchesSelectCaseKeyword,
   isCaseIdentifierContinuation,
   resolveSelectCaseLineIndent,
@@ -175,6 +176,77 @@ check(
     assert.equal(editTouchesSelectCaseKeyword(14, "1", res), false);
     assert.equal(isCaseIdentifierContinuation("        caseCount"), true);
     assert.equal(isCaseIdentifierContinuation("        case 1"), false);
+  },
+);
+
+check(
+  "single-line If/Else Select Case, line numbers, _ continuations, #If/#Else openers, and block snippet style align (#652)",
+  () => {
+    const singleLineIf = [
+      "Sub Demo()",
+      "    If True Then Select Case x",
+      "        Case 1",
+      "    End Select",
+      "End Sub",
+    ];
+    assert.equal(
+      resolveSelectCaseLineIndent(singleLineIf, 2, "    ", false)?.expectedIndent,
+      "    ",
+    );
+    assert.equal(
+      resolveSelectCaseLineIndent(singleLineIf, 2, "    ", true)?.expectedIndent,
+      "        ",
+    );
+    assert.equal(
+      resolveSelectCaseLineIndent(singleLineIf, 3, "    ", true)?.expectedIndent,
+      "    ",
+    );
+
+    const continuedAndNumbered = [
+      "Sub Cont()",
+      "    100 Select Case _",
+      "            x + 1",
+      "        Case 1",
+      "    200 End Select",
+      "End Sub",
+    ];
+    assert.equal(
+      resolveSelectCaseLineIndent(continuedAndNumbered, 3, "    ", false)?.expectedIndent,
+      "    ",
+    );
+    assert.equal(
+      resolveSelectCaseLineIndent(continuedAndNumbered, 4, "    ", true)?.expectedIndent,
+      "    ",
+    );
+
+    const condCompiled = [
+      "Sub Cond()",
+      "#If Win64 Then",
+      "    Select Case x",
+      "#Else",
+      "    Select Case y",
+      "#End If",
+      "        Case 1",
+      "    End Select",
+      "    Select Case z",
+      "        Case 2",
+      "End Sub",
+    ];
+    assert.equal(
+      resolveSelectCaseLineIndent(condCompiled, 6, "    ", false)?.expectedIndent,
+      "    ",
+    );
+    assert.equal(
+      resolveSelectCaseLineIndent(condCompiled, 9, "    ", true)?.expectedIndent,
+      "        ",
+    );
+
+    const rawSnippet = "Select Case ${1:expression}\n\tCase ${2:value}\n\t\t$0\nEnd Select";
+    assert.equal(alignSelectCaseSnippetToCodeStyle(rawSnippet, true), rawSnippet);
+    assert.equal(
+      alignSelectCaseSnippetToCodeStyle(rawSnippet, false),
+      "Select Case ${1:expression}\nCase ${2:value}\n\t$0\nEnd Select",
+    );
   },
 );
 

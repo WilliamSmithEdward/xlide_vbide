@@ -331,6 +331,70 @@ check(
     assert.equal(resolved.suggestions[0].range.startLineNumber, 3);
     assert.equal(resolved.suggestions[0].range.startColumn, 23);
     assert.equal(resolved.suggestions[0].range.endColumn, 23);
+    assert.equal(resolved.incomplete, true);
+  },
+);
+
+// 7. Bracketed member `Me.[Tit` and bare `[Control` range + filterText + boundary checks (#629, #651)
+check(
+  "bracketed member `Me.[Tit` and bare `[Control` include `[` in range, filterText, and insertText",
+  () => {
+    const bracketModel = makeMockModel([
+      "Option Explicit",
+      "Public Sub Demo()",
+      "    Me.[Tit",
+      "    [Unit",
+      "End Sub",
+    ]);
+    const memberRange = actions.completionRangeAt(bracketModel, { lineNumber: 3, column: 12 });
+    assert.equal(memberRange.startColumn, 8);
+    assert.equal(memberRange.endColumn, 12);
+    const memberSuggestion = actions.toSuggestion(
+      { label: "Title", kind: "property", detail: "AuditBox.Title As String" },
+      memberRange,
+      true,
+    );
+    assert.equal(memberSuggestion.filterText, "[Title]");
+    assert.equal(memberSuggestion.insertText, "[Title]");
+
+    const bareRange = actions.completionRangeAt(bracketModel, { lineNumber: 4, column: 10 });
+    assert.equal(bareRange.startColumn, 5);
+    assert.equal(bareRange.endColumn, 10);
+    const bareSuggestion = actions.toSuggestion(
+      {
+        label: "Unit Price",
+        kind: "property",
+        detail: "Control",
+        insertText: "[Unit Price]",
+      },
+      bareRange,
+      true,
+    );
+    assert.equal(bareSuggestion.filterText, "[Unit Price]");
+    assert.equal(bareSuggestion.insertText, "[Unit Price]");
+
+    // Digit literal or newly crossed `[` / `#` / `.` after an empty space trigger is rejected
+    const spaceModel = makeMockModel(["Public Sub S()", "    x = ", "End Sub"]);
+    const spaceSnap = actions.captureCompletionRequestSnapshot(
+      spaceModel,
+      { lineNumber: 2, column: 9 },
+      false,
+    );
+    spaceModel.setLineAndBump(2, "    x = 123");
+    assert.equal(
+      actions.isCompletionResponseStillApplicable(spaceModel, spaceModel, spaceSnap),
+      false,
+    );
+    spaceModel.setLineAndBump(2, "    x = [A1");
+    assert.equal(
+      actions.isCompletionResponseStillApplicable(spaceModel, spaceModel, spaceSnap),
+      false,
+    );
+    spaceModel.setLineAndBump(2, "    x = #1/1/2026#");
+    assert.equal(
+      actions.isCompletionResponseStillApplicable(spaceModel, spaceModel, spaceSnap),
+      false,
+    );
   },
 );
 

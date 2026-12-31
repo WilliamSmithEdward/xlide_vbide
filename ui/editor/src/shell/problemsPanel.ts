@@ -422,6 +422,40 @@ export class ProblemsPanel {
     this.render();
   }
 
+  /** Migrates active scope filter and standing findings when a project is saved under a new name. */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    let movedFindings = false;
+    const renameList = (items: ShellFinding[]): ShellFinding[] =>
+      items.map((finding) => {
+        if ((finding.project ?? "").toLowerCase() === oldLow) {
+          movedFindings = true;
+          return { ...finding, project: nextTrimmed };
+        }
+        return finding;
+      });
+    this.vbaFindings = renameList(this.vbaFindings);
+    this.pqFindings = renameList(this.pqFindings);
+    if (movedFindings) {
+      this.findings =
+        this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
+      this.findingsRevision += 1;
+    }
+    if (this.activeModuleProject && this.activeModuleProject.toLowerCase() === oldLow) {
+      this.activeModuleProject = nextTrimmed;
+    }
+    this.scope.renameProject(oldProject, newProject);
+    this.cachedScopesKey = null;
+    this.lastPanelKey = null;
+    this.render();
+  }
+
   /** Replaces the VBA host findings, merging with live Power Query M diagnostics. */
   setFindings(findings: ShellFinding[]): void {
     this.vbaFindings = findings;

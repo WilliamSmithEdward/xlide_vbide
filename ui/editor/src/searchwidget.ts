@@ -111,6 +111,15 @@ export class SearchWidget {
   /** The scoped search whose answer is awaited; older answers are ignored. */
   private pendingSearchId = 0;
 
+  /** Generation floor for active scoped query; in-flight per-row/per-group replaces above this stay valid. */
+  private activeScopedGenerationId = 0;
+
+  /** In-flight single-match / single-group replace IDs mapped to deferred dismissed-coordinate shift callbacks. */
+  private readonly pendingSingleReplaces = new Map<
+    number,
+    { stepNext: boolean; applyShift?: () => void }
+  >();
+
   /** The scope the search in flight was asked in; null once the scope has changed under it. */
   private askedScope: string | null = null;
 
@@ -126,10 +135,13 @@ export class SearchWidget {
   private scopedQuerySig: string | null = null;
   private dismissedScoped: { project: string; module: string; line: number; column: number }[] = [];
   private dismissedTrackerEntries: {
-    project: string;
-    module: string;
-    line: number;
-    column: number;
+    token: number;
+    target: {
+      project: string;
+      module: string;
+      line: number;
+      column: number;
+    };
   }[] = [];
   private dismissedTrackerModelUri: string | null = null;
   private hasDismissedScoped = false;
@@ -328,20 +340,33 @@ export class SearchWidget {
     singleModule?: string | null,
     singleProject?: string | null,
   ): void {
-    if (
-      !this.isOpen ||
-      id < this.pendingSearchId ||
-      this.isLocalScope() ||
-      this.scope() !== this.askedScope
-    ) {
+    const singleMeta = this.pendingSingleReplaces.get(id);
+    if (singleMeta) {
+      this.pendingSingleReplaces.delete(id);
+    }
+    const isStale = singleModule ? id < this.activeScopedGenerationId : id < this.pendingSearchId;
+    if (!this.isOpen || isStale || this.isLocalScope() || this.scope() !== this.askedScope) {
       return;
     }
 
-    this.pendingSearchId = id;
-    const wantStepAfterSingle = this.stepAfterSingleReplace;
+    const hadFocusInResults =
+      document.activeElement instanceof HTMLElement &&
+      this.ui.results.contains(document.activeElement);
+
+    if (!singleModule) {
+      this.pendingSearchId = id;
+      this.activeScopedGenerationId = id;
+      this.pendingSingleReplaces.clear();
+    } else if (id > this.pendingSearchId) {
+      this.pendingSearchId = id;
+    }
+    const wantStepAfterSingle = singleMeta ? singleMeta.stepNext : this.stepAfterSingleReplace;
     this.stepAfterSingleReplace = false;
 
     if (singleModule && this.lastScopedPayload) {
+      if (replaced > 0 && singleMeta?.applyShift) {
+        singleMeta.applyShift();
+      }
       const targetMod = singleModule.toLowerCase();
       const targetProj = (singleProject ?? "").toLowerCase();
       const matchesTargetModule = (m: SearchMatch): boolean => {
@@ -396,6 +421,23 @@ export class SearchWidget {
       this.syncControlsAndCounter();
       if (wantStepAfterSingle && this.currentScoped >= 0 && nextMatches[this.currentScoped]) {
         this.activateScopedMatch(this.currentScoped, true);
+      } else if (
+        hadFocusInResults &&
+        !(
+          document.activeElement instanceof HTMLElement &&
+          this.ui.results.contains(document.activeElement)
+        )
+      ) {
+        if (nextMatches.length > 0) {
+          const focusIdx = Math.max(0, Math.min(this.currentScoped, nextMatches.length - 1));
+          (
+            this.ui.results.querySelector<HTMLElement>(
+              `.search-row[data-match-index="${focusIdx}"]`,
+            ) ?? this.ui.findInput
+          ).focus();
+        } else {
+          this.ui.findInput.focus();
+        }
       }
       return;
     }
@@ -436,6 +478,14 @@ export class SearchWidget {
     this.syncControlsAndCounter();
     if (navigateOnCycle && initialScopedIndex >= 0) {
       this.activateScopedMatch(initialScopedIndex, true);
+    } else if (
+      hadFocusInResults &&
+      !(
+        document.activeElement instanceof HTMLElement &&
+        this.ui.results.contains(document.activeElement)
+      )
+    ) {
+      this.ui.findInput.focus();
     }
   }
 
@@ -505,11 +555,17 @@ export class SearchWidget {
     this.paintScopedDecorations();
     this.syncControlsAndCounter();
 
-    if (hadFocusInResults && nextMatches.length > 0) {
-      const focusIdx = Math.min(index, nextMatches.length - 1);
-      this.ui.results
-        .querySelector<HTMLElement>(`.search-row[data-match-index="${focusIdx}"]`)
-        ?.focus();
+    if (hadFocusInResults) {
+      if (nextMatches.length > 0) {
+        const focusIdx = Math.min(index, nextMatches.length - 1);
+        (
+          this.ui.results.querySelector<HTMLElement>(
+            `.search-row[data-match-index="${focusIdx}"]`,
+          ) ?? this.ui.findInput
+        ).focus();
+      } else {
+        this.ui.findInput.focus();
+      }
     }
   }
 
@@ -527,7 +583,8 @@ export class SearchWidget {
     const query = this.ui.findInput.value;
     const replacement = this.ui.replaceInput.value;
 
-    // Shift already-dismissed coordinates in the same module so they stay dismissed after the edit.
+    // Defer shifting already-dismissed coordinates in the same module until `replaced > 0` confirms
+    // the write actually ran (so refused Break/Run-Mode replaces never shift dismissed rows, #644).
     const singleMatcher = buildPreviewMatcher(query, regex, matchCase);
     const approxExpanded = previewReplacementForMatch(
       target.preview,
@@ -542,27 +599,28 @@ export class SearchWidget {
     const deltaLines = repLines.length - 1;
     const tProj = (target.project ?? "").toLowerCase();
     const tMod = target.module.toLowerCase();
-    for (const d of this.dismissedScoped) {
-      if (d.module !== tMod || (d.project !== "" && tProj !== "" && d.project !== tProj)) {
-        continue;
+    const applyShift = (): void => {
+      for (const d of this.dismissedScoped) {
+        if (d.module !== tMod || (d.project !== "" && tProj !== "" && d.project !== tProj)) {
+          continue;
+        }
+        if (d.line === target.line && d.column > target.column) {
+          d.line += deltaLines;
+          d.column =
+            deltaLines === 0
+              ? d.column - target.length + (repLines[0]?.length ?? 0)
+              : (repLines[repLines.length - 1]?.length ?? 0) +
+                1 +
+                (d.column - (target.column + target.length));
+        } else if (d.line > target.line) {
+          d.line += deltaLines;
+        }
       }
-      if (d.line === target.line && d.column > target.column) {
-        d.line += deltaLines;
-        d.column =
-          deltaLines === 0
-            ? d.column - target.length + (repLines[0]?.length ?? 0)
-            : (repLines[repLines.length - 1]?.length ?? 0) +
-              1 +
-              (d.column - (target.column + target.length));
-      } else if (d.line > target.line) {
-        d.line += deltaLines;
-      }
-    }
+    };
 
     this.currentScoped = index;
-    this.stepAfterSingleReplace = navigateNext;
     this.askedScope = this.scope();
-    this.pendingSearchId = this.handlers.replaceMatch(
+    const reqId = this.handlers.replaceMatch(
       query,
       matchCase,
       wholeWord,
@@ -578,6 +636,10 @@ export class SearchWidget {
         column: target.column,
       },
     );
+    this.pendingSingleReplaces.set(reqId, { stepNext: navigateNext, applyShift });
+    if (reqId > this.pendingSearchId) {
+      this.pendingSearchId = reqId;
+    }
   }
 
   private trackScopedDismissedInActiveEditor(
@@ -608,12 +670,17 @@ export class SearchWidget {
     if (removed.line >= 1 && removed.line <= model.getLineCount()) {
       const maxCol = model.getLineMaxColumn(removed.line);
       const startCol = Math.min(Math.max(1, removed.column), maxCol);
-      const endCol = Math.min(Math.max(startCol + 1, removed.column + removed.length), maxCol);
-      this.decorations.addDismissedRange(
+      const endCol =
+        removed.length <= 0
+          ? startCol
+          : Math.min(Math.max(startCol + 1, removed.column + removed.length), maxCol);
+      const token = this.decorations.addDismissedRange(
         this.editor,
         new monaco.Range(removed.line, startCol, removed.line, endCol),
       );
-      this.dismissedTrackerEntries.push(entry);
+      if (token > 0) {
+        this.dismissedTrackerEntries.push({ token, target: entry });
+      }
     }
   }
 
@@ -683,8 +750,12 @@ export class SearchWidget {
     this.paintScopedDecorations();
     this.syncControlsAndCounter();
 
-    if (hadFocusInResults && nextMatches.length > 0) {
-      this.ui.results.querySelector<HTMLElement>(".search-group")?.focus();
+    if (hadFocusInResults) {
+      if (nextMatches.length > 0) {
+        (this.ui.results.querySelector<HTMLElement>(".search-group") ?? this.ui.findInput).focus();
+      } else {
+        this.ui.findInput.focus();
+      }
     }
   }
 
@@ -696,7 +767,7 @@ export class SearchWidget {
     const { matchCase, wholeWord, regex, codeOnly, preserveCase } = this.options();
     const exclude = this.hasDismissedScoped ? this.serializeDismissedTargets() : undefined;
     this.askedScope = this.scope();
-    this.pendingSearchId = this.handlers.replaceAll(
+    const reqId = this.handlers.replaceAll(
       this.ui.findInput.value,
       matchCase,
       wholeWord,
@@ -708,6 +779,10 @@ export class SearchWidget {
       [{ ...(project ? { project } : {}), module, line: 0, column: 0 }],
       exclude,
     );
+    this.pendingSingleReplaces.set(reqId, { stepNext: false });
+    if (reqId > this.pendingSearchId) {
+      this.pendingSearchId = reqId;
+    }
   }
 
   private serializeDismissedTargets(): SearchReplaceTarget[] {
@@ -768,13 +843,12 @@ export class SearchWidget {
       this.dismissedTrackerModelUri === model.uri.toString() &&
       this.dismissedTrackerEntries.length > 0
     ) {
-      const trackedRanges = this.decorations.getDismissedRanges(this.editor);
-      if (trackedRanges.length === this.dismissedTrackerEntries.length) {
-        for (let i = 0; i < trackedRanges.length; i++) {
-          const r = trackedRanges[i]!;
-          const entry = this.dismissedTrackerEntries[i]!;
-          entry.line = r.startLineNumber;
-          entry.column = r.startColumn;
+      const byToken = this.decorations.getDismissedRangesByToken(this.editor);
+      for (const tracked of this.dismissedTrackerEntries) {
+        const r = byToken.get(tracked.token);
+        if (r) {
+          tracked.target.line = r.startLineNumber;
+          tracked.target.column = r.startColumn;
         }
       }
     }
@@ -1546,7 +1620,8 @@ export class SearchWidget {
     this.ui.counter.textContent = "";
 
     this.askedScope = this.scope();
-    this.pendingSearchId = replace
+    this.pendingSingleReplaces.clear();
+    const nextReqId = replace
       ? this.handlers.replaceAll(
           query,
           matchCase,
@@ -1560,6 +1635,8 @@ export class SearchWidget {
           excludeTargets,
         )
       : this.handlers.search(query, matchCase, wholeWord, regex, codeOnly, this.scope());
+    this.pendingSearchId = nextReqId;
+    this.activeScopedGenerationId = nextReqId;
   }
 
   // ---- Selection & Procedure Scope Helpers ----
@@ -1764,11 +1841,17 @@ export class SearchWidget {
     }
     this.decorations.addDismissedRange(this.editor, hit.range);
     this.findInLocalScope(true);
-    if (hadFocusInResults && this.matches.length > 0) {
-      const focusIdx = Math.min(index, this.matches.length - 1);
-      this.ui.results
-        .querySelector<HTMLElement>(`.search-row[data-match-index="${focusIdx}"]`)
-        ?.focus();
+    if (hadFocusInResults) {
+      if (this.matches.length > 0) {
+        const focusIdx = Math.min(index, this.matches.length - 1);
+        (
+          this.ui.results.querySelector<HTMLElement>(
+            `.search-row[data-match-index="${focusIdx}"]`,
+          ) ?? this.ui.findInput
+        ).focus();
+      } else {
+        this.ui.findInput.focus();
+      }
     }
   }
 
@@ -1776,10 +1859,16 @@ export class SearchWidget {
     if (!this.isLocalScope() || this.matches.length === 0) {
       return;
     }
+    const hadFocusInResults =
+      document.activeElement instanceof HTMLElement &&
+      this.ui.results.contains(document.activeElement);
     for (const hit of this.matches) {
       this.decorations.addDismissedRange(this.editor, hit.range);
     }
     this.findInLocalScope(false);
+    if (hadFocusInResults) {
+      this.ui.findInput.focus();
+    }
   }
 
   private replaceLocalMatchAt(index: number): void {
@@ -1871,6 +1960,41 @@ export class SearchWidget {
       this.updateCounter();
     }
     this.refreshOpenResultsPreview();
+  }
+
+  /**
+   * Updates standing scoped search results and dismissed coordinates when an open workbook
+   * changes display name on `Save As` (#658, #644).
+   */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    for (const d of this.dismissedScoped) {
+      if (d.project === oldLow) {
+        d.project = nextLow;
+      }
+    }
+
+    if (
+      this.lastScopedPayload &&
+      this.lastScopedPayload.matches.some((m) => (m.project ?? "").toLowerCase() === oldLow)
+    ) {
+      this.lastScopedPayload = {
+        ...this.lastScopedPayload,
+        matches: this.lastScopedPayload.matches.map((m) =>
+          (m.project ?? "").toLowerCase() === oldLow ? { ...m, project: nextTrimmed } : m,
+        ),
+      };
+      if (!this.ui.results.hidden && !this.isLocalScope()) {
+        this.renderScopedPayload(this.lastScopedPayload);
+        this.paintScopedDecorations();
+      }
+    }
   }
 
   private next(): void {

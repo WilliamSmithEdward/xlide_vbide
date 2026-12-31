@@ -192,6 +192,106 @@ export class ScopeSelect {
     this.mark();
   }
 
+  /**
+   * Migrates the active file and module filter selections in place when an unsaved project is
+   * saved under a new display name (e.g. `Book2` -> `Saved.xlsm`), so narrowed panes stay
+   * narrowed instead of resetting to All Files on the next `setEntries` refresh.
+   */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldTrimmed = oldProject.trim();
+    const oldLow = oldTrimmed.toLowerCase();
+    const nextTrimmed = newProject.trim();
+    const nextLow = nextTrimmed.toLowerCase();
+    if (!oldLow || !nextLow || oldLow === nextLow) {
+      return;
+    }
+
+    const nullPrefix = `${oldLow}\0`;
+    const nextNullPrefix = `${nextLow}\0`;
+    const pqPrefix = `pq\0${oldLow}\0`;
+    const nextPqPrefix = `pq\0${nextLow}\0`;
+    const slashPrefix = `${oldLow}/`;
+    const nextSlashPrefix = `${nextLow}/`;
+    const rekeyModuleKey = (key: string): string => {
+      if (key.startsWith(nullPrefix)) {
+        return `${nextNullPrefix}${key.slice(nullPrefix.length)}`;
+      }
+      if (key.startsWith(pqPrefix)) {
+        return `${nextPqPrefix}${key.slice(pqPrefix.length)}`;
+      }
+      if (key.startsWith(slashPrefix)) {
+        return `${nextSlashPrefix}${key.slice(slashPrefix.length)}`;
+      }
+      return key;
+    };
+
+    this.known = this.known.map((file) =>
+      file.name.toLowerCase() === oldLow ? { ...file, name: nextTrimmed } : file,
+    );
+    this.entries = this.entries.map((entry) => {
+      const nextKey = rekeyModuleKey(entry.key);
+      const renamedFile = entry.file.toLowerCase() === oldLow;
+      if (!renamedFile && nextKey === entry.key) {
+        return entry;
+      }
+      return {
+        ...entry,
+        key: nextKey,
+        file: renamedFile ? nextTrimmed : entry.file,
+      };
+    });
+    if (this.currentFile !== null && this.currentFile.toLowerCase() === oldLow) {
+      this.currentFile = nextTrimmed;
+    }
+    if (this.currentKey !== null) {
+      this.currentKey = rekeyModuleKey(this.currentKey);
+    }
+
+    const oldFileVal = fileKey(oldTrimmed);
+    const nextFileVal = fileKey(nextTrimmed);
+    const wasSelectedFile = this.files.value === oldFileVal;
+    let oldOpt: HTMLOptionElement | null = null;
+    let existingNextOpt: HTMLOptionElement | null = null;
+    for (const opt of [...this.files.options]) {
+      if (opt.value === oldFileVal) {
+        oldOpt = opt;
+      } else if (opt.value === nextFileVal) {
+        existingNextOpt = opt;
+      }
+    }
+    if (oldOpt) {
+      if (existingNextOpt) {
+        oldOpt.remove();
+      } else {
+        oldOpt.value = nextFileVal;
+        const countMatch = /\s*\(\d+\)\s*$/.exec(oldOpt.textContent ?? "");
+        oldOpt.textContent = countMatch ? `${nextTrimmed}${countMatch[0]}` : nextTrimmed;
+      }
+    }
+    if (wasSelectedFile) {
+      this.files.value = nextFileVal;
+    }
+
+    const prevModVal = this.modules.value;
+    const nextModVal = rekeyModuleKey(prevModVal);
+    for (const opt of [...this.modules.options]) {
+      const updated = rekeyModuleKey(opt.value);
+      if (updated !== opt.value) {
+        opt.value = updated;
+        if (opt.textContent && opt.textContent.includes(` - ${oldTrimmed} (`)) {
+          opt.textContent = opt.textContent.replace(` - ${oldTrimmed} (`, ` - ${nextTrimmed} (`);
+        }
+      }
+    }
+    if (nextModVal !== prevModVal) {
+      this.modules.value = nextModVal;
+    }
+
+    this.fileSignature = "";
+    this.moduleSignature = "";
+    this.mark();
+  }
+
   /** True when `file` currently appears in the file filter's options. */
   hasFile(file: string): boolean {
     const key = fileKey(file);

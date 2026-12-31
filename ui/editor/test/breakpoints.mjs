@@ -13,6 +13,7 @@ const {
   hasVbaLineContinuation,
   isHitCountSatisfied,
   isMarginHoverActiveOrScheduled,
+  isTruthyVbaResult,
   linesCanCarryBreakpoint,
   parseHitCountInput,
   resolvePersistedBreakpointLine,
@@ -648,4 +649,108 @@ assert.equal(
 );
 console.log(
   "ok   isMarginHoverActiveOrScheduled distinguishes visible/ticking hovers from dropped or wrong-line hovers",
+);
+
+// Workbook close / reopen persistence, empty-scope clearAll safety, muted line shifts, Save As renameProject,
+// and localized Office boolean truthiness (#637, #658)
+const lifecycleStore = new BreakpointStore();
+lifecycleStore.setForModule("BookA.xlsm", "Mod1", [12], () => "x = 1");
+lifecycleStore.setRule("BookA.xlsm", "Mod1", 12, { condition: "x > 0" });
+lifecycleStore.setForModule("BookB.xlsm", "Mod1", [24], () => "y = 2");
+lifecycleStore.setEnabled("BookB.xlsm", "Mod1", 24, false);
+
+// Closing BookB.xlsm parks its breakpoints in unrestoredPersisted without erasing them from toPersistedObject()
+lifecycleStore.reconcileOpenProjects(
+  (proj) => proj?.toLowerCase() === "booka.xlsm",
+  () => true,
+);
+assert.equal(lifecycleStore.count(["BookA.xlsm"]), 1);
+assert.equal(lifecycleStore.all(["BookA.xlsm"]).length, 1);
+assert.equal(Boolean(lifecycleStore.toPersistedObject()["bookb.xlsm"]?.length), true);
+
+// Closing the last workbook (0 open projects) keeps all persisted breakpoints intact and clearAll([]) is a no-op
+lifecycleStore.reconcileOpenProjects(
+  () => false,
+  () => false,
+);
+lifecycleStore.clearAll([]);
+assert.equal(lifecycleStore.all([]).length, 0);
+assert.equal(Boolean(lifecycleStore.toPersistedObject()["booka.xlsm"]?.length), true);
+assert.equal(Boolean(lifecycleStore.toPersistedObject()["bookb.xlsm"]?.length), true);
+
+// Reopening BookB.xlsm in the same session re-hydrates its muted breakpoint at shifted line 26
+const reopenedB = lifecycleStore.reconcilePersistedForModule(
+  "BookB.xlsm",
+  "Mod1",
+  [...Array.from({ length: 25 }, () => ""), "    y = 2"],
+  [],
+);
+assert.deepEqual(reopenedB.linesToArm, []);
+assert.equal(lifecycleStore.isEnabledAt("BookB.xlsm", "Mod1", 26), false);
+
+// Live line edits shift muted breakpoints via syncLineShiftsForModule
+assert.equal(
+  lifecycleStore.syncLineShiftsForModule(
+    "BookB.xlsm",
+    "Mod1",
+    new Map([[29, 26]]),
+    () => "    y = 2 ' shifted",
+  ),
+  true,
+);
+assert.deepEqual(lifecycleStore.linesForModule("BookB.xlsm", "Mod1"), [29]);
+assert.equal(lifecycleStore.isEnabledAt("BookB.xlsm", "Mod1", 29), false);
+
+// Same-line statement edits (`v = 1` -> `v = 10` with identity line map) update persisted anchor text
+const sameLineEditStore = new BreakpointStore();
+sameLineEditStore.setForModule("SavedBook.xlsm", "UnsavedMod", [4], () => "    v = 1");
+assert.equal(
+  sameLineEditStore.syncLineShiftsForModule(
+    "SavedBook.xlsm",
+    "UnsavedMod",
+    new Map([[4, 4]]),
+    () => "    v = 10",
+  ),
+  true,
+);
+assert.equal(
+  sameLineEditStore.syncLineShiftsForModule(
+    "SavedBook.xlsm",
+    "UnsavedMod",
+    new Map([[4, 4]]),
+    () => "    v = 10",
+  ),
+  false,
+);
+sameLineEditStore.reconcileOpenProjects(
+  () => false,
+  () => false,
+);
+const reopenedSameLine = sameLineEditStore.reconcilePersistedForModule(
+  "SavedBook.xlsm",
+  "UnsavedMod",
+  ["Option Explicit", "Public Sub Demo()", "    Dim v As Long", "    v = 10", "End Sub"],
+  [],
+);
+assert.deepEqual(reopenedSameLine.linesToArm, [4]);
+
+// Save As (Book1 -> SavedBook.xlsm) migrates breakpoints in place
+const unsavedStore = new BreakpointStore();
+unsavedStore.setForModule("Book1", "Module1", [7], () => "z = 9");
+unsavedStore.setRule("Book1", "Module1", 7, { hitCount: 3 });
+unsavedStore.renameProject("Book1", "SavedBook.xlsm");
+assert.equal(unsavedStore.count(["Book1"]), 0);
+assert.equal(unsavedStore.count(["SavedBook.xlsm"]), 1);
+assert.deepEqual(unsavedStore.getRuleAt("SavedBook.xlsm", "Module1", 7), { hitCount: 3 });
+
+// Localized Office boolean outputs evaluate False/0,0 accurately
+assert.equal(isTruthyVbaResult("False"), false);
+assert.equal(isTruthyVbaResult("Falsch"), false);
+assert.equal(isTruthyVbaResult("Faux"), false);
+assert.equal(isTruthyVbaResult("0,0"), false);
+assert.equal(isTruthyVbaResult("1"), true);
+assert.equal(isTruthyVbaResult("True"), true);
+assert.equal(isTruthyVbaResult("Wahr"), true);
+console.log(
+  "ok   workbook close/reopen persistence, muted line shifts, Save As renameProject, and localized booleans verified",
 );

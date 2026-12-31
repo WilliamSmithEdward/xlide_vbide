@@ -673,7 +673,7 @@ internal static class ProjectReader
     /// different interface may hand back a different pointer for the same object. Only IUnknown
     /// is promised to be canonical.
     /// </summary>
-    private static nint ComIdentityOf(DispatchObject project)
+    internal static nint ComIdentityOf(DispatchObject project)
     {
         var pointer = project.Pointer;
 

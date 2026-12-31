@@ -264,6 +264,25 @@ export class DocumentStore {
     return closed;
   }
 
+  /**
+   * Re-keys all open documents belonging to `oldProject` under `newProject` in place without
+   * disposing their Monaco models so Undo/Redo history, cursors, and decorations survive Save As (#658).
+   */
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    for (const [key, entry] of [...this.entries]) {
+      if ((entry.id.project ?? "").toLowerCase() === oldLow) {
+        this.entries.delete(key);
+        entry.id.project = nextTrimmed;
+        this.entries.set(docKeyOf(entry.id.module, nextTrimmed, entry.id.face), entry);
+      }
+    }
+  }
+
   /** Disposes everything: the empty workspace. */
   clear(): void {
     for (const entry of [...this.entries.values()]) {

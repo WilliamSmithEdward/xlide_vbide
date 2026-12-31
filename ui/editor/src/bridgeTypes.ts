@@ -65,6 +65,7 @@ export type HostMessage =
       seq?: number;
     }
   | { type: "clearDocuments" }
+  | { type: "renameProject"; oldProject: string; newProject: string }
   | {
       type: "syncDocument";
       moduleName: string;

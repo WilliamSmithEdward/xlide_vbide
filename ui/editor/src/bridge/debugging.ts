@@ -4,6 +4,7 @@ import {
   computeGutterPreview,
   formatBreakpointHoverMarkdown,
   isMarginHoverActiveOrScheduled,
+  sameBreakpointProject,
   type BreakpointEntry,
   type BreakpointRule,
   type MarginHoverWidgetState,
@@ -92,6 +93,12 @@ export interface DebugHooks {
     lines: number[],
     model: monaco.editor.ITextModel | null,
     lineShifts?: ReadonlyMap<number, number>,
+  ): void;
+  onModelBreakpointLinesShifted?(
+    project: string | null,
+    module: string,
+    model: monaco.editor.ITextModel,
+    lineShifts: ReadonlyMap<number, number>,
   ): void;
   onBreakpointsClearedAll?(): void;
   onBreakContextChanged?(stopped: boolean, context: string | null, line: number | null): void;
@@ -363,6 +370,19 @@ export class BridgeDebugger {
     this.renderAllOpenBreakpointDecorations();
     this.syncAllGutterPreviews(false);
     this.trySettlePendingCrossGroupToggle();
+  }
+
+  activeBreakpointLinesFor(project: string | null, module: string): readonly number[] {
+    if (
+      this.breakpointTarget &&
+      this.breakpointTarget.module.toLowerCase() === module.toLowerCase() &&
+      (!project ||
+        !this.breakpointTarget.project ||
+        sameBreakpointProject(this.breakpointTarget.project, project))
+    ) {
+      return this.lastBreakpointLines;
+    }
+    return [];
   }
 
   onModelClosing(model: monaco.editor.ITextModel): void {
@@ -1204,6 +1224,38 @@ export class BridgeDebugger {
     return this.hostCodeModel();
   }
 
+  /**
+   * Reconciles tracked breakpoint decorations (including shifted lines, muted `enabled: false`
+   * breakpoints that receive no VBE `setBreakpoints` echo, and same-line statement text edits so
+   * `ui-state.json` anchors stay accurate on reopen) whenever a model changes (#637).
+   */
+  onModelContentChanged(id: DocumentId, model: monaco.editor.ITextModel): void {
+    if (id.face || model.isDisposed()) {
+      return;
+    }
+    const held = this.breakpointDecors.get(model);
+    if (!held || held.length === 0) {
+      return;
+    }
+    const shifts = new Map<number, number>();
+    for (const item of held) {
+      const range = model.getDecorationRange(item.id);
+      if (range) {
+        shifts.set(range.startLineNumber, item.originLine);
+      }
+    }
+    if (shifts.size === 0) {
+      return;
+    }
+    for (const item of held) {
+      const range = model.getDecorationRange(item.id);
+      if (range) {
+        item.originLine = range.startLineNumber;
+      }
+    }
+    this.hooks.onModelBreakpointLinesShifted?.(id.project ?? null, id.module, model, shifts);
+  }
+
   private captureModelLineShifts(
     model: monaco.editor.ITextModel | null,
   ): Map<number, number> | undefined {
@@ -1369,14 +1421,30 @@ export class BridgeDebugger {
     }
   }
 
+  renameProject(oldProject: string, newProject: string): void {
+    const oldLow = oldProject.trim().toLowerCase();
+    const nextTrimmed = newProject.trim();
+    if (!oldLow || !nextTrimmed || oldLow === nextTrimmed.toLowerCase()) {
+      return;
+    }
+    if (this.breakpointTarget && (this.breakpointTarget.project ?? "").toLowerCase() === oldLow) {
+      this.breakpointTarget = { ...this.breakpointTarget, project: nextTrimmed };
+    }
+  }
+
   private renderAllOpenBreakpointDecorations(): void {
     const activeModel = this.resolveBreakpointModel();
+    const docs = this.hooks.getWorkspace()?.documents;
     const seen = new Set<monaco.editor.ITextModel>();
     if (activeModel && !activeModel.isDisposed()) {
-      this.renderBreakpointsOnModel(activeModel, this.breakpointTarget, this.lastBreakpointLines);
+      const wsDoc = docs?.idOf(activeModel) ?? null;
+      const targetDoc =
+        wsDoc && !wsDoc.face
+          ? { module: wsDoc.module, project: wsDoc.project ?? null }
+          : this.breakpointTarget;
+      this.renderBreakpointsOnModel(activeModel, targetDoc, this.lastBreakpointLines);
       seen.add(activeModel);
     }
-    const docs = this.hooks.getWorkspace()?.documents;
     if (docs && (this.entriesLookup || this.linesLookup)) {
       for (const id of docs.all()) {
         if (id.face) {
