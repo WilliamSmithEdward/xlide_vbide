@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { lineAtCaret, prepareLineExecution, insertBufferResult, insertPlainNewline } =
-  await importTsModule("src/immediatebuffer.ts");
+const {
+  appendBufferCommand,
+  lineAtCaret,
+  prepareLineExecution,
+  insertBufferResult,
+  insertPlainNewline,
+} = await importTsModule("src/immediatebuffer.ts");
 
 // 1. lineAtCaret extracts the exact line from middle of multi-line buffer
 const multi = "? 1 + 1\n2\n? 3 * 4";
@@ -78,4 +83,18 @@ assert.equal(
 );
 assert.equal(shouldPreserveControlFocus(null, mainEditorDom), false, "handles null activeElement");
 
-console.log("immediate-buffer: 6/6 passed");
+// 7. appendBufferCommand seeds Evaluate in Immediate cleanly in Free-Edit mode (#636)
+assert.deepEqual(appendBufferCommand("", "? myarray(0, 0)"), {
+  nextValue: "? myarray(0, 0)",
+  nextCaret: 15,
+});
+assert.deepEqual(appendBufferCommand("? 1 + 1\n2", "? box.Count"), {
+  nextValue: "? 1 + 1\n2\n? box.Count",
+  nextCaret: 21,
+});
+assert.deepEqual(appendBufferCommand("? 1 + 1\n2\n", "  ? x\r\n+ 1  "), {
+  nextValue: "? 1 + 1\n2\n? x + 1",
+  nextCaret: 17,
+});
+
+console.log("immediate-buffer: 7/7 passed");

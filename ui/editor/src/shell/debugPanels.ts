@@ -340,6 +340,8 @@ export class DebugPanels {
         valueCell.className = "locals-value locals-value-editable";
         valueCell.dataset.sf = sfSlot("xl-subgrid-table", "@value");
         valueCell.title = uiT("ui.vbide.locals.editValueHint");
+      } else if (isSentinelDebuggerValue(row.value)) {
+        valueCell.className = "watch-value-sentinel";
       }
       line.appendChild(valueCell);
 

@@ -404,8 +404,8 @@ export class Shell {
           target: "host",
         }),
       evaluateInImmediate: (expr) => {
-        this.immediateInput.setValue(`? ${expr}`);
         this.showImmediate();
+        this.immediatePanel.seedExpression(`? ${expr}`);
       },
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
     });

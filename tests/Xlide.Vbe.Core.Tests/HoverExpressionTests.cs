@@ -596,4 +596,32 @@ public class HoverExpressionTests
         Assert.False(HoverExpression.IsAllocatedArrayDebuggerType("Collection/Collection"));
         Assert.False(HoverExpression.IsAllocatedArrayDebuggerType("Long"));
     }
+
+    [Fact]
+    public void LocalsContextMatchesFrameDetectsCrossFrameSnapshots()
+    {
+        Assert.True(
+            HoverExpression.LocalsContextMatchesFrame(
+                "Bank_7_1.xlsm.ReadSQLData.CallerChain636",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.False(
+            HoverExpression.LocalsContextMatchesFrame(
+                "Bank_7_1.xlsm.ReadSQLData.CalleeWithClass636",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.False(
+            HoverExpression.LocalsContextMatchesFrame(
+                "Bank_7_1.xlsm.OtherMod.CallerChain636",
+                "ReadSQLData",
+                "CallerChain636"
+            )
+        );
+        Assert.True(HoverExpression.LocalsContextMatchesFrame(null, "ReadSQLData", "CallerChain636"));
+        Assert.True(HoverExpression.LocalsContextMatchesFrame("ReadSQLData", "ReadSQLData", "CallerChain636"));
+    }
 }

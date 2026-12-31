@@ -59,13 +59,17 @@ const codeSql = [
   "",
   "Public Sub CalleeWithClass636()",
   "    Dim box As New SqlBox636",
+  "    Dim sharedVal As Long",
   "    box.Count = 7",
+  "    sharedVal = 11",
   "    Stop",
   "End Sub",
   "",
   "Public Sub CallerChain636()",
   "    Dim callerStep As Long",
+  "    Dim sharedVal As Long",
   "    callerStep = 3",
+  "    sharedVal = 77",
   "    CalleeWithClass636",
   "End Sub",
 ].join(CRLF);
@@ -612,7 +616,7 @@ try {
   const prevCallStackMode = prevSettings?.callStackMode ?? "current";
   await api.settings({ callStackMode: "fullChain" });
   try {
-    await api.caret(28, { module: MOD_SQL, column: 5, project: project.projectId });
+    await api.caret(31, { module: MOD_SQL, column: 5, project: project.projectId });
     await wait(250);
     await api.command("run");
     await waitFor(
@@ -761,6 +765,54 @@ try {
       "T08a Switching Call Stack frame to CallerChain636 updates Watch context bar and flags CalleeWithClass636 watch out-of-scope",
       /CallerChain636/i.test(callerWatchDom.bar),
       JSON.stringify(callerWatchDom),
+    );
+
+    const callerWatchRows = (await api.watches()).rows ?? [];
+    check(
+      "T08c Switching Call Stack frame clears stale CalleeWithClass636 expanded class members from Watch",
+      !callerWatchRows.some((r) => r.depth === 1 && r.expression === "Count"),
+      JSON.stringify(callerWatchRows),
+    );
+
+    // Wait for Locals to settle on CallerChain636 so hover and inline values reflect frame 1 cleanly.
+    await waitFor(
+      "Locals settled on CallerChain636 with sharedVal = 77",
+      async () => {
+        const l = await api.locals();
+        return /CallerChain636/i.test(l.context ?? "") &&
+          (l.rows ?? []).some((r) => r.expression === "sharedVal" && r.value.trim() === "77")
+          ? l
+          : false;
+      },
+      { budgetMs: 8000 },
+    );
+
+    // Line 32 is `    sharedVal = 77` in CallerChain636; line 24 is `    sharedVal = 11` in CalleeWithClass636.
+    const hoverCallerShared = await api.act("hover", { line: 32, column: 8 });
+    const hoverCalleeShared = await api.act("hover", { line: 24, column: 8 });
+    const inlineDecors = await api.ask(`(() => {
+      const m = window.xlideBridge.hostActiveModel?.();
+      if (!m) return [];
+      return m.getAllDecorations()
+        .filter((d) => d.options?.after?.inlineClassName === 'xlide-inline-value')
+        .map((d) => ({ line: d.range.startLineNumber, text: d.options.after.content }));
+    })()`);
+    const calleeLeakedInline = inlineDecors.some((d) => d.line >= 20 && d.line <= 26);
+    const callerHasInline = inlineDecors.some(
+      (d) => d.line >= 28 && d.line <= 34 && d.text.includes("sharedVal = 77"),
+    );
+    check(
+      "T08d Call Stack frame switch keeps hover and inline values scoped to CallerChain636 without leaking 77 into CalleeWithClass636",
+      hoverText(hoverCallerShared).includes("77") &&
+        !hoverText(hoverCalleeShared).includes("77") &&
+        !hoverText(hoverCalleeShared).includes("11") &&
+        !calleeLeakedInline &&
+        callerHasInline,
+      JSON.stringify({
+        hoverCaller: hoverText(hoverCallerShared),
+        hoverCallee: hoverText(hoverCalleeShared),
+        inlineDecors,
+      }),
     );
 
     // Scroll reading caret into GetTableData, click Watch `+ Add`, and verify it anchors to viewed frame CallerChain636!

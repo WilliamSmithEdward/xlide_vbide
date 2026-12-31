@@ -2088,4 +2088,43 @@ public static partial class HoverExpression
 
         return false;
     }
+
+    /// <summary>
+    /// True when a native VBE7 Locals <paramref name="snapshotContext"/> (such as
+    /// <c>Book1.xlsm.ReadSQLData.CallerChain636</c>) matches the requested
+    /// <paramref name="module"/> and <paramref name="pausedProcedure"/> (or is blank/unstructured),
+    /// preventing stale cross-frame Locals rows from answering hover right after a Call Stack switch (#636).
+    /// </summary>
+    public static bool LocalsContextMatchesFrame(string? snapshotContext, string module, string? pausedProcedure)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotContext) || string.IsNullOrWhiteSpace(module))
+        {
+            return true;
+        }
+
+        var parts = snapshotContext.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (parts.Length < 2)
+        {
+            return true;
+        }
+
+        var snapModule = parts[^2];
+        var snapProcedure = parts[^1];
+
+        if (!string.Equals(snapModule, module.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (
+            !string.IsNullOrWhiteSpace(pausedProcedure)
+            && !string.Equals(snapProcedure, pausedProcedure.Trim(), StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        return true;
+    }
 }

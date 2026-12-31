@@ -21,6 +21,49 @@ export interface InlineValueDecorationSpec {
   hoverTitle: string;
 }
 
+export interface BreakFrameReference {
+  module: string;
+  procedure: string;
+  line: number | null;
+}
+
+/**
+ * Resolves the 1-based line in `lines` up to which Break-Mode inline values should render, or
+ * `null` when neither the yellow `currentLine` marker nor the active Call Stack frame matches
+ * `activeContext` on the displayed module. Prevents cross-frame leakage when inspecting a caller
+ * frame in the Call Stack panel (#636).
+ */
+export function resolveInlineValuesLine(
+  lines: readonly string[],
+  currentLine: number | null,
+  activeContext: string | null,
+  modelModuleName: string | null,
+  activeFrame: BreakFrameReference | null = null,
+): number | null {
+  if (
+    currentLine !== null &&
+    isLineInActiveBreakScope(lines, currentLine, currentLine, activeContext, modelModuleName)
+  ) {
+    return currentLine;
+  }
+
+  if (
+    activeFrame &&
+    activeFrame.line !== null &&
+    isLineInActiveBreakScope(
+      lines,
+      activeFrame.line,
+      activeFrame.line,
+      activeContext,
+      modelModuleName,
+    )
+  ) {
+    return activeFrame.line;
+  }
+
+  return null;
+}
+
 const PROC_HEADER_RE =
   /^\s*(?:(?:Public|Private|Friend|Global|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[\p{L}_]/iu;
 const PROC_FOOTER_RE = /^\s*End\s+(?:Sub|Function|Property)\b/i;

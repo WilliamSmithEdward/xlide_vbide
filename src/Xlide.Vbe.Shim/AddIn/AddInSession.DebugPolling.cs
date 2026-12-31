@@ -2124,7 +2124,19 @@ internal sealed partial class AddInSession
             return;
         }
 
+        var frameChanged = matchedIndex != _breakStop.ViewingFrameIndex;
         _breakStop.SetViewingFrameIndex(matchedIndex);
+
+        if (frameChanged)
+        {
+            ClearBreakHoverCache();
+            ClearClassLocalExpansions();
+            _ghostReaders?.InvalidateTail();
+            _ghostReaders?.SetLocalsEnabled(true);
+            _ghostReaders?.Resume();
+            _ghostReaders?.RequestRead();
+            _lastStationaryGhostPollAtMs = 0;
+        }
 
         if (matchedIndex > 0)
         {
@@ -2205,7 +2217,12 @@ internal sealed partial class AddInSession
                     _selectingCallStackFrame = false;
                 }
 
+                ClearBreakHoverCache();
+                ClearClassLocalExpansions();
                 _ghostReaders?.InvalidateTail();
+                _ghostReaders?.SetLocalsEnabled(true);
+                _ghostReaders?.Resume();
+                _ghostReaders?.RequestRead();
                 _lastStationaryGhostPollAtMs = 0;
             }
 
@@ -2447,7 +2464,12 @@ internal sealed partial class AddInSession
 
                 if (jumped)
                 {
+                    ClearBreakHoverCache();
+                    ClearClassLocalExpansions();
                     _ghostReaders?.InvalidateTail();
+                    _ghostReaders?.SetLocalsEnabled(true);
+                    _ghostReaders?.Resume();
+                    _ghostReaders?.RequestRead();
                     _lastStationaryGhostPollAtMs = 0;
                 }
 

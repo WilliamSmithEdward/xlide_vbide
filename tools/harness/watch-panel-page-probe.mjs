@@ -307,6 +307,37 @@ const DRIVE = `(async () => {
       window.xlideBridge.debug.setDebugState('design');
     }
 
+    // 7. Locals sentinel value dimming parity with Watch (#636)
+    window.xlideBridge.shell.setLocals(true, 'VBAProject.ReadSQLData.test999', [
+      { expression: 'bad', value: '<unavailable>', kind: 'Variant', depth: 0 },
+      { expression: 'emptyMod', value: '<No Variables>', kind: '', depth: 1 },
+    ]);
+    const localsSentinels = [...document.querySelectorAll('#locals-table .watch-value-sentinel')].length;
+    check(
+      'Locals pane applies sentinel dimming to <unavailable> and <No Variables> rows',
+      localsSentinels === 2,
+      JSON.stringify({ localsSentinels }),
+    );
+    window.xlideBridge.shell.setLocals(false, null, []);
+
+    // 8. Immediate Free-Edit mode: onPaneShown focuses #immediate-buffer and Evaluate in Immediate seeds it (#636)
+    const immModeToggle = document.getElementById('immediate-mode-toggle');
+    const immBuffer = document.getElementById('immediate-buffer');
+    const wasFreeEdit = immModeToggle?.getAttribute('aria-pressed') === 'true';
+    if (!wasFreeEdit) {
+      immModeToggle?.click();
+    }
+    immBuffer.value = '? 1 + 1\\n2';
+    window.xlideBridge.shell.debugPanels.handlers.evaluateInImmediate('myarray(0, 0)');
+    check(
+      'Evaluate in Immediate seeds and focuses #immediate-buffer in Free-Edit mode',
+      immBuffer.value === '? 1 + 1\\n2\\n? myarray(0, 0)' && document.activeElement === immBuffer,
+      JSON.stringify({ value: immBuffer.value, activeId: document.activeElement?.id }),
+    );
+    if (!wasFreeEdit) {
+      immModeToggle?.click();
+    }
+
     return { pass: checks.every((one) => one.ok), checks };
   } catch (err) {
     return { pass: false, checks: [{ name: 'uncaught', ok: false, detail: String(err?.stack ?? err) }] };

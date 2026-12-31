@@ -19,7 +19,6 @@ const SUBSCRIPT_ARG_RE =
 const COLLECTION_ITEM_RE = /^item\s+(\d+)$/i;
 const PLACEHOLDER_NAMES = new Set(["Loading members…", "More members", "Members"]);
 const NON_ASSIGNABLE_ROOTS = new Set([
-  "me",
   "nothing",
   "empty",
   "null",
@@ -315,8 +314,16 @@ export function isAssignableVbaLvalue(expression: string): boolean {
     if (!IDENTIFIER_RE.test(head)) {
       return false;
     }
-    if (segIdx === 0 && NON_ASSIGNABLE_ROOTS.has(head.toLowerCase())) {
-      return false;
+    if (segIdx === 0) {
+      const headLower = head.toLowerCase();
+      if (NON_ASSIGNABLE_ROOTS.has(headLower)) {
+        return false;
+      }
+      // Bare `Me` or `Me(...)` is read-only, while `Me.Prop` / `Me.Field` is assignable inside a
+      // class module or UserForm (#636).
+      if (headLower === "me" && (segments.length === 1 || openParen >= 0)) {
+        return false;
+      }
     }
     if (openParen >= 0) {
       let pos = openParen;

@@ -157,3 +157,62 @@ assert.equal(
 console.log(
   "ok   isLineInActiveBreakScope blocks cross-procedure and cross-module localValue leaks",
 );
+
+// 7. resolveInlineValuesLine follows Call Stack frame switches without polluting frame 0 (#636)
+assert.equal(
+  mod.resolveInlineValuesLine(
+    multiProcLines,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    "ReadSQLData",
+    { module: "ReadSQLData", procedure: "test999", line: 8 },
+  ),
+  8,
+);
+// Same-module Call Stack switch to GetTableData while yellow currentLine stays on test999 (line 8)
+assert.equal(
+  mod.resolveInlineValuesLine(
+    multiProcLines,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.GetTableData",
+    "ReadSQLData",
+    { module: "ReadSQLData", procedure: "GetTableData", line: 4 },
+  ),
+  4,
+);
+// Same-module Call Stack switch when caller line is unknown clears inline values instead of annotating test999
+assert.equal(
+  mod.resolveInlineValuesLine(
+    multiProcLines,
+    8,
+    "Bank_7_1.xlsm.ReadSQLData.GetTableData",
+    "ReadSQLData",
+    { module: "ReadSQLData", procedure: "GetTableData", line: null },
+  ),
+  null,
+);
+// Cross-module Call Stack switch (currentLine is null on caller module)
+assert.equal(
+  mod.resolveInlineValuesLine(
+    multiProcLines,
+    null,
+    "Bank_7_1.xlsm.ReadSQLData.GetTableData",
+    "ReadSQLData",
+    { module: "ReadSQLData", procedure: "GetTableData", line: 4 },
+  ),
+  4,
+);
+// Unrelated open module tab renders no inline values
+assert.equal(
+  mod.resolveInlineValuesLine(
+    multiProcLines,
+    null,
+    "Bank_7_1.xlsm.ReadSQLData.test999",
+    "OtherModule",
+    { module: "ReadSQLData", procedure: "test999", line: 8 },
+  ),
+  null,
+);
+console.log(
+  "ok   resolveInlineValuesLine tracks active Call Stack frame without cross-frame leakage",
+);

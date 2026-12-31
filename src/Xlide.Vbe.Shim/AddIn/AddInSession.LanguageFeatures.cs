@@ -761,14 +761,22 @@ internal sealed partial class AddInSession
 
         var surface = _editorSurface;
 
-        if (_inBreak && _lastStopFollowed is { } stop && stop.Line >= 1)
+        if (_inBreak)
         {
-            var module = stop.Module;
-            var stopLine = stop.Line;
+            var (frameModule, frameProjectId, _, frameLine) = ResolveActivePausedWatchFrame();
+            var module = frameModule ?? _lastStopFollowed?.Module;
+            var projectId = frameProjectId ?? _lastStopFollowed?.ProjectId ?? _shownProject;
+            var rawLine = frameLine >= 1 ? frameLine : (_lastStopFollowed?.Line ?? 0);
 
-            if (surface?.TextOf(module, DisplayFromProjectId(stop.ProjectId ?? _shownProject)) is { } stopped)
+            if (
+                module is not null && rawLine >= 1 && surface?.TextOf(module, DisplayFromProjectId(projectId)) is {
+                } stopped
+            )
             {
-                // The start of the stopped line, counted the way the engine counts offsets.
+                var stopLine = MapSurfaceLineIfDeferred(projectId, null, module, rawLine);
+
+                // The start of the stopped (or viewed Call Stack frame's) line, counted the way the engine counts
+                // offsets.
                 var at = 0;
 
                 for (var seen = 1; seen < stopLine && at >= 0; seen++)
@@ -781,7 +789,7 @@ internal sealed partial class AddInSession
                 {
                     return new ImmediateScope(
                         module,
-                        stop.ProjectId ?? _shownProject,
+                        projectId,
                         stopped[..at] + statement + "\r\n" + stopped[at..],
                         at,
                         questionAt,
@@ -1006,6 +1014,28 @@ internal sealed partial class AddInSession
         var stopLine = trueStop?.Line ?? _lastStopFollowed?.Line;
         var stopProcedure = _breakStop.TrueStopProcedure;
 
+        // When the developer selected a caller frame in the Call Stack panel, VBE7 evaluates
+        // Locals, Watches, and Immediate in that viewed frame rather than frame 0 (#636).
+        if (_breakStop.ViewingFrameIndex > 0 && _callStackFrames.Count > 0)
+        {
+            var idx = Math.Clamp(_breakStop.ViewingFrameIndex, 0, _callStackFrames.Count - 1);
+            var frame = _callStackFrames[idx];
+
+            if (!string.IsNullOrWhiteSpace(frame.Module))
+            {
+                stopModule = frame.Module;
+
+                if (!string.IsNullOrWhiteSpace(frame.Project))
+                {
+                    stopProjectId = ProjectIdFromDisplay(frame.Project) ?? stopProjectId;
+                }
+
+                stopProcedure = string.IsNullOrWhiteSpace(frame.Procedure) ? null : frame.Procedure.Trim();
+                stopLine = idx < _callStackNativeLines.Count
+                    && _callStackNativeLines[idx] is { } nl and >= 1 ? nl : frame.Line;
+            }
+        }
+
         string? nativeBaseline = null;
         string? hoveredDisplay = null;
         var otherPending = Array.Empty<(string Edited, string? Baseline)>();
@@ -1130,8 +1160,19 @@ internal sealed partial class AddInSession
         var rootIdent = HoverExpression.RootIdentifier(expr);
         var hasSubscripts = expr.Contains('(');
         var isSimpleExpr = !expr.Contains('.') && !hasSubscripts;
+        var pausedProcedure = hoverContext?.StopProcedure;
+
+        if (
+            string.IsNullOrEmpty(pausedProcedure) && hoverContext?.StopLine is { } stopLine
+            && (hoverContext.NativeBaseline ?? source) is { } procSource
+        )
+        {
+            pausedProcedure = HoverExpression.EnclosingProcedureNameAtLine(procSource, stopLine);
+        }
+
         var snapshot = _ghostReaders?.Locals;
-        var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 };
+        var hasLocalsSnapshot = snapshot is { Rows.Count: > 0 }
+            && HoverExpression.LocalsContextMatchesFrame(snapshot.Context, module, pausedProcedure);
         var isBoundInNativeLocals = false;
         string? localSnapshotValue = null;
         string? localSnapshotType = null;
@@ -1168,28 +1209,23 @@ internal sealed partial class AddInSession
             }
         }
 
-        var pausedProcedure = hoverContext?.StopProcedure;
-
-        if (
-            string.IsNullOrEmpty(pausedProcedure) && hoverContext?.StopLine is { } stopLine
-            && (hoverContext.NativeBaseline ?? source) is { } procSource
-        )
-        {
-            pausedProcedure = HoverExpression.EnclosingProcedureNameAtLine(procSource, stopLine);
-        }
-
         var hoveredProc = HoverExpression.EnclosingProcedureName(source, offset);
-        var shadowedInOtherHoveredProc = !string.IsNullOrEmpty(hoveredProc)
+        var inOtherHoveredProc = !string.IsNullOrEmpty(hoveredProc)
             && !string.IsNullOrEmpty(pausedProcedure)
-            && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase)
-            && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc, rootIdent);
+            && !string.Equals(hoveredProc, pausedProcedure, StringComparison.OrdinalIgnoreCase);
+        var shadowedInOtherHoveredProc = inOtherHoveredProc
+            && HoverExpression.IsDeclaredLocallyInProcedure(source, hoveredProc!, rootIdent);
 
-        // Fast path: serve top-level locals of the paused procedure straight from the mirrored
-        // Locals snapshot without touching VBE7's Immediate window (including `[Type]` summaries
-        // for allocated arrays, UDTs, and objects whose Value cell VBE7 leaves blank, #636).
+        // Fast path: serve top-level locals of the active paused/viewed procedure straight from
+        // the mirrored Locals snapshot without touching VBE7's Immediate window (including
+        // `[Type]` summaries for allocated arrays, UDTs, and objects whose Value cell VBE7 leaves
+        // blank, #636). Depth-0 locals (other than `Me`) belong strictly to `pausedProcedure`.
         if (isSimpleExpr && isBoundInNativeLocals)
         {
-            if (shadowedInOtherHoveredProc)
+            if (
+                shadowedInOtherHoveredProc
+                || (inOtherHoveredProc && !string.Equals(rootIdent, "Me", StringComparison.OrdinalIgnoreCase))
+            )
             {
                 return null;
             }

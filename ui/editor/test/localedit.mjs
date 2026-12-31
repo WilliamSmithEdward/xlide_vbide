@@ -186,8 +186,21 @@ assert.equal(isAssignableVbaLvalue("counter > 40"), false);
 assert.equal(isAssignableVbaLvalue("a + b"), false);
 assert.equal(isAssignableVbaLvalue("GetTotal()"), false);
 assert.equal(isAssignableVbaLvalue('dict("key")'), false);
-assert.equal(isAssignableVbaLvalue("Me.Caption"), false);
+assert.equal(isAssignableVbaLvalue("Me"), false);
+assert.equal(isAssignableVbaLvalue("Me(0)"), false);
+assert.equal(isAssignableVbaLvalue("Me.Caption"), true);
+assert.equal(isAssignableVbaLvalue("Me.Count"), true);
+assert.equal(isAssignableVbaLvalue("Me.Items(0, 1)"), true);
 assert.equal(isAssignableVbaLvalue("Err.Number"), false);
+assert.equal(
+  isWatchRowEditable(
+    { expression: "Count", value: "7", kind: "Long", depth: 1 },
+    true,
+    "Me.Count",
+    false,
+  ),
+  true,
+);
 
 assert.equal(
   isWatchRowEditable(

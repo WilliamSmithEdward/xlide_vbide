@@ -379,6 +379,7 @@ export class EditorBridge {
       },
       setLocals: (stopped, context, rows) => this.debug.setLocals(stopped, context, rows),
       setCallStack: (stopped, frames, activeIndex, fullChain) => {
+        this.debug.setCallStack(stopped, frames, activeIndex);
         this.callStackChanged?.(stopped, frames, activeIndex, fullChain);
       },
       setDebugState: (mode, pendingEdits, blockingModule, blockingReason) =>

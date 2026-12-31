@@ -1,7 +1,12 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isPowerQueryFace } from "../documents.js";
 import { uiT } from "../i18n.js";
-import { computeInlineValues, isLineInActiveBreakScope } from "../inlinevalues.js";
+import {
+  computeInlineValues,
+  isLineInActiveBreakScope,
+  resolveInlineValuesLine,
+  type BreakFrameReference,
+} from "../inlinevalues.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "../preferences.js";
 import type { Shell } from "../shell.js";
 import type { CommandRef } from "../toolbar.js";
@@ -55,6 +60,7 @@ export class BridgeDebugger {
    */
   private stoppedLocals: { expression: string; value: string; kind: string; depth?: number }[] = [];
   private stoppedContext: string | null = null;
+  private activeCallStackFrame: BreakFrameReference | null = null;
   private debugMode = "design";
 
   constructor(hooks: DebugHooks) {
@@ -121,6 +127,27 @@ export class BridgeDebugger {
     this.refreshInlineValues();
   }
 
+  setCallStack(
+    stopped: boolean,
+    frames: readonly {
+      module: string;
+      procedure: string;
+      line: number | null;
+    }[],
+    activeIndex: number,
+  ): void {
+    if (!stopped || frames.length === 0) {
+      this.activeCallStackFrame = null;
+    } else {
+      const clamped = Math.max(0, Math.min(activeIndex, frames.length - 1));
+      const frame = frames[clamped];
+      this.activeCallStackFrame = frame
+        ? { module: frame.module, procedure: frame.procedure, line: frame.line }
+        : null;
+    }
+    this.refreshInlineValues();
+  }
+
   setDebugState(
     mode: string,
     pendingEdits?: string | null,
@@ -135,6 +162,7 @@ export class BridgeDebugger {
     if (mode !== "break") {
       this.stoppedLocals = [];
       this.stoppedContext = null;
+      this.activeCallStackFrame = null;
       this.hooks.onBreakContextChanged?.(false, null, null);
     }
     this.hooks.getShell()?.setDebugMode(mode, pendingEdits, blockingModule, blockingReason);
@@ -558,20 +586,33 @@ export class BridgeDebugger {
    */
   refreshInlineValues(): void {
     const model = this.hooks.hostActiveModel();
-    const currentLine = this.currentLineDrawn();
     if (
       !this.inlineValuesEnabled ||
       this.debugMode !== "break" ||
       !model ||
       model.isDisposed() ||
-      currentLine === null ||
       this.stoppedLocals.length === 0
     ) {
       this.inlineValuesDecor = this.applyModelDecor(this.inlineValuesDecor, null, []);
       return;
     }
 
-    const specs = computeInlineValues(model.getLinesContent(), currentLine, this.stoppedLocals);
+    const lines = model.getLinesContent();
+    const currentLine = this.currentLineDecor?.model === model ? this.currentLineDrawn() : null;
+    const modelModule = this.hooks.getModelModuleName?.(model) ?? null;
+    const targetLine = resolveInlineValuesLine(
+      lines,
+      currentLine,
+      this.stoppedContext,
+      modelModule,
+      this.activeCallStackFrame,
+    );
+    if (targetLine === null) {
+      this.inlineValuesDecor = this.applyModelDecor(this.inlineValuesDecor, null, []);
+      return;
+    }
+
+    const specs = computeInlineValues(lines, targetLine, this.stoppedLocals);
     const decorations: monaco.editor.IModelDeltaDecoration[] = specs.map((spec) => {
       const col = model.getLineMaxColumn(spec.lineNumber);
       return {
