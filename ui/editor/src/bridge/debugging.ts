@@ -3,8 +3,10 @@ import {
   breakpointGlyphClassForRule,
   computeGutterPreview,
   formatBreakpointHoverMarkdown,
+  isMarginHoverActiveOrScheduled,
   type BreakpointEntry,
   type BreakpointRule,
+  type MarginHoverWidgetState,
 } from "../breakpoints.js";
 import { parseCallStackFrame } from "../callstack.js";
 import { HISTORY_URI_SCHEME, isPowerQueryFace, type DocumentId } from "../documents.js";
@@ -25,6 +27,13 @@ import type { HostTransport } from "../bridgeTypes.js";
 interface MarginHoverContribution {
   hideGlyphHover?: () => void;
   _reactToEditorMouseMove?: (mouseEvent: monaco.editor.IEditorMouseEvent) => void;
+  _glyphWidget?: MarginHoverWidgetState | undefined;
+}
+
+function getMarginHoverContribution(
+  editor: monaco.editor.IStandaloneCodeEditor,
+): MarginHoverContribution | null {
+  return editor.getContribution("editor.contrib.marginHover") as MarginHoverContribution | null;
 }
 
 /**
@@ -37,16 +46,14 @@ function rearmMarginHover(
   editor: monaco.editor.IStandaloneCodeEditor,
   mouseEvent: monaco.editor.IEditorMouseEvent,
 ): void {
-  const contrib = editor.getContribution(
-    "editor.contrib.marginHover",
-  ) as MarginHoverContribution | null;
+  const contrib = getMarginHoverContribution(editor);
   if (!contrib) {
     return;
   }
   let effectiveEvent = mouseEvent;
   if (
     mouseEvent.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-    !mouseEvent.target.detail.glyphMarginLane
+    mouseEvent.target.detail.glyphMarginLane !== monaco.editor.GlyphMarginLane.Center
   ) {
     effectiveEvent = {
       event: mouseEvent.event,
@@ -558,6 +565,27 @@ export class BridgeDebugger {
     let pointerGutterLine: number | undefined;
     let lastGutterMouseEvent: monaco.editor.IEditorMouseEvent | null = null;
     let mouseDownInEditor = false;
+    let stuckMouseUpTimer: number | null = null;
+    let rearmGuardFrame: number | null = null;
+    let rearmGuardTimer: number | null = null;
+
+    const cancelStuckMouseUpTimer = (): void => {
+      if (stuckMouseUpTimer !== null) {
+        window.clearTimeout(stuckMouseUpTimer);
+        stuckMouseUpTimer = null;
+      }
+    };
+
+    const cancelRearmGuard = (): void => {
+      if (rearmGuardFrame !== null) {
+        window.cancelAnimationFrame(rearmGuardFrame);
+        rearmGuardFrame = null;
+      }
+      if (rearmGuardTimer !== null) {
+        window.clearTimeout(rearmGuardTimer);
+        rearmGuardTimer = null;
+      }
+    };
 
     const clearHover = (): void => {
       if (hoverState.active) {
@@ -571,6 +599,7 @@ export class BridgeDebugger {
     };
 
     const clearPointer = (): void => {
+      cancelRearmGuard();
       pointerTargetLine = undefined;
       pointerGutterLine = undefined;
       lastGutterMouseEvent = null;
@@ -583,6 +612,9 @@ export class BridgeDebugger {
         event.target.position?.lineNumber !== undefined
       ) {
         const gutterLine = event.target.position.lineNumber;
+        if (pointerGutterLine !== gutterLine) {
+          cancelRearmGuard();
+        }
         pointerGutterLine = gutterLine;
         if (
           event.target.detail.glyphMarginLane ||
@@ -592,9 +624,54 @@ export class BridgeDebugger {
           lastGutterMouseEvent = event;
         }
       } else {
+        cancelRearmGuard();
         pointerGutterLine = undefined;
         lastGutterMouseEvent = null;
       }
+    };
+
+    const scheduleRearmGuard = (
+      expectedModel: monaco.editor.ITextModel,
+      expectedLine: number,
+    ): void => {
+      cancelRearmGuard();
+      const verifyStillArmed = (): void => {
+        const currentModel = editor.getModel();
+        if (
+          !currentModel ||
+          currentModel.isDisposed() ||
+          currentModel !== expectedModel ||
+          currentModel !== this.hostCodeModel() ||
+          mouseDownInEditor ||
+          this.arrowDragFrom !== null ||
+          lastGutterMouseEvent === null ||
+          pointerGutterLine !== expectedLine
+        ) {
+          return;
+        }
+        const stillNeedsTooltip =
+          this.hasBreakpointOnModelLine(currentModel, expectedLine) ||
+          (hoverState.active && hoverState.kind === "refused" && hoverState.line === expectedLine);
+        if (!stillNeedsTooltip) {
+          return;
+        }
+        const contrib = getMarginHoverContribution(editor);
+        if (!isMarginHoverActiveOrScheduled(contrib?._glyphWidget, expectedLine)) {
+          rearmMarginHover(editor, lastGutterMouseEvent);
+        }
+      };
+
+      // Self-heal once after Monaco commits glyph-margin lanes / layout and once just past the
+      // hover delay if an async layout/font/scroll tick cancelled the tooltip while stationary.
+      rearmGuardFrame = window.requestAnimationFrame(() => {
+        rearmGuardFrame = null;
+        verifyStillArmed();
+      });
+      const hoverDelay = editor.getOption(monaco.editor.EditorOption.hover).delay ?? 120;
+      rearmGuardTimer = window.setTimeout(() => {
+        rearmGuardTimer = null;
+        verifyStillArmed();
+      }, hoverDelay + 80);
     };
 
     const syncPreview = (rearmTooltip: boolean, forceReset = false): void => {
@@ -707,6 +784,11 @@ export class BridgeDebugger {
         pointerGutterLine !== undefined
       ) {
         rearmMarginHover(editor, lastGutterMouseEvent);
+        if (validModel && (hasBreakpoint || next.kind === "refused")) {
+          scheduleRearmGuard(model, pointerGutterLine);
+        } else {
+          cancelRearmGuard();
+        }
       }
     };
 
@@ -714,6 +796,7 @@ export class BridgeDebugger {
     this.editorGutters.add(gutterHandle);
 
     const releaseStuckMouseDown = (): void => {
+      cancelStuckMouseUpTimer();
       if (!mouseDownInEditor) {
         return;
       }
@@ -733,12 +816,12 @@ export class BridgeDebugger {
       }
     };
     const onWindowMouseUp = (): void => {
-      if (!mouseDownInEditor) {
+      if (!mouseDownInEditor || stuckMouseUpTimer !== null) {
         return;
       }
-      // Defer past the current DOM event so a normal mouseup inside Monaco runs editor.onMouseUp
-      // first; if mouseDownInEditor is still set afterwards, mouseup was diverted outside Monaco.
-      queueMicrotask(releaseStuckMouseDown);
+      // Defer to the next macrotask (not a microtask) so a normal Chromium pointerup -> mouseup
+      // click completes editor.onMouseUp first without injecting duplicate synthetic events.
+      stuckMouseUpTimer = window.setTimeout(releaseStuckMouseDown, 0);
     };
 
     const attached: monaco.IDisposable[] = [
@@ -748,12 +831,15 @@ export class BridgeDebugger {
         }
       }),
       editor.onMouseDown((event) => {
+        cancelStuckMouseUpTimer();
+        cancelRearmGuard();
         mouseDownInEditor = true;
         updatePointerFromEvent(event);
         this.onMouseDown(editor, event);
         syncPreview(false);
       }),
       editor.onMouseUp((event) => {
+        cancelStuckMouseUpTimer();
         mouseDownInEditor = false;
         updatePointerFromEvent(event);
         if (editor === this.hooks.activeEditor()) {
@@ -773,6 +859,7 @@ export class BridgeDebugger {
         clearHover();
       }),
       editor.onDidChangeModel(() => {
+        cancelRearmGuard();
         const nextModel = editor.getModel();
         if (nextModel && !nextModel.isDisposed() && !this.breakpointDecors.has(nextModel)) {
           this.renderBreakpointsOnModel(nextModel);
@@ -803,6 +890,8 @@ export class BridgeDebugger {
       { dispose: () => window.removeEventListener("blur", cancelDragOnBlur) },
       { dispose: () => window.removeEventListener("mouseup", onWindowMouseUp, true) },
       { dispose: () => window.removeEventListener("pointerup", onWindowMouseUp, true) },
+      { dispose: () => cancelStuckMouseUpTimer() },
+      { dispose: () => cancelRearmGuard() },
       { dispose: () => this.editorGutters.delete(gutterHandle) },
     );
 
