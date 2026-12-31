@@ -478,6 +478,9 @@ const DRIVE = `(async () => {
   const afterF3Reopen = state().search;
 
   // Live coordinate sync in Project scope when inserting a line above matches in the open editor.
+  // F3 above navigated to the second demo match (Module2); reactivate Module1 before injecting and editing Module1.
+  act('activate', { module: 'Module1', project: 'Book1.xlsm' });
+  await sleep(60);
   act('search', { withReplace: 0, query: 'total', regex: 0, scope: 'project', run: 'findAll' });
   await sleep(60);
   const syncSearchId = 10999;
