@@ -27,6 +27,12 @@ import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import { autoStyleCommittedLine } from "./codestyle/engine.js";
 import { isLineContinuationCursor } from "./completiongate.js";
 import { markNotTyped } from "./format.js";
+import {
+  editTouchesSelectCaseKeyword,
+  isCaseIdentifierContinuation,
+  resolveSelectCaseLineIndent,
+  shouldIndentCaseArms,
+} from "./selectcaseindent.js";
 import { currentSettings } from "./settings.js";
 import {
   applyNextVariableOption,
@@ -281,6 +287,25 @@ class TypingAutomation {
   /** Where the caret last rested, so the line it leaves can be recased behind it. */
   private candidate: { model: monaco.editor.ITextModel; position: monaco.Position } | null = null;
 
+  /**
+   * Tracks an automatic `Case` indent adjustment on the current line so that if the very next
+   * keystroke turns `case` into an identifier (for example `caseCount`), the body indent is
+   * restored seamlessly in both `indent.case = true` and `false` modes (#652).
+   */
+  private lastAutoCaseAdjust: {
+    model: monaco.editor.ITextModel;
+    line: number;
+    fromIndent: string;
+    toIndent: string;
+  } | null = null;
+
+  /** Leading whitespace seen on the current line before `case` was completed (#652). */
+  private prevLineIndent: {
+    model: monaco.editor.ITextModel;
+    line: number;
+    indent: string;
+  } | null = null;
+
   constructor(
     private readonly editor: monaco.editor.IStandaloneCodeEditor,
     private readonly bridge: EditorBridge,
@@ -351,6 +376,8 @@ class TypingAutomation {
       // The host rewrote text under us, or Monaco is replaying undo/redo/flush: do not fire
       // Smart Enter, recase, or loop-sync on top of it (which would corrupt undone text and
       // destroy the redo stack), and forget stale line touches.
+      this.lastAutoCaseAdjust = null;
+      this.prevLineIndent = null;
       this.forgetModel(model);
       return;
     }
@@ -413,7 +440,25 @@ class TypingAutomation {
 
     if (!/[\r\n]/.test(change.text)) {
       const version = model.getVersionId();
+      const lineNumber = change.range.startLineNumber;
+      const shouldAlign = this.shouldScheduleSelectCaseAlign(model, lineNumber, change);
+      if (shouldAlign) {
+        queueMicrotask(() => this.alignSelectCaseClause(model, lineNumber, change));
+      } else if (lineNumber >= 1 && lineNumber <= model.getLineCount()) {
+        const lineText = model.getLineContent(lineNumber);
+        const trimmed = lineText.trimStart();
+        if (!/^case(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed)) {
+          this.prevLineIndent = {
+            model,
+            line: lineNumber,
+            indent: /^[ \t]*/.exec(lineText)?.[0] ?? "",
+          };
+        }
+      }
       queueMicrotask(() => this.maybeLoopSync(model, change, version));
+    } else {
+      this.lastAutoCaseAdjust = null;
+      this.prevLineIndent = null;
     }
   }
 
@@ -1137,6 +1182,137 @@ class TypingAutomation {
   }
 
   /**
+   * Synchronous gate for `alignSelectCaseClause` so that if Monaco fires a follow-up whitespace
+   * auto-indent event in the same tick (for example on `End Select`), the queued structural pass
+   * still runs against the final line text without being canceled by the intermediate version bump.
+   */
+  private shouldScheduleSelectCaseAlign(
+    model: monaco.editor.ITextModel,
+    lineNumber: number,
+    change: monaco.editor.IModelContentChange,
+  ): boolean {
+    if (lineNumber < 1 || lineNumber > model.getLineCount()) {
+      this.lastAutoCaseAdjust = null;
+      return false;
+    }
+    if (change.text.trim().length === 0) {
+      return false;
+    }
+    const lineText = model.getLineContent(lineNumber);
+    const pending = this.lastAutoCaseAdjust;
+    if (pending && pending.model === model && pending.line === lineNumber) {
+      if (isCaseIdentifierContinuation(lineText)) {
+        return true;
+      }
+    }
+    const trimmed = lineText.trimStart();
+    return (
+      /^case(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed) ||
+      /^end[ \t]+select(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed)
+    );
+  }
+
+  /**
+   * Aligns a newly typed or accepted `Case` / `End Select` keyword structurally to its enclosing
+   * `Select Case` opener, honoring Code Style's `indent.case` setting (#652). Also restores body
+   * indent if the very next keystroke turns `case` into an identifier (such as `caseCount`).
+   */
+  private alignSelectCaseClause(
+    model: monaco.editor.ITextModel,
+    lineNumber: number,
+    change: monaco.editor.IModelContentChange,
+  ): void {
+    if (
+      this.editor.getModel() !== model ||
+      model.isDisposed() ||
+      this.applying ||
+      this.bridge.isApplyingHostEdit ||
+      lineNumber < 1 ||
+      lineNumber > model.getLineCount()
+    ) {
+      return;
+    }
+
+    const lineText = model.getLineContent(lineNumber);
+    const currentIndent = /^[ \t]*/.exec(lineText)?.[0] ?? "";
+
+    const pending = this.lastAutoCaseAdjust;
+    if (pending && pending.model === model && pending.line === lineNumber) {
+      if (currentIndent === pending.toIndent && isCaseIdentifierContinuation(lineText)) {
+        this.lastAutoCaseAdjust = null;
+        this.applying = true;
+        try {
+          this.editor.executeEdits("xlide-select-case-indent", [
+            {
+              range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+              text: pending.fromIndent,
+            },
+          ]);
+        } finally {
+          this.applying = false;
+        }
+        return;
+      }
+      if (change.range.startColumn > currentIndent.length + 5) {
+        this.lastAutoCaseAdjust = null;
+      }
+    } else if (pending) {
+      this.lastAutoCaseAdjust = null;
+    }
+
+    const indentCaseArms = shouldIndentCaseArms(currentSettings().codeStyle);
+    const resolution = resolveSelectCaseLineIndent(
+      model.getLinesContent(),
+      lineNumber - 1,
+      indentUnitOf(),
+      indentCaseArms,
+    );
+    if (!resolution) {
+      return;
+    }
+
+    if (!editTouchesSelectCaseKeyword(change.range.startColumn, change.text, resolution)) {
+      return;
+    }
+
+    const prevIndent =
+      this.prevLineIndent &&
+      this.prevLineIndent.model === model &&
+      this.prevLineIndent.line === lineNumber
+        ? this.prevLineIndent.indent
+        : currentIndent;
+
+    if (resolution.kind === "case") {
+      if (resolution.expectedIndent !== prevIndent) {
+        this.lastAutoCaseAdjust = {
+          model,
+          line: lineNumber,
+          fromIndent: prevIndent,
+          toIndent: resolution.expectedIndent,
+        };
+      } else {
+        this.lastAutoCaseAdjust = null;
+      }
+    }
+
+    if (currentIndent === resolution.expectedIndent) {
+      return;
+    }
+
+    this.applying = true;
+    try {
+      this.editor.executeEdits("xlide-select-case-indent", [
+        {
+          range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+          text: resolution.expectedIndent,
+        },
+      ]);
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /**
    * One-way paired rename when an edit touches a `For` / `For Each` loop iterator (#574):
    * syncs a matching explicit `Next <var>` closer, never mutating the `For` line when editing `Next`.
    */
@@ -1196,6 +1372,8 @@ class TypingAutomation {
     const previous = this.candidate;
     if (previous && previous.model === model) {
       if (previous.position.lineNumber !== event.position.lineNumber) {
+        this.lastAutoCaseAdjust = null;
+        this.prevLineIndent = null;
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
         if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
@@ -1271,6 +1449,8 @@ class TypingAutomation {
     this.timers.clear();
     this.touched.clear();
     this.settledHeaderVersion.clear();
+    this.lastAutoCaseAdjust = null;
+    this.prevLineIndent = null;
 
     const model = this.editor.getModel();
     const position = this.editor.getPosition();
