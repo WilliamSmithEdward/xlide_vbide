@@ -273,6 +273,7 @@ export class EditorBridge {
       getWorkspace: () => this.workspace,
       activeEditor: () => this.ed(),
       hostActiveModel: () => this.hostActiveModel(),
+      getModelModuleName: (model) => this.documents.idOf(model)?.module ?? null,
       onSelectionChanged: () => this.announceCaret(true),
       runCommand: (command) => this.runCommand(command),
       onBreakpointsChanged: (lines, model) => {
@@ -378,6 +379,7 @@ export class EditorBridge {
       },
       setLocals: (stopped, context, rows) => this.debug.setLocals(stopped, context, rows),
       setCallStack: (stopped, frames, activeIndex, fullChain) => {
+        this.debug.setCallStack(stopped, frames, activeIndex);
         this.callStackChanged?.(stopped, frames, activeIndex, fullChain);
       },
       setDebugState: (mode, pendingEdits, blockingModule, blockingReason) =>
@@ -994,8 +996,9 @@ export class EditorBridge {
   localValue(
     model: monaco.editor.ITextModel,
     name: string,
+    lineNumber?: number,
   ): { value: string; kind: string } | null {
-    return this.debug.localValue(model, name);
+    return this.debug.localValue(model, name, lineNumber);
   }
 
   modelForLocation(location: HostLocation): monaco.editor.ITextModel | null {

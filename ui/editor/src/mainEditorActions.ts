@@ -188,6 +188,13 @@ export function registerHostActions(
       monaco.KeyCode.F9,
       3,
     ],
+    [
+      "xlide.quickWatch",
+      "ui.vbide.action.quickWatch",
+      "quickWatch",
+      monaco.KeyMod.Shift | monaco.KeyCode.F9,
+      3.5,
+    ],
     // The Call Stack is the native editor's own window still, on the native editor's key.
     [
       "xlide.callStack",
@@ -209,6 +216,15 @@ export function registerHostActions(
       id: "xlide.openCodeStyle",
       label: uiT("ui.vbide.action.openCodeStyle"),
       run: () => pqActions.openCodeStyle(),
+    });
+
+    addAction({
+      id: "xlide.addWatch",
+      label: uiT("ui.vbide.action.addWatch"),
+      contextMenuGroupId: "1_xlide_debug",
+      contextMenuOrder: 3.4,
+      precondition: "editorLangId == vba",
+      run: () => bridge.runCommand({ id: "addWatchAtCursor", target: "host" }),
     });
 
     for (const [id, labelKey, command, key, order] of hostActions) {

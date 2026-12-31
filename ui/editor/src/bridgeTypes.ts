@@ -303,6 +303,7 @@ export type HostMessage =
   | {
       type: "setWatches";
       stopped: boolean;
+      context?: string | null;
       rows: {
         expression: string;
         value: string;

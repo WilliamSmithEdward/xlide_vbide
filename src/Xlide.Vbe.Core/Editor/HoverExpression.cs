@@ -58,11 +58,12 @@ public static partial class HoverExpression
     ];
 
     /// <summary>
-    /// Extracts the hovered identifier or dotted member chain at <paramref name="offset"/> in
-    /// <paramref name="source"/>, or returns <see langword="null"/> if the offset is not on a
-    /// safe evaluable expression.
+    /// Extracts the hovered identifier, dotted member chain, or (when
+    /// <paramref name="allowLiteralSubscripts"/> is <see langword="true"/>) integer-literal-indexed
+    /// array expression at <paramref name="offset"/> in <paramref name="source"/>, or returns
+    /// <see langword="null"/> if the offset is not on a safe evaluable expression.
     /// </summary>
-    public static Candidate? ExtractCandidate(string source, int offset)
+    public static Candidate? ExtractCandidate(string source, int offset, bool allowLiteralSubscripts = false)
     {
         if (string.IsNullOrEmpty(source) || offset < 0 || offset >= source.Length)
         {
@@ -89,7 +90,7 @@ public static partial class HoverExpression
             return null;
         }
 
-        // Find the identifier token touching offset.
+        // Find the identifier token touching offset (or enclosing a literal subscript list when enabled).
         var probe = offset;
 
         if (!IsIdentPart(source[probe]))
@@ -97,6 +98,14 @@ public static partial class HoverExpression
             if (probe > lineStart && IsIdentPart(source[probe - 1]))
             {
                 probe--;
+            }
+
+            else if (
+                allowLiteralSubscripts
+                && TryFindIdentEndBeforeEnclosingLiteralSubscripts(source, lineStart, lineEnd, offset, out var identEnd)
+            )
+            {
+                probe = identEnd - 1;
             }
 
             else
@@ -121,11 +130,39 @@ public static partial class HoverExpression
 
         if (wordStart >= wordEnd || !IsIdentStart(source[wordStart]))
         {
-            return null;
+            if (
+                allowLiteralSubscripts
+                && TryFindIdentEndBeforeEnclosingLiteralSubscripts(
+                    source,
+                    lineStart,
+                    lineEnd,
+                    offset,
+                    out var identEndFromSubscript
+                )
+            )
+            {
+                wordEnd = identEndFromSubscript;
+                wordStart = wordEnd - 1;
+
+                while (wordStart > lineStart && IsIdentPart(source[wordStart - 1]))
+                {
+                    wordStart--;
+                }
+
+                if (wordStart >= wordEnd || !IsIdentStart(source[wordStart]))
+                {
+                    return null;
+                }
+            }
+
+            else
+            {
+                return null;
+            }
         }
 
-        // Reject if immediately followed by '(' (skipping optional spaces), which indicates
-        // a function/method call or indexed invocation.
+        // Reject if immediately followed by '(' (skipping optional spaces), unless literal array
+        // subscripts are explicitly allowed and the parentheses contain only integer literals.
         var after = wordEnd;
 
         while (after < lineEnd && (source[after] == ' ' || source[after] == '\t'))
@@ -135,16 +172,38 @@ public static partial class HoverExpression
 
         if (after < lineEnd && source[after] == '(')
         {
-            return null;
+            if (!allowLiteralSubscripts || !TryConsumeLiteralSubscripts(source, after, lineEnd, out var subEnd))
+            {
+                return null;
+            }
+
+            wordEnd = subEnd;
+            after = wordEnd;
+
+            while (after < lineEnd && (source[after] == ' ' || source[after] == '\t'))
+            {
+                after++;
+            }
         }
 
-        // Walk backwards across dotted member segments (e.g. ws.Name or obj.Sub.Value).
+        // Walk backwards across dotted member segments (e.g. ws.Name, obj.Sub.Value, or pts(1).X).
         var exprStart = wordStart;
         var segments = 1;
 
         while (exprStart > lineStart && source[exprStart - 1] == '.')
         {
             var prevEnd = exprStart - 1;
+
+            if (allowLiteralSubscripts && prevEnd > lineStart && source[prevEnd - 1] == ')')
+            {
+                if (!TryRewindLiteralSubscripts(source, lineStart, prevEnd, out var beforeSubs))
+                {
+                    return null;
+                }
+
+                prevEnd = beforeSubs;
+            }
+
             var prevStart = prevEnd;
 
             while (prevStart > lineStart && IsIdentPart(source[prevStart - 1]))
@@ -188,7 +247,7 @@ public static partial class HoverExpression
             return null;
         }
 
-        if (!IsSafeExpressionSyntax(expression))
+        if (!IsSafeExpressionSyntax(expression, allowLiteralSubscripts))
         {
             return null;
         }
@@ -200,9 +259,14 @@ public static partial class HoverExpression
     /// Verifies that an extracted expression and its optional static analyzer hover metadata
     /// represent a safe value-bearing symbol rather than a callable procedure or declaration.
     /// </summary>
-    public static bool IsSafeToEvaluate(string expression, string? staticSignature, string[]? staticDetails)
+    public static bool IsSafeToEvaluate(
+        string expression,
+        string? staticSignature,
+        string[]? staticDetails,
+        bool allowLiteralSubscripts = false
+    )
     {
-        if (!IsSafeExpressionSyntax(expression))
+        if (!IsSafeExpressionSyntax(expression, allowLiteralSubscripts))
         {
             return false;
         }
@@ -277,7 +341,7 @@ public static partial class HoverExpression
         return collapsed;
     }
 
-    private static bool IsSafeExpressionSyntax(string expression)
+    private static bool IsSafeExpressionSyntax(string expression, bool allowLiteralSubscripts = false)
     {
         if (string.IsNullOrEmpty(expression) || expression.Length > MaxExpressionLength)
         {
@@ -293,7 +357,27 @@ public static partial class HoverExpression
 
         for (var seg = 0; seg < parts.Length; seg++)
         {
-            var part = parts[seg];
+            var rawPart = parts[seg];
+            var part = rawPart;
+            var openParen = rawPart.IndexOf('(');
+
+            if (openParen >= 0)
+            {
+                if (!allowLiteralSubscripts)
+                {
+                    return false;
+                }
+
+                part = rawPart[..openParen].TrimEnd();
+
+                if (
+                    !TryConsumeLiteralSubscripts(rawPart, openParen, rawPart.Length, out var subEnd)
+                    || subEnd != rawPart.Length
+                )
+                {
+                    return false;
+                }
+            }
 
             if (part.Length == 0 || !IsIdentStart(part[0]))
             {
@@ -316,13 +400,232 @@ public static partial class HoverExpression
                 return false;
             }
 
-            if (seg > 0 && BlockedMemberNames.Contains(part))
+            if (seg > 0 && (BlockedMemberNames.Contains(part) || openParen >= 0))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool TryConsumeLiteralSubscripts(string text, int start, int limit, out int end)
+    {
+        end = start;
+        var pos = start;
+        var groups = 0;
+
+        while (pos < limit && text[pos] == '(')
+        {
+            pos++;
+            var args = 0;
+
+            while (true)
+            {
+                while (pos < limit && (text[pos] == ' ' || text[pos] == '\t'))
+                {
+                    pos++;
+                }
+
+                if (pos < limit && (text[pos] == '+' || text[pos] == '-'))
+                {
+                    pos++;
+                }
+
+                var digitStart = pos;
+
+                while (pos < limit && char.IsAsciiDigit(text[pos]))
+                {
+                    pos++;
+                }
+
+                if (pos == digitStart || pos - digitStart > 9)
+                {
+                    return false;
+                }
+
+                args++;
+
+                if (args > 8)
+                {
+                    return false;
+                }
+
+                while (pos < limit && (text[pos] == ' ' || text[pos] == '\t'))
+                {
+                    pos++;
+                }
+
+                if (pos < limit && text[pos] == ',')
+                {
+                    pos++;
+                    continue;
+                }
+
+                if (pos < limit && text[pos] == ')')
+                {
+                    pos++;
+                    break;
+                }
+
+                return false;
+            }
+
+            groups++;
+
+            if (groups > 4)
+            {
+                return false;
+            }
+        }
+
+        end = pos;
+        return groups > 0;
+    }
+
+    private static bool TryRewindLiteralSubscripts(string text, int lineStart, int end, out int identEnd)
+    {
+        identEnd = end;
+        var cur = end;
+
+        while (cur > lineStart && text[cur - 1] == ')')
+        {
+            var open = cur - 2;
+
+            while (open >= lineStart && text[open] != '(')
+            {
+                if (text[open] == ')')
+                {
+                    return false;
+                }
+
+                open--;
+            }
+
+            if (open < lineStart || !TryConsumeLiteralSubscripts(text, open, cur, out var consumed) || consumed != cur)
+            {
+                return false;
+            }
+
+            cur = open;
+        }
+
+        while (cur > lineStart && (text[cur - 1] == ' ' || text[cur - 1] == '\t'))
+        {
+            cur--;
+        }
+
+        identEnd = cur;
+        return identEnd < end && identEnd > lineStart && IsIdentPart(text[identEnd - 1]);
+    }
+
+    private static bool TryFindIdentEndBeforeEnclosingLiteralSubscripts(
+        string source,
+        int lineStart,
+        int lineEnd,
+        int offset,
+        out int identEnd
+    )
+    {
+        identEnd = -1;
+        var open = offset;
+
+        while (open >= lineStart && source[open] != '(')
+        {
+            if (open < offset && source[open] == ')')
+            {
+                return false;
+            }
+
+            open--;
+        }
+
+        if (open < lineStart)
+        {
+            return false;
+        }
+
+        // Rewind across any earlier consecutive subscript groups (`grid(0)(1)`).
+        var firstOpen = open;
+
+        while (firstOpen > lineStart)
+        {
+            var prev = firstOpen;
+
+            while (prev > lineStart && (source[prev - 1] == ' ' || source[prev - 1] == '\t'))
+            {
+                prev--;
+            }
+
+            if (prev > lineStart && source[prev - 1] == ')')
+            {
+                var earlier = prev - 2;
+
+                while (earlier >= lineStart && source[earlier] != '(')
+                {
+                    if (source[earlier] == ')')
+                    {
+                        break;
+                    }
+
+                    earlier--;
+                }
+
+                if (earlier >= lineStart && source[earlier] == '(')
+                {
+                    firstOpen = earlier;
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        if (!TryConsumeLiteralSubscripts(source, firstOpen, lineEnd, out var subEnd) || offset >= subEnd)
+        {
+            return false;
+        }
+
+        var pos = firstOpen;
+
+        while (pos > lineStart && (source[pos - 1] == ' ' || source[pos - 1] == '\t'))
+        {
+            pos--;
+        }
+
+        if (pos <= lineStart || !IsIdentPart(source[pos - 1]))
+        {
+            return false;
+        }
+
+        identEnd = pos;
+        return true;
+    }
+
+    /// <summary>
+    /// True when VBE7's Locals/Watches <c>Type</c> column names an allocated array with bounds
+    /// (such as <c>Variant/Variant(0 to 0, 0 to 1)</c> or <c>Long(1 to 10)</c>), excluding
+    /// unallocated dynamic arrays (<c>Variant()</c>) and non-array types (#636).
+    /// </summary>
+    public static bool IsAllocatedArrayDebuggerType(string? vbeType)
+    {
+        if (string.IsNullOrWhiteSpace(vbeType))
+        {
+            return false;
+        }
+
+        var open = vbeType.IndexOf('(');
+        var close = vbeType.LastIndexOf(')');
+
+        if (open < 0 || close <= open + 1)
+        {
+            return false;
+        }
+
+        var inside = vbeType
+            .AsSpan(open + 1, close - open - 1)
+            .Trim();
+        return inside.Length > 0 && inside.Contains(" to ", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsInsideStringOrComment(string source, int lineStart, int lineEnd, int offset)
@@ -572,7 +875,7 @@ public static partial class HoverExpression
     [GeneratedRegex(@"^End\s+Enum\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnumBlockEndRegex();
 
-    /// <summary>Returns the leading identifier before the first dot in a hover expression.</summary>
+    /// <summary>Returns the leading identifier before the first dot or subscript in a hover expression.</summary>
     public static string RootIdentifier(string expression)
     {
         if (string.IsNullOrEmpty(expression))
@@ -581,7 +884,9 @@ public static partial class HoverExpression
         }
 
         var dot = expression.IndexOf('.');
-        return dot >= 0 ? expression[..dot] : expression;
+        var head = dot >= 0 ? expression[..dot] : expression;
+        var paren = head.IndexOf('(');
+        return (paren >= 0 ? head[..paren] : head).Trim();
     }
 
     /// <summary>
@@ -1782,5 +2087,44 @@ public static partial class HoverExpression
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// True when a native VBE7 Locals <paramref name="snapshotContext"/> (such as
+    /// <c>Book1.xlsm.ReadSQLData.CallerChain636</c>) matches the requested
+    /// <paramref name="module"/> and <paramref name="pausedProcedure"/> (or is blank/unstructured),
+    /// preventing stale cross-frame Locals rows from answering hover right after a Call Stack switch (#636).
+    /// </summary>
+    public static bool LocalsContextMatchesFrame(string? snapshotContext, string module, string? pausedProcedure)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotContext) || string.IsNullOrWhiteSpace(module))
+        {
+            return true;
+        }
+
+        var parts = snapshotContext.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (parts.Length < 2)
+        {
+            return true;
+        }
+
+        var snapModule = parts[^2];
+        var snapProcedure = parts[^1];
+
+        if (!string.Equals(snapModule, module.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (
+            !string.IsNullOrWhiteSpace(pausedProcedure)
+            && !string.Equals(snapProcedure, pausedProcedure.Trim(), StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        return true;
     }
 }

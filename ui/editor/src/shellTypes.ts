@@ -161,6 +161,10 @@ export interface ShellHandlers {
     context?: string | null,
     rootOrdinal?: number,
   ): void;
+  /** The developer requested editing a specific top-level Watch row (#636). */
+  editWatch?(index: number, expression: string, context: string): void;
+  /** The developer requested deleting a specific top-level Watch row (#636). */
+  deleteWatch?(index: number, expression: string, context: string): void;
   /** The developer edited a variable value inline in the Locals panel during Break Mode (#549). */
   setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   /** The developer clicked the status-bar Break-Mode Reset badge to review pending edits (#607). */

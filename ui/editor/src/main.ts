@@ -926,6 +926,10 @@ function boot(): void {
         context ?? null,
         rootOrdinal !== undefined ? String(rootOrdinal) : null,
       ]),
+    editWatch: (index, expression, context) =>
+      activeBridge.hostAction("editWatchRow", [String(index), expression, context]),
+    deleteWatch: (index, expression, context) =>
+      activeBridge.hostAction("deleteWatchRow", [String(index), expression, context]),
     setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     reviewBreakEdit: () => activeBridge.reviewBreakEdit(),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),

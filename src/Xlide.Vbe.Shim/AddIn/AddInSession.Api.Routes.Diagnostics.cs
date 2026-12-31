@@ -508,12 +508,14 @@ internal sealed partial class AddInSession
                 {
                     var reading = _ghostReaders?.Watches;
                     var rows = reading is null ? [] : SurfaceWatches(reading);
+                    var stopped = _inBreak;
+                    var context = stopped ? EffectiveLocalsContext(_ghostReaders?.Locals) : null;
 
                     // _inBreak is written on the host thread; a bool read is atomic and a poll
                     // tick of staleness is the nature of this api.
                     return ApiServer.ApiReply.Json(
                         System.Text.Json.JsonSerializer.Serialize(
-                            new DebugWatchesReply(_inBreak, rows),
+                            new DebugWatchesReply(stopped, rows, context),
                             DebugJsonContext.Default.DebugWatchesReply
                         )
                     );

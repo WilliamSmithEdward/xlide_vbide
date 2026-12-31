@@ -54,6 +54,7 @@ internal static class VbeCommands
         public const int QuickWatch = 229;
         public const int AddWatch = 1820;
         public const int EditWatch = 940;
+        public const int DeleteWatch = 1083;
         public const int CallStack = 620;
         public const int Save = 3;
         public const int ObjectBrowser = 473;
@@ -197,6 +198,166 @@ internal static class VbeCommands
         catch (Exception ex)
         {
             Log.Error($"command: {commandId} could not be executed", ex);
+            return CommandRun.No($"raised {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// Executes VBE7's built-in <c>Delete Watch</c> command on the <c>Watch Window</c> command bar
+    /// once the target row has been selected in the ghost Watches list (#636).
+    /// </summary>
+    public static CommandRun ExecuteDeleteWatch(DispatchObject editor, nint watchGhostPalette = 0)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+
+        try
+        {
+            // VBE7 only enables Delete Watch (id 1083) while the floating Watches VbaWindow holds
+            // Win32 keyboard focus on the VBE UI thread. The ghost palette sits at (-20000, -20000)
+            // with alpha 0, so focusing it produces zero visible UI change and the caller restores
+            // ActiveCodePane and WebView2 focus immediately afterward.
+            nint focusTarget = 0;
+
+            if (watchGhostPalette != 0 && Interop.Win32.IsWindow(watchGhostPalette))
+            {
+                // VbaWindow itself is VBE7's Watches tree-list window; do not descend further
+                // into VbaWindow's own ScrollBar child control.
+                var innerVba = Interop.Win32.FindWindowEx(watchGhostPalette, 0, "VbaWindow", null);
+                focusTarget = innerVba != 0 ? innerVba : watchGhostPalette;
+            }
+
+            try
+            {
+                using var windows = editor.GetObject("Windows");
+                var winCount = windows?.GetInt32("Count") ?? 0;
+
+                for (var w = 1; w <= winCount; w++)
+                {
+                    using var win = windows!.GetItem(w);
+
+                    if (win is not null && win.GetInt32("Type") == 3)
+                    {
+                        win.Invoke("SetFocus");
+                        break;
+                    }
+                }
+            }
+
+            catch
+            {
+                // Proceed to Win32 focus + command bar lookup below.
+            }
+
+            if (focusTarget != 0)
+            {
+                _ = Interop.Win32.SetFocus(focusTarget);
+            }
+
+            using var bars = editor.GetObject("CommandBars");
+
+            if (bars is not null)
+            {
+                var barCount = bars.GetInt32("Count");
+
+                for (var i = 1; i <= barCount; i++)
+                {
+                    using var bar = bars.GetItem(i);
+
+                    if (
+                        bar is null
+                            || !string.Equals(bar.GetString("Name"), "Watch Window", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+
+                    using var controls = bar.GetObject("Controls");
+                    var controlCount = controls?.GetInt32("Count") ?? 0;
+                    var sawAddWatch = false;
+
+                    for (var c = 1; c <= controlCount; c++)
+                    {
+                        using var control = controls!.GetItem(c);
+
+                        if (control is null)
+                        {
+                            continue;
+                        }
+
+                        int id;
+
+                        try
+                        {
+                            id = control.GetInt32("Id");
+                        }
+
+                        catch
+                        {
+                            continue;
+                        }
+
+                        bool enabled;
+
+                        try
+                        {
+                            enabled = control.GetBool("Enabled");
+                        }
+
+                        catch
+                        {
+                            enabled = false;
+                        }
+
+                        var caption = string.Empty;
+
+                        try
+                        {
+                            caption = control.GetString("Caption") ?? string.Empty;
+                        }
+
+                        catch { }
+
+                        Log.Verbose($"watch bar[{c}]: id={id} enabled={enabled} caption='{caption}'");
+
+                        // On VBE7's Watch Window context menu, Cut (21), Copy (19), and Paste (22)
+                        // precede Edit Watch (940), Add Watch (1820), and Delete Watch (1083).
+                        if (id == Command.AddWatch)
+                        {
+                            sawAddWatch = true;
+                            continue;
+                        }
+
+                        if (id != Command.DeleteWatch && !sawAddWatch)
+                        {
+                            continue;
+                        }
+
+                        sawAddWatch = false;
+
+                        if (enabled)
+                        {
+                            control.Invoke("Execute");
+                            Log.Info($"command: Delete Watch (id={id}) executed from 'Watch Window'");
+                            return CommandRun.Ok($"executed Delete Watch (id={id})");
+                        }
+                    }
+                }
+            }
+
+            if (focusTarget != 0)
+            {
+                Interop.Win32.PostMessage(focusTarget, 0x0100, 0x2E, 0);
+                Interop.Win32.PostMessage(focusTarget, 0x0101, 0x2E, 0);
+                Log.Info($"command: Delete Watch posted VK_DELETE to {focusTarget:X}");
+                return CommandRun.Ok("posted VK_DELETE to Watches list");
+            }
+
+            return CommandRun.No("Delete Watch control was not runnable");
+        }
+
+        catch (Exception ex)
+        {
+            Log.Error("command: Delete Watch could not be executed", ex);
             return CommandRun.No($"raised {ex.GetType().Name}");
         }
     }
@@ -480,6 +641,7 @@ internal static class VbeCommands
         "toggleBreakpoint" => Command.ToggleBreakpoint,
         "quickWatch" => Command.QuickWatch,
         "addWatch" => Command.AddWatch,
+        "addWatchAtCursor" => Command.AddWatch,
         "editWatch" => Command.EditWatch,
         "callStack" => Command.CallStack,
         // No goToDefinition or lastPosition: navigating code is the surface's now, and the two

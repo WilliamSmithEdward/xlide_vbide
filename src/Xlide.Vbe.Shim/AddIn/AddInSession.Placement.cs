@@ -38,6 +38,8 @@ internal sealed partial class AddInSession
         _lastFocusReclaimedFrom = 0;
     }
 
+    private long _holdGhostFocusReclaimUntilMs;
+
     /// <summary>
     /// Ensures VBE7's thread-local focus and active child window do not remain on an off-screen
     /// ghosted Locals/Watches floating palette after a synthetic expander click when VBE is running
@@ -128,7 +130,13 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ScheduleReclaimStolenFocus()
     {
-        if (_stopped || _nativeVbeMode || !_surfaceShown || _focusReclaimScheduled)
+        if (
+            _stopped
+            || _nativeVbeMode
+            || !_surfaceShown
+            || _focusReclaimScheduled
+            || Environment.TickCount64 < _holdGhostFocusReclaimUntilMs
+        )
         {
             return;
         }
@@ -161,6 +169,11 @@ internal sealed partial class AddInSession
     /// </summary>
     private unsafe void ReclaimStolenFocusIfNeeded()
     {
+        if (Environment.TickCount64 < _holdGhostFocusReclaimUntilMs)
+        {
+            return;
+        }
+
         var surface = _editorSurface;
         var surfaceWindow = surface?.SurfaceWindow ?? 0;
         var frame = _frame;

@@ -20,7 +20,8 @@
     opacity: 1;
   }
 
-  #immediate-prompt {
+  #immediate-prompt,
+  #watch-context {
     color: $color.muted;
     font-family: $font.code;
     font-size: var(--tool-pane-font-size, 12px);
@@ -42,10 +43,6 @@
     color: $color.muted;
     border-bottom: 1px solid $color.border-subtle;
     @include xl-truncate-rules();
-  }
-
-  #locals-context[hidden] {
-    display: none;
   }
 
   #tags-search,

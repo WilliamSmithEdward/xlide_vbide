@@ -715,7 +715,8 @@ internal sealed partial class AddInSession
                         return HostError($"unknown command name {name}");
                     }
 
-                    var outcome = ExecuteEditorCommand(command);
+                    var forceEditorCaret = string.Equals(name, "addWatchAtCursor", StringComparison.Ordinal);
+                    var outcome = ExecuteEditorCommand(command, forceEditorCaret: forceEditorCaret);
                     return System.Text.Json.JsonSerializer.Serialize(
                         new DebugCommandReply(outcome.Ran, command, outcome.Detail),
                         DebugJsonContext.Default.DebugCommandReply

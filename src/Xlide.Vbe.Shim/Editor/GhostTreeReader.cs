@@ -133,6 +133,7 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     private const nint VkEnd = 0x23;
     private const nint VkHome = 0x24;
     private const nint VkDown = 0x28;
+    private const nint VkDelete = 0x2E;
     private ComHandle<IUIAutomationTreeWalker>? _walker;
     private nint _cachedListWindow;
     private ComHandle<IUIAutomationElement>? _cachedList;
@@ -223,6 +224,9 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
     protected virtual bool WantExtraControlType(int controlType) => false;
 
     protected virtual bool OnExtraElement(RowsReading reading, WalkedElement element) => false;
+
+    protected virtual bool MatchesRowTarget(TRow row, string expression, string? context) =>
+        string.Equals(DescribeRow(row).Expression, expression, StringComparison.Ordinal);
 
     protected abstract void UpdateHeaders(IReadOnlyList<string>? headerNames);
 
@@ -1661,6 +1665,151 @@ internal abstract class GhostTreeReader<TRow> : GhostWindowReader where TRow : s
         var point = (nint)((y << 16) | (x & 0xffff));
         Win32.PostMessage(listWindow, 0x0201, 1, point);
         Win32.PostMessage(listWindow, 0x0202, 0, point);
+        return true;
+    }
+
+    /// <summary>
+    /// Selects a top-level (<c>Depth == 0</c>) row in VBE7's native tree-list control via
+    /// non-focusing <c>VK_HOME</c>/<c>VK_DOWN</c> key messages, verifies through UIA
+    /// <see cref="IUIAutomationSelectionPattern"/> that the selected row matches the target, and
+    /// optionally deletes it in place via <c>VK_DELETE</c> (#636).
+    /// </summary>
+    public bool SelectTopLevelRow(
+        int preferredIndex,
+        string expression,
+        string? context,
+        bool deleteSelected = false,
+        Func<bool>? shouldCancel = null
+    )
+    {
+        if (string.IsNullOrEmpty(expression) || shouldCancel?.Invoke() == true)
+        {
+            return false;
+        }
+
+        using var reading = ReadAll(tailDue: _ => false, needLive: true, shouldCancel: shouldCancel);
+
+        if (reading is null || shouldCancel?.Invoke() == true)
+        {
+            return false;
+        }
+
+        int FindTargetIndex()
+        {
+            if (
+                preferredIndex >= 0
+                && preferredIndex < reading.Rows.Count
+                && DescribeRow(reading.Rows[preferredIndex].Row).Depth == 0
+                && MatchesRowTarget(reading.Rows[preferredIndex].Row, expression, context)
+            )
+            {
+                return preferredIndex;
+            }
+
+            var best = -1;
+            var bestDistance = int.MaxValue;
+
+            for (var i = 0; i < reading.Rows.Count; i++)
+            {
+                if (
+                    DescribeRow(reading.Rows[i].Row).Depth == 0
+                    && MatchesRowTarget(reading.Rows[i].Row, expression, context)
+                )
+                {
+                    var distance = preferredIndex >= 0 ? Math.Abs(i - preferredIndex) : i;
+
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = i;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        var targetIndex = FindTargetIndex();
+
+        if (targetIndex < 0 && reading.Truncated)
+        {
+            RecoverTail(reading, retainElements: true, shouldCancel: shouldCancel);
+            targetIndex = FindTargetIndex();
+        }
+
+        if (
+            shouldCancel?.Invoke() == true
+            || targetIndex < 0
+            || targetIndex >= reading.Rows.Count
+            || reading.List is not { } list
+            || reading.ListWindow == 0
+        )
+        {
+            return false;
+        }
+
+        var targetRow = reading.Rows[targetIndex];
+        SelectDisplayRowByKeys(reading.ListWindow, targetIndex);
+
+        using var selection = Pattern<IUIAutomationSelectionPattern>(
+            list,
+            UiAutomationIds.SelectionPatternId,
+            UiAutomationIds.SelectionPattern
+        );
+
+        if (selection is null)
+        {
+            return false;
+        }
+
+        var verified = false;
+
+        for (var attempt = 0; attempt < 12 && shouldCancel?.Invoke() != true; attempt++)
+        {
+            Thread.Sleep(25);
+
+            using var selected = SelectedRow(selection);
+
+            if (
+                selected is null
+                    || selected.Target.BuildUpdatedCache(ElementRequest, out var selectedPointer) < 0
+                    || selectedPointer == 0
+            )
+            {
+                continue;
+            }
+
+            using var cached = ComHandle<IUIAutomationElement>.Own(selectedPointer);
+
+            if (cached is null || Describe(cached.Pointer, 0) is not { } found)
+            {
+                continue;
+            }
+
+            if (
+                string.Equals(found.Text, targetRow.Text, StringComparison.Ordinal)
+                || (ParseRowText(found.Text) is { } parsedSel && MatchesRowTarget(parsedSel, expression, context))
+            )
+            {
+                verified = true;
+                break;
+            }
+        }
+
+        if (!verified || shouldCancel?.Invoke() == true)
+        {
+            Log.Verbose($"{Who}: select '{expression}' row {targetIndex} could not verify selection");
+            return false;
+        }
+
+        if (deleteSelected)
+        {
+            PostKey(reading.ListWindow, VkDelete);
+            _tail = null;
+            Thread.Sleep(45);
+            Log.Verbose($"{Who}: deleted '{expression}' at row {targetIndex}");
+        }
+
         return true;
     }
 
