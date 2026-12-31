@@ -170,5 +170,17 @@ check("Unicode snippet keywords and word prefixes are accepted (#534)", () => {
   assert.equal(snippetWordAt("    obj.集計"), null);
 });
 
+check("nothing is offered at a standalone VBA line-continuation underscore (#650)", () => {
+  assert.equal(snippetWordAt('Const str As String = "text 1 " & _'), null);
+  assert.equal(snippetWordAt('Const str As String = "text 1 " & _ '), null);
+  assert.equal(snippetWordAt('Const str As String = "text 1 " &_'), null);
+  assert.equal(snippetWordAt("    x = 1 + _"), null);
+  assert.equal(snippetWordAt('    MsgBox "a", _'), null);
+  assert.equal(snippetWordAt("    _"), null);
+  // Identifiers and multi-character underscore prefixes still offer snippets.
+  assert.equal(snippetWordAt("    for_"), "for_");
+  assert.equal(snippetWordAt("    _todo"), "_todo");
+});
+
 console.log(failed === 0 ? "\nsnippets: all passed" : `\nsnippets: ${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

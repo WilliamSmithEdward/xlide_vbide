@@ -8,6 +8,7 @@ import { formatHoverLiveValue } from "../inlinevalues.js";
 import type { Lenses } from "../lenses.js";
 import {
   completionRangeAt,
+  isLineContinuationCursor,
   linePrefixIsInComment,
   shouldSkipAutoTrigger,
   toSuggestion,
@@ -61,15 +62,17 @@ export function registerVbaLanguageProviders(
         return { suggestions: [] };
       }
 
+      const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      if (isLineContinuationCursor(linePrefix)) {
+        return { suggestions: [] };
+      }
+
       const triggerCharacter =
         context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter
           ? context.triggerCharacter
           : undefined;
-      if (triggerCharacter) {
-        const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-        if (shouldSkipAutoTrigger(linePrefix, triggerCharacter)) {
-          return { suggestions: [] };
-        }
+      if (triggerCharacter && shouldSkipAutoTrigger(linePrefix, triggerCharacter)) {
+        return { suggestions: [] };
       }
 
       const version = model.getVersionId();
