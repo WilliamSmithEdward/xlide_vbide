@@ -65,6 +65,11 @@ internal sealed partial class AddInSession
 
             try
             {
+                if (!nested && !silent && !_inBreak)
+                {
+                    PrepareNativeImmediateBeforeExecution();
+                }
+
                 result = EvaluateImmediateCore(
                     line,
                     stoppedScopeOnly: nested || caller is ImmediateCaller.Hover or ImmediateCaller.Locals,
@@ -93,7 +98,7 @@ internal sealed partial class AddInSession
                 // order (#528), without polling while the native Immediate window is open (#551).
                 if (!SyncNativeImmediateState() && !_nativeVbeMode)
                 {
-                    _immediateReader?.Poll();
+                    _immediateReader?.Poll(allowAutoCompact: EffectiveProjectMode() != RunMode);
                 }
 
                 if (result.Failed || result.Text.Length > 0 || result.HasOutput)

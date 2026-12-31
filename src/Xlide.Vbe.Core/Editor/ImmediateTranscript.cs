@@ -14,6 +14,44 @@ public static class ImmediateTranscript
     /// </summary>
     internal const int FullBufferRolloverLines = 100;
 
+    /// <summary>
+    /// High-water line count at which XLIDE proactively clears the hidden native VBE7 Immediate
+    /// window after mirroring its output. VBE7 caps its Immediate window at ~200 lines; once all
+    /// ~199 lines fill with identical or repeating output (such as repeated <c>Debug.Print 15</c>),
+    /// every subsequent print evicts an identical line from the top and leaves the buffer
+    /// byte-for-byte unchanged, making pure diff polling blind. Keeping light sessions below this
+    /// threshold untouched preserves recent buffer content for Native Immediate popout and probes.
+    /// </summary>
+    public const int CompactLineWatermark = 140;
+
+    /// <summary>
+    /// Single-poll burst threshold above which post-poll auto-compaction waits for
+    /// <see cref="IdleBurstCompactMs"/> before clearing the hidden native buffer, so immediate
+    /// post-burst reads (e.g. a 200-line burst inspection) still see the full burst while
+    /// incremental printing compacts right away and idle bursts compact shortly afterwards.
+    /// </summary>
+    public const int BurstDeferLineThreshold = 100;
+
+    /// <summary>Idle duration after a large burst before auto-compacting a near-full native buffer.</summary>
+    public const long IdleBurstCompactMs = 4000;
+
+    /// <summary>True when the hidden native Immediate window should be cleared before starting execution.</summary>
+    public static bool ShouldCompactBeforeExecution(int seenLineCount) => seenLineCount >= CompactLineWatermark;
+
+    /// <summary>
+    /// True when <see cref="ImmediateReader"/> should clear the hidden native buffer immediately
+    /// after delivering newly polled output (incremental fill reaching the watermark).
+    /// </summary>
+    public static bool ShouldAutoCompactAfterPoll(int seenLineCount, int addedLineCount) =>
+        seenLineCount >= CompactLineWatermark && addedLineCount < BurstDeferLineThreshold;
+
+    /// <summary>
+    /// True when an idle near-full native buffer (for example after a 200-line burst from an
+    /// external Excel button) has settled long enough to clear safely.
+    /// </summary>
+    public static bool ShouldAutoCompactOnIdle(int seenLineCount, long idleMilliseconds) =>
+        seenLineCount >= CompactLineWatermark && idleMilliseconds >= IdleBurstCompactMs;
+
     /// <summary>New output, including when the native window discards its oldest lines.</summary>
     public static string? Added(string previous, string current)
     {
@@ -121,7 +159,7 @@ public static class ImmediateTranscript
         return lines;
     }
 
-    private static int CountLines(string text)
+    public static int CountLines(string text)
     {
         if (text.Length == 0)
         {

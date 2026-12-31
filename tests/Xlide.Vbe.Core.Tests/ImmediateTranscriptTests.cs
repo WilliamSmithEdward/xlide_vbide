@@ -189,6 +189,39 @@ public class ImmediateTranscriptTests
     public void DetectsInternalEvaluationSentinelLines(string? line, bool expected) =>
         Assert.Equal(expected, ImmediateTranscript.ContainsInternalMarker(line));
 
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData(" 15 ", 1)]
+    [InlineData(" 15 \r\n", 2)]
+    [InlineData("a\r\nb\r\nc", 3)]
+    public void CountsLinesAccurately(string text, int expected) =>
+        Assert.Equal(expected, ImmediateTranscript.CountLines(text));
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(139, false)]
+    [InlineData(140, true)]
+    [InlineData(199, true)]
+    public void DecidesPreExecutionCompactionFromWatermark(int seenLines, bool expected) =>
+        Assert.Equal(expected, ImmediateTranscript.ShouldCompactBeforeExecution(seenLines));
+
+    [Theory]
+    [InlineData(139, 1, false)]
+    [InlineData(140, 1, true)]
+    [InlineData(199, 5, true)]
+    [InlineData(199, 100, false)]
+    [InlineData(199, 199, false)]
+    public void CompactsIncrementalFillImmediatelyAndDefersLargeBurst(int seenLines, int addedLines, bool expected) =>
+        Assert.Equal(expected, ImmediateTranscript.ShouldAutoCompactAfterPoll(seenLines, addedLines));
+
+    [Theory]
+    [InlineData(139, 10000, false)]
+    [InlineData(140, 3999, false)]
+    [InlineData(140, 4000, true)]
+    [InlineData(199, 5000, true)]
+    public void CompactsIdleLargeBurstAfterSettleWindow(int seenLines, long idleMs, bool expected) =>
+        Assert.Equal(expected, ImmediateTranscript.ShouldAutoCompactOnIdle(seenLines, idleMs));
+
     private sealed class FakeLineCursor(string[] lines) : IImmediateTextCursor
     {
         private readonly string[] _lines = [.. lines, "\r\n"];

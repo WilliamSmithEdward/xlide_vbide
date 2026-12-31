@@ -75,6 +75,12 @@ internal sealed partial class AddInSession
             return;
         }
 
+        if (string.Equals(name, "clearImmediate", StringComparison.Ordinal))
+        {
+            ClearNativeImmediate();
+            return;
+        }
+
         /*
          * A DIALOG RAISED FROM A WORKBOOK'S ROW IS ABOUT THAT WORKBOOK.
          *
