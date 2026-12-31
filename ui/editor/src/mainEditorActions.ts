@@ -9,6 +9,11 @@ import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { alignAsKeywords } from "./alignas.js";
 import {
+  isLineContinuationCursor,
+  linePrefixIsInComment,
+  shouldSkipAutoTrigger,
+} from "./completiongate.js";
+import {
   buildProcedureDocComment,
   hasDocCommentAbove,
   parseProcedureAtLine,
@@ -1081,77 +1086,7 @@ const COMPLETION_KINDS: Record<string, monaco.languages.CompletionItemKind> = {
   color: monaco.languages.CompletionItemKind.Color,
 };
 
-/** Fast line-local check for whether `prefix` ends inside a VBA string literal or comment. */
-function linePrefixIsInStringOrComment(prefix: string): boolean {
-  let inString = false;
-  for (let i = 0; i < prefix.length; i += 1) {
-    const ch = prefix[i]!;
-    if (inString) {
-      if (ch === '"') {
-        if (prefix[i + 1] === '"') {
-          i += 1;
-        } else {
-          inString = false;
-        }
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "'") {
-      return true;
-    }
-  }
-  return inString;
-}
-
-/** True when the end of `prefix` sits inside a VBA comment (but NOT a string literal). */
-export function linePrefixIsInComment(prefix: string): boolean {
-  let inString = false;
-  for (let i = 0; i < prefix.length; i += 1) {
-    const ch = prefix[i];
-    if (inString) {
-      if (ch === '"') {
-        if (prefix[i + 1] === '"') {
-          i += 1;
-        } else {
-          inString = false;
-        }
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "'") {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Cheap client-side gate for auto-triggered completions so typing spaces or punctuation in
- * comments, strings, indentation, or after already-completed literals skips IPC completely.
- */
-export function shouldSkipAutoTrigger(linePrefix: string, triggerCharacter: string): boolean {
-  if (linePrefixIsInStringOrComment(linePrefix)) {
-    return true;
-  }
-  if (triggerCharacter === "#") {
-    return !/^[ \t]*#$/.test(linePrefix);
-  }
-  if (triggerCharacter === " ") {
-    const trimmed = linePrefix.replace(/[ \t]+$/, "");
-    if (trimmed.length === 0) {
-      return true;
-    }
-    const last = trimmed[trimmed.length - 1]!;
-    if (last === ")" || last === '"') {
-      return true;
-    }
-  }
-  return false;
-}
+export { isLineContinuationCursor, linePrefixIsInComment, shouldSkipAutoTrigger };
 
 /** Replacement range at `position`, handling `#` directives, `$` suffixes, and `[Bracketed]` members. */
 export function completionRangeAt(

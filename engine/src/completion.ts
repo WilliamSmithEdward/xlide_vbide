@@ -48,6 +48,17 @@ export function completionsFor(
     if (cursor.inComment || cursor.inString) {
         return [];
     }
+    // A standalone unbracketed `_` is VBA's line-continuation token (MS-VBAL 3.2.2), never a
+    // valid identifier start. Without this guard the lexer emits an `unknown` token `_` with an
+    // empty `partial`, causing type, value, and identifier resolvers to return all in-scope
+    // symbols (for example `ThisWorkbook` / `Ten_skoroszyt`) after `& _` (#650).
+    if (
+        !cursor.partialToken &&
+        cursor.before?.kind === 'unknown' &&
+        cursor.before.rawText === '_'
+    ) {
+        return [];
+    }
 
     const trigger = params.triggerCharacter;
     const ctx = assembleContext(seeded, params);
