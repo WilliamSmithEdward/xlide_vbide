@@ -480,6 +480,8 @@ export class EditorGroup {
 
       const unsaved = document.createElement("span");
       unsaved.className = "tab-dirty codicon codicon-circle-filled";
+      unsaved.hidden = !dirty;
+      unsaved.setAttribute("aria-hidden", String(!dirty));
       unsaved.title = isPowerQueryFace(id)
         ? uiT("ui.vbide.tabs.dirtyPq")
         : isDesignFace(id)

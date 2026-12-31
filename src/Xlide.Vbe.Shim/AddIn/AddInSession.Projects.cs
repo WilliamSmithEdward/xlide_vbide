@@ -291,6 +291,26 @@ internal sealed partial class AddInSession
         );
     }
 
+    /// <summary>Returns true when VBE's ActiveVBProject already has identity <paramref name="projectId"/>.</summary>
+    private bool IsActiveVbeProject(string projectId)
+    {
+        try
+        {
+            using var activeProject = _editor.GetObject("ActiveVBProject");
+            return activeProject is not null
+                && string.Equals(
+                    ProjectReader.Identity(activeProject).Id,
+                    projectId,
+                    StringComparison.OrdinalIgnoreCase
+                );
+        }
+
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Makes one open file's project the editor's active one, so a command that acts on the
     /// ACTIVE project acts on the file the developer named. Answers whether it moved; a name
@@ -1078,8 +1098,30 @@ internal sealed partial class AddInSession
 
         // A refusing collection changes nothing: the strip keeps its last picture and the
         // tracker's recovery republishes it.
-        if (ReadOpenModules() is { } modules)
+        if (ReadOpenModules(out var sawUnindexedProject) is { } modules)
         {
+            // Saving a never-saved workbook (Save As) changes its VBProject identity from a COM
+            // handle (`vbaproject#...`) to its new file path without changing component counts.
+            // Refresh the project map before building the strip so the new display name and
+            // saved state resolve immediately instead of stranding stale names (#658).
+            if (sawUnindexedProject)
+            {
+                PublishProjects();
+
+                if (_shownProject is { Length: > 0 } && !_projectNames.ContainsKey(_shownProject))
+                {
+                    if (ActivePaneSelection() is { ProjectId: { Length: > 0 } activeProjId })
+                    {
+                        _shownProject = activeProjId;
+                    }
+                }
+
+                if (ReadOpenModules(out _) is { } refreshedModules)
+                {
+                    modules = refreshedModules;
+                }
+            }
+
             // Whether anything was live is read BEFORE the prune empties the table: the
             // empty-workspace branch below is what tells the page, and pruning first would
             // leave nothing for its condition to see.
@@ -1562,31 +1604,14 @@ internal sealed partial class AddInSession
         return on;
     }
 
-    private const long WorkbookSavedCacheTtlMilliseconds = 500;
-    private readonly Dictionary<string, (bool? Saved, long At)> _workbookSavedCache = new(
-        StringComparer.OrdinalIgnoreCase
-    );
+    private readonly WorkbookSavedCache _workbookSavedCache = new();
 
-    private void InvalidateWorkbookSavedCache(string? display = null)
-    {
-        if (string.IsNullOrEmpty(display))
-        {
-            _workbookSavedCache.Clear();
-            return;
-        }
+    private void NoteWorkbookSaveRequested() => _workbookSavedCache.NoteSaveRequested(Environment.TickCount64);
 
-        _workbookSavedCache.Remove(display);
-    }
+    private void InvalidateWorkbookSavedCache(string? display = null) => _workbookSavedCache.Invalidate(display);
 
-    private void ForgetWorkbookSavedCache(HashSet<string> liveDisplays)
-    {
-        foreach (var name in _workbookSavedCache.Keys
-            .Where(name => !liveDisplays.Contains(name))
-            .ToList())
-        {
-            _workbookSavedCache.Remove(name);
-        }
-    }
+    private void ForgetWorkbookSavedCache(HashSet<string> liveDisplays) =>
+        _workbookSavedCache.ForgetOutside(liveDisplays);
 
     /// <summary>
     /// A workbook's Saved flag, by display name, through the same trust-free application route
@@ -1597,12 +1622,9 @@ internal sealed partial class AddInSession
     {
         var now = Environment.TickCount64;
 
-        if (
-            _workbookSavedCache.TryGetValue(display, out var cached)
-            && now - cached.At < WorkbookSavedCacheTtlMilliseconds
-        )
+        if (_workbookSavedCache.TryGet(display, now, out var cached))
         {
-            return cached.Saved;
+            return cached;
         }
 
         try
@@ -1624,7 +1646,7 @@ internal sealed partial class AddInSession
                 saved = project?.GetBool("Saved");
             }
 
-            _workbookSavedCache[display] = (saved, now);
+            _workbookSavedCache.Store(display, saved, now);
             return saved;
         }
 
@@ -1699,8 +1721,12 @@ internal sealed partial class AddInSession
     /// open. What the collection cannot be trusted with is a member that has just died, so a dead
     /// member is skipped rather than taking the list with it.
     /// </summary>
-    private List<(string Name, string? Project)>? ReadOpenModules()
+    private List<(string Name, string? Project)>? ReadOpenModules() => ReadOpenModules(out _);
+
+    private List<(string Name, string? Project)>? ReadOpenModules(out bool sawUnindexedProject)
     {
+        sawUnindexedProject = false;
+
         try
         {
             using var panes = _editor.GetObject("CodePanes");
@@ -1743,7 +1769,14 @@ internal sealed partial class AddInSession
                             // matched no tab and quietly did nothing: clicking Sheet1 under
                             // VBAProject 01 left whatever was already open on screen, which
                             // reads as the click landing on the wrong workbook (2026-08-08).
-                            owner = DisplayFromProjectId(ProjectReader.Identity(project).Id);
+                            var projectId = ProjectReader.Identity(project).Id;
+
+                            if (!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+                            {
+                                sawUnindexedProject = true;
+                            }
+
+                            owner = DisplayFromProjectId(projectId);
                         }
                     }
 

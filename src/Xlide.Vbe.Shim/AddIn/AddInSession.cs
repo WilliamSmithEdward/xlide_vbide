@@ -845,6 +845,7 @@ internal sealed partial class AddInSession : IDisposable
                 UpdateDebugState();
             }
         });
+        _editorSurface.AdoptedTextSynced = () => _editorSurface?.RunOnHostThread(PublishModules);
         _editorSurface.SearchRequested = OnSearchRequested;
         _editorSurface.ReplaceAllRequested = OnReplaceAllRequested;
         _editorSurface.ReplaceMatchRequested = OnReplaceMatchRequested;

@@ -140,6 +140,13 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Action? DeferredEditStateChanged { get; set; }
 
+    /// <summary>
+    /// Raised when the page applies a VBE-adopted line rewrite (<c>adoptLines</c>) that already
+    /// matches the committed native module, so clean saved baselines update without re-writing
+    /// or re-dirtying the workbook (#658).
+    /// </summary>
+    public Action? AdoptedTextSynced { get; set; }
+
     /// <summary>Typing is held for the caret to leave its line; see <see cref="CommitsOnLineLeave"/>.</summary>
     private (string DocKey, int CaretLine)? _heldForLineLeave;
 
