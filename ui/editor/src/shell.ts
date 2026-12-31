@@ -358,6 +358,12 @@ export class Shell {
     });
 
     this.immediatePanel = new ImmediatePanel(root, {
+      clearImmediate: () => {
+        handlers.command({
+          id: "clearImmediate",
+          target: "host",
+        });
+      },
       evaluate: (text) => handlers.evaluate(text),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
       ...(handlers.toggleImmediateFreeEdit

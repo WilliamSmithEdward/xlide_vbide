@@ -288,7 +288,131 @@ try {
   check("the Immediate panel displays all three 499-char lines and trailing marker",
     domEol.includes(lineA) && domEol.includes(lineB) && domEol.includes(lineC) && domEol.includes("END_458"),
     `panel rows=${domEol.length}`);
+
+  // -------------------------------------------------------------------------------------------
+  console.log("\n2d. repeating identical Debug.Print lines after Clear and Break Mode F5/F8\n");
+
+  // Reproduces VBE7's 200-line ring-buffer fixed point: filling all 199 lines with identical
+  // `" 15 "` lines previously made subsequent `Debug.Print 15` runs byte-for-byte identical
+  // (`current == _seen`) so clearing XLIDE's panel left every later `Debug.Print 15` invisible.
+  await api.writeModule(burstMod, [
+    "Option Explicit",
+    "Public Sub Saturate15()",
+    "    Dim i As Long",
+    "    For i = 1 To 210",
+    "        Debug.Print 15",
+    "    Next",
+    "End Sub",
+    "Public Sub Loops15()",
+    "    Dim n As Long",
+    "    Dim total As Long",
+    "    For n = 1 To 5",
+    "        total = total + n",
+    "    Next n",
+    "    Debug.Print total",
+    "End Sub",
+  ].join("\r\n"), project.projectId);
+  await api.pane("open", { module: burstMod, project: project.projectId });
+  await waitFor(`${burstMod} shown for saturation`, async () => (await api.state()).shownModule === burstMod);
+
+  // Saturate VBE7's 200-line ring buffer with 210 identical `" 15 "` lines.
+  await api.ask(`document.getElementById('immediate-clear')?.click()`);
+  await wait(300);
+  await api.caret(3, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  await waitFor("210-line identical 15 saturation reached native Immediate", async () => {
+    const raw = (await api.immediate()).text ?? "";
+    const count = raw.split(/\r?\n/).filter((l) => l === " 15 ").length;
+    return count >= 190 ? count : false;
+  }, { budgetMs: 10000 });
+
+  // Clicking Clear must empty the hidden native Immediate window as well as #immediate-log.
+  await api.ask(`document.getElementById('immediate-clear')?.click()`);
+  const nativeAfterClear = await waitFor("native Immediate cleared by #immediate-clear", async () => {
+    const raw = (await api.immediate()).text ?? "";
+    return raw.trim() === "" ? true : false;
+  }, { budgetMs: 6000 }).then(() => "", async () => (await api.immediate()).text ?? "");
+  check("clicking Clear empties the hidden native Immediate window",
+    nativeAfterClear.trim() === "",
+    `remaining=${nativeAfterClear.length} char(s)`);
+
+  // After clearing a saturated buffer, Debug.Print 15 in Design Mode must appear immediately.
+  await api.caret(11, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  const afterClearDesign = await waitFor("Debug.Print 15 after Clear in Design Mode", async () => {
+    const lines = await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`);
+    return lines.filter((l) => l.trim() === "15").length >= 1 ? lines : false;
+  }, { budgetMs: 8000 }).catch(async () =>
+    await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`));
+  check("Debug.Print 15 appears after clearing a saturated buffer in Design Mode",
+    afterClearDesign.some((l) => l.trim() === "15"),
+    JSON.stringify(afterClearDesign));
+
+  // Re-saturate, then enter Break Mode on `total = total + n`, step/continue, Clear while paused,
+  // and finish the loop: Break Mode must stay healthy and Debug.Print 15 must appear cleanly.
+  await api.caret(3, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  await waitFor("re-saturated native Immediate with 15s", async () => {
+    const raw = (await api.immediate()).text ?? "";
+    return raw.split(/\r?\n/).filter((l) => l === " 15 ").length >= 190;
+  }, { budgetMs: 10000 });
+
+  await api.breakpoint(burstMod, 12, { project: project.projectId, state: "on" });
+  await wait(400);
+  await api.caret(10, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  const hitLoopBp = await waitFor("Loops15 break mode", inBreak, { budgetMs: 12000 }).then(() => true, () => false);
+  check("Loops15 stopped at breakpoint after saturation", hitLoopBp);
+
+  if (hitLoopBp) {
+    await api.command("stepOver");
+    await wait(300);
+    await api.ask(`document.getElementById('immediate-clear')?.click()`);
+    await wait(400);
+    check("clearing Immediate while paused keeps Break Mode active", await inBreak());
+    await api.breakpoint(burstMod, 12, { project: project.projectId, state: "off" });
+    await wait(300);
+    await api.command("run");
+    await waitFor("Loops15 finished back to Design Mode", async () => !(await inBreak()), { budgetMs: 10000 });
+
+    const afterClearBreak = await waitFor("Debug.Print 15 after Break Mode Clear", async () => {
+      const lines = await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`);
+      return lines.some((l) => l.trim() === "15") ? lines : false;
+    }, { budgetMs: 8000 }).catch(async () =>
+      await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`));
+    check("Debug.Print 15 appears after F5/F8 + Clear in Break Mode",
+      afterClearBreak.some((l) => l.trim() === "15"),
+      JSON.stringify(afterClearBreak));
+  }
+
+  // Even WITHOUT clicking Clear after a 210-line identical saturation, pressing F5 must compact
+  // before execution and capture the new `15` line instead of hitting the 200-line fixed point.
+  await api.caret(3, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  await waitFor("210-line burst reached panel before no-clear F5", async () => {
+    const lines = await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`);
+    return lines.filter((l) => l.trim() === "15").length >= 190 ? lines.length : false;
+  }, { budgetMs: 10000 });
+  const domCountBeforeNoClearRun = await api.ask(`document.querySelectorAll('#immediate-log .immediate-line').length`);
+  await api.caret(10, { module: burstMod, column: 5, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  const domCountAfterNoClearRun = await waitFor("new 15 appended without clicking Clear", async () => {
+    const n = await api.ask(`document.querySelectorAll('#immediate-log .immediate-line').length`);
+    return n > domCountBeforeNoClearRun ? n : false;
+  }, { budgetMs: 8000 }).catch(async () =>
+    await api.ask(`document.querySelectorAll('#immediate-log .immediate-line').length`));
+  check("Debug.Print 15 still appends after 200-line identical saturation even without clicking Clear",
+    domCountAfterNoClearRun > domCountBeforeNoClearRun,
+    `before=${domCountBeforeNoClearRun}, after=${domCountAfterNoClearRun}`);
 } finally {
+  await api.command("reset").catch(() => {});
+  await api.breakpoint(burstMod, 12, { project: project.projectId, state: "off" }).catch(() => {});
   await burstScratch.dispose();
   await api.pane("open", { module: "Runner", project: project.projectId }).catch(() => {});
   await waitFor("Runner restored", async () => (await api.state()).shownModule === "Runner", { budgetMs: 8000 }).catch(() => {});

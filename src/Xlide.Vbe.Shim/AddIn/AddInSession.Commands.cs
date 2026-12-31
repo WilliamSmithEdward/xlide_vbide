@@ -915,6 +915,7 @@ internal sealed partial class AddInSession
         )
         {
             _resetPendingUntilMs = 0;
+            PrepareNativeImmediateBeforeExecution();
             NoteExecutionLaunch();
         }
 

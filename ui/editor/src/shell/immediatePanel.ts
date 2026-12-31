@@ -27,6 +27,7 @@ function setImmediateLineClasses(el: HTMLElement, kind: "echo" | "result" | "fai
 }
 
 export interface ImmediatePanelHandlers {
+  clearImmediate?: () => void;
   evaluate(text: string): void;
   focusEditor?: () => void;
   toggleImmediateFreeEdit?: (enabled: boolean) => void;
@@ -228,7 +229,7 @@ export class ImmediatePanel {
       }
       items.push({
         label: uiT("ui.vbide.common.clear"),
-        run: () => this.log.replaceChildren(),
+        run: () => this.clear(),
       });
       showContextMenu(event.clientX, event.clientY, items);
     });
@@ -246,8 +247,8 @@ export class ImmediatePanel {
     });
 
     // The visible twin of the context menu's Clear, sitting in the entry row. It clears
-    // this panel's history only; the hidden native window keeps its text, and the mirror
-    // appends only what is new, so nothing cleared ever comes back on its own.
+    // this panel's output and asks the host to clear the hidden native Immediate window when
+    // not popped out so VBE7's 200-line ring buffer never saturates with repeating lines.
     (root.querySelector("#immediate-clear") as HTMLButtonElement).addEventListener("click", () => {
       this.clear();
       this.focus();
@@ -494,6 +495,7 @@ export class ImmediatePanel {
     } else {
       this.log.replaceChildren();
     }
+    this.handlers.clearImmediate?.();
   }
 
   /** A line the entry ran: Enter, history and the one-line rule live in ImmediateEntry. */

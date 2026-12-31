@@ -1079,7 +1079,7 @@ internal sealed partial class AddInSession
             if (open && !SyncNativeImmediateState() && !_nativeVbeMode)
             {
                 EnsureImmediateReaderAttached(resetBaseline: false);
-                _immediateReader?.Poll();
+                _immediateReader?.Poll(allowAutoCompact: EffectiveProjectMode() != RunMode);
             }
 
             UpdatePolling();
@@ -1520,7 +1520,7 @@ internal sealed partial class AddInSession
                     EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
                 }
 
-                _immediateReader?.Poll();
+                _immediateReader?.Poll(allowAutoCompact: EffectiveProjectMode() != RunMode);
             }
 
             WatchOpenProjects();
@@ -1551,7 +1551,7 @@ internal sealed partial class AddInSession
                 EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
             }
 
-            _immediateReader?.Poll();
+            _immediateReader?.Poll(allowAutoCompact: EffectiveProjectMode() != RunMode);
         }
 
         /*
@@ -1812,6 +1812,54 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             Log.Verbose($"immediate: retry attach failed ({ex.GetType().Name}: {ex.Message})");
+        }
+    }
+
+    /// <summary>
+    /// Clears the hidden native Immediate window when the developer clears XLIDE's Immediate
+    /// panel, preventing VBE7's 200-line ring buffer from saturating with identical output lines.
+    /// </summary>
+    private void ClearNativeImmediate()
+    {
+        if (
+            SyncNativeImmediateState()
+            || _nativeVbeMode
+            || _immediateReader is { IsEvaluating: true }
+            || EffectiveProjectMode() == RunMode
+        )
+        {
+            return;
+        }
+
+        if (_immediateReader is null)
+        {
+            EnsureImmediateReaderAttached(resetBaseline: false);
+        }
+
+        _immediateReader?.Clear();
+    }
+
+    /// <summary>
+    /// Flushes pending Debug.Print output and clears the hidden native Immediate window when it
+    /// approaches VBE7's 200-line rollover limit before launching execution.
+    /// </summary>
+    private void PrepareNativeImmediateBeforeExecution()
+    {
+        if (
+            SyncNativeImmediateState()
+            || _nativeVbeMode
+            || _immediateReader is not { IsEvaluating: false } reader
+            || EffectiveProjectMode() == RunMode
+        )
+        {
+            return;
+        }
+
+        reader.Poll(allowAutoCompact: false);
+
+        if (Xlide.Vbe.Core.Editor.ImmediateTranscript.ShouldCompactBeforeExecution(reader.SeenLineCount))
+        {
+            reader.Clear();
         }
     }
 

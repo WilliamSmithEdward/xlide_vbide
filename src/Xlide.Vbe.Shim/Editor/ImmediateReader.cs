@@ -30,6 +30,8 @@ internal sealed class ImmediateReader : IDisposable
 
     /// <summary>Everything read so far, so only what is new is reported.</summary>
     private string _seen = string.Empty;
+    private int _seenLineCount;
+    private long _lastOutputAtTicks;
 
     /// <summary>The last raw reading, so the log records each change of state exactly once.</summary>
     private string? _lastRaw;
@@ -40,6 +42,9 @@ internal sealed class ImmediateReader : IDisposable
 
     /// <summary>True while an Immediate evaluation is executing on the host thread.</summary>
     public bool IsEvaluating => _evaluating;
+
+    /// <summary>Line count of the latest mirrored baseline in the hidden native Immediate window.</summary>
+    public int SeenLineCount => _seenLineCount;
 
     /// <summary>Raised with each run of text the window has gained and whether the prior baseline ended with a newline.</summary>
     public Action<string, bool>? Appended { get; set; }
@@ -173,7 +178,7 @@ internal sealed class ImmediateReader : IDisposable
     /// from. When old lines roll out, the surviving suffix identifies the newly printed output.
     /// A rewrite with no overlap is adopted without replaying it.
     /// </summary>
-    public void Poll()
+    public void Poll(bool allowAutoCompact = false)
     {
         if (_failed || _text is null || _evaluating)
         {
@@ -194,18 +199,47 @@ internal sealed class ImmediateReader : IDisposable
 
         var current = Normalise(raw);
 
-        if (current is null || current.Length == 0 || current == _seen)
+        if (current is null || current.Length == 0)
         {
+            return;
+        }
+
+        if (current == _seen)
+        {
+            if (
+                allowAutoCompact
+                && Xlide.Vbe.Core.Editor.ImmediateTranscript.ShouldAutoCompactOnIdle(
+                    _seenLineCount,
+                    Environment.TickCount64 - _lastOutputAtTicks
+                )
+            )
+            {
+                Clear();
+            }
+
             return;
         }
 
         var previousEndedWithNewline = _seen.Length == 0 || _seen.EndsWith('\n');
         var addition = Xlide.Vbe.Core.Editor.ImmediateTranscript.Added(_seen, current);
         _seen = current;
+        _seenLineCount = Xlide.Vbe.Core.Editor.ImmediateTranscript.CountLines(current);
+        _lastOutputAtTicks = Environment.TickCount64;
+
+        var addedLineCount = 0;
 
         if (addition is { Length: > 0 })
         {
+            addedLineCount = Xlide.Vbe.Core.Editor.ImmediateTranscript.CountLines(addition);
             Appended?.Invoke(addition, previousEndedWithNewline);
+        }
+
+        if (
+            allowAutoCompact
+            && Xlide.Vbe.Core.Editor.ImmediateTranscript.ShouldAutoCompactAfterPoll(_seenLineCount, addedLineCount)
+        )
+        {
+            Clear();
         }
     }
 
@@ -277,12 +311,144 @@ internal sealed class ImmediateReader : IDisposable
         if (Normalise(ReadAll()) is { } current)
         {
             _seen = current;
+            _seenLineCount = Xlide.Vbe.Core.Editor.ImmediateTranscript.CountLines(current);
+            _lastOutputAtTicks = Environment.TickCount64;
         }
 
         else if (fallbackBaseline is not null)
         {
             _seen = fallbackBaseline;
+            _seenLineCount = Xlide.Vbe.Core.Editor.ImmediateTranscript.CountLines(fallbackBaseline);
+            _lastOutputAtTicks = Environment.TickCount64;
         }
+    }
+
+    /// <summary>
+    /// Clears the hidden native Immediate window without stealing Win32 focus or touching the
+    /// clipboard, and synchronizes the mirrored baseline strictly to whatever actually remains
+    /// so a refused clear can never replay old history back into XLIDE.
+    /// </summary>
+    public bool Clear()
+    {
+        if (
+            _evaluating
+            || _failed
+            || _text is null
+                || !Win32.IsWindow(_window)
+                || Win32.GetWindowThreadProcessId(_window, out var owner) == 0
+                || owner != Win32.GetCurrentProcessId()
+        )
+        {
+            return false;
+        }
+
+        var beforeRaw = ReadAll();
+        var before = Normalise(beforeRaw);
+
+        if (string.IsNullOrEmpty(before))
+        {
+            _seen = string.Empty;
+            _seenLineCount = 0;
+            _lastRaw = beforeRaw;
+            _lastOutputAtTicks = Environment.TickCount64;
+            return true;
+        }
+
+        _evaluating = true;
+
+        try
+        {
+            if (
+                !TrySelectAllAndDelete(vk: 0x2E)
+            ) // VK_DELETE
+            {
+                return false;
+            }
+
+            var afterRaw = ReadAll();
+            var after = Normalise(afterRaw);
+
+            if (after is { Length: > 0 })
+            {
+                if (
+                    TrySelectAllAndDelete(vk: 0x08)
+                ) // VK_BACK fallback
+                {
+                    afterRaw = ReadAll();
+                    after = Normalise(afterRaw);
+                }
+            }
+
+            if (after is { Length: > 0 })
+            {
+                if (TrySelectAllAndSendBackspaceChar())
+                {
+                    afterRaw = ReadAll();
+                    after = Normalise(afterRaw);
+                }
+            }
+
+            if (after is not null)
+            {
+                _seen = after;
+                _seenLineCount = Xlide.Vbe.Core.Editor.ImmediateTranscript.CountLines(after);
+                _lastRaw = afterRaw;
+                _lastOutputAtTicks = Environment.TickCount64;
+            }
+
+            Log.Info($"immediate: cleared native window ({before.Length} -> {after?.Length ?? -1} char(s))");
+            return after is { Length: 0 };
+        }
+
+        catch (Exception ex)
+        {
+            Log.Error("immediate: native window clear failed", ex);
+            return false;
+        }
+
+        finally
+        {
+            _evaluating = false;
+        }
+    }
+
+    private bool TrySelectAllAndDelete(nint vk)
+    {
+        if (_text is null || _text.Target.GetDocumentRange(out var pointer) < 0 || pointer == 0)
+        {
+            return false;
+        }
+
+        using (var range = ComHandle<IUIAutomationTextRange>.Own(pointer))
+        {
+            if (range is null || range.Target.Select() < 0)
+            {
+                return false;
+            }
+        }
+
+        Win32.SendMessage(_window, 0x0100, vk, 1); // WM_KEYDOWN
+        Win32.SendMessage(_window, 0x0101, vk, unchecked((nint)0xC0000001)); // WM_KEYUP
+        return true;
+    }
+
+    private bool TrySelectAllAndSendBackspaceChar()
+    {
+        if (_text is null || _text.Target.GetDocumentRange(out var pointer) < 0 || pointer == 0)
+        {
+            return false;
+        }
+
+        using (var range = ComHandle<IUIAutomationTextRange>.Own(pointer))
+        {
+            if (range is null || range.Target.Select() < 0)
+            {
+                return false;
+            }
+        }
+
+        Win32.SendMessage(_window, 0x0102, 0x08, 1); // WM_CHAR '\b'
+        return true;
     }
 
     /// <summary>
