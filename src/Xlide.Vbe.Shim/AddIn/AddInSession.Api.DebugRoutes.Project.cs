@@ -851,7 +851,10 @@ internal sealed partial class AddInSession
                         return HostError(moduleUnknown);
                     }
 
-                    if (request.Body.Length > 0)
+                    if (
+                        request.Body.Length > 0
+                        || string.Equals(request.Method, "POST", StringComparison.OrdinalIgnoreCase)
+                    )
                     {
                         // A write goes through the session's own writer, so it carries everything
                         // a host rewrite carries: the baseline bookkeeping and the engine's

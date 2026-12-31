@@ -305,11 +305,15 @@ internal sealed partial class ImmediateEvaluator
         var savedToDiskDuringRun = false;
         var savedAsDifferentPath = false;
 
-        if (wasSavedBefore == true && !autoSaveOn)
+        var preserveCleanFlag = Engine.HostApp.Name == "excel" && wasSavedBefore == true && !autoSaveOn;
+
+        if (preserveCleanFlag)
         {
-            // Keep pre-clean workbooks clean before running so read-only queries (`? 1 + 1`) stay
-            // saved while mutating statements (`Range("A1").Value = 99`) naturally flip Saved back
-            // to false inside the host.
+            // Keep pre-clean Excel workbooks clean before running so read-only queries (`? 1 + 1`)
+            // stay saved while mutating statements (`Range("A1").Value = 99`) naturally flip Saved
+            // back to false inside Excel. Never set Document.Saved = True in Word before or after
+            // mounting a scratch module: Word's Document.Saved = True desyncs Application.Run so
+            // subsequent scratch evaluations silently return Empty.
             TrySetBool(hostDoc, "Saved", true);
         }
 
@@ -439,10 +443,10 @@ internal sealed partial class ImmediateEvaluator
                         TrySaveDocument(activeDoc);
                     }
 
-                    else if (!savedToDiskDuringRun && savedAfterRun == true && !autoSaveOn)
+                    else if (preserveCleanFlag && !savedToDiskDuringRun && savedAfterRun == true)
                     {
                         // Removing the scratch module flipped Saved to false even though the evaluated
-                        // expression left the pre-clean workbook clean (e.g. `? 1 + 1`).
+                        // expression left the pre-clean Excel workbook clean (e.g. `? 1 + 1`).
                         TrySetBool(activeDoc, "Saved", true);
                     }
                 }

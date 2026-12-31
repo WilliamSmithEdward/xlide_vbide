@@ -342,6 +342,7 @@ internal sealed partial class AddInSession
                 _selectionToPutBack = (component, was[0], was[1], was[2], was[3]);
             }
 
+            _hostCaretOnLeaving = null;
             pane.Invoke("SetSelection", line, 1, line, 1);
             var ran = VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran;
 
@@ -561,6 +562,7 @@ internal sealed partial class AddInSession
                 }
             }
 
+            _hostCaretOnLeaving = null;
             pane.Invoke("SetSelection", line, 1, line, 1);
 
             if (!VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran)
