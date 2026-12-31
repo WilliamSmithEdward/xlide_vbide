@@ -13,11 +13,18 @@ import { runPageProbe } from "./page-probe.mjs";
 const DRIVE = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let waited = 0; waited < 10000; waited += 100) {
-    if (document.querySelector(".editor-group .monaco-editor .glyph-margin") && document.querySelectorAll(".editor-group .monaco-editor .view-line").length > 5) {
+    const hasMargin = Boolean(document.querySelector(".editor-group .monaco-editor .glyph-margin"));
+    const hasLines = document.querySelectorAll(".editor-group .monaco-editor .view-line").length > 5;
+    // Wait for boot-time CodeLens view zones to mount so StableEditorScrollState.restore()
+    // does not fire onDidScrollChange mid-hover and dismiss an active glyph tooltip.
+    const lensesReady = (window.xlideUi?.state?.()?.lenses?.planned?.length ?? 0) > 0;
+    if (hasMargin && hasLines && (lensesReady || waited >= 2500)) {
       break;
     }
     await sleep(100);
   }
+  await sleep(50);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const checks = [];
   checks.push({
     name: "editor glyph margin rendered",
@@ -689,6 +696,7 @@ await runPageProbe({
     // Step 9: Split editor right (Group 0 = unfocused Module2, Group 1 = active Module1) and click
     // Module2's executable glyph margin directly while Group 1 is focused.
     await inPage(`window.xlideUi?.act("split", { direction: "right" })`);
+    const splitReadyAt = Date.now();
     const splitCoords = await waitUntil(() =>
       inPage(`(() => {
         const groups = [...document.querySelectorAll(".editor-group")];
@@ -696,6 +704,8 @@ await runPageProbe({
         const g0 = groups[0];
         const ed0 = g0.querySelector(".monaco-editor");
         const margin0 = ed0?.querySelector(".glyph-margin");
+        const hasLens = Boolean(ed0?.querySelector(".codelens-decoration"));
+        if (!hasLens && ${Date.now() - splitReadyAt} < 1500) return null;
         const lines0 = [...(ed0?.querySelectorAll(".view-lines .view-line") ?? [])].map((el) => ({
           text: (el.textContent ?? "").replace(/\\u00a0/g, " ").trim(),
           rect: el.getBoundingClientRect(),
