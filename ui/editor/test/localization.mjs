@@ -358,8 +358,8 @@ check(
       const analyzerKeys = Object.keys(analyzerJson).sort();
       assert.equal(
         analyzerKeys.length,
-        2434,
-        `Expected 2434 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+        2444,
+        `Expected 2444 keys in locales/${code}.json, got ${analyzerKeys.length}`,
       );
 
       if (!referenceAnalyzerKeys) {

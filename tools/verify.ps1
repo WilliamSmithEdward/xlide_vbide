@@ -974,6 +974,7 @@ if ($Live) {
                                      'issue-638-break-locals-crash-live.mjs',
                                      'issue-639-locals-2d-array-speed-live.mjs',
                                      'issue-644-find-display-live.mjs',
+                                     'issue-649-broken-continuation-live.mjs',
                                      'issue-650-line-continuation-completion-live.mjs',
                                      'issue-652-select-case-indent-live.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
