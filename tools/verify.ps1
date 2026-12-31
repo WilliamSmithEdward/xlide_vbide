@@ -973,6 +973,7 @@ if ($Live) {
                                      'issue-608-locals-watch-arrays-live.mjs',
                                      'issue-638-break-locals-crash-live.mjs',
                                      'issue-639-locals-2d-array-speed-live.mjs',
+                                     'issue-644-find-display-live.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
                                      # menu-keys reads the editor's context menu off the page and
                                      # holds every key it shows to one the page actually gets (#90).

@@ -255,6 +255,7 @@ export function createEditorActions(parts: DevSurfaceParts): ActionMap {
 
       parts.search.find(query, {
         ...(args.scope ? { scope: String(args.scope) } : {}),
+        ...(args.withReplace !== undefined ? { withReplace: flag(args.withReplace, false) } : {}),
         matchCase: flag(args.matchCase, false),
         wholeWord: flag(args.wholeWord, false),
         regex: flag(args.regex, false),

@@ -437,8 +437,17 @@ public sealed record SearchResultMessage(
     [property: JsonPropertyName("matches")] SurfaceSearchMatch[] Matches,
     [property: JsonPropertyName("truncated")] bool Truncated,
     [property: JsonPropertyName("replaced")] int Replaced = 0,
-    [property: JsonPropertyName("invalid")] bool Invalid = false
+    [property: JsonPropertyName("invalid")] bool Invalid = false,
+    [property: JsonPropertyName("singleModule"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? SingleModule = null,
+    [property: JsonPropertyName("singleProject"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? SingleProject = null
 );
+
+/// <summary>Identifies one specific search match coordinate for selective or single-match replacement (#644).</summary>
+public readonly record struct SearchReplaceTarget(string? Project, string Module, int Line, int Column);
 
 /// <summary>One row of the Watch panel: a watch expression and where it stands.</summary>
 public sealed record SurfaceWatchRow(

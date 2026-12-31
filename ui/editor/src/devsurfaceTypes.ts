@@ -373,6 +373,7 @@ export interface DevSurfaceParts {
       query: string,
       options?: {
         scope?: string;
+        withReplace?: boolean;
         matchCase?: boolean;
         wholeWord?: boolean;
         regex?: boolean;

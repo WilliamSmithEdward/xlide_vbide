@@ -147,6 +147,7 @@ export interface HostMessageContext {
     column: number,
     selectLine?: boolean,
     project?: string,
+    endColumn?: number,
   ): void;
   runEditorCommand(id: string): void;
   runCommand(command: CommandRef): void;
@@ -676,6 +677,8 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
           message.truncated,
           message.replaced ?? 0,
           message.invalid ?? false,
+          message.singleModule ?? null,
+          message.singleProject ?? null,
         );
       return;
     case "setLocals":

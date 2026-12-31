@@ -210,26 +210,37 @@
   }
 
   .search-group {
-    padding: 6px 10px 2px;
+    @include xl-row-btn-reset-rules();
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-block: 5px 2px;
+    padding-inline: 10px 6px;
     font-weight: 600;
     color: $color.fg | alpha(85%);
   }
 
   .search-row {
     @include xl-row-btn-reset-rules();
+    box-sizing: border-box;
     display: flex;
+    align-items: center;
     gap: 10px;
     padding-block: 2px;
-    padding-inline: 20px 10px;
+    padding-inline: 18px 6px;
+    border-inline-start: 2px solid transparent;
     font-size: 12px;
   }
 
-  .search-row[hidden] {
-    display: none;
+  .search-row:hover,
+  .search-group:hover {
+    background: $color.hover;
   }
 
-  .search-row:hover {
-    background: $color.hover;
+  .search-row.active {
+    background: $color.selection-inactive;
+    border-inline-start-color: $color.accent;
   }
 
   .search-line {
@@ -242,8 +253,28 @@
 
   .search-preview {
     flex: 1 1 auto;
-    @include xl-truncate-rules();
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* Code snippet row: preserve runs of spaces on one ellipsized line (#644). */
+    white-space: pre;
     font-family: $font.code;
+  }
+
+  .search-row-actions {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+  }
+
+  .search-row:hover .search-row-actions,
+  .search-row:focus-within .search-row-actions,
+  .search-row.active .search-row-actions,
+  .search-group:hover .search-row-actions,
+  .search-group:focus-within .search-row-actions {
+    opacity: 1;
   }
 
   /* Inline match highlight and live replace diff preview inside Find All rows. */
@@ -279,10 +310,6 @@
     border: 1px solid $color.option-active-border;
     background: $color.option-active-bg;
     font-size: 11px;
-  }
-
-  .search-scope-bar[hidden] {
-    display: none;
   }
 
   .search-scope-icon {
