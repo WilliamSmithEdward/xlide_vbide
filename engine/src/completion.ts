@@ -33,6 +33,10 @@ import {
     rgbColorDetail,
     statementPrefixBeforeCursor,
 } from '../../../xlide_vscode/src/analyzer/completion/specialValues';
+import { lexerStrippedLines } from '../../../xlide_vscode/src/analyzer/lexer/strippedLines';
+import { tokensWithoutLeadingLineNumber } from '../../../xlide_vscode/src/analyzer/lexer/tokenHelpers';
+import { logicalLinesFromStripped } from '../../../xlide_vscode/src/vbaSourceScan';
+import { matchCloser, matchOpener } from '../../../xlide_vscode/src/vbaStructuralDiagnostics';
 import {
     mergeImplicitMemberCompletions,
     type CompletionIdentifier,
@@ -130,7 +134,12 @@ export function completionsFor(
 
     // A grammar position that admits only keywords shows only keywords (for example End, Exit,
     // Option, On Error, or line-start `#` conditional directives).
-    const keywords = resolveKeywordCompletions(params.source, params.offset);
+    const keywordSource = normalizeKeywordSource(params.source, cursor);
+    const keywords = filterExitKeywordCompletions(
+        resolveKeywordCompletions(keywordSource, params.offset),
+        params.source,
+        cursor.statementStart,
+    );
     if (keywords.exclusive) {
         // When the user types a partial `#`-directive like `#Con` or `#El` and invokes completion,
         // the lexer splits `#` (directive) and `Con` (partialToken) so keyword matching compares
@@ -518,4 +527,239 @@ function keywordItem(keyword: KeywordCompletion): CompletionItemPayload {
         filterText: keyword.filterText,
         sortText: keyword.sortText,
     };
+}
+
+type KeywordCompletionResult = ReturnType<typeof resolveKeywordCompletions>;
+type ExitTarget = 'Sub' | 'Function' | 'Property' | 'For' | 'Do';
+
+const EXIT_STATEMENT_RE = /^Exit (Sub|Function|Property|For|Do)$/;
+const EXIT_TYPE_FIELD_RE = /^[\p{L}_][\p{L}\p{M}\p{N}_]*\s*(?:\([^)]*\)\s*)?As\b/iu;
+const BLOCK_IF_HEADER_END_RE = /(?<![.!])\bThen\s*$/i;
+
+/**
+ * Preserves exact UTF-16 offsets while normalizing leading line numbers (`10 Exit `) and
+ * single-line `ElseIf <cond> Then <stmt>` branches so `resolveKeywordCompletions` recognizes
+ * their statement and follower keywords identically to unnumbered lines and `If ... Then` (#651).
+ */
+function normalizeKeywordSource(source: string, cursor: CompletionCursorContext): string {
+    const stmtTokens = cursor.significantTokens.filter(
+        (tok) =>
+            tok.start >= cursor.statementStart && tok.kind !== 'newline' && tok.kind !== 'colon',
+    );
+    const withoutLineNum = tokensWithoutLeadingLineNumber(stmtTokens);
+    let normalized = source;
+
+    if (withoutLineNum.length < stmtTokens.length && withoutLineNum.length > 0) {
+        const lineNumTok = stmtTokens[0]!;
+        normalized =
+            normalized.slice(0, lineNumTok.start) +
+            ' '.repeat(lineNumTok.end - lineNumTok.start) +
+            normalized.slice(lineNumTok.end);
+    }
+
+    const head = withoutLineNum[0];
+    if (head && head.end - head.start === 6 && head.rawText.toLowerCase() === 'elseif') {
+        const nonPartialCount =
+            cursor.partialToken && withoutLineNum[withoutLineNum.length - 1] === cursor.partialToken
+                ? withoutLineNum.length - 1
+                : withoutLineNum.length;
+        let hasBranchSeparator = false;
+        for (let i = 2; i < nonPartialCount; i += 1) {
+            const raw = withoutLineNum[i]!.rawText;
+            const prevRaw = withoutLineNum[i - 1]!.rawText;
+            if (/^(?:then|else)$/i.test(raw) && prevRaw !== '.' && prevRaw !== '!') {
+                hasBranchSeparator = true;
+                break;
+            }
+        }
+        if (hasBranchSeparator) {
+            normalized = normalized.slice(0, head.start) + '    If' + normalized.slice(head.end);
+        }
+    }
+
+    return normalized;
+}
+
+function isProcedureExitTarget(target: ExitTarget): boolean {
+    return target === 'Sub' || target === 'Function' || target === 'Property';
+}
+
+function singleLineIfLoopOpener(seg: string): 'For' | 'Do' | undefined {
+    if (!/^(?:If|ElseIf|Else)\b/i.test(seg) || BLOCK_IF_HEADER_END_RE.test(seg)) {
+        return undefined;
+    }
+    const parts = seg.split(/(?<![.!])\b(?:Then|Else)\b/i);
+    const tail = parts[parts.length - 1]!.trim();
+    if (!tail || EXIT_TYPE_FIELD_RE.test(tail)) {
+        return undefined;
+    }
+    if (/^For\b/i.test(tail)) {
+        return 'For';
+    }
+    if (/^Do\b/i.test(tail)) {
+        return 'Do';
+    }
+    return undefined;
+}
+
+const exitTargetsCache: { prefix: string; targets: ExitTarget[] }[] = [];
+
+/**
+ * Legal VBA `Exit` targets enclosing `statementStart`, ordered innermost-first
+ * (`Do`/`For` loops before the enclosing `Sub`/`Function`/`Property`). Returns `[]`
+ * when outside any open procedure or loop so top-level scratch lines keep all 5 forms (#651).
+ */
+function enclosingExitTargets(source: string, statementStart: number): readonly ExitTarget[] {
+    const prefix = source.slice(0, statementStart);
+    const cachedIdx = exitTargetsCache.findIndex((entry) => entry.prefix === prefix);
+    if (cachedIdx >= 0) {
+        const [entry] = exitTargetsCache.splice(cachedIdx, 1);
+        entry!.prefix = prefix;
+        exitTargetsCache.unshift(entry!);
+        return entry!.targets;
+    }
+
+    const logical = logicalLinesFromStripped(lexerStrippedLines(prefix));
+    const stack: ExitTarget[] = [];
+
+    const closeLoop = (kind: 'For' | 'Do'): void => {
+        for (let k = stack.length - 1; k >= 0; k -= 1) {
+            const frame = stack[k]!;
+            if (frame === kind) {
+                stack.length = k;
+                return;
+            }
+            if (isProcedureExitTarget(frame)) {
+                return;
+            }
+        }
+    };
+
+    for (const ll of logical) {
+        const seg = ll.text
+            .trim()
+            .replace(/^\d+\s+/, '')
+            .trim();
+        if (!seg || seg.startsWith('#') || EXIT_TYPE_FIELD_RE.test(seg)) {
+            continue;
+        }
+        if (/^Next\b/i.test(seg)) {
+            const rest = seg.replace(/^Next\b/i, '').trim();
+            const count = rest === '' ? 1 : rest.split(',').length;
+            for (let n = 0; n < count; n += 1) {
+                closeLoop('For');
+            }
+            continue;
+        }
+        const closer = matchCloser(seg);
+        if (closer === 'Sub' || closer === 'Function' || closer === 'Property') {
+            for (let k = stack.length - 1; k >= 0; k -= 1) {
+                if (stack[k] === closer) {
+                    stack.length = k;
+                    break;
+                }
+            }
+            continue;
+        }
+        if (closer === 'Do') {
+            closeLoop('Do');
+            continue;
+        }
+        const opener = matchOpener(seg);
+        if (opener) {
+            if (opener.kind === 'Sub' || opener.kind === 'Function' || opener.kind === 'Property') {
+                stack.length = 0;
+                stack.push(opener.kind);
+            } else if (opener.kind === 'For' || opener.kind === 'Do') {
+                stack.push(opener.kind);
+            }
+            continue;
+        }
+        const tailLoop = singleLineIfLoopOpener(seg);
+        if (tailLoop) {
+            stack.push(tailLoop);
+        }
+    }
+
+    const targets: ExitTarget[] = [];
+    for (let i = stack.length - 1; i >= 0; i -= 1) {
+        const target = stack[i]!;
+        if (!targets.includes(target)) {
+            targets.push(target);
+        }
+    }
+
+    exitTargetsCache.unshift({ prefix, targets });
+    if (exitTargetsCache.length > 4) {
+        exitTargetsCache.pop();
+    }
+    return targets;
+}
+
+function filterExitKeywordCompletions(
+    keywords: KeywordCompletionResult,
+    source: string,
+    statementStart: number,
+): KeywordCompletionResult {
+    if (keywords.items.length === 0) {
+        return keywords;
+    }
+
+    const isExclusiveExit =
+        keywords.exclusive && keywords.items.every((item) => EXIT_STATEMENT_RE.test(item.detail));
+    const hasExitStatement =
+        !keywords.exclusive && keywords.items.some((item) => EXIT_STATEMENT_RE.test(item.label));
+    if (!isExclusiveExit && !hasExitStatement) {
+        return keywords;
+    }
+
+    const targets = enclosingExitTargets(source, statementStart);
+    if (targets.length === 0) {
+        return keywords;
+    }
+
+    if (isExclusiveExit) {
+        const items = keywords.items
+            .filter((item) => targets.includes(item.label as ExitTarget))
+            .sort(
+                (a, b) =>
+                    targets.indexOf(a.label as ExitTarget) - targets.indexOf(b.label as ExitTarget),
+            )
+            .map((item, idx) => ({
+                ...item,
+                sortText: `${idx.toString().padStart(3, '0')}:${item.label}`,
+            }));
+        return { items, exclusive: true };
+    }
+
+    const allowedExitStatements = keywords.items
+        .filter((item) => {
+            const match = EXIT_STATEMENT_RE.exec(item.label);
+            return Boolean(match && targets.includes(match[1] as ExitTarget));
+        })
+        .sort((a, b) => {
+            const targetA = EXIT_STATEMENT_RE.exec(a.label)![1] as ExitTarget;
+            const targetB = EXIT_STATEMENT_RE.exec(b.label)![1] as ExitTarget;
+            return targets.indexOf(targetA) - targets.indexOf(targetB);
+        });
+
+    const merged: KeywordCompletion[] = [];
+    let splicedExitGroup = false;
+    for (const item of keywords.items) {
+        if (EXIT_STATEMENT_RE.test(item.label)) {
+            if (!splicedExitGroup) {
+                merged.push(...allowedExitStatements);
+                splicedExitGroup = true;
+            }
+            continue;
+        }
+        merged.push(item);
+    }
+
+    const items = merged.map((item, idx) =>
+        item.sortText === '000:close'
+            ? item
+            : { ...item, sortText: `${idx.toString().padStart(3, '0')}:${item.label}` },
+    );
+    return { items, exclusive: false };
 }

@@ -544,6 +544,196 @@ try {
     } finally {
         await call('workspace/setLocale', { locale: 'en' });
     }
+
+    // 18. Context-sensitive Exit statement & follower completions across standalone, single-line
+    //     If/ElseIf/Else, colon-separated, loop-nested, and line-numbered contexts (#651).
+    async function completeRaw(source, needle, triggerCharacter) {
+        const offset = source.indexOf(needle) + needle.length;
+        const result = await call('textDocument/completion', {
+            projectId: 'ValComp',
+            moduleName: 'Main',
+            moduleType: 'standard',
+            source,
+            offset,
+            ...(triggerCharacter !== undefined ? { triggerCharacter } : {}),
+        });
+        return result.items ?? [];
+    }
+
+    const subIfEx = await completeRaw(
+        'Public Sub TestSub()\r\n    If True Then ex\r\nEnd Sub',
+        'If True Then ex',
+    );
+    const subIfExitWord = await completeRaw(
+        'Public Sub TestSub()\r\n    If True Then exit\r\nEnd Sub',
+        'If True Then exit',
+    );
+    const subIfExitSpace = await completeRaw(
+        'Public Sub TestSub()\r\n    If True Then Exit \r\nEnd Sub',
+        'If True Then Exit ',
+        ' ',
+    );
+    const subIfExitSu = await completeRaw(
+        'Public Sub TestSub()\r\n    If True Then Exit su\r\nEnd Sub',
+        'If True Then Exit su',
+    );
+    const subIfExitFu = await completeRaw(
+        'Public Sub TestSub()\r\n    If True Then Exit fu\r\nEnd Sub',
+        'If True Then Exit fu',
+    );
+    check(
+        'single-line If True Then inside Sub hints only Exit Sub and Sub without illegal targets (#651)',
+        subIfEx.some((i) => i.label === 'Exit Sub') &&
+            !subIfEx.some((i) =>
+                ['Exit Function', 'Exit Property', 'Exit For', 'Exit Do'].includes(i.label),
+            ) &&
+            subIfExitWord.length === 1 &&
+            subIfExitWord[0].label === 'Exit Sub' &&
+            subIfExitSpace.length === 1 &&
+            subIfExitSpace[0].label === 'Sub' &&
+            subIfExitSpace[0].insertText === 'Sub' &&
+            subIfExitSu.length === 1 &&
+            subIfExitSu[0].label === 'Sub' &&
+            subIfExitFu.length === 0,
+        JSON.stringify({
+            ex: subIfEx.filter((i) => i.label.startsWith('Exit')).map((i) => i.label),
+            exit: subIfExitWord.map((i) => i.label),
+            space: subIfExitSpace.map((i) => i.label),
+            su: subIfExitSu.map((i) => i.label),
+            fuCount: subIfExitFu.length,
+        }),
+    );
+
+    const fnStandaloneEx = await completeRaw(
+        'Public Function TestFn() As Long\r\n    ex\r\nEnd Function',
+        '    ex',
+    );
+    const fnStandaloneExitSpace = await completeRaw(
+        'Public Function TestFn() As Long\r\n    Exit \r\nEnd Function',
+        '    Exit ',
+        ' ',
+    );
+    const fnIfExitSpace = await completeRaw(
+        'Public Function TestFn() As Long\r\n    If True Then Exit \r\nEnd Function',
+        'If True Then Exit ',
+        ' ',
+    );
+    const fnIfExitFu = await completeRaw(
+        'Public Function TestFn() As Long\r\n    If True Then Exit fu\r\nEnd Function',
+        'If True Then Exit fu',
+    );
+    const propExitSpace = await completeRaw(
+        'Public Property Get Value() As Long\r\n    Exit \r\nEnd Property',
+        '    Exit ',
+        ' ',
+    );
+    check(
+        'Function and Property procedures offer only Exit Function / Function and Exit Property / Property (#651)',
+        fnStandaloneEx.some(
+            (i) => i.label === 'Exit Function' && i.sortText === '000:Exit Function',
+        ) &&
+            !fnStandaloneEx.some((i) => i.label === 'Exit Sub') &&
+            fnStandaloneExitSpace.length === 1 &&
+            fnStandaloneExitSpace[0].label === 'Function' &&
+            fnIfExitSpace.length === 1 &&
+            fnIfExitSpace[0].label === 'Function' &&
+            fnIfExitFu.length === 1 &&
+            fnIfExitFu[0].label === 'Function' &&
+            propExitSpace.length === 1 &&
+            propExitSpace[0].label === 'Property',
+        JSON.stringify({
+            fnEx: fnStandaloneEx.filter((i) => i.label.startsWith('Exit')).map((i) => i.label),
+            fnSpace: fnStandaloneExitSpace.map((i) => i.label),
+            fnIfSpace: fnIfExitSpace.map((i) => i.label),
+            propSpace: propExitSpace.map((i) => i.label),
+        }),
+    );
+
+    const nestedLoopSrc = [
+        'Public Function Scan() As Long',
+        '    Dim i As Long',
+        '    For i = 1 To 5',
+        '        Do',
+        '            Exit ',
+        '        Loop',
+        '    Next i',
+        'End Function',
+    ].join(CRLF);
+    const nestedLoopExit = await completeRaw(nestedLoopSrc, '            Exit ', ' ');
+
+    const afterClosedLoopSrc = [
+        'Public Sub AfterLoop()',
+        '    Dim i As Long, j As Long',
+        '    For i = 1 To 2',
+        '        For j = 1 To 2',
+        '        Next j, i',
+        '    Exit ',
+        'End Sub',
+    ].join(CRLF);
+    const afterClosedLoopExit = await completeRaw(afterClosedLoopSrc, '    Exit ', ' ');
+
+    const colonLoopSrc =
+        'Public Sub InlineLoop()\r\n    Dim n As Long\r\n    Do: n = n + 1: If n > 3 Then Exit \r\nEnd Sub';
+    const colonLoopExit = await completeRaw(colonLoopSrc, 'If n > 3 Then Exit ', ' ');
+    check(
+        'nested For/Do loops order Exit targets innermost-first and drop loops once closed (#651)',
+        JSON.stringify(nestedLoopExit.map((i) => i.label)) ===
+            JSON.stringify(['Do', 'For', 'Function']) &&
+            JSON.stringify(afterClosedLoopExit.map((i) => i.label)) === JSON.stringify(['Sub']) &&
+            JSON.stringify(colonLoopExit.map((i) => i.label)) === JSON.stringify(['Do', 'Sub']),
+        JSON.stringify({
+            nested: nestedLoopExit.map((i) => i.label),
+            afterClosed: afterClosedLoopExit.map((i) => i.label),
+            colonLoop: colonLoopExit.map((i) => i.label),
+        }),
+    );
+
+    const elseIfEx = await completeRaw(
+        'Public Sub TestSub()\r\n    If False Then\r\n    ElseIf True Then ex\r\n    End If\r\nEnd Sub',
+        'ElseIf True Then ex',
+    );
+    const elseIfExitSpace = await completeRaw(
+        'Public Sub TestSub()\r\n    If False Then\r\n    ElseIf True Then Exit \r\n    End If\r\nEnd Sub',
+        'ElseIf True Then Exit ',
+        ' ',
+    );
+    const elseBranchExitSpace = await completeRaw(
+        'Public Sub TestSub()\r\n    Dim x As Long\r\n    If False Then x = 1 Else Exit \r\nEnd Sub',
+        'Else Exit ',
+        ' ',
+    );
+    const lineNumExitSpace = await completeRaw(
+        'Public Sub TestSub()\r\n    10 Exit \r\nEnd Sub',
+        '10 Exit ',
+        ' ',
+    );
+    const lineNumIfExitSpace = await completeRaw(
+        'Public Sub TestSub()\r\n    20 If True Then Exit \r\nEnd Sub',
+        '20 If True Then Exit ',
+        ' ',
+    );
+    const topLevelFallback = await completeRaw('Exit ', 'Exit ', ' ');
+    check(
+        'ElseIf Then, Else, and line-numbered statements complete Exit targets while top-level keeps all 5 forms (#651)',
+        elseIfEx.some((i) => i.label === 'Exit Sub') &&
+            elseIfExitSpace.length === 1 &&
+            elseIfExitSpace[0].label === 'Sub' &&
+            elseBranchExitSpace.length === 1 &&
+            elseBranchExitSpace[0].label === 'Sub' &&
+            lineNumExitSpace.length === 1 &&
+            lineNumExitSpace[0].label === 'Sub' &&
+            lineNumIfExitSpace.length === 1 &&
+            lineNumIfExitSpace[0].label === 'Sub' &&
+            topLevelFallback.length === 5,
+        JSON.stringify({
+            elseIfEx: elseIfEx.filter((i) => i.label.startsWith('Exit')).map((i) => i.label),
+            elseIfSpace: elseIfExitSpace.map((i) => i.label),
+            elseSpace: elseBranchExitSpace.map((i) => i.label),
+            lineNumSpace: lineNumExitSpace.map((i) => i.label),
+            lineNumIfSpace: lineNumIfExitSpace.map((i) => i.label),
+            topLevel: topLevelFallback.map((i) => i.label),
+        }),
+    );
 } finally {
     await stop();
 }
