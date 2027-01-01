@@ -714,6 +714,7 @@ internal sealed partial class EditorSurface : IDisposable
                 EditorKeybindings = editorKeybindings,
                 IndentGuideStyle = root.GetOptionalString("indentGuideStyle") ?? held.IndentGuideStyle,
                 WordNavigation = root.GetOptionalString("wordNavigation") ?? held.WordNavigation,
+                HoverPopup = root.GetOptionalString("hoverPopup") ?? held.HoverPopup,
                 ExplorerHideProblemBadges = root.GetOptionalBoolean("explorerHideProblemBadges")
                     ?? held.ExplorerHideProblemBadges,
                 ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,

@@ -563,6 +563,28 @@ public class ProductSettingsTests
     }
 
     [Theory]
+    [InlineData("always", "always")]
+    [InlineData("ALWAYS", "always")]
+    [InlineData("on", "always")]
+    [InlineData("breakOnly", "breakOnly")]
+    [InlineData("BREAKONLY", "breakOnly")]
+    [InlineData("break", "breakOnly")]
+    [InlineData("break-only", "breakOnly")]
+    [InlineData("vbe", "breakOnly")]
+    [InlineData("never", "never")]
+    [InlineData("NEVER", "never")]
+    [InlineData("off", "never")]
+    [InlineData("manual", "never")]
+    [InlineData("bogus", "always")]
+    [InlineData("", "always")]
+    public void HoverPopupRoundTripsAndNormalizes(string input, string expected)
+    {
+        Assert.Equal("always", ProductSettings.Default.HoverPopup);
+        var roundTripped = ProductSettings.Parse(new ProductSettings { HoverPopup = input }.ToJson());
+        Assert.Equal(expected, roundTripped.HoverPopup);
+    }
+
+    [Theory]
     [InlineData("current", "current")]
     [InlineData("CURRENT", "current")]
     [InlineData("fullChain", "fullChain")]

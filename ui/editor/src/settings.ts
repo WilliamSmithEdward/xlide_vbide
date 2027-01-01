@@ -20,8 +20,11 @@ import {
   normalizeCodeStyleConfig,
   type CodeStyleConfig,
 } from "./codestyle/config.js";
+import { normalizeHoverPopup, type HoverPopupMode } from "./hoverPopup.js";
 
 export type { CustomThemeDefinition, CustomTokenStyle } from "./customthemes.js";
+export type { HoverPopupMode } from "./hoverPopup.js";
+export { normalizeHoverPopup };
 export type {
   CodeStyleAutoStyleConfig,
   CodeStyleConfig,
@@ -165,6 +168,8 @@ export interface EditorSettings {
   indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
   /** Word navigation style for Ctrl+Right / Left: "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634). */
   wordNavigation: WordNavigationStyle;
+  /** Mouse hover Quick Info popup mode: "always", "breakOnly", or "never" (#675). */
+  hoverPopup: HoverPopupMode;
   /** Hides diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). */
   explorerHideProblemBadges: boolean;
   /** Hides diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). */
@@ -444,6 +449,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   editorKeybindings: {},
   indentGuideStyle: "solid",
   wordNavigation: "wordStart",
+  hoverPopup: "always",
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
   hiddenPaneBadges: [],
@@ -690,6 +696,8 @@ export function applySettings(next: IncomingSettings): void {
       next.wordNavigation !== undefined
         ? normalizeWordNavigation(next.wordNavigation)
         : current.wordNavigation,
+    hoverPopup:
+      next.hoverPopup !== undefined ? normalizeHoverPopup(next.hoverPopup) : current.hoverPopup,
     explorerHideProblemBadges:
       next.explorerHideProblemBadges !== undefined
         ? next.explorerHideProblemBadges === true

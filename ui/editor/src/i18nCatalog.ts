@@ -1008,6 +1008,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Controls where Ctrl+Right and Ctrl+Shift+Right place the cursor when stepping across words, indentation, and comments.",
   "ui.vbide.settings.wordNavigation.wordStart": "Start of next word (Windows / VBE)",
   "ui.vbide.settings.wordNavigation.wordEnd": "End of next word (VS Code)",
+  "ui.vbide.settings.hoverPopup.label": "Mouse hover Quick Info",
+  "ui.vbide.settings.hoverPopup.description":
+    "Controls when Quick Info opens on mouse hover in code editors. Ctrl+I always shows Quick Info on demand.",
+  "ui.vbide.settings.hoverPopup.always": "Always",
+  "ui.vbide.settings.hoverPopup.breakOnly": "Break mode only",
+  "ui.vbide.settings.hoverPopup.never": "Never",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Hide Problem Badges in Explorer",
   "ui.vbide.explorer.showProblemBadges": "Show Problem Badges in Explorer",
   "ui.vbide.settings.explorerShowProblemBadges.label": "Show problem badges in Explorer",

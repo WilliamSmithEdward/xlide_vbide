@@ -404,7 +404,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether clicking or selecting a word highlights other matching occurrences (#609).</summary>
     [property: JsonPropertyName("highlightOccurrences")] bool HighlightOccurrences = true,
     /// <summary>Word navigation style for Ctrl+Right / Left: "wordStart" (Windows / VBE) or "wordEnd" (VS Code) (#634).</summary>
-    [property: JsonPropertyName("wordNavigation")] string WordNavigation = "wordStart"
+    [property: JsonPropertyName("wordNavigation")] string WordNavigation = "wordStart",
+    /// <summary>Mouse hover Quick Info popup mode: "always", "breakOnly", or "never" (#675).</summary>
+    [property: JsonPropertyName("hoverPopup")] string HoverPopup = "always"
 );
 
 /// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>

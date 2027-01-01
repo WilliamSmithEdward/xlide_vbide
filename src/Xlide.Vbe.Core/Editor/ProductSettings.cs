@@ -138,6 +138,15 @@ public sealed record ProductSettings
     public string WordNavigation { get; set; } = "wordStart";
 
     /// <summary>
+    /// Controls when Quick Info opens on mouse hover in code editors (#675):
+    /// "always" (default, mouse hover opens Quick Info in both Design Mode and Break Mode),
+    /// "breakOnly" (mouse hover opens Quick Info only while paused in Break Mode, matching native VBE),
+    /// or "never" (mouse hover never opens Quick Info). Explicit Ctrl+I always works in every mode.
+    /// </summary>
+    [JsonPropertyName("editor.hoverPopup")]
+    public string HoverPopup { get; set; } = "always";
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -
@@ -706,6 +715,7 @@ public sealed record ProductSettings
             EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
             IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
             WordNavigation = NormalizeWordNavigation(WordNavigation),
+            HoverPopup = NormalizeHoverPopup(HoverPopup),
             EditorZoom = EditorZoom <= 0
                 ? DefaultEditorZoom
                 : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
@@ -1117,6 +1127,16 @@ public sealed record ProductSettings
     {
         "wordend" or "vscode" or "end" => "wordEnd",
         _ => "wordStart"
+    };
+
+    /// <summary>Normalizes <see cref="HoverPopup"/> to "always", "breakOnly", or "never" (#675).</summary>
+    public static string NormalizeHoverPopup(string? value) => value
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "breakonly" or "break" or "break-only" or "break_only" or "debug" or "debugonly" or "vbe" => "breakOnly",
+        "never" or "off" or "false" or "disabled" or "manual" or "ctrl+i" or "keyboard" => "never",
+        _ => "always"
     };
 
     private static string? NormalizeCommandId(string? value)
