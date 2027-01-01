@@ -1344,3 +1344,211 @@ console.log("ok   all 9 Global & Auto-Style preview slides respond live to their
 console.log(
   "ok   promoted rule edge cases (colon-Dim hoist, continuations, suppressions, LIFO Next, #If, migration, selection) passed",
 );
+
+// 15. Issue #671: wrapped function parameters, sibling continuation alignment, and spacing + column alignment.
+{
+  const staircased671 = [
+    "Private Function BatchUpdateData(ByVal tableName As String, _",
+    "    ByVal tDataSourceArr As Variant, _",
+    "        ByVal skipItem As Variant) As String",
+    "",
+    "    Dim InsItemSql          As String",
+    "    Dim InsValuesSql        As String",
+    "    Dim InsNewValSql        As String",
+    "    Dim skitItemIdxArr      As Variant",
+    "End Function",
+  ].join("\r\n");
+
+  // 15a. Default preset repairs 0 / 4 / 8 staircase to 0 / 4 / 4 and stays idempotent.
+  const defCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "default");
+  const defOut = cs.formatVbaCodeStyle(staircased671, defCfg, { forceSpaces: true });
+  assert.equal(defOut.safetyRefused, undefined);
+  assert.deepEqual(defOut.output.split("\r\n").slice(0, 3), [
+    "Private Function BatchUpdateData(ByVal tableName As String, _",
+    "    ByVal tDataSourceArr As Variant, _",
+    "    ByVal skipItem As Variant) As String",
+  ]);
+  assert.equal(
+    cs.formatVbaCodeStyle(defOut.output, defCfg, { forceSpaces: true }).output,
+    defOut.output,
+  );
+
+  // 15b. Full preset repairs 0 / 4 / 8 staircase to 0 / 4 / 4 and stays idempotent.
+  const fullCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
+  const fullOut = cs.formatVbaCodeStyle(staircased671, fullCfg, { forceSpaces: true });
+  assert.equal(fullOut.safetyRefused, undefined);
+  assert.ok(
+    fullOut.output.includes(
+      "Private Function BatchUpdateData(ByVal tableName As String, _\r\n    ByVal tDataSourceArr As Variant, _\r\n    ByVal skipItem As Variant) As String",
+    ),
+  );
+  assert.equal(
+    cs.formatVbaCodeStyle(fullOut.output, fullCfg, { forceSpaces: true }).output,
+    fullOut.output,
+  );
+
+  // 15c. Full preset + align-declarations (column) must settle cleanly (no UnstableFormattingError)
+  //      across wrapped procedures, Declare, Event, and ReDim while aligning Dim to col 29 and
+  //      keeping parameter/ReDim As VBE7-canonical.
+  const fullColCfg = cs.cloneCodeStyleConfig(fullCfg);
+  fullColCfg.rules["align-declarations"] = { enabled: true, options: { style: "column" } };
+  const fullColOut = cs.formatVbaCodeStyle(staircased671, fullColCfg, { forceSpaces: true });
+  assert.equal(
+    fullColOut.safetyRefused,
+    undefined,
+    "Full + align-declarations(column) must not refuse: " + fullColOut.safetyRefused,
+  );
+  const sigLines = fullColOut.output
+    .split("\r\n")
+    .filter(
+      (l) =>
+        l.includes("BatchUpdateData") || l.includes("tDataSourceArr") || l.includes("skipItem"),
+    );
+  assert.deepEqual(sigLines, [
+    "Private Function BatchUpdateData(ByVal tableName As String, _",
+    "    ByVal tDataSourceArr As Variant, _",
+    "    ByVal skipItem As Variant) As String",
+  ]);
+  const dimLines = fullColOut.output.split("\r\n").filter((l) => l.includes("    Dim "));
+  assert.equal(dimLines.length, 4);
+  assert.ok(
+    dimLines.every((l) => l.indexOf("As") === 28),
+    "Dim block aligns to col 29",
+  );
+  assert.equal(
+    cs.formatVbaCodeStyle(fullColOut.output, fullColCfg, { forceSpaces: true }).output,
+    fullColOut.output,
+  );
+
+  const redimDeclSrc = [
+    'Private Declare PtrSafe Function DemoApi Lib "kernel32" (ByVal handle As LongPtr, _',
+    "    ByVal flags As Long, _",
+    "        ByVal mode As Long) As Long",
+    "Public Event Changed(ByVal sourceName As String, _",
+    "    ByVal code As Long, _",
+    "        ByVal ok As Boolean)",
+    "Sub Demo()",
+    "    ReDim items(1 To 10) As String",
+    "    ReDim otherItems(1 To 5) As Long",
+    "End Sub",
+  ].join("\r\n");
+  const redimDeclOut = cs.formatVbaCodeStyle(redimDeclSrc, fullColCfg, { forceSpaces: true });
+  assert.equal(
+    redimDeclOut.safetyRefused,
+    undefined,
+    "Declare/Event/ReDim under Full+column must settle: " + redimDeclOut.safetyRefused,
+  );
+  assert.equal(
+    cs.formatVbaCodeStyle(redimDeclOut.output, fullColCfg, { forceSpaces: true }).output,
+    redimDeclOut.output,
+  );
+
+  // 15d. Single-line procedure parameters & return-type As still collapse extra spaces under spacing(collapse).
+  const singleSpacing = cs.formatVbaCodeStyle(
+    "Private Function Foo(ByVal a   As Long)   As String\r\nEnd Function\r\n",
+    fullColCfg,
+    { forceSpaces: true },
+  );
+  assert.ok(singleSpacing.output.includes("Private Function Foo(ByVal a As Long) As String"));
+
+  // 15e. Continuation relative-mode invariants: 4-line staircase, under-indented line 2, paren-aligned
+  //      preservation, nested parens, top-level Sub call comma list, SQL string preservation, and selection.
+  const fourStep = [
+    "Sub Demo(ByVal a As Long, _",
+    "    ByVal b As Long, _",
+    "        ByVal c As Long, _",
+    "            ByVal d As Long)",
+    "End Sub",
+  ].join("\n");
+  assert.equal(
+    cs.formatVbaCodeStyle(fourStep, singleRuleConfig("continuation-indent")).output,
+    [
+      "Sub Demo(ByVal a As Long, _",
+      "    ByVal b As Long, _",
+      "    ByVal c As Long, _",
+      "    ByVal d As Long)",
+      "End Sub",
+    ].join("\n"),
+  );
+
+  const underThenStair = [
+    "Sub Demo(ByVal a As Long, _",
+    "ByVal b As Long, _",
+    "        ByVal c As Long)",
+    "End Sub",
+  ].join("\n");
+  assert.equal(
+    cs.formatVbaCodeStyle(underThenStair, singleRuleConfig("continuation-indent")).output,
+    [
+      "Sub Demo(ByVal a As Long, _",
+      "    ByVal b As Long, _",
+      "    ByVal c As Long)",
+      "End Sub",
+    ].join("\n"),
+  );
+
+  const parenAligned = [
+    "Public Function Calc(ByVal amount As Double, _",
+    "                     ByVal rate As Double, _",
+    "                     ByVal tax As Currency) As Double",
+    "End Function",
+  ].join("\n");
+  assert.equal(
+    cs.formatVbaCodeStyle(parenAligned, singleRuleConfig("continuation-indent")).changed,
+    false,
+    "paren-aligned parameters remain untouched in relative mode",
+  );
+
+  const parenAlignedStair = [
+    "Public Function Calc(ByVal amount As Double, _",
+    "                     ByVal rate As Double, _",
+    "                         ByVal tax As Currency) As Double",
+    "End Function",
+  ].join("\n");
+  assert.equal(
+    cs.formatVbaCodeStyle(parenAlignedStair, singleRuleConfig("continuation-indent")).output,
+    parenAligned,
+    "paren-aligned line 2 pulls staircased line 3 back to col 21",
+  );
+
+  const nestedAndSql = [
+    "Sub Demo()",
+    "    x = Outer(firstArg, _",
+    "        Inner(a, _",
+    "            b), _",
+    "        lastArg)",
+    '    MsgBox "Hello", _',
+    "        vbInformation, _",
+    '            "Title"',
+    '    sql = "SELECT * " & _',
+    '          "WHERE a = 1 " & _',
+    '              "AND b = 2"',
+    "End Sub",
+  ].join("\n");
+  assert.equal(
+    cs.formatVbaCodeStyle(nestedAndSql, singleRuleConfig("continuation-indent")).output,
+    [
+      "Sub Demo()",
+      "    x = Outer(firstArg, _",
+      "        Inner(a, _",
+      "            b), _",
+      "        lastArg)",
+      '    MsgBox "Hello", _',
+      "        vbInformation, _",
+      '        "Title"',
+      '    sql = "SELECT * " & _',
+      '          "WHERE a = 1 " & _',
+      '              "AND b = 2"',
+      "End Sub",
+    ].join("\n"),
+  );
+
+  // Format Selection on line 3 only fixes the staircased line using full-module context.
+  const selLine3 = cs.formatVbaSelectionCodeStyle(staircased671, 3, 3, defCfg, {
+    forceSpaces: true,
+  });
+  assert.equal(selLine3, "    ByVal skipItem As Variant) As String");
+}
+console.log(
+  "ok   issue #671 wrapped parameter continuation alignment and spacing + column alignment passed",
+);

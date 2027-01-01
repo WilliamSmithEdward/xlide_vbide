@@ -17,6 +17,7 @@ import {
   commentContinuationText,
   detectSmartBlockOpener,
   isSmartBlockClosedAhead,
+  openSmartBlockClosersBefore,
   procedureHeaderParensEdit,
   smartBlockInsertion,
   withMemberContinuationText,
@@ -44,9 +45,10 @@ import {
   isForLoopOpenerLine,
   isOnErrorGoto0Ahead,
   isOnErrorResumeNextLine,
+  resolveContinuationEnterPlan,
   resolveForLoopIteratorSyncEdit,
 } from "./smartenteroptions.js";
-import { VBA_LANGUAGE_ID } from "./vba.js";
+import { VBA_LANGUAGE_ID, vbaLanguageConfiguration } from "./vba.js";
 
 /** Maximum line span of a paste recased in a single batch pass. */
 const MAX_PASTE_RECASE_LINES = 128;
@@ -437,13 +439,18 @@ class TypingAutomation {
     }
 
     const singleChange = event.changes.length === 1 ? event.changes[0] : null;
-    if (singleChange && singleChange.rangeLength === 0 && PLAIN_ENTER.test(singleChange.text)) {
+    if (
+      singleChange &&
+      singleChange.range.startLineNumber === singleChange.range.endLineNumber &&
+      PLAIN_ENTER.test(singleChange.text)
+    ) {
       // After the event settles, the way the extension's document listener runs after the
       // editor's own Enter: the editor's auto-indent is already on the body line, and editing
       // from inside a content event would re-enter this listener mid-flight.
       this.clearLineIndentTracking(model);
       const openerLineNumber = singleChange.range.startLineNumber;
-      queueMicrotask(() => this.smartEnter(model, openerLineNumber));
+      const isPlainEndEnter = singleChange.rangeLength === 0;
+      queueMicrotask(() => this.smartEnter(model, openerLineNumber, isPlainEndEnter));
       return;
     }
 
@@ -698,7 +705,11 @@ class TypingAutomation {
    * comment continues its apostrophes, a `.member` line inside an open With seeds the next dot.
    * The editor-produced auto-indent is kept when it is already deeper than the opener asks.
    */
-  private smartEnter(model: monaco.editor.ITextModel, openerLineNumber: number): void {
+  private smartEnter(
+    model: monaco.editor.ITextModel,
+    openerLineNumber: number,
+    isPlainEndEnter: boolean = true,
+  ): void {
     if (this.editor.getModel() !== model || this.applying || this.bridge.isApplyingHostEdit) {
       return;
     }
@@ -708,10 +719,38 @@ class TypingAutomation {
       return;
     }
 
-    // Enter mid-line pushed text down, or something landed on the body line already: nothing
-    // is owed. The header parens are deliberately not applied alone; the extension waits too.
+    // Enter mid-line pushed text down, or something landed on the body line already: normalize
+    // continuation indent only when splitting right after a VBA line continuation (` _`) so
+    // wrapping an existing signature (`String, _| ByVal b`) stays uniform without staircasing or
+    // leaving a stray +1 separator space (#671). Everything else is left untouched.
     const bodyLine = model.getLineContent(bodyLineNumber);
-    if (!/^[ \t]*$/.test(bodyLine)) {
+    if (!isPlainEndEnter || !/^[ \t]*$/.test(bodyLine)) {
+      const splitPlan = resolveContinuationEnterPlan(
+        model.getLinesContent(),
+        openerLineNumber - 1,
+        indentUnitOf(),
+      );
+      if (splitPlan?.kind === "continue") {
+        const leadingLen = /^[ \t]*/.exec(bodyLine)?.[0].length ?? 0;
+        const currentLead = bodyLine.slice(0, leadingLen);
+        if (currentLead !== splitPlan.targetIndent) {
+          this.applying = true;
+          try {
+            this.editor.executeEdits("xlide-smart-enter", [
+              {
+                range: new monaco.Range(bodyLineNumber, 1, bodyLineNumber, leadingLen + 1),
+                text: splitPlan.targetIndent,
+              },
+            ]);
+            this.editor.pushUndoStop();
+            const caret = new monaco.Position(bodyLineNumber, splitPlan.targetIndent.length + 1);
+            this.editor.setPosition(caret);
+            this.candidate = { model, position: caret };
+          } finally {
+            this.applying = false;
+          }
+        }
+      }
       return;
     }
 
@@ -789,6 +828,116 @@ class TypingAutomation {
 
     const openerLine = model.getLineContent(activeOpenerLineNumber);
     const activeBodyLine = model.getLineContent(activeBodyLineNumber);
+
+    // Handle VBA line continuations (` _`) structurally: keep line 2+ continuations at a uniform
+    // indent (no +4/line staircasing), complete multi-line block openers (`Function`, `Sub`, `If`,
+    // `For`, etc.) anchored to line 1's indent, and step back cleanly after non-opener continuations
+    // (#671).
+    const continuationPlan = resolveContinuationEnterPlan(
+      model.getLinesContent(),
+      activeOpenerLineNumber - 1,
+      indentUnitOf(),
+    );
+    if (continuationPlan?.kind === "continue") {
+      if (activeBodyLine !== continuationPlan.targetIndent) {
+        this.applyBodyLine(
+          model,
+          activeBodyLineNumber,
+          activeBodyLine,
+          [],
+          continuationPlan.targetIndent,
+          continuationPlan.targetIndent.length,
+          0,
+        );
+      }
+      return;
+    }
+    if (continuationPlan?.kind === "finish") {
+      const rawMultiOpener = detectSmartBlockOpener(continuationPlan.logicalStripped);
+      if (rawMultiOpener) {
+        const opener = applyNextVariableOption(rawMultiOpener, settings.smartEnterOmitNextVariable);
+        const strippedLines = lexerStrippedLines(model.getValue());
+        strippedLines[continuationPlan.logicalStartIndex] = continuationPlan.logicalStripped;
+        for (let k = continuationPlan.logicalStartIndex + 1; k < activeOpenerLineNumber; k++) {
+          strippedLines[k] = "";
+        }
+        const closedAhead = isSmartBlockClosedAhead(
+          strippedLines,
+          continuationPlan.logicalStartIndex,
+          opener,
+        );
+        // Pass "" as currentBodyLine so a visually aligned continuation (e.g., paren-aligned col 33)
+        // resets cleanly to baseIndent + indentUnit for the block body instead of keeping col 33.
+        const rawInsertion = smartBlockInsertion(continuationPlan.baseIndent, "", opener, {
+          eol: model.getEOL(),
+          insertCloser: !closedAhead,
+          layout: settings.blockLayout,
+          indentUnit: indentUnitOf(),
+        });
+        const insertion = indentComfyPaddingLines(rawInsertion, model.getEOL());
+        this.applyBodyLine(
+          model,
+          activeBodyLineNumber,
+          activeBodyLine,
+          [],
+          insertion.replacementText,
+          insertion.bodyText.length,
+          insertion.bodyLineOffset,
+        );
+        if (!closedAhead) {
+          const closerLine =
+            activeBodyLineNumber + insertion.replacementText.split(/\r?\n/).length - 1;
+          if (
+            closerLine <= model.getLineCount() &&
+            closerKind(lexerStrippedLine(model.getLineContent(closerLine))) ===
+              closerKind(opener.endKeyword)
+          ) {
+            trackInsertedCloser(model, closerLine);
+          }
+        }
+        return;
+      }
+
+      if (/^[ \t]*\.[ \t]*[\p{L}_[]/u.test(continuationPlan.logicalStripped)) {
+        const lineEndOffset = model.getOffsetAt({
+          lineNumber: continuationPlan.logicalStartIndex + 1,
+          column: model.getLineMaxColumn(continuationPlan.logicalStartIndex + 1),
+        });
+        if (openSmartBlockClosersBefore(model.getValue(), lineEndOffset).includes("End With")) {
+          const withNext = `${continuationPlan.baseIndent}.`;
+          this.applyBodyLine(
+            model,
+            activeBodyLineNumber,
+            activeBodyLine,
+            [],
+            withNext,
+            withNext.length,
+            0,
+          );
+          return;
+        }
+      }
+
+      const increasesNext = vbaLanguageConfiguration.indentationRules?.increaseIndentPattern?.test(
+        continuationPlan.logicalStripped,
+      );
+      const targetIndent = increasesNext
+        ? `${continuationPlan.baseIndent}${indentUnitOf()}`
+        : continuationPlan.baseIndent;
+      if (activeBodyLine !== targetIndent) {
+        this.applyBodyLine(
+          model,
+          activeBodyLineNumber,
+          activeBodyLine,
+          [],
+          targetIndent,
+          targetIndent.length,
+          0,
+        );
+      }
+      return;
+    }
+
     const headerEdit = procedureHeaderParensEdit(openerLine);
     const normalized = headerEdit
       ? `${openerLine.slice(0, headerEdit.startCol)}${headerEdit.newText}${openerLine.slice(headerEdit.endCol)}`

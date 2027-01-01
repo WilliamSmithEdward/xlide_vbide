@@ -100,7 +100,7 @@ const vbaMod = await importTsModule("src/vba.ts", {
   alias: xlideSpecAlias,
   plugins: [
     stubMonacoPlugin({
-      contents: "export const languages = { IndentAction: { Indent: 1 } };",
+      contents: "export const languages = { IndentAction: { None: 0, Indent: 1 } };",
     }),
   ],
 });
@@ -270,4 +270,92 @@ assert.equal(
 );
 console.log(
   "ok   resolveForLoopIteratorSyncEdit syncs For -> Next only and never rewrites For when editing Next (#574)",
+);
+
+// 9. Multi-line VBA continuations (` _`) never staircase on Enter, Paste, or Reindent Lines (#671)
+{
+  const rules = vbaMod.vbaLanguageConfiguration.onEnterRules;
+  // No unconditional `beforeText: _ -> Indent` rule may exist (it breaks Paste & Reindent Lines).
+  assert.equal(
+    rules.some(
+      (r) =>
+        !r.previousLineText &&
+        r.action.indentAction === 1 &&
+        r.beforeText.test("    ByVal tDataSourceArr As Variant, _"),
+    ),
+    false,
+    "onEnterRules must not unconditionally indent continuation lines lacking previousLineText",
+  );
+  // First rule keeps line 2+ continuations at IndentAction.None when previous line ended with ` _`.
+  assert.equal(rules[0].previousLineText.test("Private Function Foo(a As Long, _"), true);
+  assert.equal(rules[0].beforeText.test("    ByVal b As Variant, _"), true);
+  assert.equal(rules[0].action.indentAction, 0);
+
+  // resolveContinuationEnterPlan: 3-line wrapped Function signature (exact #671 repro)
+  const wrappedFunc = [
+    "Private Function BatchUpdateData(ByVal tableName As String, _",
+    "    ByVal tDataSourceArr As Variant, _",
+    "    ByVal skipItem As Variant) As String",
+  ];
+  assert.deepEqual(mod.resolveContinuationEnterPlan(wrappedFunc, 0, "    "), {
+    kind: "continue",
+    targetIndent: "    ",
+    alreadyContinuing: false,
+  });
+  assert.deepEqual(mod.resolveContinuationEnterPlan(wrappedFunc, 1, "    "), {
+    kind: "continue",
+    targetIndent: "    ",
+    alreadyContinuing: true,
+  });
+  const finishFunc = mod.resolveContinuationEnterPlan(wrappedFunc, 2, "    ");
+  assert.equal(finishFunc?.kind, "finish");
+  assert.equal(finishFunc?.logicalStartIndex, 0);
+  assert.equal(finishFunc?.baseIndent, "");
+  assert.ok(
+    finishFunc?.logicalStripped.includes("Private Function BatchUpdateData") &&
+      finishFunc?.logicalStripped.includes("ByVal skipItem As Variant) As String"),
+  );
+
+  // Visually paren-aligned parameter list preserves col-33 on line 2+ and resets baseIndent to "" on finish
+  const alignedFunc = [
+    "Private Function BatchUpdateData(ByVal tableName As String, _",
+    "                                 ByVal tDataSourceArr As Variant, _",
+    "                                 ByVal skipItem As Variant) As String",
+  ];
+  assert.deepEqual(mod.resolveContinuationEnterPlan(alignedFunc, 1, "    "), {
+    kind: "continue",
+    targetIndent: "                                 ",
+    alreadyContinuing: true,
+  });
+  assert.equal(mod.resolveContinuationEnterPlan(alignedFunc, 2, "    ")?.baseIndent, "");
+
+  // Plain continued assignment indents once (4 -> 8), keeps 8 on line 2, and finishes back at baseIndent 4
+  const assignLines = [
+    "Sub Demo()",
+    '    x = "a" & _',
+    '        "b" & _',
+    '        "c"',
+    "End Sub",
+  ];
+  assert.deepEqual(mod.resolveContinuationEnterPlan(assignLines, 1, "    "), {
+    kind: "continue",
+    targetIndent: "        ",
+    alreadyContinuing: false,
+  });
+  assert.deepEqual(mod.resolveContinuationEnterPlan(assignLines, 2, "    "), {
+    kind: "continue",
+    targetIndent: "        ",
+    alreadyContinuing: true,
+  });
+  assert.equal(mod.resolveContinuationEnterPlan(assignLines, 3, "    ")?.baseIndent, "    ");
+
+  // Carried comments (`' note _`) and strings containing `_` are never treated as code continuations
+  const commentLines = ["Sub Demo()", "    ' note _", "    second _", "    third", "End Sub"];
+  assert.equal(mod.resolveContinuationEnterPlan(commentLines, 1, "    "), null);
+  assert.equal(mod.resolveContinuationEnterPlan(commentLines, 2, "    "), null);
+  assert.equal(mod.resolveContinuationEnterPlan(commentLines, 3, "    "), null);
+  assert.equal(mod.resolveContinuationEnterPlan(['    s = "hello _"'], 0, "    "), null);
+}
+console.log(
+  "ok   resolveContinuationEnterPlan and onEnterRules keep multi-line continuations flat without staircasing (#671)",
 );

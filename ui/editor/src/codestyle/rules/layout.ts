@@ -406,28 +406,118 @@ class ContinuationIndentRuleImpl extends Rule {
       const firstStart = doc.physicalStarts[doc.physicalLineOf(head.start)]!;
       const firstCol = displayWidth(doc.text.slice(firstStart, head.start), 0, ctx.tabWidth);
 
-      for (const [cStart, cEnd, cText, first] of gaps) {
-        if (first === null || first.kind === TokenKind.NEWLINE) continue;
-        const col = ctx.width(cText);
-        const closer = alignClosers && first.kind === TokenKind.PUNCTUATION && first.text === ")";
-        if (closer && col === firstCol) continue;
-        let target: number;
-        if (style === "hanging") {
-          target = firstCol + step;
-        } else if (col <= firstCol) {
-          target = firstCol + Math.max(step, ctx.indentWidth);
-        } else {
+      if (style === "hanging") {
+        for (const [cStart, cEnd, cText, first] of gaps) {
+          if (first === null || first.kind === TokenKind.NEWLINE) continue;
+          const col = ctx.width(cText);
+          const closer = alignClosers && first.kind === TokenKind.PUNCTUATION && first.text === ")";
+          if (closer && col === firstCol) continue;
+          const target = firstCol + step;
+          const wanted = ctx.indentText(target);
+          if (wanted !== cText) {
+            yield {
+              start: cStart,
+              end: cEnd,
+              replacement: wanted,
+              message: `Indent the continuation line to column ${target + 1}.`,
+            };
+          }
+        }
+        continue;
+      }
+
+      // `relative` mode: fix under-indented continuations, preserve intentional extra alignment
+      // (such as paren-aligned arguments or indented SQL strings), and normalize staircased sibling
+      // list items separated by `,` within the same parenthesized frame (or top-level comma list)
+      // to that frame's first continuation column (#671).
+      const tokens = doc.tokens;
+      const parenStack: number[] = [];
+      const frameAnchor = new Map<number, number>();
+      let lastCodeTok: Token | null = null;
+
+      for (let j = line.first; j < line.stop; j++) {
+        const tok = tokens[j]!;
+        if (tok.kind === TokenKind.CONTINUATION) {
+          const k = j + 1;
+          let cStart: number;
+          let cEnd: number;
+          let cText: string;
+          let first: Token | null;
+          if (k < line.stop && tokens[k]!.kind === TokenKind.WHITESPACE) {
+            const ws = tokens[k]!;
+            first = k + 1 < line.stop ? tokens[k + 1]! : null;
+            if (
+              first !== null &&
+              (first.kind === TokenKind.CONTINUATION || first.kind === TokenKind.UNKNOWN)
+            ) {
+              continue;
+            }
+            cStart = ws.start;
+            cEnd = ws.end;
+            cText = ws.text;
+          } else {
+            first = k < line.stop ? tokens[k]! : null;
+            if (first !== null && first.kind === TokenKind.UNKNOWN) continue;
+            cStart = tok.end;
+            cEnd = tok.end;
+            cText = "";
+          }
+          if (first === null || first.kind === TokenKind.NEWLINE) continue;
+
+          const col = ctx.width(cText);
+          const isClosingParen = first.kind === TokenKind.PUNCTUATION && first.text === ")";
+          if (alignClosers && isClosingParen && col === firstCol) continue;
+
+          const frameId = parenStack.length > 0 ? parenStack[parenStack.length - 1]! : -1;
+          const afterComma =
+            lastCodeTok !== null &&
+            lastCodeTok.kind === TokenKind.PUNCTUATION &&
+            lastCodeTok.text === ",";
+          const afterOpenParen =
+            parenStack.length > 0 &&
+            lastCodeTok !== null &&
+            lastCodeTok.kind === TokenKind.PUNCTUATION &&
+            lastCodeTok.text === "(";
+          const isListItem = !isClosingParen && (afterComma || afterOpenParen);
+
+          let target: number;
+          if (col <= firstCol) {
+            target = firstCol + Math.max(step, ctx.indentWidth);
+          } else if (isListItem && frameAnchor.has(frameId)) {
+            target = frameAnchor.get(frameId)!;
+          } else {
+            target = col;
+          }
+
+          if (isListItem && !frameAnchor.has(frameId)) {
+            frameAnchor.set(frameId, target);
+          }
+
+          if (target === col && col > firstCol) continue;
+          const wanted = ctx.indentText(target);
+          if (wanted !== cText) {
+            yield {
+              start: cStart,
+              end: cEnd,
+              replacement: wanted,
+              message: `Indent the continuation line to column ${target + 1}.`,
+            };
+          }
           continue;
         }
-        const wanted = ctx.indentText(target);
-        if (wanted !== cText) {
-          yield {
-            start: cStart,
-            end: cEnd,
-            replacement: wanted,
-            message: `Indent the continuation line to column ${target + 1}.`,
-          };
+
+        if (tok.kind === TokenKind.WHITESPACE || tok.kind === TokenKind.NEWLINE) continue;
+        if (tok.kind === TokenKind.COMMENT) continue;
+        if (tok.kind === TokenKind.PUNCTUATION) {
+          if (tok.text === "(") {
+            parenStack.push(j);
+          } else if (tok.text === ")" && parenStack.length > 0) {
+            parenStack.pop();
+          }
+        } else if (tok.kind === TokenKind.COLON && parenStack.length === 0) {
+          frameAnchor.delete(-1);
         }
+        lastCodeTok = tok;
       }
     }
   }

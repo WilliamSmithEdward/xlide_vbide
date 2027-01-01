@@ -1,15 +1,16 @@
 /*
  * Optional VBA "Align 'As' keywords" formatter (#468).
  *
- * 1. Consecutive single-variable declarations (`Dim`, `Private`, `Public`, `Global`, `Static`,
- *    `Const`, `ReDim [Preserve]`, `WithEvents`, and `Type ... End Type` fields) sharing the same
- *    leading indentation align their `As` keyword to column 29 (1-based visual display column,
- *    counting East Asian fullwidth characters as 2 columns), shifting right in 4-column steps
- *    (33, 37, 41, ...) whenever a declaration in the block is wider.
- * 2. Multi-line procedure parameter lists (`Sub`, `Function`, `Property Get/Let/Set`, `Event`,
- *    `Declare`) align every parameter's `As` keyword to the first parameter's `As` column
- *    (shifting right only if a later parameter prefix would collide), without touching a
- *    Function/Property return type `As` after `)`.
+ * Consecutive single-variable declarations (`Dim`, `Private`, `Public`, `Global`, `Static`,
+ * `Const`, `WithEvents`, and `Type ... End Type` fields) sharing the same leading indentation
+ * align their `As` keyword to column 29 (1-based visual display column, counting East Asian
+ * fullwidth characters as 2 columns), shifting right in 4-column steps (33, 37, 41, ...) whenever
+ * a declaration in the block is wider.
+ *
+ * Procedure parameter lists (`Sub`, `Function`, `Property`, `Event`, `Declare`) and `ReDim`
+ * statements are intentionally excluded: VBE7's code store unconditionally collapses multiple
+ * spaces before `As` in those constructs back to a single space on write, so padding them breaks
+ * Monaco/VBE7 parity and causes format-on-save churn (#671).
  */
 
 import { isWsc } from "./codestyle/chars.js";
@@ -42,13 +43,11 @@ const DEFAULT_DECLARATION_COLUMN = 29;
 const DEFAULT_COLUMN_STEP = 4;
 
 const DECL_START_RE =
-  /^[ \t\u3000]*(?:(?:Private|Public|Global)[ \t\u3000]+(?:Const|WithEvents)[ \t\u3000]+|(?:Dim)[ \t\u3000]+WithEvents[ \t\u3000]+|(?:ReDim)[ \t\u3000]+(?:Preserve[ \t\u3000]+)?|(?:Dim|Private|Public|Global|Static|Const)[ \t\u3000]+)/i;
+  /^[ \t\u3000]*(?:(?:Private|Public|Global)[ \t\u3000]+(?:Const|WithEvents)[ \t\u3000]+|(?:Dim)[ \t\u3000]+WithEvents[ \t\u3000]+|(?:Dim|Private|Public|Global|Static|Const)[ \t\u3000]+)/i;
 const NON_VAR_AFTER_VIS_RE =
   /^[ \t\u3000]*(?:Private|Public|Global|Friend|Static)[ \t\u3000]+(?:Static[ \t\u3000]+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)(?![\p{L}\p{M}\p{N}_])/iu;
 const TYPE_START_RE = /^[ \t\u3000]*(?:(?:Private|Public)[ \t\u3000]+)?Type[ \t\u3000]+[\p{L}_]/iu;
 const TYPE_END_RE = /^[ \t\u3000]*End[ \t\u3000]+Type(?![\p{L}\p{M}\p{N}_])/iu;
-const PROC_HEADER_RE =
-  /^[ \t\u3000]*(?:(?:Public|Private|Friend)[ \t\u3000]+)?(?:Static[ \t\u3000]+)?(?:Declare[ \t\u3000]+(?:PtrSafe[ \t\u3000]+)?)?(?:Sub|Function|Property[ \t\u3000]+(?:Get|Let|Set)|Event)[ \t\u3000]+[\p{L}_]/iu;
 
 function visualWidth(text: string): number {
   return visualColumnAt(text, text.length + 1) - 1;
@@ -58,47 +57,11 @@ function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[\p{L}\p{N}\p{M}_]/u.test(ch);
 }
 
-/** Whether `line` ends with a VBA line continuation (` _`) outside strings and comments. */
-function hasLineContinuation(line: string): boolean {
+/** Whether `line` ends with a VBA line continuation (` _`) outside strings, dates, and comments. */
+function hasCodeLineContinuation(line: string): boolean {
   let inString = false;
   let inDate = false;
   let codeEnd = line.length;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (inString) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          i++;
-        } else {
-          inString = false;
-        }
-      }
-      continue;
-    }
-    if (inDate) {
-      if (ch === "#") {
-        inDate = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "#") {
-      inDate = true;
-    } else if (ch === "'") {
-      codeEnd = i;
-      break;
-    }
-  }
-  const trimmed = line.slice(0, codeEnd).trimEnd();
-  return trimmed.length >= 2 && trimmed.endsWith("_") && /\s/.test(trimmed[trimmed.length - 2]!);
-}
-
-/**
- * Finds the index of the opening `(` of a procedure parameter list, ignoring strings/comments.
- */
-function findParamListOpenParen(line: string): number {
-  let inString = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
     if (inString) {
@@ -108,32 +71,94 @@ function findParamListOpenParen(line: string): number {
       }
       continue;
     }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "'") {
-      return -1;
-    } else if (ch === "(") {
-      return i;
+    if (inDate) {
+      if (ch === "#") inDate = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "#") inDate = true;
+    else if (ch === "'") {
+      codeEnd = i;
+      break;
     }
   }
-  return -1;
+  const trimmed = line.slice(0, codeEnd).trimEnd();
+  return trimmed.length >= 2 && trimmed.endsWith("_") && isWsc(trimmed[trimmed.length - 2]!);
+}
+
+function hasTopLevelComma(line: string): boolean {
+  let inString = false;
+  let inDate = false;
+  let parenDepth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inString) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') i++;
+        else inString = false;
+      }
+      continue;
+    }
+    if (inDate) {
+      if (ch === "#") inDate = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "#") inDate = true;
+    else if (ch === "'") break;
+    else if (ch === "(") parenDepth++;
+    else if (ch === ")" && parenDepth > 0) parenDepth--;
+    else if (ch === "," && parenDepth === 0) return true;
+  }
+  return false;
+}
+
+function continuationEndIndex(lines: readonly string[], startIdx: number): number {
+  let endIdx = startIdx;
+  while (endIdx + 1 < lines.length && hasCodeLineContinuation(lines[endIdx]!)) {
+    endIdx++;
+  }
+  return endIdx;
+}
+
+interface DeclBlockEntry {
+  readonly lineIdx: number;
+  readonly endLineIdx: number;
+  readonly parsed: ParsedAsLine;
+}
+
+function parseDeclEntry(
+  lines: readonly string[],
+  idx: number,
+  inTypeBlock: boolean,
+): DeclBlockEntry | null {
+  const line = lines[idx]!;
+  if (!isDeclarationLine(line, inTypeBlock)) {
+    return null;
+  }
+  const endLineIdx = continuationEndIndex(lines, idx);
+  const parsed = parseAsLine(line, 0);
+  if (!parsed) {
+    return null;
+  }
+  for (let k = idx + 1; k <= endLineIdx; k++) {
+    if (hasTopLevelComma(lines[k]!)) {
+      return null;
+    }
+  }
+  return { lineIdx: idx, endLineIdx, parsed };
 }
 
 /**
  * Scans `line` from `scanStart` for a single top-level `As` keyword (outside strings, date
- * literals, comments, and parentheses).
- * - In declaration mode (`forParam = false`), rejects lines with any top-level comma (e.g.
- *   `Dim a As Long, b As String`) or multiple top-level `As` keywords.
- * - In parameter mode (`forParam = true`), stops at the closing `)` of the parameter list so
- *   a Function/Property return type `As` is ignored, and rejects lines with multiple parameters
- *   on the same line (comma before `As` or a second `As` after a comma).
+ * literals, comments, and parentheses), rejecting lines with any top-level comma (e.g.
+ * `Dim a As Long, b As String`) or multiple top-level `As` keywords.
  */
-function parseAsLine(line: string, scanStart: number, forParam: boolean): ParsedAsLine | null {
+function parseAsLine(line: string, scanStart: number): ParsedAsLine | null {
   let inString = false;
   let inDate = false;
   let parenDepth = 0;
   let asIndex = -1;
-  let sawTopLevelComma = false;
 
   for (let i = scanStart; i < line.length; i++) {
     const ch = line[i]!;
@@ -164,11 +189,7 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
       continue;
     }
     if (ch === ")") {
-      if (parenDepth === 0) {
-        if (forParam) {
-          break;
-        }
-      } else {
+      if (parenDepth > 0) {
         parenDepth--;
       }
       continue;
@@ -177,15 +198,7 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
       continue;
     }
     if (ch === ",") {
-      if (!forParam) {
-        return null;
-      }
-      if (asIndex === -1) {
-        // Comma before `As` means multiple parameters before this `As` on one line.
-        return null;
-      }
-      sawTopLevelComma = true;
-      continue;
+      return null;
     }
     if ((ch === "A" || ch === "a") && (line[i + 1] === "s" || line[i + 1] === "S")) {
       const prev = line[i - 1];
@@ -199,10 +212,6 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
         isWsc(next)
       ) {
         if (asIndex !== -1) {
-          // Second `As` on the same line (e.g., two parameters on one line).
-          return null;
-        }
-        if (sawTopLevelComma) {
           return null;
         }
         asIndex = i;
@@ -253,7 +262,7 @@ function computeSteppedColumn(minRequiredCol: number, baseColumn: number, step: 
 }
 
 /**
- * Aligns `As` keywords in VBA variable declarations and multi-line procedure parameter lists.
+ * Aligns `As` keywords in VBA variable declarations and `Type ... End Type` fields.
  * Preserves the input's line-ending style (`\r\n` or `\n`).
  */
 export function alignAsKeywords(source: string, options: AlignAsOptions = {}): string {
@@ -285,141 +294,93 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
       continue;
     }
 
-    // 1. Multi-line procedure parameter list (`Sub` / `Function` / `Property` / `Event` / `Declare`).
-    if (!inTypeBlock && PROC_HEADER_RE.test(line) && hasLineContinuation(line)) {
-      const openParen = findParamListOpenParen(line);
-      let endIdx = i;
-      while (endIdx + 1 < lines.length && hasLineContinuation(lines[endIdx]!)) {
-        endIdx++;
+    // Consecutive single-variable declarations sharing the same leading indentation, keeping
+    // line-continued declarations (`Dim x As _\n    String`) grouped with adjacent lines (#671).
+    const firstEntry = parseDeclEntry(lines, i, inTypeBlock);
+    if (firstEntry) {
+      const blockIndent = leadingIndentOf(line);
+      const block: DeclBlockEntry[] = [firstEntry];
+      let j = firstEntry.endLineIdx + 1;
+      while (j < lines.length) {
+        const nextLine = lines[j]!;
+        if (inTypeBlock && TYPE_END_RE.test(nextLine)) {
+          break;
+        }
+        if (leadingIndentOf(nextLine) !== blockIndent) {
+          break;
+        }
+        const nextEntry = parseDeclEntry(lines, j, inTypeBlock);
+        if (!nextEntry) {
+          break;
+        }
+        block.push(nextEntry);
+        j = nextEntry.endLineIdx + 1;
       }
 
-      if (openParen !== -1 && endIdx > i) {
-        const entries: { lineIdx: number; parsed: ParsedAsLine }[] = [];
-        for (let k = i; k <= endIdx; k++) {
-          const scanFrom = k === i ? openParen + 1 : 0;
-          const parsed = parseAsLine(lines[k]!, scanFrom, true);
-          if (parsed) {
-            entries.push({ lineIdx: k, parsed });
-          }
-        }
-
-        if (entries.length >= 2 && entries.some((e) => inRange(e.lineIdx))) {
-          const anchorCol = entries[0]!.parsed.asColumn;
-          let minRequiredCol = anchorCol;
-          for (const entry of entries) {
-            const needed = visualWidth(entry.parsed.prefix) + 2;
-            if (needed > minRequiredCol) {
-              minRequiredCol = needed;
+      if (block.some((e) => e.lineIdx <= rangeEnd && e.endLineIdx >= rangeStart)) {
+        if (options.style === "compact") {
+          const minGap = Math.max(1, options.minGap ?? 1);
+          const maxCol = options.maxColumn ?? 0;
+          if (block.length < 2) {
+            for (const entry of block) {
+              if (!inRange(entry.lineIdx)) continue;
+              out[entry.lineIdx] =
+                `${entry.parsed.prefix}${" ".repeat(minGap)}${entry.parsed.rest}`;
+            }
+          } else {
+            let maxPrefix = 0;
+            for (const entry of block) {
+              const w = visualWidth(entry.parsed.prefix);
+              const candidateCol = w + minGap + 1;
+              if (maxCol > 0 && candidateCol > maxCol) continue;
+              if (w > maxPrefix) maxPrefix = w;
+            }
+            const targetCol = maxPrefix + minGap + 1;
+            for (const entry of block) {
+              if (!inRange(entry.lineIdx)) continue;
+              const w = visualWidth(entry.parsed.prefix);
+              const spaces =
+                maxCol > 0 && w + minGap + 1 > maxCol
+                  ? minGap
+                  : Math.max(minGap, targetCol - 1 - w);
+              out[entry.lineIdx] =
+                `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
             }
           }
-          for (const entry of entries) {
+        } else {
+          let maxRequiredCol = 0;
+          for (const entry of block) {
+            const needed = visualWidth(entry.parsed.prefix) + 2;
+            if (needed > maxRequiredCol) {
+              maxRequiredCol = needed;
+            }
+          }
+          const targetCol = computeSteppedColumn(maxRequiredCol, baseColumn, columnStep);
+          for (const entry of block) {
             if (!inRange(entry.lineIdx)) {
               continue;
             }
-            const spaces = Math.max(1, minRequiredCol - 1 - visualWidth(entry.parsed.prefix));
+            const spaces = Math.max(1, targetCol - 1 - visualWidth(entry.parsed.prefix));
             out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
           }
         }
       }
 
-      i = endIdx + 1;
+      i = j;
       continue;
     }
 
-    // 2. Consecutive single-variable declarations sharing the same leading indentation.
-    if (isDeclarationLine(line, inTypeBlock)) {
-      const parsedFirst = parseAsLine(line, 0, false);
-      if (parsedFirst) {
-        const blockIndent = leadingIndentOf(line);
-        const block: { lineIdx: number; parsed: ParsedAsLine }[] = [
-          { lineIdx: i, parsed: parsedFirst },
-        ];
-        let j = i + 1;
-        while (j < lines.length) {
-          const nextLine = lines[j]!;
-          if (inTypeBlock && TYPE_END_RE.test(nextLine)) {
-            break;
-          }
-          if (
-            !isDeclarationLine(nextLine, inTypeBlock) ||
-            leadingIndentOf(nextLine) !== blockIndent
-          ) {
-            break;
-          }
-          const parsedNext = parseAsLine(nextLine, 0, false);
-          if (!parsedNext) {
-            break;
-          }
-          block.push({ lineIdx: j, parsed: parsedNext });
-          j++;
-        }
-
-        if (block.some((e) => inRange(e.lineIdx))) {
-          if (options.style === "compact") {
-            const minGap = Math.max(1, options.minGap ?? 1);
-            const maxCol = options.maxColumn ?? 0;
-            if (block.length < 2) {
-              for (const entry of block) {
-                if (!inRange(entry.lineIdx)) continue;
-                out[entry.lineIdx] =
-                  `${entry.parsed.prefix}${" ".repeat(minGap)}${entry.parsed.rest}`;
-              }
-            } else {
-              let maxPrefix = 0;
-              for (const entry of block) {
-                const w = visualWidth(entry.parsed.prefix);
-                const candidateCol = w + minGap + 1;
-                if (maxCol > 0 && candidateCol > maxCol) continue;
-                if (w > maxPrefix) maxPrefix = w;
-              }
-              const targetCol = maxPrefix + minGap + 1;
-              for (const entry of block) {
-                if (!inRange(entry.lineIdx)) continue;
-                const w = visualWidth(entry.parsed.prefix);
-                const spaces =
-                  maxCol > 0 && w + minGap + 1 > maxCol
-                    ? minGap
-                    : Math.max(minGap, targetCol - 1 - w);
-                out[entry.lineIdx] =
-                  `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
-              }
-            }
-          } else {
-            let maxRequiredCol = 0;
-            for (const entry of block) {
-              const needed = visualWidth(entry.parsed.prefix) + 2;
-              if (needed > maxRequiredCol) {
-                maxRequiredCol = needed;
-              }
-            }
-            const targetCol = computeSteppedColumn(maxRequiredCol, baseColumn, columnStep);
-            for (const entry of block) {
-              if (!inRange(entry.lineIdx)) {
-                continue;
-              }
-              const spaces = Math.max(1, targetCol - 1 - visualWidth(entry.parsed.prefix));
-              out[entry.lineIdx] =
-                `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
-            }
-          }
-        }
-
-        i = j;
-        continue;
-      }
-    }
-
-    i++;
+    i = continuationEndIndex(lines, i) + 1;
   }
 
   return out.join(eol);
 }
 
 /**
- * Aligns only the single declaration block or multi-line procedure parameter list that contains
- * 1-based `lineNumber`. Returns the minimal 1-based line span and replacement text if anything
- * changed, or `null` if the block is already aligned (or `lineNumber` is not part of one).
- * Designed for non-intrusive auto-alignment on Enter line commit (#468).
+ * Aligns only the single declaration block that contains 1-based `lineNumber`. Returns the
+ * minimal 1-based line span and replacement text if anything changed, or `null` if the block is
+ * already aligned (or `lineNumber` is not part of one). Designed for non-intrusive auto-alignment
+ * on Enter line commit (#468).
  */
 export function alignAsBlockAtLine(
   source: string,
