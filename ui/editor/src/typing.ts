@@ -25,6 +25,13 @@ import {
 import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer/strippedLines";
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
+import {
+  filterCanonicalEditsAwayFromCarets,
+  identifierRangeTouchingColumn,
+  isSameIdentifierSpan,
+  mergeDisjointCanonicalEdits,
+  type OffsetSpan,
+} from "./canonicalcaseguard.js";
 import { autoStyleCommittedLine } from "./codestyle/engine.js";
 import { isLineContinuationCursor } from "./completiongate.js";
 import { markNotTyped } from "./format.js";
@@ -283,14 +290,39 @@ class TypingAutomation {
   /** Lines the developer has touched, by model and line: the gate every recase runs behind. */
   private readonly touched = new Set<string>();
 
-  /** One pending recase timer per touched line, collapsed as keystrokes land on it. */
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Touched lines awaiting the coalesced idle recase pass on the active model (#669). */
+  private readonly pendingIdleLines = new Set<number>();
+
+  /** Single coalesced idle timer so multi-cursor edits apply atomically without self-invalidating. */
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Immediate (0 ms) timers for lines just departed via plain Enter. */
+  private readonly immediateTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  /** True while a CJK or dead-key IME composition session is active in this editor (#669). */
+  private composing = false;
+
+  /** Edit epoch recorded if editor blur arrived mid-IME composition, to settle on `compositionend` if no newer edit landed. */
+  private pendingBlurEpoch: number | null = null;
+
+  /** Incremented on every user edit, focus, or explicit cursor move so stale blur flushes never race resumed editing (#669). */
+  private activityEpoch = 0;
 
   /** Model version at which completeHeader recasing already settled for a touched line (#638). */
   private readonly settledHeaderVersion = new Map<string, number>();
 
-  /** Where the caret last rested, so the line it leaves can be recased behind it. */
-  private candidate: { model: monaco.editor.ITextModel; position: monaco.Position } | null = null;
+  /**
+   * Where the caret(s) last rested (with model version and all active selection lines), so lines
+   * departed by single- or multi-cursor moves settle behind them while edit-induced cursor updates
+   * never fire spurious same-line recasing (#669).
+   */
+  private candidate: {
+    model: monaco.editor.ITextModel;
+    position: monaco.Position;
+    positions: readonly { lineNumber: number; column: number }[];
+    documentVersion: number;
+    lines: number[];
+  } | null = null;
 
   /**
    * Model owning `lastAutoOutdents` and `prevLineIndents`. Tracking per-line maps keeps
@@ -325,7 +357,20 @@ class TypingAutomation {
     editor.onDidPaste((event) => this.onDidPaste(event));
     editor.onDidChangeCursorPosition((event) => this.onCursorChanged(event));
     editor.onDidBlurEditorText(() => this.flushCandidateLine());
+    editor.onDidFocusEditorText?.(() => {
+      this.activityEpoch += 1;
+      this.pendingBlurEpoch = null;
+    });
     editor.onDidChangeModel(() => this.reset());
+    editor.onDidCompositionStart?.(() => this.onCompositionStart());
+    editor.onDidCompositionEnd?.(() => this.onCompositionEnd());
+
+    // Use `getContainerDomNode()` because `getDomNode()` returns `null` before a model is attached.
+    const domNode = editor.getContainerDomNode?.() ?? editor.getDomNode?.() ?? null;
+    const onDomCompStart = (): void => this.onCompositionStart();
+    const onDomCompEnd = (): void => this.onCompositionEnd();
+    domNode?.addEventListener("compositionstart", onDomCompStart, true);
+    domNode?.addEventListener("compositionend", onDomCompEnd, true);
 
     // Tab and Backspace, rebound under the extension's own when-clauses. Both fall through to
     // the editor's stock command whenever the smart answer is "nothing", so the keys never go
@@ -366,6 +411,8 @@ class TypingAutomation {
     ];
 
     editor.onDidDispose(() => {
+      domNode?.removeEventListener("compositionstart", onDomCompStart, true);
+      domNode?.removeEventListener("compositionend", onDomCompEnd, true);
       this.reset();
       for (const reg of registrations) {
         reg.dispose();
@@ -374,7 +421,7 @@ class TypingAutomation {
 
     const model = editor.getModel();
     const position = editor.getPosition();
-    this.candidate = model && position ? { model, position } : null;
+    this.candidate = model && position ? this.makeCandidate(model, position) : null;
     if (model) {
       this.captureLandingLineIndents(model);
     }
@@ -399,6 +446,8 @@ class TypingAutomation {
       return;
     }
 
+    this.activityEpoch += 1;
+    this.pendingBlurEpoch = null;
     this.trackForRecase(model, event.changes);
 
     // Dismiss an already-open suggest widget (for example an enum or value list opened by a
@@ -497,58 +546,122 @@ class TypingAutomation {
 
   /**
    * Marks the lines a change touched and schedules their recase: at once for the line an Enter
-   * departed, after an idle rest for a line still being typed on.
+   * departed, after a coalesced idle rest for lines still being typed on.
    */
   private trackForRecase(
     model: monaco.editor.ITextModel,
     changes: readonly monaco.editor.IModelContentChange[],
   ): void {
-    const touchedNow = new Set<number>();
+    const touchedIdle: number[] = [];
     const immediate = new Set<number>();
 
     for (const change of changes) {
       const line = Math.min(change.range.startLineNumber, model.getLineCount());
       const key = this.lineKey(model, line);
-      touchedNow.add(line);
       this.touched.add(key);
       this.settledHeaderVersion.delete(key);
 
       if (change.rangeLength === 0 && PLAIN_ENTER.test(change.text)) {
         immediate.add(line);
-        this.scheduleRecase(model, line, 0);
+        this.scheduleImmediateRecase(model, line);
+      } else {
+        touchedIdle.push(line);
       }
     }
 
-    for (const line of touchedNow) {
+    let queuedIdle = false;
+    for (const line of touchedIdle) {
       if (!immediate.has(line)) {
-        this.scheduleRecase(model, line, CANONICAL_LINE_IDLE_DELAY_MS);
+        this.pendingIdleLines.add(line);
+        queuedIdle = true;
       }
     }
-  }
-
-  private cancelRecase(model: monaco.editor.ITextModel, line: number): void {
-    const key = this.lineKey(model, line);
-    const existing = this.timers.get(key);
-    if (existing !== undefined) {
-      clearTimeout(existing);
-      this.timers.delete(key);
+    if (queuedIdle) {
+      this.scheduleIdleRecase(model);
     }
   }
 
-  private scheduleRecase(model: monaco.editor.ITextModel, line: number, delayMs: number): void {
-    const key = this.lineKey(model, line);
-    const existing = this.timers.get(key);
+  private isComposing(): boolean {
+    return this.composing || Boolean(this.editor.inComposition);
+  }
+
+  private onCompositionStart(): void {
+    this.composing = true;
+    this.clearIdleTimer();
+  }
+
+  private onCompositionEnd(): void {
+    this.composing = false;
+    if (this.isComposing()) {
+      return;
+    }
+    const model = this.editor.getModel();
+    if (model && !model.isDisposed?.() && model.getLanguageId() === VBA_LANGUAGE_ID) {
+      this.restoreAutoOutdentsAfterComposition(model);
+    }
+    if (this.pendingBlurEpoch !== null) {
+      const shouldFlush = this.pendingBlurEpoch === this.activityEpoch;
+      this.pendingBlurEpoch = null;
+      if (shouldFlush) {
+        this.flushCandidateLine();
+        return;
+      }
+    }
+    if (model && !model.isDisposed?.() && this.pendingIdleLines.size > 0) {
+      this.scheduleIdleRecase(model);
+    }
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  private cancelRecase(line: number): void {
+    this.pendingIdleLines.delete(line);
+    const immediate = this.immediateTimers.get(line);
+    if (immediate !== undefined) {
+      clearTimeout(immediate);
+      this.immediateTimers.delete(line);
+    }
+    if (this.pendingIdleLines.size === 0) {
+      this.clearIdleTimer();
+    }
+  }
+
+  private scheduleImmediateRecase(model: monaco.editor.ITextModel, line: number): void {
+    this.pendingIdleLines.delete(line);
+    const existing = this.immediateTimers.get(line);
     if (existing !== undefined) {
       clearTimeout(existing);
     }
-
-    this.timers.set(
-      key,
+    this.immediateTimers.set(
+      line,
       setTimeout(() => {
-        this.timers.delete(key);
-        void this.recaseLine(model, line, false);
-      }, delayMs),
+        this.immediateTimers.delete(line);
+        void this.recaseLines(model, [line], false);
+      }, 0),
     );
+  }
+
+  private scheduleIdleRecase(model: monaco.editor.ITextModel): void {
+    this.clearIdleTimer();
+    if (this.isComposing() || this.pendingIdleLines.size === 0) {
+      return;
+    }
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.isComposing() || this.editor.getModel() !== model || model.isDisposed?.()) {
+        return;
+      }
+      const lines = [...this.pendingIdleLines].sort((a, b) => a - b);
+      this.pendingIdleLines.clear();
+      if (lines.length > 0) {
+        void this.recaseLines(model, lines, false);
+      }
+    }, CANONICAL_LINE_IDLE_DELAY_MS);
   }
 
   /**
@@ -561,7 +674,8 @@ class TypingAutomation {
       !model ||
       model.getLanguageId() !== VBA_LANGUAGE_ID ||
       this.applying ||
-      this.bridge.isApplyingHostEdit
+      this.bridge.isApplyingHostEdit ||
+      this.isComposing()
     ) {
       return;
     }
@@ -577,7 +691,7 @@ class TypingAutomation {
       const key = this.lineKey(model, ln);
       this.touched.add(key);
       this.settledHeaderVersion.delete(key);
-      this.cancelRecase(model, ln);
+      this.cancelRecase(ln);
     }
 
     void this.recaseRange(model, startLine, endLine);
@@ -592,6 +706,7 @@ class TypingAutomation {
     if (
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
+      this.isComposing() ||
       startLine < 1 ||
       endLine > model.getLineCount() ||
       startLine > endLine
@@ -604,53 +719,135 @@ class TypingAutomation {
     const version = model.getVersionId();
 
     const edits = await this.bridge.requestCanonicalCase(start, end, model.getValueLength(), {});
-    if (edits.length === 0) {
+    if (edits.length === 0 || this.isComposing()) {
       return;
     }
 
     this.applyIfCurrent(model, version, edits, "typing: paste recase");
   }
 
-  /** Asks for a whole line's case corrections; leaving a line also completes a bare header. */
-  private async recaseLine(
+  /**
+   * Asks for case corrections across one or more touched lines and applies them atomically.
+   *
+   * On idle passes (`completeHeader === false`), edits whose token is still touching an active
+   * caret or selection are excluded so unfinished identifiers (e.g. `next|Item`, `case|数`) are
+   * never capitalized mid-word while already-delimited tokens earlier on the line still recase.
+   * Leaving a line or blurring (`completeHeader === true`) settles every token on the line and
+   * completes bare procedure headers (`Sub Foo` -> `Sub Foo()`).
+   */
+  private async recaseLines(
     model: monaco.editor.ITextModel,
-    line: number,
+    rawLines: readonly number[],
     completeHeader: boolean,
+    options: { fromBlur?: boolean } = {},
   ): Promise<void> {
-    this.cancelRecase(model, line);
-    const key = this.lineKey(model, line);
-    if (completeHeader && this.settledHeaderVersion.get(key) === model.getVersionId()) {
+    const uniqueLines = [...new Set(rawLines)].sort((a, b) => a - b);
+    for (const ln of uniqueLines) {
+      this.cancelRecase(ln);
+    }
+
+    if (this.isComposing()) {
+      if (!completeHeader) {
+        for (const ln of uniqueLines) {
+          this.pendingIdleLines.add(ln);
+        }
+      }
       return;
     }
+
+    const startActivityEpoch = this.activityEpoch;
+    const preVersion = model.getVersionId();
+    const preEligible = uniqueLines.filter((ln) => {
+      if (ln < 1 || ln > model.getLineCount()) {
+        return false;
+      }
+      const key = this.lineKey(model, ln);
+      if (!this.touched.has(key)) {
+        return false;
+      }
+      return !(completeHeader && this.settledHeaderVersion.get(key) === preVersion);
+    });
+    if (preEligible.length === 0) {
+      return;
+    }
+
     // The host must already hold the edit these offsets belong to; see settled().
     await settled();
     if (
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
-      !this.touched.has(key)
+      model.isDisposed?.() ||
+      (options.fromBlur && this.activityEpoch !== startActivityEpoch)
     ) {
       return;
     }
-    if (line < 1 || line > model.getLineCount()) {
-      return;
-    }
-    if (completeHeader && this.settledHeaderVersion.get(key) === model.getVersionId()) {
+    if (this.isComposing()) {
+      if (!completeHeader) {
+        for (const ln of preEligible) {
+          this.pendingIdleLines.add(ln);
+        }
+      }
       return;
     }
 
-    const start = model.getOffsetAt({ lineNumber: line, column: 1 });
-    const end = model.getOffsetAt({ lineNumber: line, column: model.getLineMaxColumn(line) });
     const version = model.getVersionId();
+    const lineCount = model.getLineCount();
+    const lines = preEligible.filter((ln) => {
+      if (ln < 1 || ln > lineCount) {
+        return false;
+      }
+      const key = this.lineKey(model, ln);
+      if (!this.touched.has(key)) {
+        return false;
+      }
+      return !(completeHeader && this.settledHeaderVersion.get(key) === version);
+    });
+    if (lines.length === 0) {
+      return;
+    }
 
-    const edits = await this.bridge.requestCanonicalCase(
-      start,
-      end,
-      model.getValueLength(),
-      completeHeader ? { completeHeader: true } : {},
+    const fullLength = model.getValueLength();
+    const reqOptions = completeHeader ? { completeHeader: true } : {};
+    const perLineEdits = await Promise.all(
+      lines.map((ln) => {
+        const start = model.getOffsetAt({ lineNumber: ln, column: 1 });
+        const end = model.getOffsetAt({ lineNumber: ln, column: model.getLineMaxColumn(ln) });
+        return this.bridge.requestCanonicalCase(start, end, fullLength, reqOptions);
+      }),
     );
+
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      model.isDisposed?.() ||
+      (options.fromBlur && this.activityEpoch !== startActivityEpoch)
+    ) {
+      return;
+    }
+    if (this.isComposing()) {
+      if (!completeHeader) {
+        for (const ln of lines) {
+          if (ln <= model.getLineCount()) {
+            this.pendingIdleLines.add(ln);
+          }
+        }
+      }
+      return;
+    }
+
+    const merged = mergeDisjointCanonicalEdits(perLineEdits.flat());
+    // Protect unfinished tokens under active carets on idle passes AND if the user jumped back
+    // onto a departed line before a line-leave pass finished. Only a clean blur flush settles
+    // directly under the resting caret.
+    const edits = options.fromBlur
+      ? merged
+      : filterCanonicalEditsAwayFromCarets(merged, this.activeSelectionOffsets(model));
+
     if (edits.length === 0) {
-      if (completeHeader && this.editor.getModel() === model && model.getVersionId() === version) {
-        this.settledHeaderVersion.set(key, version);
+      if (completeHeader && model.getVersionId() === version) {
+        for (const ln of lines) {
+          this.settledHeaderVersion.set(this.lineKey(model, ln), version);
+        }
       }
       return;
     }
@@ -658,11 +855,23 @@ class TypingAutomation {
     if (!this.applyIfCurrent(model, version, edits, "typing: recase")) {
       // More typing landed while the answer was in flight. The next quiet moment asks again,
       // against the text as it stands then.
-      if (this.editor.getModel() === model && line <= model.getLineCount()) {
-        this.scheduleRecase(model, line, CANONICAL_LINE_IDLE_DELAY_MS);
+      if (this.editor.getModel() === model && !model.isDisposed?.()) {
+        let requeued = false;
+        for (const ln of lines) {
+          if (ln <= model.getLineCount()) {
+            this.pendingIdleLines.add(ln);
+            requeued = true;
+          }
+        }
+        if (requeued) {
+          this.scheduleIdleRecase(model);
+        }
       }
     } else if (completeHeader && this.editor.getModel() === model) {
-      this.settledHeaderVersion.set(key, model.getVersionId());
+      const settledVersion = model.getVersionId();
+      for (const ln of lines) {
+        this.settledHeaderVersion.set(this.lineKey(model, ln), settledVersion);
+      }
     }
   }
 
@@ -671,11 +880,16 @@ class TypingAutomation {
     model: monaco.editor.ITextModel,
     position: monaco.Position,
   ): Promise<void> {
+    if (this.isComposing()) {
+      return;
+    }
     // The host must already hold the edit this offset belongs to; see settled().
     await settled();
     if (
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
+      model.isDisposed?.() ||
+      this.isComposing() ||
       !this.touched.has(this.lineKey(model, position.lineNumber))
     ) {
       return;
@@ -688,9 +902,18 @@ class TypingAutomation {
     const offset = model.getOffsetAt({ lineNumber: position.lineNumber, column });
     const version = model.getVersionId();
 
-    const edits = await this.bridge.requestCanonicalCase(offset, offset, model.getValueLength(), {
-      single: true,
-    });
+    const rawEdits = await this.bridge.requestCanonicalCase(
+      offset,
+      offset,
+      model.getValueLength(),
+      {
+        single: true,
+      },
+    );
+    if (rawEdits.length === 0 || this.isComposing()) {
+      return;
+    }
+    const edits = filterCanonicalEditsAwayFromCarets(rawEdits, this.activeSelectionOffsets(model));
     if (edits.length === 0) {
       return;
     }
@@ -745,7 +968,7 @@ class TypingAutomation {
             this.editor.pushUndoStop();
             const caret = new monaco.Position(bodyLineNumber, splitPlan.targetIndent.length + 1);
             this.editor.setPosition(caret);
-            this.candidate = { model, position: caret };
+            this.candidate = this.makeCandidate(model, caret);
           } finally {
             this.applying = false;
           }
@@ -1131,10 +1354,10 @@ class TypingAutomation {
       if (caretBetween) {
         const at = new monaco.Position(typedLine + 1, indent.length + 1);
         this.editor.setPosition(at);
-        this.candidate = { model, position: at };
+        this.candidate = this.makeCandidate(model, at);
       } else {
         const pos = this.editor.getPosition();
-        this.candidate = pos ? { model, position: pos } : null;
+        this.candidate = pos ? this.makeCandidate(model, pos) : null;
       }
     } finally {
       this.applying = false;
@@ -1174,7 +1397,7 @@ class TypingAutomation {
       if (caretLine <= model.getLineCount()) {
         const caret = new monaco.Position(caretLine, caretColumnOffset + 1);
         this.editor.setPosition(caret);
-        this.candidate = { model, position: caret };
+        this.candidate = this.makeCandidate(model, caret);
       }
     } finally {
       this.applying = false;
@@ -1399,7 +1622,8 @@ class TypingAutomation {
       this.editor.getModel() !== model ||
       model.isDisposed() ||
       this.applying ||
-      this.bridge.isApplyingHostEdit
+      this.bridge.isApplyingHostEdit ||
+      this.isComposing()
     ) {
       return;
     }
@@ -1478,7 +1702,18 @@ class TypingAutomation {
         continue;
       }
 
-      const prevIndent = this.prevLineIndents.get(lineNumber) ?? currentIndent;
+      const recordedPrevIndent = this.prevLineIndents.get(lineNumber) ?? currentIndent;
+      // If the user explicitly inserted or replaced non-whitespace text strictly inside the old
+      // leading whitespace (e.g. splitting `"     a"` at column 5 into `"    loop a"`), treat the
+      // new leading whitespace as intentional. Require `endColumn <= recordedPrevIndent.length + 1`
+      // so Monaco's own eager `decreaseIndentPattern` full-line replacement (`"    next"` -> `"next"`)
+      // is never mistaken for an intentional mid-indent edit.
+      const prevIndent =
+        change.text.trim().length > 0 &&
+        change.range.startColumn <= recordedPrevIndent.length &&
+        change.range.endColumn <= recordedPrevIndent.length + 1
+          ? currentIndent
+          : recordedPrevIndent;
 
       if (detected.keyword === "case" || detected.keyword === "endSelect") {
         const resolution = resolveSelectCaseLineIndent(
@@ -1553,6 +1788,10 @@ class TypingAutomation {
     this.applying = true;
     try {
       this.editor.executeEdits("xlide-select-case-indent", edits);
+      const pos = this.editor.getPosition();
+      if (pos) {
+        this.candidate = this.makeCandidate(model, pos);
+      }
     } finally {
       this.applying = false;
     }
@@ -1600,8 +1839,59 @@ class TypingAutomation {
   }
 
   /**
-   * The recase moments the caret's travel decides: leaving a line recases the whole line and
-   * completes a bare header; resting elsewhere on the same line recases the word left behind.
+   * Restores pending auto-outdent indentation if an IME commit just turned a block closer prefix
+   * (such as `next` inside `For`) into a Unicode identifier (such as `next項目`) (#669).
+   */
+  private restoreAutoOutdentsAfterComposition(model: monaco.editor.ITextModel): void {
+    if (
+      this.autoOutdentModel !== model ||
+      this.lastAutoOutdents.size === 0 ||
+      this.applying ||
+      this.bridge.isApplyingHostEdit
+    ) {
+      return;
+    }
+    const lineCount = model.getLineCount();
+    const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
+    for (const [lineNumber, pending] of [...this.lastAutoOutdents]) {
+      if (lineNumber < 1 || lineNumber > lineCount) {
+        this.lastAutoOutdents.delete(lineNumber);
+        continue;
+      }
+      const lineText = model.getLineContent(lineNumber);
+      const currentIndent = /^[ \t]*/.exec(lineText)?.[0] ?? "";
+      if (
+        currentIndent === pending.toIndent &&
+        isKeywordIdentifierContinuation(lineText, pending.keyword)
+      ) {
+        this.lastAutoOutdents.delete(lineNumber);
+        this.prevLineIndents.set(lineNumber, pending.fromIndent);
+        edits.push({
+          range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+          text: pending.fromIndent,
+        });
+      }
+    }
+    if (edits.length === 0) {
+      return;
+    }
+    this.applying = true;
+    try {
+      this.editor.executeEdits("xlide-select-case-indent", edits);
+      const pos = this.editor.getPosition();
+      if (pos) {
+        this.candidate = this.makeCandidate(model, pos);
+      }
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /**
+   * The recase moments the caret's travel decides: leaving one or more lines recases them and
+   * completes bare headers; explicitly navigating away from a word on the same line (without
+   * staying inside that identifier or reacting to an edit-induced caret update) recases the word
+   * left behind (#669).
    */
   private onCursorChanged(event: monaco.editor.ICursorPositionChangedEvent): void {
     const model = this.editor.getModel();
@@ -1611,42 +1901,111 @@ class TypingAutomation {
     }
 
     if (this.applying || this.bridge.isApplyingHostEdit) {
-      this.candidate = { model, position: event.position };
+      this.candidate = this.makeCandidate(model, event.position);
       return;
     }
 
+    this.activityEpoch += 1;
+    this.pendingBlurEpoch = null;
     this.captureLandingLineIndents(model);
 
     const previous = this.candidate;
+    const currentPositions = this.activePositions(event.position);
+    const currentLines = this.activeLineNumbers(event.position);
+    const currentLineSet = new Set(currentLines);
+    const currentVersion = model.getVersionId();
+
     if (previous && previous.model === model) {
-      if (previous.position.lineNumber !== event.position.lineNumber) {
+      const departedLines = previous.lines.filter((ln) => !currentLineSet.has(ln));
+      if (departedLines.length > 0) {
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
-        if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
-          this.cancelRecase(model, previous.position.lineNumber);
+        if (
+          previous.lines.length === 1 &&
+          departedLines.length === 1 &&
+          this.absorbDuplicateCloser(model, departedLines[0]!)
+        ) {
+          this.cancelRecase(departedLines[0]!);
           return;
         }
-        void this.recaseLine(model, previous.position.lineNumber, true);
-      } else if (
-        event.reason === monaco.editor.CursorChangeReason.Explicit &&
-        !previous.position.equals(event.position)
+        void this.recaseLines(model, departedLines, true);
+      }
+
+      const selections = this.editor.getSelections();
+      const allEmpty =
+        selections && selections.length > 0
+          ? selections.every((s) => s.isEmpty())
+          : (this.editor.getSelection()?.isEmpty() ?? true);
+
+      if (
+        previous.documentVersion === currentVersion &&
+        (event.reason === monaco.editor.CursorChangeReason.Explicit ||
+          event.reason === monaco.editor.CursorChangeReason.NotSet) &&
+        !this.isComposing() &&
+        allEmpty
       ) {
-        // Navigation within the line, not the advance typing makes: the word behind the old
-        // caret is finished now. Typing's own advances are covered by the idle pass.
-        void this.recaseWordAt(model, previous.position);
+        // Same-line navigation or secondary-cursor collapse (`Esc`) without any document edit
+        // (keyboard arrows/Home/End, mouse click, or Vim/API `setPosition`/`setSelection` which
+        // emit `NotSet`): recase any identifier that a cursor exited and no remaining cursor on
+        // that line still touches, never recasing while moving inside an unfinished word (for
+        // example pressing Left or Vim `Esc` from `next|` to `nex|t`).
+        const lineCount = model.getLineCount();
+        const departedSingleWords: { lineNumber: number; endColumn: number }[] = [];
+        const departedWordLines = new Set<number>();
+
+        for (const prevPos of previous.positions) {
+          const ln = prevPos.lineNumber;
+          if (!currentLineSet.has(ln) || ln < 1 || ln > lineCount) {
+            continue;
+          }
+          const lineText = model.getLineContent(ln);
+          const prevWord = identifierRangeTouchingColumn(lineText, prevPos.column);
+          if (!prevWord) {
+            continue;
+          }
+          const stillTouched = currentPositions.some(
+            (cur) =>
+              cur.lineNumber === ln && isSameIdentifierSpan(lineText, prevPos.column, cur.column),
+          );
+          if (!stillTouched) {
+            departedSingleWords.push({ lineNumber: ln, endColumn: prevWord.endColumn });
+            departedWordLines.add(ln);
+          }
+        }
+
+        if (
+          departedSingleWords.length === 1 &&
+          previous.positions.length === 1 &&
+          currentPositions.length === 1
+        ) {
+          const only = departedSingleWords[0]!;
+          void this.recaseWordAt(model, new monaco.Position(only.lineNumber, only.endColumn));
+        } else if (departedWordLines.size > 0) {
+          void this.recaseLines(model, [...departedWordLines], false);
+        }
       }
     }
 
-    this.candidate = { model, position: event.position };
+    this.candidate = {
+      model,
+      position: event.position,
+      positions: currentPositions,
+      documentVersion: currentVersion,
+      lines: currentLines,
+    };
   }
 
-  /** The caret is leaving the editor entirely; settle the line it was on. */
+  /** The caret is leaving the editor entirely; settle every line it was on. */
   private flushCandidateLine(): void {
     const candidate = this.candidate;
     if (!candidate) {
       return;
     }
-    void this.recaseLine(candidate.model, candidate.position.lineNumber, true);
+    if (this.isComposing()) {
+      this.pendingBlurEpoch = this.activityEpoch;
+      return;
+    }
+    void this.recaseLines(candidate.model, candidate.lines, true, { fromBlur: true });
   }
 
   /**
@@ -1681,6 +2040,12 @@ class TypingAutomation {
     try {
       // On the undo stack without moving the caret: a recase is not a cursor event.
       model.pushEditOperations(null, operations, () => null);
+      // Keep candidate.documentVersion synchronized with our own non-user edit so the very next
+      // explicit same-line cursor jump is not mistaken for an edit-induced cursor update.
+      const pos = this.editor.getPosition();
+      if (pos) {
+        this.candidate = this.makeCandidate(model, pos);
+      }
     } finally {
       this.applying = false;
     }
@@ -1689,20 +2054,97 @@ class TypingAutomation {
 
   /** A model switch is a new world: old line numbers name nothing here. */
   private reset(): void {
-    for (const timer of this.timers.values()) {
+    this.clearIdleTimer();
+    this.pendingIdleLines.clear();
+    for (const timer of this.immediateTimers.values()) {
       clearTimeout(timer);
     }
-    this.timers.clear();
+    this.immediateTimers.clear();
+    this.composing = false;
+    this.pendingBlurEpoch = null;
     this.touched.clear();
     this.settledHeaderVersion.clear();
     const model = this.editor.getModel();
     this.clearLineIndentTracking(model);
 
     const position = this.editor.getPosition();
-    this.candidate = model && position ? { model, position } : null;
+    this.candidate = model && position ? this.makeCandidate(model, position) : null;
     if (model) {
       this.captureLandingLineIndents(model);
     }
+  }
+
+  private makeCandidate(
+    model: monaco.editor.ITextModel,
+    position: monaco.Position,
+  ): {
+    model: monaco.editor.ITextModel;
+    position: monaco.Position;
+    positions: readonly { lineNumber: number; column: number }[];
+    documentVersion: number;
+    lines: number[];
+  } {
+    return {
+      model,
+      position,
+      positions: this.activePositions(position),
+      documentVersion: model.getVersionId(),
+      lines: this.activeLineNumbers(position),
+    };
+  }
+
+  private activePositions(
+    fallbackPosition: monaco.Position,
+  ): { lineNumber: number; column: number }[] {
+    const selections = this.editor.getSelections();
+    if (selections && selections.length > 0) {
+      return selections.map((sel) => ({
+        lineNumber: sel.positionLineNumber,
+        column: sel.positionColumn,
+      }));
+    }
+    return [{ lineNumber: fallbackPosition.lineNumber, column: fallbackPosition.column }];
+  }
+
+  private activeLineNumbers(fallbackPosition: monaco.Position): number[] {
+    const selections = this.editor.getSelections();
+    const lines = new Set<number>();
+    if (selections && selections.length > 0) {
+      for (const sel of selections) {
+        lines.add(sel.positionLineNumber);
+      }
+    } else {
+      lines.add(fallbackPosition.lineNumber);
+    }
+    return [...lines].sort((a, b) => a - b);
+  }
+
+  private activeSelectionOffsets(model: monaco.editor.ITextModel): OffsetSpan[] {
+    const lineCount = model.getLineCount();
+    const clampPos = (
+      lineNumber: number,
+      column: number,
+    ): { lineNumber: number; column: number } => {
+      const ln = Math.max(1, Math.min(lineNumber, lineCount));
+      const col = Math.max(1, Math.min(column, model.getLineMaxColumn(ln)));
+      return { lineNumber: ln, column: col };
+    };
+    const selections = this.editor.getSelections();
+    if (selections && selections.length > 0) {
+      return selections.map((sel) => {
+        const start = model.getOffsetAt(
+          clampPos(sel.selectionStartLineNumber, sel.selectionStartColumn),
+        );
+        const end = model.getOffsetAt(clampPos(sel.positionLineNumber, sel.positionColumn));
+        return { start: Math.min(start, end), end: Math.max(start, end) };
+      });
+    }
+    const pos = this.editor.getPosition();
+    if (!pos) {
+      return [];
+    }
+    const offset = model.getOffsetAt(clampPos(pos.lineNumber, pos.column));
+    return [{ start: offset, end: offset }];
   }
 
   private clearLineIndentTracking(model: monaco.editor.ITextModel | null = null): void {
@@ -1753,13 +2195,15 @@ class TypingAutomation {
   }
 
   private forgetModel(model: monaco.editor.ITextModel): void {
-    const prefix = `${model.uri.toString()}\n`;
-    for (const [key, timer] of this.timers) {
-      if (key.startsWith(prefix)) {
+    if (this.editor.getModel() === model) {
+      this.clearIdleTimer();
+      this.pendingIdleLines.clear();
+      for (const timer of this.immediateTimers.values()) {
         clearTimeout(timer);
-        this.timers.delete(key);
       }
+      this.immediateTimers.clear();
     }
+    const prefix = `${model.uri.toString()}\n`;
     for (const key of [...this.touched]) {
       if (key.startsWith(prefix)) {
         this.touched.delete(key);
