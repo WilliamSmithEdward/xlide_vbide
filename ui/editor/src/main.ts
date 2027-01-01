@@ -793,7 +793,7 @@ function boot(): void {
         return;
       }
 
-      activeBridge.closeModule(id.module, id.project ?? undefined, action, id.face);
+      closeCodeModule(id.module, id.project ?? undefined, action, id.face);
     },
     activeChanged: (id, editor) => {
       // The search widget floats over the active group and searches its editor.
@@ -1006,7 +1006,7 @@ function boot(): void {
         );
       });
     },
-    closeModule: (name, project, action) => activeBridge.closeModule(name, project, action),
+    closeModule: (name, project, action) => closeCodeModule(name, project, action),
     insertComponent: (kind, project) => activeBridge.insertComponent(kind, project),
     removeComponent: (name, project, exportFirst) =>
       activeBridge.removeComponent(name, project, exportFirst),
@@ -1070,6 +1070,91 @@ function boot(): void {
 
   let formatBeforeSaveInFlight: Promise<void> | null = null;
 
+  onSettingsApplied((next) => {
+    if (next.codeStyle.enabled && next.codeStyle.autoStyle.formatOnSave) {
+      void ensureCodeStyleNamesLoaded();
+    }
+  });
+
+  const applyFormatVbaModelForSave = (moduleName: string, project: string | null): void => {
+    const cs = currentSettings().codeStyle;
+    // Resolve strictly by requested module/project (never fall back to a different active tab).
+    const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
+    if (
+      !cs.enabled ||
+      !cs.autoStyle.formatOnSave ||
+      !model ||
+      model.isDisposed() ||
+      model.getLanguageId() !== VBA_LANGUAGE_ID
+    ) {
+      return;
+    }
+    const text = model.getValue();
+    const result = formatVbaCodeStyle(text, cs, {
+      forceSpaces: true,
+    });
+    if (result.safetyRefused) {
+      shell?.notify(
+        uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
+      );
+      return;
+    }
+    if (!result.changed) {
+      return;
+    }
+    const activeEd = workspace.activeEditor();
+    const isActiveModel = activeEd.getModel() === model;
+    const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+    const outLines = result.output.split(/\r?\n/);
+    const clampedSelections = beforeSelections.map((sel) => {
+      const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
+      const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
+      const sCol = Math.min(
+        Math.max(1, sel.selectionStartColumn),
+        (outLines[sLine - 1]?.length ?? 0) + 1,
+      );
+      const eCol = Math.min(
+        Math.max(1, sel.positionColumn),
+        (outLines[eLine - 1]?.length ?? 0) + 1,
+      );
+      return new monaco.Selection(sLine, sCol, eLine, eCol);
+    });
+    syncModelEolToOutput(model, result.output);
+    if (model.getValue() !== result.output) {
+      markNotTyped(model);
+      model.pushEditOperations(
+        beforeSelections,
+        [{ range: model.getFullModelRange(), text: result.output }],
+        () => clampedSelections,
+      );
+    }
+  };
+
+  /**
+   * Formats a VBA code module synchronously ahead of Confirm-Close "Save" or Vim `:wq` when
+   * `formatOnSave` is enabled (outside Break Mode, so closing never escalates into a Reset prompt).
+   * Running synchronously preserves strict WebView2 FIFO ordering for sibling tabs queued by
+   * Close All (#670, #673).
+   */
+  const closeCodeModule = (
+    name: string,
+    project?: string,
+    action?: string,
+    face?: string,
+  ): void => {
+    const cs = currentSettings().codeStyle;
+    if (
+      action === "save" &&
+      !face &&
+      cs.enabled &&
+      cs.autoStyle.formatOnSave &&
+      !activeBridge.isInBreakMode()
+    ) {
+      applyFormatVbaModelForSave(name, project ?? null);
+    }
+    activeBridge.closeModule(name, project, action, face);
+  };
+
   activeBridge.formatBeforeSaveRequested = (moduleName, project) => {
     // Coalesce rapid double Ctrl+S presses so overlapping format-on-save tasks never race on
     // pushEditOperations or emit redundant saveOnly commands.
@@ -1079,53 +1164,7 @@ function boot(): void {
     const run = (async () => {
       try {
         await ensureCodeStyleNamesLoaded();
-        const cs = currentSettings().codeStyle;
-        // Resolve strictly by requested module/project (never fall back to a different active tab).
-        const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
-        if (
-          cs.enabled &&
-          cs.autoStyle.formatOnSave &&
-          model &&
-          !model.isDisposed() &&
-          model.getLanguageId() === VBA_LANGUAGE_ID
-        ) {
-          const text = model.getValue();
-          const result = formatVbaCodeStyle(text, cs, {
-            forceSpaces: true,
-          });
-          if (result.safetyRefused) {
-            shell?.notify(
-              uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
-            );
-          } else if (result.changed) {
-            const activeEd = workspace.activeEditor();
-            const isActiveModel = activeEd.getModel() === model;
-            const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
-            const outLines = result.output.split(/\r?\n/);
-            const clampedSelections = beforeSelections.map((sel) => {
-              const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
-              const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
-              const sCol = Math.min(
-                Math.max(1, sel.selectionStartColumn),
-                (outLines[sLine - 1]?.length ?? 0) + 1,
-              );
-              const eCol = Math.min(
-                Math.max(1, sel.positionColumn),
-                (outLines[eLine - 1]?.length ?? 0) + 1,
-              );
-              return new monaco.Selection(sLine, sCol, eLine, eCol);
-            });
-            syncModelEolToOutput(model, result.output);
-            if (model.getValue() !== result.output) {
-              markNotTyped(model);
-              model.pushEditOperations(
-                beforeSelections,
-                [{ range: model.getFullModelRange(), text: result.output }],
-                () => clampedSelections,
-              );
-            }
-          }
-        }
+        applyFormatVbaModelForSave(moduleName, project);
       } finally {
         formatBeforeSaveInFlight = null;
         activeBridge.runCommand({ id: "saveOnly", target: "host" });

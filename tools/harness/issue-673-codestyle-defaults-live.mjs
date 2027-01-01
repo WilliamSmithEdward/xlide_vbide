@@ -803,6 +803,66 @@ try {
       ignBlkLive.includes("    let x=1+2\r\n"),
     JSON.stringify({ ignFilePreSave, ignBlkLive }),
   );
+
+  // 14. Suppressed sibling Dim stays verbatim in align-declarations (column) on Enter, and
+  //     Close-Save (`workspace.closeActive("save")`) honors formatOnSave cleanly.
+  await setActiveModelText(
+    [
+      "Option Explicit",
+      "Public Sub SuppressedSibling673()",
+      "    Dim a As Long '@xlide-style-ignore",
+      "    ",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await focusAndPlaceCaret(4, 5);
+  await kb.type("dim curvar as double");
+  await commitEnter();
+  await wait(240);
+  const sibLiveTxt = await readLive();
+
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: true, onLineCommit: true, onQuickFix: false, lineCommitRules: [...DEFAULT_COMMIT_RULES] },
+  });
+  await setActiveModelText(
+    [
+      "Public Function CloseSave673() As Long",
+      "dim cs as long",
+      "cs=19+23",
+      "CloseSave673=cs",
+      "End Function",
+      "",
+    ].join(CRLF),
+  );
+  await wait(250);
+  await api.ask(`window.xlideBridge.workspace.closeActive("save")`);
+  await waitFor(
+    "MOD closed by Close-Save",
+    async () => (await api.ui())?.workspace?.active?.module !== MOD,
+    { budgetMs: 12000, pollMs: 120 },
+  ).catch(() => {});
+  await wait(400);
+  const closeSaveVbe = (await api.readModule(MOD, project.projectId))?.text ?? "";
+  const closeSaveExec = await api.immediate(`?${MOD}.CloseSave673()`);
+  check(
+    "14. Suppressed sibling Dim stays verbatim on column Enter, and Close-Save honors formatOnSave and executes to 42",
+    sibLiveTxt.includes("    Dim a As Long '@xlide-style-ignore\r\n") &&
+      /    Dim curvar {10,}As Double\r\n/.test(sibLiveTxt) &&
+      closeSaveVbe.includes("Option Explicit") &&
+      closeSaveVbe.includes("    Dim cs As Long") &&
+      closeSaveVbe.includes("    cs = 19 + 23") &&
+      closeSaveExec?.text === "42",
+    JSON.stringify({ sibLiveTxt, closeSaveVbe, closeSaveExec }),
+  );
 } finally {
   await api.act("closeDialogs").catch(() => {});
   await api.command("reset").catch(() => {});

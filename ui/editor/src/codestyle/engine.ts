@@ -805,16 +805,22 @@ export function autoStyleCommittedLine(
     const style = String(alignOpts["style"] ?? "compact");
     if (style === "column") {
       let alignSuppressed = false;
+      let columnSuppressions: ReturnType<typeof scanSuppressions> | null = null;
+      let fullDocForAlign: Document | null = null;
+      let hdrLinesForAlign = 0;
       if (hasSuppressionDirective) {
         const [hdr, body] = splitHeader(source);
-        const hdrLines = hdr.length > 0 ? hdr.split(/\r\n|\r|\n/).length - 1 : 0;
-        const bodyLineIdx = committedLine - 1 - hdrLines;
-        const fullDoc = new Document(body);
-        const suppressions = scanSuppressions(fullDoc, KNOWN_RULE_CODES);
-        const targetDocLine = fullDoc.lines[bodyLineIdx];
+        hdrLinesForAlign = hdr.length > 0 ? hdr.split(/\r\n|\r|\n/).length - 1 : 0;
+        fullDocForAlign = new Document(body);
+        columnSuppressions = scanSuppressions(fullDocForAlign, KNOWN_RULE_CODES);
+        const targetDocLine = fullDocForAlign.lines[committedLine - 1 - hdrLinesForAlign];
         if (
           targetDocLine &&
-          suppressions.suppresses("align-declarations", targetDocLine.start, targetDocLine.end)
+          columnSuppressions.suppresses(
+            "align-declarations",
+            targetDocLine.start,
+            targetDocLine.end,
+          )
         ) {
           alignSuppressed = true;
         }
@@ -826,11 +832,25 @@ export function autoStyleCommittedLine(
             maxEndLine: maxTouched,
           });
       if (patch) {
-        workLines.splice(
-          patch.startLine - 1,
-          patch.endLine - patch.startLine + 1,
-          ...patch.text.split(/\r?\n/),
-        );
+        const patchLines = patch.text.split(/\r?\n/);
+        // Preserve any suppressed sibling Dim line above the committed line verbatim (#673).
+        if (columnSuppressions && !columnSuppressions.empty && fullDocForAlign) {
+          for (let idx = 0; idx < patchLines.length; idx++) {
+            const sliceLine1 = patch.startLine + idx;
+            const origDocLineIdx =
+              sliceLine1 < localCommitted
+                ? sliceStart0 + (sliceLine1 - 1) - hdrLinesForAlign
+                : committedLine - 1 - hdrLinesForAlign;
+            const docLine = fullDocForAlign.lines[origDocLineIdx];
+            if (
+              docLine &&
+              columnSuppressions.suppresses("align-declarations", docLine.start, docLine.end)
+            ) {
+              patchLines[idx] = workLines[sliceLine1 - 1]!;
+            }
+          }
+        }
+        workLines.splice(patch.startLine - 1, patch.endLine - patch.startLine + 1, ...patchLines);
         minTouched = Math.min(minTouched, patch.startLine);
         maxTouched = Math.max(maxTouched, patch.endLine);
       }

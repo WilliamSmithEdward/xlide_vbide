@@ -1576,7 +1576,8 @@ console.log(
   ].join("\r\n");
   assert.equal(mod.autoStyleCommittedLine(stackedSrc, 6, fullColCfg), null);
 
-  // 9c. '@xlide-style-ignore-next-line: align-declarations suppresses column alignment on Enter.
+  // 9c. '@xlide-style-ignore-next-line: align-declarations suppresses column alignment on Enter,
+  //     and a suppressed sibling Dim above an unsuppressed committed Dim stays verbatim.
   const ignoreAlignSrc = [
     "Option Explicit",
     "Public Sub IgnoreAlignCol()",
@@ -1585,6 +1586,19 @@ console.log(
     "End Sub",
   ].join("\r\n");
   assert.equal(mod.autoStyleCommittedLine(ignoreAlignSrc, 4, fullColCfg), null);
+
+  const suppressedSiblingSrc = [
+    "Option Explicit",
+    "Public Sub SuppressedSiblingAlign()",
+    "    Dim a As Long '@xlide-style-ignore",
+    "    Dim curvar As Double",
+    "End Sub",
+  ].join("\r\n");
+  const sibPatch = mod.autoStyleCommittedLine(suppressedSiblingSrc, 4, fullColCfg);
+  assert.ok(sibPatch, "unsuppressed committed Dim still aligns");
+  assert.equal(sibPatch.startLine, 4, "suppressed sibling Dim above must stay verbatim");
+  assert.equal(sibPatch.endLine, 4);
+  assert.ok(/^ {4}Dim curvar {10,}As Double/.test(sibPatch.text));
 
   // 9d. Live canonical-case engine pass (`filterCanonicalEditsByPolicy` + `TypingAutomation`)
   //     respects '@xlide-style-ignore-file, -next-line (targeted keyword vs identifier), and -start..-end!
