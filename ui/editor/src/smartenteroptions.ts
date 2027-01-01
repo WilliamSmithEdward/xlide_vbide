@@ -1,3 +1,4 @@
+import { lexerStrippedLines } from "xlide-spec/analyzer/lexer/strippedLines";
 import {
   resolveLoopIteratorSyncEdit,
   type VbaLoopIteratorSyncEdit,
@@ -208,4 +209,106 @@ export function indentSnippetBlankLines(insertText: string): string {
   }
 
   return changed ? lines.join(eol) : insertText;
+}
+
+const RAW_CONTINUATION_END_RE = /(?:^|[ \t\u3000])_[ \t\u3000]*$/;
+
+function isCodeContinuationLine(strippedLine: string): boolean {
+  const trimmed = strippedLine.replace(/[ \t\u3000]+$/, "");
+  return trimmed.length > 0 && /(?:^|[ \t\u3000])_$/.test(trimmed);
+}
+
+export type ContinuationEnterPlan =
+  | {
+      readonly kind: "continue";
+      /** Leading whitespace for the newly created continuation line. */
+      readonly targetIndent: string;
+      /** True when the opener line was already a continuation line (line 2+ of a logical statement). */
+      readonly alreadyContinuing: boolean;
+    }
+  | {
+      readonly kind: "finish";
+      /** 0-based line index of the first physical line in the continued logical statement. */
+      readonly logicalStartIndex: number;
+      /** Leading whitespace of the first physical line in the logical statement. */
+      readonly baseIndent: string;
+      /** Joined comment- and string-stripped logical statement across logicalStartIndex..openerLineIndex. */
+      readonly logicalStripped: string;
+    };
+
+/**
+ * Computes structural Enter indentation and logical-opener reconstruction for VBA line
+ * continuations (` _`) without staircasing multi-line parameter lists or statements (#671).
+ *
+ * - First line ending in code ` _`: indents the next line one `indentUnit` deeper than the opener.
+ * - Line 2+ ending in code ` _`: preserves the current continuation line's indent (never +1/line).
+ * - Final line closing a multi-line continuation: returns the joined logical statement and base
+ *   indent so Smart Enter can complete multi-line block openers (`Function`, `Sub`, `If`, `For`,
+ *   etc.) or step back cleanly from continuation indent to the statement's base indent.
+ * - Carried comments (`' note _`) and strings containing `_` are ignored via `lexerStrippedLines`.
+ */
+export function resolveContinuationEnterPlan(
+  lines: readonly string[],
+  openerLineIndex: number,
+  indentUnit: string,
+): ContinuationEnterPlan | null {
+  if (openerLineIndex < 0 || openerLineIndex >= lines.length) {
+    return null;
+  }
+
+  const openerRaw = lines[openerLineIndex] ?? "";
+  const prevRaw = openerLineIndex > 0 ? (lines[openerLineIndex - 1] ?? "") : "";
+  if (!RAW_CONTINUATION_END_RE.test(openerRaw) && !RAW_CONTINUATION_END_RE.test(prevRaw)) {
+    return null;
+  }
+
+  // Only lex the minimal contiguous ` _` chain ending at `openerLineIndex` (O(1) on large files).
+  let windowStart = openerLineIndex;
+  while (windowStart > 0 && RAW_CONTINUATION_END_RE.test(lines[windowStart - 1] ?? "")) {
+    windowStart -= 1;
+  }
+
+  const strippedWindow = lexerStrippedLines(
+    lines.slice(windowStart, openerLineIndex + 1).join("\n"),
+  );
+  const openerContinues = isCodeContinuationLine(
+    strippedWindow[openerLineIndex - windowStart] ?? "",
+  );
+
+  let logicalStartIndex = openerLineIndex;
+  while (
+    logicalStartIndex > windowStart &&
+    isCodeContinuationLine(strippedWindow[logicalStartIndex - 1 - windowStart] ?? "")
+  ) {
+    logicalStartIndex -= 1;
+  }
+
+  const alreadyContinuing = logicalStartIndex < openerLineIndex;
+  const baseIndent = /^[ \t]*/.exec(lines[logicalStartIndex] ?? "")?.[0] ?? "";
+
+  if (openerContinues) {
+    const openerIndent = /^[ \t]*/.exec(openerRaw)?.[0] ?? "";
+    const targetIndent = alreadyContinuing ? openerIndent : `${baseIndent}${indentUnit}`;
+    return {
+      kind: "continue",
+      targetIndent,
+      alreadyContinuing,
+    };
+  }
+
+  if (!alreadyContinuing) {
+    return null;
+  }
+
+  const parts: string[] = [];
+  for (let i = logicalStartIndex; i <= openerLineIndex; i++) {
+    const stripped = strippedWindow[i - windowStart] ?? "";
+    parts.push(i < openerLineIndex ? stripped.replace(/[ \t\u3000]*_[ \t\u3000]*$/, "") : stripped);
+  }
+  return {
+    kind: "finish",
+    logicalStartIndex,
+    baseIndent,
+    logicalStripped: parts.join(" "),
+  };
 }

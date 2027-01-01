@@ -162,7 +162,7 @@ export const ALIGN_DECLARATIONS_RULE: RuleDescriptor = {
       kind: "choice",
       default: "compact",
       choices: ["compact", "column"],
-      doc: "compact aligns each consecutive block tightly after its longest name; column aligns declarations to column 29 in 4-column steps plus multi-line parameter lists.",
+      doc: "compact aligns each consecutive block tightly after its longest name; column aligns declarations to column 29 in 4-column steps.",
     },
     {
       name: "min-gap",

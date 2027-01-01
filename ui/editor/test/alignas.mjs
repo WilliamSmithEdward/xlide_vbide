@@ -29,20 +29,22 @@ assert.equal(wideOut[0].indexOf("As"), 36);
 assert.equal(wideOut[1].indexOf("As"), 36);
 console.log("ok   wide declarations shift block right in 4-column increments");
 
-// 3. Multi-line procedure parameter lists align to the first parameter's As column without touching return type
-const proc = [
+// 3. Multi-line procedure parameter lists and ReDim are left untouched (VBE7 strips extra spaces
+//    before `As` in both on write, so padding them would break Monaco/VBE7 parity, #671).
+const procAndRedim = [
   "Public Function Calc(ByVal amount As Double, _",
   "                     ByVal rate As Double, _",
   "                     Optional ByVal tax As Currency = 0) As Double",
+  "    ReDim items(1 To 10) As String",
+  "    ReDim Preserve otherItems(1 To 5) As Long",
   "End Function",
 ].join("\n");
-const procOut = alignAsKeywords(proc).split("\n");
-const col0 = procOut[0].indexOf("As");
-assert.equal(procOut[1].indexOf("As"), col0);
-assert.equal(procOut[2].indexOf("As"), col0);
-assert.ok(procOut[2].endsWith(") As Double"), "return type As Double untouched");
-assert.equal(alignAsKeywords(procOut.join("\n")), procOut.join("\n"), "multi-line proc idempotent");
-console.log("ok   multi-line procedure parameters align to first parameter As column");
+assert.equal(
+  alignAsKeywords(procAndRedim),
+  procAndRedim,
+  "multi-line procedure parameters and ReDim stay VBE7-canonical",
+);
+console.log("ok   multi-line procedure parameters and ReDim stay VBE7-canonical (#671)");
 
 // 4. Type ... End Type fields align and multi-declaration comma lines are left untouched
 const typeAndComma = [
@@ -175,3 +177,46 @@ const compactOut = applyOffsets(compactSrc, compactEdits).split("\n");
 assert.equal(compactOut[1], "    Dim i           As Long");
 assert.equal(compactOut[2], "    Dim longCounter As Long");
 console.log("ok   alignAsInTextEdits honors compact block style for Quick Fix (#570)");
+
+// 12. Continued declarations (`Dim x As _\n    String`) stay grouped with adjacent Dims below (#671)
+const contWideFirst = [
+  "Sub Demo()",
+  "    Dim veryLongVariableNameHere As _",
+  "        String",
+  "    Dim shortName As Long",
+  "    Dim otherName As Double",
+  "End Sub",
+].join("\n");
+const contWideOut = alignAsKeywords(contWideFirst).split("\n");
+assert.equal(contWideOut[1].indexOf("As"), 36, "wide continued Dim aligns to stepped col 37");
+assert.equal(contWideOut[3].indexOf("As"), 36, "Dim below continued Dim shares col 37");
+assert.equal(contWideOut[4].indexOf("As"), 36, "subsequent Dim shares col 37");
+assert.equal(alignAsKeywords(contWideOut.join("\n")), contWideOut.join("\n"), "idempotent");
+
+const contShortFirst = [
+  "Sub Demo()",
+  "    Dim a As _",
+  "        String",
+  "    Dim veryLongVariableNameHere As Long",
+  "    Dim b As Double",
+  "End Sub",
+].join("\n");
+const contShortOut = alignAsKeywords(contShortFirst).split("\n");
+assert.equal(contShortOut[1].indexOf("As"), 36, "short continued Dim aligns with wide Dim below");
+assert.equal(contShortOut[3].indexOf("As"), 36);
+assert.equal(contShortOut[4].indexOf("As"), 36);
+
+// Multi-variable continued Dim (`Dim a As _\n    Long, b As String`) is skipped without breaking others.
+const contMultiVar = [
+  "Sub Demo()",
+  "    Dim a As _",
+  "        Long, b As String",
+  "    Dim c As Long",
+  "End Sub",
+].join("\n");
+const contMultiOut = alignAsKeywords(contMultiVar).split("\n");
+assert.equal(contMultiOut[1], "    Dim a As _", "multi-variable continued Dim untouched");
+assert.equal(contMultiOut[3].indexOf("As"), 28, "single Dim below aligns normally");
+console.log(
+  "ok   continued Dim declarations stay grouped with adjacent declarations in column mode (#671)",
+);

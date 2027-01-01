@@ -846,6 +846,13 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
 
   onEnterRules: [
     {
+      // Already on a continuation line (`previousLineText` ended with ` _`) and continuing again:
+      // keep the current continuation indent instead of staircasing +1 level per line (#671).
+      previousLineText: /[ \t]_[ \t]*$/,
+      beforeText: /[ \t]_[ \t]*$/,
+      action: { indentAction: monaco.languages.IndentAction.None },
+    },
+    {
       beforeText: /^[ \t]*If[ \t]+\S.+(?<![\p{L}\p{M}\p{N}_])Then[ \t]*(?:'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
@@ -890,12 +897,6 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     },
     {
       beforeText: /^[ \t]*#[ \t]*Else(?:[ \t]*'.*)?$/iu,
-      action: { indentAction: monaco.languages.IndentAction.Indent },
-    },
-    {
-      // A line continuation: the underscore at the end of a line after whitespace (allowing
-      // trailing horizontal whitespace, which the VBE also accepts as a continuation).
-      beforeText: /.*[ \t]_[ \t]*$/,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
   ],

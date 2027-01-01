@@ -69,6 +69,8 @@ export function withMemberContinuationText(
   previousLineIndex: number,
 ): string | undefined;
 
+export function openSmartBlockClosersBefore(source: string, offset?: number): string[];
+
 export function resolveLoopIteratorSyncEdit(
   source: string,
   offset: number,
