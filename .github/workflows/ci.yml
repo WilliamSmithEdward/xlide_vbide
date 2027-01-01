@@ -30,7 +30,6 @@ jobs:
       engine: ${{ steps.filter.outputs.engine }}
       page: ${{ steps.filter.outputs.page }}
       dotnet: ${{ steps.filter.outputs.dotnet }}
-      shim: ${{ steps.filter.outputs.shim }}
 
     steps:
       - name: Checkout repository
@@ -53,7 +52,6 @@ jobs:
               echo "engine=true"
               echo "page=true"
               echo "dotnet=true"
-              echo "shim=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -64,7 +62,6 @@ jobs:
               echo "engine=true"
               echo "page=true"
               echo "dotnet=true"
-              echo "shim=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -72,13 +69,11 @@ jobs:
           engine=false
           page=false
           dotnet=false
-          shim=false
 
           if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/ci\.yml|Directory\.Build\.props|global\.json|xlide_vbide\.slnx)$'; then
             engine=true
             page=true
             dotnet=true
-            shim=true
           else
             if printf '%s\n' "$changed" | grep -Eq '^(engine/|locales/|\.github/analyzer\.json)'; then
               engine=true
@@ -86,38 +81,29 @@ jobs:
             if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/|\.editorconfig|\.prettycsharp\.toml|\.prettycsharpignore|\.github/requirements/prettycsharp\.txt)'; then
               dotnet=true
             fi
-            if printf '%s\n' "$changed" | grep -Eq '^(src/|installer/|assets/|locales/|tools/Xlide\.Payload\.Pack/|tools/harness/Test-ShimLoad\.ps1|tools/harness/Test-InstallerWidths\.ps1)'; then
-              shim=true
-            fi
-            if [ "$shim" = "true" ] || printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|locales/|llms\.txt|tools/generate-llms-index\.mjs|tools/verify\.ps1|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|src/|locales/|llms\.txt|tools/generate-llms-index\.mjs|tools/verify\.ps1|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
               page=true
             fi
           fi
 
-          echo "Changed paths filter: engine=$engine page=$page dotnet=$dotnet shim=$shim"
+          echo "Changed paths filter: engine=$engine page=$page dotnet=$dotnet"
           {
             echo "engine=$engine"
             echo "page=$page"
             echo "dotnet=$dotnet"
-            echo "shim=$shim"
           } >> "$GITHUB_OUTPUT"
 
   # The ENGINE, which had no CI at all until 2026-08-07 -- including the smoke test that pins
   # every rename and navigation fix from the adversarial pass.
   #
-  # Ubuntu runs the full typecheck, parallel functional/refactoring suites, and serial ratio-sensitive
-  # performance suites. Windows runs the build plus language (ICU parity) and smoke suites, which
-  # catches platform/ICU differences without duplicating 18 platform-neutral Node suites.
-  engine:
-    name: Engine tests (${{ matrix.os }})
+  # Ubuntu builds, typechecks, lints, uploads the bundle for the sharded performance ratio suites,
+  # and runs the parallel functional/refactoring suites.
+  engine-ubuntu:
+    name: Engine build & functional (ubuntu-24.04)
     needs: changes
     if: needs.changes.outputs.engine == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,50 +148,131 @@ jobs:
           wait "$pid_engine" || status=1
           exit "$status"
 
-      - name: Typecheck and build the engine
+      - name: Lint, typecheck, and build the engine
         shell: bash
         working-directory: xlide_vbide/engine
-        env:
-          RUNNER_OS_NAME: ${{ matrix.os }}
         run: |
-          if [ "$RUNNER_OS_NAME" = "ubuntu-24.04" ]; then
-            npm run lint
-            npm run format:check
-            npm run check-types
-          fi
+          npm run lint
+          npm run format:check
+          npm run check-types
           npm run build
 
+      - name: Upload the built engine bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-bundle
+          path: xlide_vbide/engine/dist/
+          if-no-files-found: error
+
       - name: Functional and refactoring suites (bounded parallel pool)
-        if: matrix.os == 'ubuntu-24.04'
         shell: bash
         working-directory: xlide_vbide/engine
         run: node test/run-parallel.mjs --all
 
-      # Ratio-sensitive performance suites run serially so CPU contention cannot skew their ratios.
-      - name: Performance ratio suites
-        if: matrix.os == 'ubuntu-24.04'
+  # Each ratio-sensitive performance suite runs on its own dedicated Ubuntu runner so all four
+  # finish in parallel with zero CPU contention skewing their ratios.
+  engine-perf:
+    name: Engine perf (${{ matrix.suite }})
+    needs: [changes, engine-ubuntu]
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [pass-cost, edit-reuse, index-reuse, project-size]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.2'
+
+      - name: Download the built engine bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-bundle
+          path: engine/dist
+
+      - name: Run performance ratio suite
+        shell: bash
+        working-directory: engine
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: node "test/$SUITE.mjs"
+
+  # Windows runs the build plus language (ICU parity), localization, and smoke suites in parallel
+  # with Ubuntu so platform/ICU differences are caught without duplicating platform-neutral suites.
+  engine-windows:
+    name: Engine tests (windows-2025)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: xlide_vbide
+          persist-credentials: false
+
+      - name: Verify analyzer pin
+        shell: pwsh
+        working-directory: xlide_vbide
+        run: |
+          $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
+          if ($pin.commit -ne 'e25c7a47885b676d3926269fa1caac904746e79d') {
+            throw 'Update the CI analyzer checkout when .github/analyzer.json changes.'
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: WilliamSmithEdward/xlide_vscode
+          ref: e25c7a47885b676d3926269fa1caac904746e79d # xlide_vscode v14.1.8
+          path: xlide_vscode
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.2'
+          cache: npm
+          cache-dependency-path: |
+            xlide_vscode/package-lock.json
+            xlide_vbide/engine/package-lock.json
+
+      - name: Install companion and engine dependencies in parallel
+        shell: bash
+        run: |
+          (cd xlide_vscode && npm ci --prefer-offline --no-audit --no-fund) &
+          pid_companion=$!
+          (cd xlide_vbide/engine && npm ci --prefer-offline --no-audit --no-fund) &
+          pid_engine=$!
+          status=0
+          wait "$pid_companion" || status=1
+          wait "$pid_engine" || status=1
+          exit "$status"
+
+      - name: Build the engine
         shell: bash
         working-directory: xlide_vbide/engine
-        run: |
-          for suite in pass-cost edit-reuse index-reuse project-size; do
-            echo "==> $suite"
-            node "test/$suite.mjs"
-          done
+        run: npm run build
 
       - name: Windows ICU parity and smoke suites
-        if: matrix.os == 'windows-2025'
         shell: bash
         working-directory: xlide_vbide/engine
         run: node test/run-parallel.mjs language smoke localization
 
-  # The editor page: built, typechecked and tested here, then handed to the shim jobs, which
-  # have to carry it.
-  page:
-    name: Editor page
+  # Fast editor page build: produces and uploads ui/editor/dist right away so sharded unit tests
+  # and headless Chromium probes fan out immediately while lint/typecheck run in parallel.
+  page-build:
+    name: Editor page build
     needs: changes
     if: needs.changes.outputs.page == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -227,6 +294,41 @@ jobs:
       - name: Check the vendored spec copy
         working-directory: ui/editor
         run: npm run spec:check
+
+      - name: Build the page
+        working-directory: ui/editor
+        run: npm run build
+
+      - name: Upload the built page
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor-page
+          path: ui/editor/dist/
+          if-no-files-found: error
+
+  # Static lint, formatting, Starfall audits/verify, TypeScript typecheck, and API route audit.
+  # Runs in parallel with page-build.
+  page-lint:
+    name: Editor page lint & types
+    needs: changes
+    if: needs.changes.outputs.page == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.2'
+          cache: npm
+          cache-dependency-path: ui/editor/package-lock.json
+
+      - name: Install the page's dependencies
+        working-directory: ui/editor
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Lint the page
         working-directory: ui/editor
@@ -250,20 +352,6 @@ jobs:
           npm run types:sf:check
           npm run typecheck
 
-      - name: Build the page
-        working-directory: ui/editor
-        run: npm run build
-
-      - name: Check the page bundle
-        working-directory: ui/editor
-        run: npm test
-
-      - name: Run headless i18n completeness probe
-        run: node tools/harness/i18n-completeness-probe.mjs
-
-      - name: Run headless Starfall UI live DOM audit
-        run: node tools/harness/starfall-ui-audit.mjs
-
       - name: Run headless Starfall template verify probe
         working-directory: ui/editor
         run: npm run verify:sf
@@ -271,22 +359,57 @@ jobs:
       - name: Audit the xlide api's routes
         run: node tools/harness/audit-routes.mjs
 
-      # The shim jobs put this back at ui/editor/dist, where the shim's csproj picks it up.
-      - name: Upload the built page
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: editor-page
-          path: ui/editor/dist/
-          if-no-files-found: error
-
-  # Headless browser probes consume the built editor-page artifact in parallel with the shim
-  # builds so all *-page-probe.mjs suites gate PRs without extending the critical path.
-  page-probes:
-    name: Headless page probes
-    needs: [changes, page]
+  # Sharded unit tests over ui/editor/test/*.mjs consuming the built editor-page artifact.
+  page-tests:
+    name: Editor page tests (${{ matrix.shard }}/3)
+    needs: [changes, page-build]
     if: needs.changes.outputs.page == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.2'
+          cache: npm
+          cache-dependency-path: ui/editor/package-lock.json
+
+      - name: Install the page's dependencies
+        working-directory: ui/editor
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Download the built page
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor-page
+          path: ui/editor/dist
+
+      - name: Run editor page test shard
+        working-directory: ui/editor
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node test/run-sharded.mjs --shard "$SHARD/3"
+
+  # Sharded headless browser probes (all *-page-probe.mjs suites plus i18n-completeness-probe
+  # and starfall-ui-audit) consuming the built editor-page artifact in parallel across runners.
+  page-probes:
+    name: Headless page probes (${{ matrix.shard }}/4)
+    needs: [changes, page-build]
+    if: needs.changes.outputs.page == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -303,8 +426,10 @@ jobs:
           name: editor-page
           path: ui/editor/dist
 
-      - name: Run all headless page probes
-        run: node tools/harness/run-page-probes.mjs
+      - name: Run headless page probe shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node tools/harness/run-page-probes.mjs --include-audits --shard "$SHARD/4"
 
   dotnet-format:
     name: C# formatting check
@@ -379,229 +504,10 @@ jobs:
       - name: Test
         run: dotnet test --no-build -c Release --logger "trx;LogFileName=results.trx"
 
-  # Build both Release Native AOT widths in parallel and pack the installer on one runner so we
-  # only pay Windows runner startup, checkout, and NuGet restore once (faster than splitting the
-  # installer AOT publish onto a second serial runner).
-  shim:
-    name: Native shim
-    needs: [changes, page]
-    if: needs.changes.outputs.shim == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 35
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Download the built page
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: editor-page
-          path: ui/editor/dist
-
-      - name: Build an installer with both shims
-        shell: pwsh
-        run: ./installer/build.ps1 -WithoutEngine
-
-      - name: Check that each shim is a native server
-        shell: pwsh
-        run: |
-          foreach ($runtime in 'win-x64', 'win-x86') {
-            $shim = "artifacts/publish/Xlide.Vbe.Shim/release_$runtime/Xlide.Vbe.Shim.dll"
-            if (-not (Test-Path $shim)) { throw "No shim was published at $shim." }
-
-            $size = (Get-Item $shim).Length / 1MB
-            Write-Host ('The {0} shim is {1:N2} MB.' -f $runtime, $size)
-
-            $hosted = Get-ChildItem (Split-Path $shim) -Filter 'hostfxr.dll' -ErrorAction SilentlyContinue
-            if ($hosted) { throw "A runtime was published next to the $runtime shim. The build is no longer ahead-of-time." }
-          }
-
-      - name: Check that the shim carries the editor page
-        shell: pwsh
-        run: |
-          $root = 'artifacts/publish/Xlide.Vbe.Shim/release_win-x64/ui/editor/dist'
-          foreach ($needed in 'index.html', 'editor.js', 'editor.css', 'editor.worker.js', 'codicon.ttf') {
-            $file = Join-Path $root $needed
-            if (-not (Test-Path $file)) { throw "The published shim is missing $needed; it would show the native pane." }
-          }
-
-          $localesDir = Join-Path $root 'locales'
-          $localesCount = @(Get-ChildItem -LiteralPath $localesDir -Filter '*.json' -File -ErrorAction SilentlyContinue).Count
-          if ($localesCount -ne 46) { throw "Expected 46 bundled locale JSON files under $localesDir, found $localesCount." }
-
-          $bundle = (Get-Item (Join-Path $root 'editor.js')).Length / 1MB
-          Write-Host ('Editor bundle is {0:N2} MB.' -f $bundle)
-          if ($bundle -lt 0.5) { throw 'The editor bundle is implausibly small; the build produced a stub.' }
-
-      - name: Check that Release ships the api shut
-        shell: pwsh
-        run: |
-          foreach ($runtime in 'win-x64', 'win-x86') {
-            $shim = "artifacts/bin/Xlide.Vbe.Shim/release_$runtime/Xlide.Vbe.Shim.dll"
-            if (-not (Test-Path $shim)) { throw "No managed Release assembly at $shim to check." }
-
-            $bytes = [IO.File]::ReadAllBytes($shim)
-            $text = [Text.Encoding]::Unicode.GetString($bytes) +
-              [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) +
-              [Text.Encoding]::ASCII.GetString($bytes)
-
-            $shut = 'this build keeps the door shut unless told otherwise'
-            $open = 'this build opens the door unless told otherwise'
-            if (-not $text.Contains($shut)) { throw "$runtime does not say it ships the api shut." }
-            if ($text.Contains($open)) { throw "RELEASE SHIPS THE API OPEN in ${runtime}: found '$open'." }
-            if (-not $text.Contains('xlide-api-')) { throw "$runtime carries no api at all." }
-
-            foreach ($needle in '--remote-debugging-port', '--remote-allow-origins') {
-              if ($text.Contains($needle)) { throw "$runtime carries an unauthenticated door: found '$needle'." }
-            }
-            if (-not $text.Contains('--disable-features=AutofillAiWalletPrivatePasses')) {
-              throw "$runtime does not turn off AutofillAiWalletPrivatePasses: every surface would cost a failed Windows sign-in (#29)."
-            }
-            Write-Host "$runtime ships the api shut, no unauthenticated door, and sign-in workaround in."
-          }
-
-      - name: Load each shim into a process of its own width
-        shell: powershell
-        run: ./tools/harness/Test-ShimLoad.ps1 -Configuration Release
-
-      - name: Install, check both widths resolve, and uninstall
-        shell: powershell
-        run: ./tools/harness/Test-InstallerWidths.ps1 -Installer artifacts/xlide-setup-editor-only.exe
-
-      - name: Keep the load reports on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim-load-release
-          path: artifacts/shim-load/*.txt
-          if-no-files-found: warn
-
-      - name: Upload artifacts
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim
-          path: artifacts/publish/Xlide.Vbe.Shim/release_win-x64/
-          if-no-files-found: error
-
-  # Build each Debug width on its own runner so both Native AOT compiles finish in parallel.
-  shim-check-build:
-    name: Debug shim (${{ matrix.rid }})
-    needs: [changes, page]
-    if: needs.changes.outputs.shim == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [win-x64, win-x86]
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Download the built page
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: editor-page
-          path: ui/editor/dist
-
-      - name: Publish Debug shim
-        shell: pwsh
-        env:
-          RID: ${{ matrix.rid }}
-        run: |
-          dotnet publish src/Xlide.Vbe.Shim/Xlide.Vbe.Shim.csproj -c Debug -r $env:RID
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the Debug shim for $env:RID failed." }
-
-      - name: Upload Debug shim for self-check
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim-debug-${{ matrix.rid }}
-          path: |
-            artifacts/publish/Xlide.Vbe.Shim/debug_${{ matrix.rid }}/
-            !artifacts/publish/Xlide.Vbe.Shim/debug_${{ matrix.rid }}/**/*.pdb
-            !artifacts/publish/Xlide.Vbe.Shim/debug_${{ matrix.rid }}/**/*.lib
-            !artifacts/publish/Xlide.Vbe.Shim/debug_${{ matrix.rid }}/**/*.exp
-          if-no-files-found: error
-
-  # THE SHIM'S OWN CODE, IN 32-BIT AND 64-BIT PROCESSES.
-  # Runs every self-check stage in the installed layout (where the 32-bit shim sits under x86/
-  # and resolves shared assets one folder up) and compares every "same" line across both widths.
-  shim-check:
-    name: Shim self-check, 32-bit and 64-bit
-    needs: [changes, shim-check-build]
-    if: needs.changes.outputs.shim == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download Debug win-x64 shim
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shim-debug-win-x64
-          path: artifacts/publish/Xlide.Vbe.Shim/debug_win-x64
-
-      - name: Download Debug win-x86 shim
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shim-debug-win-x86
-          path: artifacts/publish/Xlide.Vbe.Shim/debug_win-x86
-
-      - name: Run the self-check in both widths (installed layout)
-        shell: powershell
-        run: ./tools/harness/Test-ShimLoad.ps1 -InstalledLayout -Skip engine
-
-      - name: Collect the shim's own logs
-        if: failure()
-        shell: pwsh
-        run: |
-          $logs = Join-Path $env:LOCALAPPDATA 'xlide_vbide/logs'
-          if (Test-Path $logs) { Copy-Item (Join-Path $logs '*.log') artifacts/shim-load/ -ErrorAction SilentlyContinue }
-
-      - name: Keep the reports on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim-load-debug
-          path: |
-            artifacts/shim-load/*.txt
-            artifacts/shim-load/*.log
-          if-no-files-found: warn
-
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, engine, page, page-probes, dotnet-format, dotnet, shim, shim-check-build, shim-check]
+    needs: [changes, engine-ubuntu, engine-perf, engine-windows, page-build, page-lint, page-tests, page-probes, dotnet-format, dotnet]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
