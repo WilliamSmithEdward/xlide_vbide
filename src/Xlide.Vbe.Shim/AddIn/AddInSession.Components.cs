@@ -117,49 +117,19 @@ internal sealed partial class AddInSession
         PromptedSaveAs
     }
 
-    private sealed record PendingSaveAsClose(
-        string? ProjectId,
-        string Display,
-        string Component,
-        string? ProjectDisplay,
-        long StartedAtMs
-    );
+    private readonly PendingSaveAsCloseTracker _pendingSaveAsClose = new();
 
-    private PendingSaveAsClose? _pendingSaveAsClose;
-
-    private void AdoptPendingSaveAsCloseRename(string oldId, string oldDisplay, string newId, string newDisplay)
-    {
-        if (_pendingSaveAsClose is not { } pending)
-        {
-            return;
-        }
-
-        if (
-            (pending.ProjectId is not null
-                && string.Equals(pending.ProjectId, oldId, StringComparison.OrdinalIgnoreCase))
-            || string.Equals(pending.Display, oldDisplay, StringComparison.OrdinalIgnoreCase)
-        )
-        {
-            _pendingSaveAsClose = pending with
-            {
-                ProjectId = newId,
-                Display = newDisplay,
-                ProjectDisplay = string.IsNullOrEmpty(pending.ProjectDisplay) ? pending.ProjectDisplay : newDisplay
-            };
-        }
-    }
+    private void AdoptPendingSaveAsCloseRename(string oldId, string oldDisplay, string newId, string newDisplay) =>
+        _pendingSaveAsClose.AdoptRename(oldId, oldDisplay, newId, newDisplay);
 
     private void CancelPendingSaveAsCloseIfUnsaved()
     {
-        if (_pendingSaveAsClose is not { } pending)
+        if (_pendingSaveAsClose.Current is not { } pending)
         {
             return;
         }
 
-        if (!HostDocumentHasSavedPath(pending.Display))
-        {
-            _pendingSaveAsClose = null;
-        }
+        _pendingSaveAsClose.CancelIfUnsaved(HostDocumentHasSavedPath(pending.Display));
     }
 
     private bool HostDocumentHasSavedPath(string display)
@@ -185,45 +155,75 @@ internal sealed partial class AddInSession
 
     private void TryCompletePendingSaveAsClose()
     {
-        if (_pendingSaveAsClose is not { } pending)
+        if (_pendingSaveAsClose.Current is not { } pending)
         {
             return;
         }
+
+        var projectExists = pending.ProjectId is not { Length: > 0 } pid
+            || _projectNames.ContainsKey(pid)
+            || ProjectIdFromDisplay(pending.Display) is not null;
+
+        if (!projectExists)
+        {
+            _pendingSaveAsClose.Clear();
+            return;
+        }
+
+        var hasSavedPath = HostDocumentHasSavedPath(pending.Display);
+        var workbookSaved = hasSavedPath ? WorkbookSaved(pending.Display) : null;
+        var hasUnwritten = _editorSurface?.HasUnwritten(pending.Component, pending.Display) == true;
+        var hasStandingDialogs = Diagnostics.DialogWatch.Dialogs().Length > 0;
 
         if (
-            pending.ProjectId is { Length: > 0 } pid
-            && !_projectNames.ContainsKey(pid)
-            && ProjectIdFromDisplay(pending.Display) is null
+            _pendingSaveAsClose.Poll(
+                projectExists: true,
+                hasSavedPath,
+                workbookSaved,
+                hasUnwritten,
+                hasStandingDialogs,
+                Environment.TickCount64,
+                out var completed
+            )
+                == PendingSaveAsCloseAction.CompleteAndClose
+            && completed is not null
         )
         {
-            _pendingSaveAsClose = null;
-            return;
+            PruneClosedBaselinesForDisplay(
+                completed.Display,
+                OpenModulesForDisplayExcluding(completed.Display, completed.Component)
+            );
+            CloseChangeRounds($"saved {completed.Display}");
+            ExportForSourceControl(completed.ProjectId ?? ProjectIdFromDisplay(completed.Display));
+            Log.Info($"close: {completed.Display} completed Save As; closing {completed.Component}");
+            CloseModule(completed.Component, completed.ProjectDisplay);
+        }
+    }
+
+    private HashSet<string> OpenModulesForDisplayExcluding(string display, string? excludingComponent)
+    {
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (_editorSurface is { } surface)
+        {
+            foreach (var (mod, proj) in surface.OpenDocuments)
+            {
+                if (
+                    string.Equals(proj, display, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(mod, excludingComponent, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    keep.Add(mod);
+                }
+            }
         }
 
-        if (
-            HostDocumentHasSavedPath(pending.Display)
-                && WorkbookSaved(pending.Display) == true
-                && _editorSurface?.HasUnwritten(pending.Component, pending.Display)
-            != true
-        )
-        {
-            _pendingSaveAsClose = null;
-            CloseChangeRounds($"saved {pending.Display}");
-            ExportForSourceControl(pending.ProjectId ?? ProjectIdFromDisplay(pending.Display));
-            Log.Info($"close: {pending.Display} completed Save As; closing {pending.Component}");
-            CloseModule(pending.Component, pending.ProjectDisplay);
-            return;
-        }
-
-        if (Environment.TickCount64 - pending.StartedAtMs > 120_000 && Diagnostics.DialogWatch.Dialogs().Length == 0)
-        {
-            _pendingSaveAsClose = null;
-        }
+        return keep;
     }
 
     private CloseOutcome OnModuleCloseRequested(string component, string? projectDisplay, string? action)
     {
-        _pendingSaveAsClose = null;
+        _pendingSaveAsClose.Clear();
         var display = projectDisplay is { Length: > 0 } ? projectDisplay : DisplayFromProjectId(_shownProject);
 
         switch (action)
@@ -266,7 +266,7 @@ internal sealed partial class AddInSession
 
                     if (saveOutcome == SaveWorkbookOutcome.PromptedSaveAs)
                     {
-                        _pendingSaveAsClose = new PendingSaveAsClose(
+                        _pendingSaveAsClose.Start(
                             ProjectIdFromDisplay(display!),
                             display!,
                             component,
@@ -286,6 +286,7 @@ internal sealed partial class AddInSession
                         return CloseOutcome.Stayed($"{display ?? "the file"} would not save");
                     }
 
+                    PruneClosedBaselinesForDisplay(display!, OpenModulesForDisplayExcluding(display!, component));
                     CloseModule(component, projectDisplay);
                     return CloseOutcome.Went("saved and closed");
                 }
@@ -302,27 +303,45 @@ internal sealed partial class AddInSession
                             && _savedBaselines.TryGetValue(BaselineKey(display, component), out var baseline)
                     )
                     {
+                        var nativeNow = _editorSurface?.NativeBaselineOf(component, display)
+                            ?? (_writtenModules.TryGetValue(WrittenKey(component, display), out var written)
+                                ? written
+                                : null);
+                        var alreadyMatchesNative = nativeNow is not null
+                            && string.Equals(nativeNow, baseline, StringComparison.Ordinal);
+
                         // The debounced write of the abandoned text must not chase the revert -
                         // this document's write only; a sibling tab's typing keeps its debounce.
                         _editorSurface?.DiscardEdits(component, display);
                         RefreshBreakDebugStatus();
 
-                        // Discarding means putting the SAVED text back, so a refusal here leaves the
-                        // module holding the edits the developer just asked to throw away. Said out
-                        // loud, because the tab is about to close over it.
-                        if (
-                            WriteModule(component, baseline, ProjectIdFromDisplay(display), hostRewrite: true) is {
-                            } refused
-                        )
+                        if (alreadyMatchesNative)
                         {
-                            _editorSurface?.Notify($"The saved text could not be put back: {refused}");
-                            revertRefused = refused;
+                            // Under AutoSave line-leave hold or Break Mode, the abandoned edits
+                            // never reached CodeModule; avoid rewriting an already-clean module
+                            // so Workbook.Saved stays True and no pointless cloud save triggers (#670).
+                            _editorSurface?.Sync(component, display, baseline, clearUnwritten: true);
                         }
 
-                        // The surface may still show the abandoned text. The close below replaces
-                        // the document anyway; this covers the close that cannot find a pane, so
-                        // whatever stays on screen is the module's truth.
-                        ResyncFromModule();
+                        else
+                        {
+                            // Discarding means putting the SAVED text back, so a refusal here leaves the
+                            // module holding the edits the developer just asked to throw away. Said out
+                            // loud, because the tab is about to close over it.
+                            if (
+                                WriteModule(component, baseline, ProjectIdFromDisplay(display), hostRewrite: true) is {
+                                } refused
+                            )
+                            {
+                                _editorSurface?.Notify($"The saved text could not be put back: {refused}");
+                                revertRefused = refused;
+                            }
+
+                            // The surface may still show the abandoned text. The close below replaces
+                            // the document anyway; this covers the close that cannot find a pane, so
+                            // whatever stays on screen is the module's truth.
+                            ResyncFromModule();
+                        }
 
                         // The findings still describe the text that was just thrown away, and nothing
                         // else will replace them: a live answer is dropped unless its module is still
@@ -486,6 +505,7 @@ internal sealed partial class AddInSession
             }
 
             InvalidateWorkbookSavedCache(display);
+            PruneClosedBaselinesForDisplay(display, OpenModulesForDisplayExcluding(display, excludingComponent: null));
             Log.Info($"close: saved {display}");
 
             // A SAVE IS A ROUND BOUNDARY. "When I last saved" is already how a developer thinks

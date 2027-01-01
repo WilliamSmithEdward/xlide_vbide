@@ -224,6 +224,35 @@ try {
     String(await dotOf(WORKBOOK_MODULE)),
   );
 
+  // Chaos Bug #1 regression: Helper was just saved & closed by Confirm-Close Save. Dirtying an
+  // unrelated Excel cell and reopening Helper MUST NOT show a false unsaved dot from a stale
+  // pre-save _savedBaselines entry or prompt Confirm-Close!
+  await api.immediate('ThisWorkbook.Worksheets(1).Range("Z96").Value = 6701');
+  await waitFor(
+    "cell edit marks workbook unsaved after Confirm-Close Save",
+    async () => (await projectDirty(project.projectId)) === true,
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await api.pane("open", { module: MODULE, project: project.projectId });
+  await waitFor(
+    "reopened Helper active",
+    async () => (await api.ui()).workspace.active?.module?.toLowerCase() === MODULE.toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await wait(300);
+  check(
+    "reopening a module closed via Confirm-Close Save after an external cell edit has NO false unsaved dot (#670)",
+    (await dotOf(MODULE)) === false,
+    String(await dotOf(MODULE)),
+  );
+  const closeReopenedHelper = await api.pane("close", { module: MODULE, project: project.projectId });
+  check(
+    "closing untouched reopened Helper does NOT pop a stale Confirm-Close revert prompt (#670)",
+    closeReopenedHelper?.closed === true && !closeReopenedHelper?.awaiting,
+    JSON.stringify(closeReopenedHelper),
+  );
+  await api.immediate('ThisWorkbook.Worksheets(1).Range("Z96").ClearContents');
+
   // Restore valid Helper and ThisWorkbook and save clean.
   await api.writeModule(WORKBOOK_MODULE, originalWb, project.projectId);
   await api.writeModule(MODULE, originalHelper, project.projectId);
@@ -356,7 +385,18 @@ try {
     { budgetMs: 10000, pollMs: 150 },
   );
 
-  // Dirty BookB too.
+  // Dirty BookB too: first open and close BookB's Helper so _savedBaselines remembers its
+  // pre-edit text while BookB has ZERO open code tabs, then edit BookB externally and save from
+  // BookB's read-only History tab.
+  await api.pane("open", { module: MODULE, project: bookBId });
+  await waitFor(
+    "BookB Helper opened to seed baseline",
+    async () =>
+      (await api.ui()).workspace.active?.module?.toLowerCase() === MODULE.toLowerCase() &&
+      (await api.ui()).workspace.active?.project?.toLowerCase() === basename(bookBPath).toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await api.pane("close", { module: MODULE, project: bookBId });
   await api.writeModule(MODULE, `' BookB dirty 670\r\n${originalHelper}`, bookBId);
   await waitFor(
     "BookB dirty",
@@ -407,10 +447,109 @@ try {
     bookAAfterSave === bookABeforeSave ? "unchanged" : "mutated",
   );
 
+  // Chaos Bug #1 (zero open code tabs): BookB saved via History tab with zero open code tabs.
+  // Dirty an unrelated BookB cell and reopen BookB's Helper: must NOT show a false unsaved dot.
+  await api.immediate(`Workbooks("${basename(bookBPath)}").Worksheets(1).Range("Z95").Value = 6702`);
+  await waitFor(
+    "BookB cell edit marks BookB unsaved after History-tab save",
+    async () => (await projectDirty(bookBId)) === true,
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await api.pane("open", { module: MODULE, project: bookBId });
+  await waitFor(
+    "BookB Helper reopened after History-tab save",
+    async () =>
+      (await api.ui()).workspace.active?.module?.toLowerCase() === MODULE.toLowerCase() &&
+      (await api.ui()).workspace.active?.project?.toLowerCase() === basename(bookBPath).toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await wait(300);
+  check(
+    "reopening BookB Helper after History-tab save (zero open code tabs) + cell edit has NO false unsaved dot (#670)",
+    (await dotOf(MODULE, basename(bookBPath))) === false,
+    String(await dotOf(MODULE, basename(bookBPath))),
+  );
+  await api.pane("close", { module: MODULE, project: bookBId }).catch(() => {});
+
   // =========================================================================
-  // 4. Bug #2 (non-interactive guard): never-saved BookN refuses direct Save
+  // 4. Chaos Bug #3: Break-Mode held-only Don't Save keeps clean workbook saved
   // =========================================================================
-  console.log("\n4. Never-saved workbook guard against stray Documents\\BookN.xlsx");
+  console.log("\n4. Break-Mode held-only Confirm-Close Don't Save keeps clean workbook saved");
+  await api.writeModule(MODULE, originalHelper, project.projectId);
+  await api.pane("open", { module: MODULE, project: project.projectId });
+  await waitFor(
+    "BookA Helper active before Break Mode check",
+    async () =>
+      (await api.ui()).workspace.active?.module?.toLowerCase() === MODULE.toLowerCase() &&
+      (await api.ui()).workspace.active?.project?.toLowerCase() === basename(project.projectId).toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  const breakProbeMod = "BreakProbe670";
+  await api.component("add", { kind: "module", name: breakProbeMod, project: project.projectId });
+  await api.writeModule(
+    breakProbeMod,
+    "Option Explicit\r\nPublic Sub EnterBreakProbe670()\r\n    Dim n As Long\r\n    n = 1\r\n    Stop\r\n    n = n + 1\r\nEnd Sub\r\n",
+    project.projectId,
+  );
+  await api.pane("open", { module: breakProbeMod, project: project.projectId });
+  await waitFor(
+    "BreakProbe670 active before save",
+    async () => (await api.ui()).workspace.active?.module?.toLowerCase() === breakProbeMod.toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await saveAndWaitClean(project.projectId);
+
+  await api.caret(4, { module: breakProbeMod, project: project.projectId });
+  await wait(250);
+  await api.command("run");
+  await waitFor(
+    "entered Break Mode for held-only discard test",
+    async () => (await api.state()).debugMode === "break",
+    { budgetMs: 12000, pollMs: 150 },
+  );
+
+  await api.pane("open", { module: WORKBOOK_MODULE, project: project.projectId });
+  await waitFor(
+    "ThisWorkbook active in Break Mode",
+    async () => (await api.ui()).workspace.active?.module?.toLowerCase() === WORKBOOK_MODULE.toLowerCase(),
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await editActiveModel(`${originalWb.trimEnd()}\r\nPrivate mBreakHeldDiscard670 As Long\r\n`, 1);
+  const heldDot = await dotBecomes(true, WORKBOOK_MODULE);
+  const heldState = await api.state();
+  const nativeWbWhileHeld = (await api.readModule(WORKBOOK_MODULE, project.projectId)).text ?? "";
+  check(
+    "held-only Break-Mode edit shows unsaved dot while native CodeModule stays untouched",
+    heldDot === true && heldState?.hasUnwrittenEdits === true && !nativeWbWhileHeld.includes("mBreakHeldDiscard670"),
+    JSON.stringify({
+      dot: heldDot,
+      hasUnwrittenEdits: heldState?.hasUnwrittenEdits,
+      inNative: nativeWbWhileHeld.includes("mBreakHeldDiscard670"),
+    }),
+  );
+  const discardHeld = await api.pane("close", {
+    module: WORKBOOK_MODULE,
+    project: project.projectId,
+    answer: "discard",
+  });
+  await wait(300);
+  check(
+    "Confirm-Close Don't Save on a held-only Break-Mode edit closes cleanly AND leaves clean workbook saved (#670)",
+    discardHeld?.closed === true && (await projectDirty(project.projectId)) === false,
+    JSON.stringify({ discardHeld, dirty: await projectDirty(project.projectId) }),
+  );
+  await api.command("reset");
+  await waitFor(
+    "returned to Design Mode after Break-Mode discard test",
+    async () => (await api.state()).debugMode === "design",
+    { budgetMs: 10000, pollMs: 150 },
+  );
+  await api.component("remove", { name: breakProbeMod, project: project.projectId }).catch(() => {});
+
+  // =========================================================================
+  // 5. Bug #2 (non-interactive guard): never-saved BookN refuses direct Save
+  // =========================================================================
+  console.log("\n5. Never-saved workbook guard against stray Documents\\BookN.xlsx");
   await api.immediate("Workbooks.Add");
   await waitFor(
     "unsaved BookN appears in projects",
@@ -448,6 +587,8 @@ try {
     await api.scm({ action: "forget", project: bookBProject.projectId ?? bookBProject.id ?? bookBPath }).catch(() => {});
     await api.file("close", { project: basename(bookBPath), saveChanges: 0 }).catch(() => {});
   }
+  await api.command("reset").catch(() => {});
+  await api.component("remove", { name: "BreakProbe670", project: project.projectId }).catch(() => {});
   await api.writeModule(MODULE, originalHelper, project.projectId).catch(() => {});
   await api.writeModule(WORKBOOK_MODULE, originalWb, project.projectId).catch(() => {});
   await api.command("save").catch(() => {});

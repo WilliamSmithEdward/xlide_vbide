@@ -1422,6 +1422,13 @@ internal sealed partial class AddInSession
                 .. historyRows.Select(_ => false),
                 .. pqRows.Select(_ => false)
             ];
+
+            // Evict stale pre-save baselines for closed tabs of any workbook that just read as
+            // saved (including workbooks with zero open code tabs such as History-only saves) so
+            // reopening a previously saved-and-closed module after a later workbook edit never
+            // shows a false dirty dot or reverts to pre-save code on Don't Save (#670).
+            PruneClosedBaselinesForCleanWorkbooks(savedByProject, [.. modules.Select(m => (m.Name, m.Project))]);
+
             string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0
                 ? null
                 :
@@ -1512,6 +1519,139 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, string> _savedBaselines = new(StringComparer.Ordinal);
 
     private static string BaselineKey(string display, string module) => (display + "\0" + module).ToLowerInvariant();
+
+    /// <summary>
+    /// Evicts stale <see cref="_savedBaselines"/> entries for closed modules of any workbook whose
+    /// <c>Workbook.Saved</c> flag reads <c>true</c>, including workbooks with zero open code tabs.
+    /// Does zero COM work when every tracked baseline belongs to an already-open tab (#670).
+    /// </summary>
+    private void PruneClosedBaselinesForCleanWorkbooks(
+        Dictionary<string, bool?>? alreadyCheckedSaved = null,
+        IReadOnlyCollection<(string Module, string? Project)>? openDocs = null
+    )
+    {
+        if (_savedBaselines.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<string>? openKeys = null;
+
+        if (openDocs is { Count: > 0 })
+        {
+            openKeys = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var (mod, proj) in openDocs)
+            {
+                if (DisplayFromProjectId(proj) is { Length: > 0 } openDisplay)
+                {
+                    openKeys.Add(BaselineKey(openDisplay, mod));
+                }
+            }
+        }
+
+        HashSet<string>? candidateDisplays = null;
+
+        foreach (var key in _savedBaselines.Keys)
+        {
+            if (openKeys is not null && openKeys.Contains(key))
+            {
+                continue;
+            }
+
+            var sep = key.IndexOf('\0', StringComparison.Ordinal);
+
+            if (sep > 0)
+            {
+                candidateDisplays ??= new(StringComparer.OrdinalIgnoreCase);
+                candidateDisplays.Add(key[..sep]);
+            }
+        }
+
+        if (candidateDisplays is null)
+        {
+            return;
+        }
+
+        foreach (var lowerDisplay in candidateDisplays)
+        {
+            var display = _projectNames.Values.FirstOrDefault(
+                v => string.Equals(v, lowerDisplay, StringComparison.OrdinalIgnoreCase)
+            )
+                ?? lowerDisplay;
+
+            bool? saved;
+
+            if (alreadyCheckedSaved is not null && alreadyCheckedSaved.TryGetValue(display, out var known))
+            {
+                saved = known;
+            }
+
+            else
+            {
+                saved = WorkbookSaved(display);
+
+                if (alreadyCheckedSaved is not null)
+                {
+                    alreadyCheckedSaved[display] = saved;
+                }
+            }
+
+            if (saved != true)
+            {
+                continue;
+            }
+
+            HashSet<string>? keepOpen = null;
+
+            if (openDocs is { Count: > 0 })
+            {
+                foreach (var (mod, proj) in openDocs)
+                {
+                    if (string.Equals(DisplayFromProjectId(proj), display, StringComparison.OrdinalIgnoreCase))
+                    {
+                        keepOpen ??= new(StringComparer.OrdinalIgnoreCase);
+                        keepOpen.Add(mod);
+                    }
+                }
+            }
+
+            PruneClosedBaselinesForDisplay(display, keepOpen);
+        }
+    }
+
+    /// <summary>
+    /// Removes remembered <see cref="_savedBaselines"/> entries for closed modules of
+    /// <paramref name="display"/> once the workbook has saved cleanly so closed tabs cannot
+    /// retain stale pre-save snapshots (#670).
+    /// </summary>
+    private void PruneClosedBaselinesForDisplay(string display, HashSet<string>? keepOpenModules = null)
+    {
+        if (string.IsNullOrEmpty(display) || _savedBaselines.Count == 0)
+        {
+            return;
+        }
+
+        var prefix = display.ToLowerInvariant() + "\0";
+
+        foreach (var key in _savedBaselines.Keys.ToArray())
+        {
+            if (!key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var moduleName = key[prefix.Length..];
+
+            if (keepOpenModules is not null && keepOpenModules.Contains(moduleName))
+            {
+                continue;
+            }
+
+            _savedBaselines.Remove(key);
+            _lastPublishedDirtyByDoc.Remove(key);
+        }
+    }
 
     /// <summary>
     /// The host's collection of open documents, by the name the host gives it: Excel's Workbooks
@@ -1712,6 +1852,7 @@ internal sealed partial class AddInSession
 
         if (_editorSurface is not { OpenDocuments.Count: > 0 } surface)
         {
+            PruneClosedBaselinesForCleanWorkbooks(alreadyCheckedSaved: null, openDocs: null);
             return;
         }
 
@@ -1757,6 +1898,8 @@ internal sealed partial class AddInSession
                 return;
             }
         }
+
+        PruneClosedBaselinesForCleanWorkbooks(checkedSaved, surface.OpenDocuments);
     }
 
     /// <summary>
