@@ -110,8 +110,120 @@ internal sealed partial class AddInSession
     /// fact and can stand on a sibling's changes; a question here offers a revert of THIS module,
     /// so it is only asked when this module's changes can be named - and therefore reverted.
     /// </summary>
+    private enum SaveWorkbookOutcome : byte
+    {
+        Failed,
+        Saved,
+        PromptedSaveAs
+    }
+
+    private sealed record PendingSaveAsClose(
+        string? ProjectId,
+        string Display,
+        string Component,
+        string? ProjectDisplay,
+        long StartedAtMs
+    );
+
+    private PendingSaveAsClose? _pendingSaveAsClose;
+
+    private void AdoptPendingSaveAsCloseRename(string oldId, string oldDisplay, string newId, string newDisplay)
+    {
+        if (_pendingSaveAsClose is not { } pending)
+        {
+            return;
+        }
+
+        if (
+            (pending.ProjectId is not null
+                && string.Equals(pending.ProjectId, oldId, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(pending.Display, oldDisplay, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            _pendingSaveAsClose = pending with
+            {
+                ProjectId = newId,
+                Display = newDisplay,
+                ProjectDisplay = string.IsNullOrEmpty(pending.ProjectDisplay) ? pending.ProjectDisplay : newDisplay
+            };
+        }
+    }
+
+    private void CancelPendingSaveAsCloseIfUnsaved()
+    {
+        if (_pendingSaveAsClose is not { } pending)
+        {
+            return;
+        }
+
+        if (!HostDocumentHasSavedPath(pending.Display))
+        {
+            _pendingSaveAsClose = null;
+        }
+    }
+
+    private bool HostDocumentHasSavedPath(string display)
+    {
+        if (HostDocumentsProperty is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var book = FindWorkbookByDisplay(display);
+            return book is not null
+                && book.TryGetString("Path", out var docPath)
+                && !string.IsNullOrWhiteSpace(docPath);
+        }
+
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private void TryCompletePendingSaveAsClose()
+    {
+        if (_pendingSaveAsClose is not { } pending)
+        {
+            return;
+        }
+
+        if (
+            pending.ProjectId is { Length: > 0 } pid
+            && !_projectNames.ContainsKey(pid)
+            && ProjectIdFromDisplay(pending.Display) is null
+        )
+        {
+            _pendingSaveAsClose = null;
+            return;
+        }
+
+        if (
+            HostDocumentHasSavedPath(pending.Display)
+                && WorkbookSaved(pending.Display) == true
+                && _editorSurface?.HasUnwritten(pending.Component, pending.Display)
+            != true
+        )
+        {
+            _pendingSaveAsClose = null;
+            CloseChangeRounds($"saved {pending.Display}");
+            ExportForSourceControl(pending.ProjectId ?? ProjectIdFromDisplay(pending.Display));
+            Log.Info($"close: {pending.Display} completed Save As; closing {pending.Component}");
+            CloseModule(pending.Component, pending.ProjectDisplay);
+            return;
+        }
+
+        if (Environment.TickCount64 - pending.StartedAtMs > 120_000 && Diagnostics.DialogWatch.Dialogs().Length == 0)
+        {
+            _pendingSaveAsClose = null;
+        }
+    }
+
     private CloseOutcome OnModuleCloseRequested(string component, string? projectDisplay, string? action)
     {
+        _pendingSaveAsClose = null;
         var display = projectDisplay is { Length: > 0 } ? projectDisplay : DisplayFromProjectId(_shownProject);
 
         switch (action)
@@ -148,7 +260,25 @@ internal sealed partial class AddInSession
                         _editorSurface?.FlushEdits();
                     }
 
-                    if (display is null || !SaveWorkbookOf(display))
+                    var saveOutcome = display is null
+                        ? SaveWorkbookOutcome.Failed
+                        : SaveWorkbookOfCore(display, out _, applyAnnotations: true, allowInteractiveSaveAs: true);
+
+                    if (saveOutcome == SaveWorkbookOutcome.PromptedSaveAs)
+                    {
+                        _pendingSaveAsClose = new PendingSaveAsClose(
+                            ProjectIdFromDisplay(display!),
+                            display!,
+                            component,
+                            projectDisplay,
+                            Environment.TickCount64
+                        );
+                        return CloseOutcome.Stayed(
+                            $"{display} has not been saved yet; choose a location in Save As to save and close {component}"
+                        );
+                    }
+
+                    if (saveOutcome != SaveWorkbookOutcome.Saved)
                     {
                         // Closing on a failed save would lose the very thing the developer asked
                         // to keep. The tab stays; the log says why.
@@ -246,6 +376,11 @@ internal sealed partial class AddInSession
     /// </summary>
     private bool ModuleDiffersFromSaved(string component, string display)
     {
+        if (WorkbookSaved(display) == true && _editorSurface?.HasUnwritten(component, display) != true)
+        {
+            return false;
+        }
+
         var current = _editorSurface?.TextOf(component, display)
             ?? (_writtenModules.TryGetValue(WrittenKey(component, display), out var written) ? written : null);
 
@@ -265,6 +400,15 @@ internal sealed partial class AddInSession
         string display,
         out List<Xlide.Vbe.Core.Scm.ScmLiveModule>? exportedLive,
         bool applyAnnotations = true
+    ) =>
+        SaveWorkbookOfCore(display, out exportedLive, applyAnnotations, allowInteractiveSaveAs: false)
+            == SaveWorkbookOutcome.Saved;
+
+    private SaveWorkbookOutcome SaveWorkbookOfCore(
+        string display,
+        out List<Xlide.Vbe.Core.Scm.ScmLiveModule>? exportedLive,
+        bool applyAnnotations,
+        bool allowInteractiveSaveAs
     )
     {
         exportedLive = null;
@@ -276,23 +420,60 @@ internal sealed partial class AddInSession
             if (book is null && HostDocumentsProperty is not null)
             {
                 Log.Warn($"close: {display} is not among the application's documents");
-                return false;
+                return SaveWorkbookOutcome.Failed;
             }
 
             var projectId = ProjectIdFromDisplay(display);
 
-            if (applyAnnotations && _settings.ApplyAttributesOnSave)
-            {
-                ApplyAnnotationsBeforeSave(projectId);
-            }
-
             if (book is not null)
             {
+                // Never call Workbook.Save directly on a never-saved document (Path == ""): Excel
+                // defaults Workbook.Save to a macro-free .xlsx in Documents, triggering a macro-loss
+                // alert or silently stripping all VBA modules under DisplayAlerts = False (#670).
+                if (book.TryGetString("Path", out var docPath) && string.IsNullOrWhiteSpace(docPath))
+                {
+                    if (!allowInteractiveSaveAs)
+                    {
+                        Log.Warn($"save: {display} has never been saved to disk; refusing direct Save");
+                        return SaveWorkbookOutcome.Failed;
+                    }
+
+                    if (applyAnnotations && _settings.ApplyAttributesOnSave)
+                    {
+                        ApplyAnnotationsBeforeSave(projectId);
+                    }
+
+                    ActivateProject(display);
+                    var saveAsRun = VbeCommands.Execute(_editor, VbeCommands.Command.Save);
+
+                    if (!saveAsRun.Ran)
+                    {
+                        Log.Warn($"close: Save As would not open for unsaved {display} ({saveAsRun.Detail})");
+                        return SaveWorkbookOutcome.Failed;
+                    }
+
+                    NoteWorkbookSaveRequested();
+                    _resyncPanePolls = Math.Max(_resyncPanePolls, 10);
+                    UpdatePolling();
+                    Log.Info($"close: opened Save As for never-saved {display}");
+                    return SaveWorkbookOutcome.PromptedSaveAs;
+                }
+
+                if (applyAnnotations && _settings.ApplyAttributesOnSave)
+                {
+                    ApplyAnnotationsBeforeSave(projectId);
+                }
+
                 book.Invoke("Save");
             }
 
             else
             {
+                if (applyAnnotations && _settings.ApplyAttributesOnSave)
+                {
+                    ApplyAnnotationsBeforeSave(projectId);
+                }
+
                 // No document to save - Access - so the editor's own Save, which writes the
                 // project's modules into the database, the way Ctrl+S in the editor does.
                 var ran = VbeCommands.Execute(_editor, VbeCommands.Command.Save);
@@ -300,7 +481,7 @@ internal sealed partial class AddInSession
                 if (!ran.Ran)
                 {
                     Log.Warn($"close: the editor's Save would not run for {display} ({ran.Detail})");
-                    return false;
+                    return SaveWorkbookOutcome.Failed;
                 }
             }
 
@@ -315,7 +496,7 @@ internal sealed partial class AddInSession
 
             // And the folder follows the save, exactly as it follows Ctrl+S.
             ExportForSourceControl(projectId, out exportedLive);
-            return true;
+            return SaveWorkbookOutcome.Saved;
         }
 
         catch (Exception ex)
@@ -326,7 +507,7 @@ internal sealed partial class AddInSession
             _hostApp = null;
         }
 
-        return false;
+        return SaveWorkbookOutcome.Failed;
     }
 
     /// <summary>

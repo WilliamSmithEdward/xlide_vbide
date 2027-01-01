@@ -531,6 +531,14 @@ internal sealed partial class ImmediateEvaluator
                 return null;
             }
 
+            if (
+                Engine.HostApp.Name == "excel"
+                && string.Equals(collectionProperty, "Workbooks", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                items.WithItemBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback);
+            }
+
             try
             {
                 var direct = items.CallObject("Item", display);

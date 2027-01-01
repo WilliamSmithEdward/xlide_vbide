@@ -2380,6 +2380,87 @@ await runPageProbe({
       };
     })()`);
 
+    // Bug #6 (#670): verify dirty tabs never leak Private Use Area glyph U+EA71 into the
+    // Chromium AXTree / Windows UIA accessible name, across English and Japanese locales,
+    // VBA/Designer/Power Query faces, and problem badges.
+    await send("Accessibility.enable", {}, sessionId);
+    const readTabAxNames = async () => {
+      const tree = await send("Accessibility.getFullAXTree", {}, sessionId);
+      const nodes = Array.isArray(tree?.nodes) ? tree.nodes : [];
+      return nodes
+        .filter((n) => n?.role?.value === "tab" && !n.ignored)
+        .map((n) => String(n?.name?.value ?? ""));
+    };
+    const puaRe = /[\uE000-\uF8FF]/;
+
+    const a11yEn = await (async () => {
+      await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.xlideUi.act("settings", { key: "language", value: "en" });
+        window.xlideBridge.handle({
+          type: "setModules",
+          modules: ["ThisWorkbook", "Module1", "UserForm1", "SalesQuery"],
+          projects: ["Book1.xlsm", "Book1.xlsm", "Book1.xlsm", "Book1.xlsm"],
+          faces: [null, null, "design", "pq"],
+          active: "Module1",
+          activeProject: "Book1.xlsm",
+          activeFace: null,
+          dirty: [false, true, false, false],
+        });
+        window.xlideBridge.workspace.setFaceDirty(
+          { module: "UserForm1", project: "Book1.xlsm", face: "design" },
+          true,
+        );
+        window.xlideBridge.workspace.setFaceDirty(
+          { module: "SalesQuery", project: "Book1.xlsm", face: "pq" },
+          true,
+        );
+        await pause(100);
+      })()`);
+      const dom = await inPage(`(() => {
+        return [...document.querySelectorAll('.tab')].map((tab) => ({
+          module: tab.dataset.module,
+          face: tab.dataset.face || null,
+          dirty: tab.classList.contains('dirty'),
+          dotAriaHidden: tab.querySelector('.tab-dirty')?.getAttribute('aria-hidden') ?? null,
+          ariaLabel: tab.getAttribute('aria-label'),
+        }));
+      })()`);
+      const axNames = await readTabAxNames();
+      return { dom, axNames };
+    })();
+
+    const a11yJa = await (async () => {
+      await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.xlideUi.act("settings", { key: "language", value: "ja" });
+        await pause(100);
+      })()`);
+      const axNames = await readTabAxNames();
+      await inPage(`(async () => {
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.xlideUi.act("settings", { key: "language", value: "en" });
+        await pause(80);
+      })()`);
+      return { axNames };
+    })();
+
+    check(
+      "Dirty tabs keep .tab-dirty aria-hidden=true and expose clean localized AXTree names without PUA U+EA71 (#670)",
+      a11yEn.dom.length >= 4 &&
+        a11yEn.dom.every((row) => row.dotAriaHidden === "true") &&
+        a11yEn.axNames.length >= 4 &&
+        a11yEn.axNames.every((name) => !puaRe.test(name)) &&
+        a11yEn.axNames.some((name) => name === "ThisWorkbook") &&
+        a11yEn.axNames.some((name) => name.includes("Module1") && name.includes("Unsaved changes")) &&
+        a11yEn.axNames.some((name) => name.includes("UserForm1") && name.includes("Unapplied form designer")) &&
+        a11yEn.axNames.some((name) => name.includes("SalesQuery") && name.includes("Unapplied Power Query")) &&
+        a11yJa.axNames.length >= 4 &&
+        a11yJa.axNames.every((name) => !puaRe.test(name)) &&
+        a11yJa.axNames.some((name) => name.includes("Module1") && !name.includes("Unsaved changes")),
+      JSON.stringify({ a11yEn, a11yJa }),
+    );
+
     check(
       "Clean tabs hide .tab-dirty, dirty tabs swap close box for 9px dot and restore close box on hover, and workbench codicons keep StarfallCSS sizes (#658)",
       tabDotBeforeHover?.cleanHidden === true &&

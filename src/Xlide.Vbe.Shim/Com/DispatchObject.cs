@@ -51,11 +51,33 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
     private nint _pointer;
     private IDispatch? _dispatch;
+    private Func<int, string, int?>? _brokenDispatchFallback;
+    private Func<int, string, int?>? _itemBrokenDispatchFallback;
 
     private DispatchObject(nint pointer, IDispatch dispatch)
     {
         _pointer = pointer;
         _dispatch = dispatch;
+    }
+
+    /// <summary>
+    /// Attaches a member-name DISPID fallback consulted only when <c>IDispatch::GetIDsOfNames</c>
+    /// fails (used for Excel document objects returning <c>0x800A9C64</c>, #670).
+    /// </summary>
+    public DispatchObject WithBrokenDispatchFallback(Func<int, string, int?> fallback)
+    {
+        _brokenDispatchFallback = fallback;
+        return this;
+    }
+
+    /// <summary>
+    /// Attaches a member-name DISPID fallback inherited by items fetched from this collection
+    /// through <see cref="GetItem(int)"/>, <see cref="GetItem(string)"/>, or <c>CallObject("Item", ...)</c>.
+    /// </summary>
+    public DispatchObject WithItemBrokenDispatchFallback(Func<int, string, int?> itemFallback)
+    {
+        _itemBrokenDispatchFallback = itemFallback;
+        return this;
     }
 
     /// <summary>True when this wrapper still holds a live reference.</summary>
@@ -107,7 +129,13 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     }
 
     /// <summary>Resolves a member name to its dispatch identifier.</summary>
-    public int GetDispId(string name)
+    public int GetDispId(string name) => GetDispId(name, fallbackDispId: null);
+
+    /// <summary>
+    /// Resolves a member name to its dispatch identifier, optionally applying a fixed fallback
+    /// DISPID when <c>IDispatch::GetIDsOfNames</c> returns <c>0x800A9C64</c> (#670).
+    /// </summary>
+    public int GetDispId(string name, int? fallbackDispId)
     {
         ObjectDisposedException.ThrowIf(_dispatch is null, this);
 
@@ -120,7 +148,17 @@ internal sealed unsafe partial class DispatchObject : IDisposable
             dispIds[0] = DispId.Unknown;
 
             var hr = _dispatch.GetIDsOfNames(NullGuid, (nint)namePointers, 1, 0, (nint)dispIds);
-            return hr < 0 ? DispId.Unknown : dispIds[0];
+            if (hr >= 0)
+            {
+                return dispIds[0];
+            }
+
+            if (fallbackDispId is { } explicitFallback)
+            {
+                return Core.Editor.ExcelDispatchIds.ResolveDispId(hr, DispId.Unknown, explicitFallback);
+            }
+
+            return _brokenDispatchFallback?.Invoke(hr, name) ?? DispId.Unknown;
         }
     }
 
@@ -566,7 +604,17 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using var value = ComVariant.Create(argument);
         using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [value]);
-        return FromVariant(result);
+        var item = FromVariant(result);
+        if (
+            item is not null
+            && _itemBrokenDispatchFallback is not null
+            && string.Equals(name, "Item", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            item.WithBrokenDispatchFallback(_itemBrokenDispatchFallback);
+        }
+
+        return item;
     }
 
     /// <summary>Calls a method with one string argument and returns another automation object.</summary>
@@ -582,7 +630,17 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using var value = ComVariant.Create(argument);
         using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [value]);
-        return FromVariant(result);
+        var item = FromVariant(result);
+        if (
+            item is not null
+            && _itemBrokenDispatchFallback is not null
+            && string.Equals(name, "Item", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            item.WithBrokenDispatchFallback(_itemBrokenDispatchFallback);
+        }
+
+        return item;
     }
 
     /// <summary>
@@ -1215,7 +1273,26 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     public DispatchObject? GetObject(string name)
     {
         using var value = GetProperty(name);
-        return FromVariant(value);
+        var child = FromVariant(value);
+        if (
+            child is not null
+            && _brokenDispatchFallback == Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback
+        )
+        {
+            if (
+                string.Equals(name, "Sheets", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Worksheets", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                child.WithItemBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveSheetFallback);
+            }
+            else if (string.Equals(name, "ActiveSheet", StringComparison.OrdinalIgnoreCase))
+            {
+                child.WithBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveSheetFallback);
+            }
+        }
+
+        return child;
     }
 
     /// <summary>Calls a method that returns an object, with no arguments.</summary>
@@ -1415,7 +1492,13 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using var argument = ComVariant.Create(index);
         using var value = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [argument]);
-        return FromVariant(value);
+        var item = FromVariant(value);
+        if (item is not null && _itemBrokenDispatchFallback is not null)
+        {
+            item.WithBrokenDispatchFallback(_itemBrokenDispatchFallback);
+        }
+
+        return item;
     }
 
     /// <summary>Reads a named item from a collection that indexes by name as well as position.</summary>
@@ -1432,12 +1515,20 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         // The variant owns the string it was built from and frees it when disposed.
         using var argument = ComVariant.Create(name);
         using var value = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [argument]);
-        return FromVariant(value);
+        var item = FromVariant(value);
+        if (item is not null && _itemBrokenDispatchFallback is not null)
+        {
+            item.WithBrokenDispatchFallback(_itemBrokenDispatchFallback);
+        }
+
+        return item;
     }
 
     /// <summary>
     /// Returns the first item in a 1-based collection matching <paramref name="predicate"/>,
     /// disposing every non-matching item and transferring ownership of the match to the caller.
+    /// Individual items that raise <see cref="COMException"/> or <see cref="InvalidOperationException"/>
+    /// are skipped cleanly rather than aborting enumeration for later healthy items (#670).
     /// </summary>
     public DispatchObject? FirstItemMatching(Func<DispatchObject, bool> predicate)
     {
@@ -1446,7 +1537,20 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         var count = GetInt32("Count");
         for (var i = 1; i <= count; i++)
         {
-            var item = GetItem(i);
+            DispatchObject? item;
+            try
+            {
+                item = GetItem(i);
+            }
+            catch (COMException)
+            {
+                continue;
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+
             if (item is null)
             {
                 continue;
@@ -1460,6 +1564,14 @@ internal sealed unsafe partial class DispatchObject : IDisposable
                     matched = true;
                     return item;
                 }
+            }
+            catch (COMException)
+            {
+                // Skip unreadable collection members rather than failing the scan.
+            }
+            catch (InvalidOperationException)
+            {
+                // Skip members whose IDispatch refused lookup rather than failing the scan.
             }
             finally
             {

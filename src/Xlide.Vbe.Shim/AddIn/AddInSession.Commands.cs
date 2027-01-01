@@ -756,6 +756,7 @@ internal sealed partial class AddInSession
                 && _settings.CodeStyle?.AutoStyle?.FormatOnSave
                 == true
                 && _activeDesignerTab is null
+                && _activeHistoryTab is null
                 && _activePqTab is null
                 && !_pqModalOpen
                 && _editorSurface?.Module is { Length: > 0 } formatModule
@@ -803,6 +804,17 @@ internal sealed partial class AddInSession
                 if (!string.IsNullOrWhiteSpace(designDisp))
                 {
                     ActivateProject(designDisp);
+                }
+            }
+
+            else if (_activeHistoryTab is { } activeHistory)
+            {
+                saveProjectId = activeHistory.ProjectId;
+                var historyDisp = DisplayFromProjectId(activeHistory.ProjectId);
+
+                if (!string.IsNullOrWhiteSpace(historyDisp))
+                {
+                    ActivateProject(historyDisp);
                 }
             }
 

@@ -456,38 +456,55 @@ export class EditorGroup {
         tab.dataset.face = id.face;
       }
       const shown = labelOf(id);
-      tab.textContent = collides && id.project ? `${shown} (${id.project})` : shown;
+      const visibleLabel = collides && id.project ? `${shown} (${id.project})` : shown;
+      tab.textContent = visibleLabel;
 
       tab.title = id.project ? `${shown} (${id.project})` : shown;
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", String(isActive));
       tab.draggable = false;
 
+      let problemTitle: string | null = null;
       if (count > 0) {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
         badge.dataset.badgeType = badgeType;
         badge.dataset.count = String(count);
         badge.textContent = formatBadgeCount(count);
-        const fullTitle =
+        problemTitle =
           count === 1
             ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
             : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
-        badge.title = fullTitle;
-        badge.setAttribute("aria-label", fullTitle);
+        badge.title = problemTitle;
+        badge.setAttribute("aria-hidden", "true");
         tab.appendChild(badge);
       }
 
-      const unsaved = document.createElement("span");
-      unsaved.className = "tab-dirty codicon codicon-circle-filled";
-      unsaved.hidden = !dirty;
-      unsaved.setAttribute("aria-hidden", String(!dirty));
-      unsaved.title = isPowerQueryFace(id)
+      const dirtyLabel = isPowerQueryFace(id)
         ? uiT("ui.vbide.tabs.dirtyPq")
         : isDesignFace(id)
           ? uiT("ui.vbide.tabs.dirtyDesigner")
           : uiT("ui.vbide.tabs.dirtyVba");
+
+      const unsaved = document.createElement("span");
+      unsaved.className = "tab-dirty codicon codicon-circle-filled";
+      unsaved.hidden = !dirty;
+      // Keep the icon-font glyph out of the AXTree/UIA accessible name so PUA U+EA71 never leaks;
+      // localized dirty status is exposed cleanly on the tab's aria-label instead (#670).
+      unsaved.setAttribute("aria-hidden", "true");
+      unsaved.title = dirtyLabel;
       tab.appendChild(unsaved);
+
+      if (dirty || problemTitle !== null) {
+        const ariaParts = [visibleLabel];
+        if (problemTitle !== null) {
+          ariaParts.push(problemTitle);
+        }
+        if (dirty) {
+          ariaParts.push(dirtyLabel);
+        }
+        tab.setAttribute("aria-label", ariaParts.join(", "));
+      }
 
       const close = document.createElement("span");
       close.className = "tab-close codicon codicon-close";

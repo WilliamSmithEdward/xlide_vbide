@@ -392,6 +392,7 @@ internal sealed partial class EditorSurface : IDisposable
 
                 else
                 {
+                    var wasUnwritten = editedDoc.Unwritten;
                     editedDoc.Unwritten = true;
 
                     // Defer native CodeModule writeback while VBA is paused in Break Mode (#607).
@@ -420,7 +421,34 @@ internal sealed partial class EditorSurface : IDisposable
                     )
                     {
                         editedDoc.DeferredInBreak = false;
-                        _heldForLineLeave = (DocKey(editedDoc.Module, editedDoc.Project), heldLine);
+                        var docKey = DocKey(editedDoc.Module, editedDoc.Project);
+                        var matchesNative = editedDoc.NativeBaseline is not null
+                            && string.Equals(updated, editedDoc.NativeBaseline, StringComparison.Ordinal);
+
+                        if (matchesNative)
+                        {
+                            editedDoc.Unwritten = false;
+
+                            if (_heldForLineLeave is { } heldSame && heldSame.DocKey == docKey)
+                            {
+                                _heldForLineLeave = null;
+                            }
+
+                            if (wasUnwritten)
+                            {
+                                DeferredEditStateChanged?.Invoke();
+                            }
+                        }
+
+                        else
+                        {
+                            _heldForLineLeave = (docKey, heldLine);
+
+                            if (!wasUnwritten)
+                            {
+                                DeferredEditStateChanged?.Invoke();
+                            }
+                        }
                     }
 
                     else
