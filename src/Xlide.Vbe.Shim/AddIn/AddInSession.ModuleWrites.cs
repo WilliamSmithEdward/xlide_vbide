@@ -128,7 +128,8 @@ internal sealed partial class AddInSession
 
             // The baseline belongs to the workbook actually found: a line diff computed against
             // another workbook's same-named module would write a merge of the two.
-            var writtenKey = WrittenKey(component, DisplayFromProjectId(foundOwner ?? owner));
+            var foundDisplay = DisplayFromProjectId(foundOwner ?? owner);
+            var writtenKey = WrittenKey(component, foundDisplay);
 
             // The changed lines alone, when we know where they are. Replacing a whole large
             // module makes the host reparse every line of it - seconds, on the thread the
@@ -170,6 +171,11 @@ internal sealed partial class AddInSession
                     $"write: {component} holds {holding} line(s) where {LineCount(baseline)} were last written; reading it before the diff"
                 );
                 baseline = ProjectReader.ReadSource(found);
+            }
+
+            if (!hostRewrite && baseline is not null)
+            {
+                SeedSavedBaselineIfAbsent(foundDisplay, component, baseline);
             }
 
             // Declared out here because the call below is short-circuited: with no baseline there
@@ -2240,6 +2246,13 @@ internal sealed partial class AddInSession
         {
             _savedBaselines[BaselineKey(display, newName)] = savedBaseline;
         }
+
+        if (display is not null && _lastPublishedDirtyByDoc.Remove(BaselineKey(display, oldName), out var lastDirty))
+        {
+            _lastPublishedDirtyByDoc[BaselineKey(display, newName)] = lastDirty;
+        }
+
+        _pendingSaveAsClose.AdoptComponentRename(display, oldName, newName);
 
         if (_breakpoints.Remove(WrittenKey(oldName, display), out var moving))
         {

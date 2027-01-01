@@ -1064,7 +1064,9 @@ internal sealed partial class AddInSession
         {
             try
             {
-                prevActiveWorkbook = _hostApp?.GetObject("ActiveWorkbook");
+                prevActiveWorkbook = _hostApp
+                    ?.GetObject("ActiveWorkbook")
+                    ?.WithBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback);
 
                 if (prevActiveWorkbook is not null)
                 {

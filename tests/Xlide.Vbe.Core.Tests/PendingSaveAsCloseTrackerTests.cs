@@ -15,7 +15,7 @@ public sealed class PendingSaveAsCloseTrackerTests
             PendingSaveAsCloseAction.None,
             tracker.Poll(
                 projectExists: true,
-                hasSavedPath: false,
+                hasWritableSavedPath: false,
                 workbookSaved: false,
                 hasUnwritten: false,
                 hasStandingDialogs: true,
@@ -31,7 +31,7 @@ public sealed class PendingSaveAsCloseTrackerTests
 
         var action = tracker.Poll(
             projectExists: true,
-            hasSavedPath: true,
+            hasWritableSavedPath: true,
             workbookSaved: true,
             hasUnwritten: false,
             hasStandingDialogs: false,
@@ -52,13 +52,11 @@ public sealed class PendingSaveAsCloseTrackerTests
         var tracker = new PendingSaveAsCloseTracker();
         tracker.Start("Book1", "Book1", "Module1", "Book1", nowMs: 10_000);
 
-        // Save As opens.
         Assert.Equal(
             PendingSaveAsCloseAction.None,
             tracker.Poll(true, false, false, false, hasStandingDialogs: true, nowMs: 10_100, out _)
         );
 
-        // User presses Escape / Cancel -> dialog disappears, still inside 1500ms settle grace.
         Assert.Equal(
             PendingSaveAsCloseAction.None,
             tracker.Poll(true, false, false, false, hasStandingDialogs: false, nowMs: 10_500, out _)
@@ -69,7 +67,6 @@ public sealed class PendingSaveAsCloseTrackerTests
         );
         Assert.NotNull(tracker.Current);
 
-        // Grace window elapses -> tracker auto-cancels so a later Ctrl+S never auto-closes the tab.
         Assert.Equal(
             PendingSaveAsCloseAction.Cancelled,
             tracker.Poll(true, false, false, false, hasStandingDialogs: false, nowMs: 12_001, out var completed)
@@ -84,10 +81,10 @@ public sealed class PendingSaveAsCloseTrackerTests
         var tracker = new PendingSaveAsCloseTracker();
         tracker.Start("Book1", "Book1", "Module1", "Book1", nowMs: 1_000);
 
-        Assert.False(tracker.CancelIfUnsaved(hasSavedPath: true));
+        Assert.False(tracker.CancelIfUnsaved(hasWritableSavedPath: true));
         Assert.NotNull(tracker.Current);
 
-        Assert.True(tracker.CancelIfUnsaved(hasSavedPath: false));
+        Assert.True(tracker.CancelIfUnsaved(hasWritableSavedPath: false));
         Assert.Null(tracker.Current);
     }
 
@@ -97,13 +94,11 @@ public sealed class PendingSaveAsCloseTrackerTests
         var tracker = new PendingSaveAsCloseTracker();
         tracker.Start("Book1", "Book1", "Module1", null, nowMs: 0);
 
-        // User spends 3 minutes browsing folders inside Save As (> 120s MaxWait).
         Assert.Equal(
             PendingSaveAsCloseAction.None,
             tracker.Poll(true, false, false, false, hasStandingDialogs: true, nowMs: 180_000, out _)
         );
 
-        // Dialog closes at 185s; workbook rename/save finishes 250ms later.
         Assert.Equal(
             PendingSaveAsCloseAction.None,
             tracker.Poll(true, false, false, false, hasStandingDialogs: false, nowMs: 185_000, out _)
@@ -116,7 +111,7 @@ public sealed class PendingSaveAsCloseTrackerTests
             PendingSaveAsCloseAction.CompleteAndClose,
             tracker.Poll(
                 true,
-                hasSavedPath: true,
+                hasWritableSavedPath: true,
                 workbookSaved: true,
                 hasUnwritten: false,
                 hasStandingDialogs: false,
@@ -134,12 +129,11 @@ public sealed class PendingSaveAsCloseTrackerTests
         var tracker = new PendingSaveAsCloseTracker();
         tracker.Start("Book1", "Book1", "Module1", "Book1", nowMs: 5_000);
 
-        // Saved path + clean workbook, but unwritten edits still held -> must not close yet.
         Assert.Equal(
             PendingSaveAsCloseAction.None,
             tracker.Poll(
                 true,
-                hasSavedPath: true,
+                hasWritableSavedPath: true,
                 workbookSaved: true,
                 hasUnwritten: true,
                 hasStandingDialogs: false,
@@ -149,19 +143,65 @@ public sealed class PendingSaveAsCloseTrackerTests
         );
         Assert.NotNull(tracker.Current);
 
-        // Project disappears -> cancels.
         Assert.Equal(
             PendingSaveAsCloseAction.Cancelled,
             tracker.Poll(projectExists: false, false, false, false, false, nowMs: 5_300, out _)
         );
         Assert.Null(tracker.Current);
 
-        // Never saw dialog and exceeded 120s timeout -> cancels.
         tracker.Start("Book2", "Book2", "Module1", "Book2", nowMs: 1_000);
         Assert.Equal(
             PendingSaveAsCloseAction.Cancelled,
             tracker.Poll(true, false, false, false, hasStandingDialogs: false, nowMs: 121_001, out _)
         );
         Assert.Null(tracker.Current);
+    }
+
+    [Fact]
+    public void BatchesSiblingCloseAllTargetsAndAdoptsProjectAndComponentRenames()
+    {
+        var tracker = new PendingSaveAsCloseTracker();
+        tracker.Start("Book1", "Book1", "Module1", "Book1", nowMs: 1_000);
+
+        Assert.True(tracker.AddTarget("Book1", "Module2", "Book1"));
+        Assert.True(tracker.AddTarget("book1", "module2", "Book1"));
+        Assert.False(tracker.AddTarget("OtherBook.xlsm", "Module3", "OtherBook.xlsm"));
+
+        Assert.Equal(2, tracker.Current?.Targets.Count);
+
+        tracker.AdoptComponentRename("Book1", "Module2", "Module2Renamed");
+        tracker.AdoptRename("Book1", "Book1", @"C:\Temp\SavedCopy.xlsm", "SavedCopy.xlsm");
+
+        // While still read-only / unwritable, does not complete even if workbook reports clean.
+        Assert.Equal(
+            PendingSaveAsCloseAction.None,
+            tracker.Poll(
+                true,
+                hasWritableSavedPath: false,
+                workbookSaved: true,
+                hasUnwritten: false,
+                hasStandingDialogs: false,
+                nowMs: 1_200,
+                out _
+            )
+        );
+
+        var action = tracker.Poll(
+            true,
+            hasWritableSavedPath: true,
+            workbookSaved: true,
+            hasUnwritten: false,
+            hasStandingDialogs: false,
+            nowMs: 1_400,
+            out var completed
+        );
+
+        Assert.Equal(PendingSaveAsCloseAction.CompleteAndClose, action);
+        Assert.NotNull(completed);
+        Assert.Equal(2, completed!.Targets.Count);
+        Assert.Equal("Module1", completed.Targets[0].Component);
+        Assert.Equal("SavedCopy.xlsm", completed.Targets[0].ProjectDisplay);
+        Assert.Equal("Module2Renamed", completed.Targets[1].Component);
+        Assert.Equal("SavedCopy.xlsm", completed.Targets[1].ProjectDisplay);
     }
 }

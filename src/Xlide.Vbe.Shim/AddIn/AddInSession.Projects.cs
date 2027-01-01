@@ -904,6 +904,7 @@ internal sealed partial class AddInSession
         var written = WrittenKey(component, display);
         var toldBefore = _writtenModules.TryGetValue(written, out var already) ? already : null;
         _writtenModules[written] = source;
+        SeedSavedBaselineIfAbsent(display, component, source);
         _editorSurface?.Show(component, display, source);
 
         if (_deferredBreakpointRestores.Count > 0)
@@ -1519,6 +1520,21 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, string> _savedBaselines = new(StringComparer.Ordinal);
 
     private static string BaselineKey(string display, string module) => (display + "\0" + module).ToLowerInvariant();
+
+    /// <summary>
+    /// Captures a module's pre-edit baseline when no baseline is yet recorded for it so an edit
+    /// made immediately after opening a module or workbook (before an idle <see cref="PublishModules"/>
+    /// tick runs) never lets <see cref="DirtyOf"/> snapshot the edited text as the saved baseline (#670).
+    /// </summary>
+    private void SeedSavedBaselineIfAbsent(string? display, string component, string? text)
+    {
+        if (display is not { Length: > 0 } || string.IsNullOrEmpty(component) || text is null)
+        {
+            return;
+        }
+
+        _savedBaselines.TryAdd(BaselineKey(display, component), text);
+    }
 
     /// <summary>
     /// Evicts stale <see cref="_savedBaselines"/> entries for closed modules of any workbook whose
@@ -2228,9 +2244,17 @@ internal sealed partial class AddInSession
             return shown;
         }
 
-        return projectId.Contains('\\') || projectId.Contains('/')
-            ? Path.GetFileName(projectId)
-            : projectId.Contains('#') ? projectId[..projectId.IndexOf('#')] : projectId;
+        // Callers such as DirtyOf pass an already-resolved display name (which may legitimately
+        // contain '#' like "Report #1.xlsm"); never treat a known display name as a synthetic id (#670).
+        foreach (var existingDisplay in _projectNames.Values)
+        {
+            if (string.Equals(existingDisplay, projectId, StringComparison.OrdinalIgnoreCase))
+            {
+                return existingDisplay;
+            }
+        }
+
+        return Core.Editor.ProjectDisplayName.FromIdentity(projectId);
     }
 
     /// <summary>

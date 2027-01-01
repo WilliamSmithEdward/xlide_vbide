@@ -547,9 +547,140 @@ try {
   await api.component("remove", { name: breakProbeMod, project: project.projectId }).catch(() => {});
 
   // =========================================================================
-  // 5. Bug #2 (non-interactive guard): never-saved BookN refuses direct Save
+  // 5. Novel adjacency regressions (#670):
+  //    - Immediate first edit on a freshly opened workbook seeds baseline (no missed dot)
+  //    - Close All on multiple dirty tabs of same workbook saves once with no redundant modal
+  //    - Never-saved BookN and Read-Only workbook guard against stray Documents copies
   // =========================================================================
-  console.log("\n5. Never-saved workbook guard against stray Documents\\BookN.xlsx");
+  console.log("\n5. First-edit baseline seeding, multi-dirty Close All, and unsaved/read-only guards");
+  const firstEditPath = join(tempDir, "FirstEdit #670.xlsm");
+  copyFileSync(FIXTURE_SRC, firstEditPath);
+  await api.immediate(`Workbooks.Open "${firstEditPath.replace(/\\/g, "\\\\")}"`);
+  let firstEditProj = null;
+  await waitFor(
+    "FirstEdit #670 appears",
+    async () => {
+      const list = await api.projects();
+      const projects = Array.isArray(list) ? list : (list?.projects ?? []);
+      firstEditProj = projects.find((p) => (p.project || p.name || p.display || "").toLowerCase() === "firstedit #670.xlsm");
+      return Boolean(firstEditProj);
+    },
+    { budgetMs: 12000, pollMs: 150 },
+  );
+  const firstEditId = firstEditProj.projectId ?? firstEditProj.id ?? firstEditPath;
+  await api.pane("open", { module: WORKBOOK_MODULE, project: firstEditId });
+  await waitFor(
+    "FirstEdit #670 ThisWorkbook active",
+    async () => {
+      const a = (await api.ui()).workspace.active;
+      return a?.module?.toLowerCase() === WORKBOOK_MODULE.toLowerCase() && (a?.project || "").toLowerCase() === "firstedit #670.xlsm";
+    },
+    { budgetMs: 10000, pollMs: 100 },
+  );
+  // Immediately edit without waiting for any idle PublishModules tick!
+  // Also exercises '#' in a workbook display name so DisplayFromProjectId never truncates it.
+  await editActiveModel(`${originalWb.trimEnd()}\r\nDim ImmediateFirstEdit670 As\r\n`, 1);
+  check(
+    "immediate first edit on newly opened workbook containing '#' seeds baseline and shows dirty dot (#670)",
+    (await dotBecomes(true, WORKBOOK_MODULE, "FirstEdit #670.xlsm")) === true,
+    String(await dotOf(WORKBOOK_MODULE, "FirstEdit #670.xlsm")),
+  );
+  await api.file("close", { project: "FirstEdit #670.xlsm", saveChanges: 0 }).catch(() => {});
+
+  // Multi-dirty Close All in same workbook: Save on modal #1 closes sibling dirty tab cleanly with no modal #2!
+  const originalRunner = (await api.readModule("Runner", project.projectId)).text ?? "";
+  await api.pane("open", { module: "Runner", project: project.projectId });
+  await waitFor("Runner active for Close All", async () => (await api.ui()).workspace.active?.module === "Runner");
+  await editActiveModel(`' close-all runner 670\r\n${originalRunner}`, 1);
+  await waitFor("Runner dirty", async () => (await dotOf("Runner", basename(project.projectId))) === true);
+
+  await api.pane("open", { module: MODULE, project: project.projectId });
+  await waitFor("Helper active for Close All", async () => (await api.ui()).workspace.active?.module === MODULE);
+  await editActiveModel(`' close-all helper 670\r\n${originalHelper}`, 1);
+  await waitFor("Helper dirty", async () => (await dotOf(MODULE, basename(project.projectId))) === true);
+
+  await api.ask(`(() => {
+    const ws = window.xlideBridge.workspace;
+    for (const tab of [...ws.activeGroup.tabs]) {
+      if (!tab.id.face && (tab.id.project || '').toLowerCase() === ${JSON.stringify(basename(project.projectId).toLowerCase())}) {
+        ws.closeTab(tab.id);
+      }
+    }
+    return true;
+  })()`);
+  await waitFor(
+    "Close-All Confirm-Close modal #1 appears",
+    async () => Boolean(await api.ask(`Boolean(document.getElementById('close-confirm-backdrop'))`)),
+    { budgetMs: 8000, pollMs: 100 },
+  );
+  await api.ask(`document.querySelectorAll('#close-confirm-buttons button')[0]?.click()`);
+  await wait(800);
+  const redundantSecondModal = Boolean(await api.ask(`Boolean(document.getElementById('close-confirm-backdrop'))`));
+  if (redundantSecondModal) {
+    await api.ask(`document.querySelectorAll('#close-confirm-buttons button')[0]?.click()`);
+    await wait(400);
+  }
+  await waitFor(
+    "Both dirty tabs closed after Close-All Save",
+    async () =>
+      (await dotOf(MODULE, basename(project.projectId))) === undefined &&
+      (await dotOf("Runner", basename(project.projectId))) === undefined,
+    { budgetMs: 10000, pollMs: 150 },
+  ).catch(() => {});
+  const runnerSavedAfterCloseAll = ((await api.readModule("Runner", project.projectId)).text ?? "").includes("close-all runner 670");
+  check(
+    "Close All on 2 dirty tabs of the same workbook saves once with no redundant second Confirm-Close modal (#670)",
+    !redundantSecondModal &&
+      runnerSavedAfterCloseAll &&
+      (await dotOf(MODULE, basename(project.projectId))) === undefined &&
+      (await dotOf("Runner", basename(project.projectId))) === undefined,
+    JSON.stringify({ redundantSecondModal, runnerSavedAfterCloseAll }),
+  );
+  await api.writeModule("Runner", originalRunner, project.projectId);
+  await api.writeModule(MODULE, originalHelper, project.projectId);
+
+  // Read-Only workbook non-interactive guard: SCM commit must refuse direct Save instead of cloning into Documents!
+  const roGuardPath = join(tempDir, "ReadOnlyGuard670.xlsm");
+  const roRepoDir = join(tempDir, "repoRO");
+  copyFileSync(FIXTURE_SRC, roGuardPath);
+  mkdirSync(roRepoDir, { recursive: true });
+  runGit(["init", "-b", "main"], roRepoDir);
+  runGit(["config", "user.name", "XLIDE Test"], roRepoDir);
+  runGit(["config", "user.email", "xlide-test@example.com"], roRepoDir);
+  await api.immediate(`Workbooks.Open Filename:="${roGuardPath.replace(/\\/g, "\\\\")}", ReadOnly:=True`);
+  let roGuardProj = null;
+  await waitFor(
+    "ReadOnlyGuard670 appears",
+    async () => {
+      const list = await api.projects();
+      const projects = Array.isArray(list) ? list : (list?.projects ?? []);
+      roGuardProj = projects.find((p) => (p.project || p.name || p.display || "").toLowerCase() === "readonlyguard670.xlsm");
+      return Boolean(roGuardProj);
+    },
+    { budgetMs: 12000, pollMs: 150 },
+  );
+  const roGuardId = roGuardProj.projectId ?? roGuardProj.id ?? roGuardPath;
+  await api.scm({ action: "settings", project: roGuardId, folder: roRepoDir });
+  await api.writeModule(MODULE, `' ro non-interactive edit\r\n${originalHelper}`, roGuardId);
+  const docsRoClone = join(homedir(), "Documents", "ReadOnlyGuard670.xlsm");
+  const docsRoExistedBefore = existsSync(docsRoClone);
+  const roCommitRes = await api
+    .scm({ action: "commit", project: roGuardId, message: "Should refuse read-only direct save" })
+    .catch((e) => ({ error: String(e) }));
+  const docsRoCreated = !docsRoExistedBefore && existsSync(docsRoClone);
+  check(
+    "non-interactive Save on Read-Only workbook refuses cleanly without silently cloning into Documents (#670)",
+    !docsRoCreated && (Boolean(roCommitRes?.error) || roCommitRes?.ok === false || !roCommitRes?.hash),
+    JSON.stringify({ docsRoCreated, roCommitRes }),
+  );
+  await api.scm({ action: "forget", project: roGuardId }).catch(() => {});
+  await api.file("close", { project: "ReadOnlyGuard670.xlsm", saveChanges: 0 }).catch(() => {});
+  if (docsRoCreated) {
+    try {
+      rmSync(docsRoClone, { force: true });
+    } catch {}
+  }
+
   await api.immediate("Workbooks.Add");
   await waitFor(
     "unsaved BookN appears in projects",

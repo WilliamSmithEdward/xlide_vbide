@@ -65,6 +65,8 @@ public sealed class ExcelDispatchIdsTests
     [InlineData("SAVED", 298)]
     [InlineData("Save", 283)]
     [InlineData("Path", 291)]
+    [InlineData("ReadOnly", 296)]
+    [InlineData("readonly", 296)]
     [InlineData("FullName", 289)]
     [InlineData("AutoSaveOn", 3232)]
     [InlineData("CodeName", 1373)]

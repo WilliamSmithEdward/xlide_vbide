@@ -129,10 +129,10 @@ internal sealed partial class AddInSession
             return;
         }
 
-        _pendingSaveAsClose.CancelIfUnsaved(HostDocumentHasSavedPath(pending.Display));
+        _pendingSaveAsClose.CancelIfUnsaved(HostDocumentHasWritableSavedPath(pending.Display));
     }
 
-    private bool HostDocumentHasSavedPath(string display)
+    private bool HostDocumentHasWritableSavedPath(string display)
     {
         if (HostDocumentsProperty is null)
         {
@@ -144,7 +144,8 @@ internal sealed partial class AddInSession
             using var book = FindWorkbookByDisplay(display);
             return book is not null
                 && book.TryGetString("Path", out var docPath)
-                && !string.IsNullOrWhiteSpace(docPath);
+                && !string.IsNullOrWhiteSpace(docPath)
+                && !(book.TryGetBool("ReadOnly", out var isReadOnly) && isReadOnly);
         }
 
         catch (Exception)
@@ -170,15 +171,17 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var hasSavedPath = HostDocumentHasSavedPath(pending.Display);
-        var workbookSaved = hasSavedPath ? WorkbookSaved(pending.Display) : null;
-        var hasUnwritten = _editorSurface?.HasUnwritten(pending.Component, pending.Display) == true;
+        var hasWritableSavedPath = HostDocumentHasWritableSavedPath(pending.Display);
+        var workbookSaved = hasWritableSavedPath ? WorkbookSaved(pending.Display) : null;
+        var hasUnwritten = pending.Targets.Any(
+            target => _editorSurface?.HasUnwritten(target.Component, pending.Display) == true
+        );
         var hasStandingDialogs = Diagnostics.DialogWatch.Dialogs().Length > 0;
 
         if (
             _pendingSaveAsClose.Poll(
                 projectExists: true,
-                hasSavedPath,
+                hasWritableSavedPath,
                 workbookSaved,
                 hasUnwritten,
                 hasStandingDialogs,
@@ -189,18 +192,35 @@ internal sealed partial class AddInSession
             && completed is not null
         )
         {
+            var closingNames = completed.Targets
+                .Select(target => target.Component)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             PruneClosedBaselinesForDisplay(
                 completed.Display,
-                OpenModulesForDisplayExcluding(completed.Display, completed.Component)
+                OpenModulesForDisplayExcluding(completed.Display, closingNames)
             );
             CloseChangeRounds($"saved {completed.Display}");
             ExportForSourceControl(completed.ProjectId ?? ProjectIdFromDisplay(completed.Display));
-            Log.Info($"close: {completed.Display} completed Save As; closing {completed.Component}");
-            CloseModule(completed.Component, completed.ProjectDisplay);
+            Log.Info(
+                $"close: {completed.Display} completed Save As; closing {string.Join(", ", completed.Targets.Select(t => t.Component))}"
+            );
+
+            foreach (var target in completed.Targets)
+            {
+                CloseModule(target.Component, target.ProjectDisplay);
+            }
         }
     }
 
-    private HashSet<string> OpenModulesForDisplayExcluding(string display, string? excludingComponent)
+    private HashSet<string> OpenModulesForDisplayExcluding(string display, string? excludingComponent) =>
+        OpenModulesForDisplayExcluding(
+            display,
+            string.IsNullOrEmpty(excludingComponent)
+                ? null
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase) { excludingComponent }
+        );
+
+    private HashSet<string> OpenModulesForDisplayExcluding(string display, HashSet<string>? excludingComponents)
     {
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -210,7 +230,7 @@ internal sealed partial class AddInSession
             {
                 if (
                     string.Equals(proj, display, StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(mod, excludingComponent, StringComparison.OrdinalIgnoreCase)
+                    && (excludingComponents is null || !excludingComponents.Contains(mod))
                 )
                 {
                     keep.Add(mod);
@@ -223,8 +243,17 @@ internal sealed partial class AddInSession
 
     private CloseOutcome OnModuleCloseRequested(string component, string? projectDisplay, string? action)
     {
-        _pendingSaveAsClose.Clear();
         var display = projectDisplay is { Length: > 0 } ? projectDisplay : DisplayFromProjectId(_shownProject);
+
+        // When Close All / Close Others already delegated this workbook to interactive Save As,
+        // attach sibling tabs from the same workbook to that pending close instead of popping a
+        // second Confirm-Close modal over Save As (#670).
+        if (action is null && display is not null && _pendingSaveAsClose.AddTarget(display, component, projectDisplay))
+        {
+            return CloseOutcome.Stayed($"{display} is waiting for Save As; {component} will close once saved");
+        }
+
+        _pendingSaveAsClose.Clear();
 
         switch (action)
         {
@@ -446,14 +475,22 @@ internal sealed partial class AddInSession
 
             if (book is not null)
             {
-                // Never call Workbook.Save directly on a never-saved document (Path == ""): Excel
-                // defaults Workbook.Save to a macro-free .xlsx in Documents, triggering a macro-loss
-                // alert or silently stripping all VBA modules under DisplayAlerts = False (#670).
-                if (book.TryGetString("Path", out var docPath) && string.IsNullOrWhiteSpace(docPath))
+                // Never call Workbook.Save directly on a never-saved (Path == "") or read-only
+                // (ReadOnly == true) document: Excel silently redirects Workbook.Save to a new copy
+                // in Documents (stripping macros as .xlsx for unsaved workbooks, or cloning read-only
+                // files into Documents without asking) (#670).
+                var hasUnsavedPath = book.TryGetString("Path", out var docPath) && string.IsNullOrWhiteSpace(docPath);
+                var isReadOnly = book.TryGetBool("ReadOnly", out var readOnlyFlag) && readOnlyFlag;
+
+                if (hasUnsavedPath || isReadOnly)
                 {
                     if (!allowInteractiveSaveAs)
                     {
-                        Log.Warn($"save: {display} has never been saved to disk; refusing direct Save");
+                        Log.Warn(
+                            isReadOnly
+                                ? $"save: {display} is read-only; refusing direct Save"
+                                : $"save: {display} has never been saved to disk; refusing direct Save"
+                        );
                         return SaveWorkbookOutcome.Failed;
                     }
 
@@ -467,14 +504,16 @@ internal sealed partial class AddInSession
 
                     if (!saveAsRun.Ran)
                     {
-                        Log.Warn($"close: Save As would not open for unsaved {display} ({saveAsRun.Detail})");
+                        Log.Warn(
+                            $"close: Save As would not open for {(isReadOnly ? "read-only" : "unsaved")} {display} ({saveAsRun.Detail})"
+                        );
                         return SaveWorkbookOutcome.Failed;
                     }
 
                     NoteWorkbookSaveRequested();
                     _resyncPanePolls = Math.Max(_resyncPanePolls, 10);
                     UpdatePolling();
-                    Log.Info($"close: opened Save As for never-saved {display}");
+                    Log.Info($"close: opened Save As for {(isReadOnly ? "read-only" : "unsaved")} {display}");
                     return SaveWorkbookOutcome.PromptedSaveAs;
                 }
 

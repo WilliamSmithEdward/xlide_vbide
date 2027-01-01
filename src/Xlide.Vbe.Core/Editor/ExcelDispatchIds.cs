@@ -26,6 +26,7 @@ public static class ExcelDispatchIds
         public const int Save = 283;
         public const int FullName = 289;
         public const int Path = 291;
+        public const int ReadOnly = 296;
         public const int Saved = 298;
         public const int Activate = 304;
         public const int ActiveSheet = 307;
@@ -97,6 +98,11 @@ public static class ExcelDispatchIds
         if (memberName.Equals("Path", StringComparison.OrdinalIgnoreCase))
         {
             return Workbook.Path;
+        }
+
+        if (memberName.Equals("ReadOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            return Workbook.ReadOnly;
         }
 
         if (memberName.Equals("FullName", StringComparison.OrdinalIgnoreCase))

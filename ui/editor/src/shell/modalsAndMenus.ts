@@ -518,6 +518,27 @@ export class ShellModalsAndMenus {
             asked.answer(action);
           } else {
             this.handlers.closeModule(asked.name, asked.project ?? undefined, action);
+            // Saving one VBA module persists the entire workbook, so queued VBA close-confirm
+            // prompts for sibling tabs in the same workbook re-check on the host FIFO instead of
+            // popping a redundant modal (or popping over Excel's Save As dialog) (#670).
+            if (action === "save" && !asked.face) {
+              const savedProject = (asked.project ?? "").toLowerCase();
+              const sameBook: TabIdentity[] = [];
+              for (let i = this.closeConfirms.length - 1; i >= 0; i--) {
+                const queued = this.closeConfirms[i]!;
+                if (
+                  !queued.face &&
+                  !queued.answer &&
+                  (queued.project ?? "").toLowerCase() === savedProject
+                ) {
+                  sameBook.unshift(queued);
+                  this.closeConfirms.splice(i, 1);
+                }
+              }
+              for (const sibling of sameBook) {
+                this.handlers.closeModule(sibling.name, sibling.project ?? undefined);
+              }
+            }
           }
         }
 
