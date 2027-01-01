@@ -724,6 +724,85 @@ try {
       saveComboQuiet === 0,
     JSON.stringify({ saveComboPar, saveComboExec, saveComboQuiet }),
   );
+
+  // 13. Suppression directives ('@xlide-style-ignore-file, stacked -next-line across blank line, -start..-end)
+  //     suppress Auto-Enter, align-declarations column, live canonical casing, and Format-on-Save.
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: { "align-declarations": { enabled: true, options: { style: "column" } } },
+    autoStyle: {
+      formatOnSave: true,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: [
+        "rem-comments",
+        "comment-space",
+        "let-keyword",
+        "keyword-case",
+        "identifier-case",
+        "spacing",
+        "align-declarations",
+        "trailing-whitespace",
+      ],
+    },
+  });
+  await setActiveModelText(
+    [
+      "'@xlide-style-ignore-file",
+      "Option Explicit",
+      "Public Sub IgnoreFile673()",
+      "    ",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await focusAndPlaceCaret(4, 5);
+  await kb.type("rem keep-ignored");
+  await commitEnter();
+  await kb.type("dim rawvar as long");
+  await commitEnter();
+  await wait(300);
+  const ignFilePreSave = await readLive();
+  await setActiveModelText(
+    [
+      "Option Explicit",
+      "Public Sub IgnoreBlock673()",
+      "    '@xlide-style-ignore-next-line: rem-comments",
+      "    '@xlide-style-ignore-next-line: keyword-case",
+      "",
+      "    ",
+      "    '@xlide-style-ignore-start",
+      "    ",
+      "    '@xlide-style-ignore-end",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await focusAndPlaceCaret(6, 5);
+  await kb.type("rem stacked-ok");
+  await commitEnter();
+  await wait(200);
+  const afterStack = (await readLive()).split(CRLF);
+  const blkLine = afterStack.findIndex((l, i) => i >= 6 && l === "    " && afterStack[i - 1]?.includes("ignore-start")) + 1;
+  await focusAndPlaceCaret(blkLine, 5);
+  await kb.type("let x=1+2");
+  await commitEnter();
+  await wait(300);
+  const ignBlkLive = await readLive();
+  check(
+    "13. '@xlide-style-ignore-file, stacked -next-line across blank line, and -start..-end suppress Auto-Enter, column align, and live recase",
+    ignFilePreSave.includes("    rem keep-ignored\r\n") &&
+      ignFilePreSave.includes("    dim rawvar as long\r\n") &&
+      ignBlkLive.includes("    rem stacked-ok\r\n") &&
+      ignBlkLive.includes("    let x=1+2\r\n"),
+    JSON.stringify({ ignFilePreSave, ignBlkLive }),
+  );
 } finally {
   await api.act("closeDialogs").catch(() => {});
   await api.command("reset").catch(() => {});

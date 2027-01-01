@@ -14,9 +14,11 @@
 
 import { resolveCodeStyleSettings, type CodeStyleConfig } from "./codestyle/config.js";
 import { contextualKeywords } from "./codestyle/contextual.js";
-import { Document } from "./codestyle/document.js";
+import { Document, splitHeader } from "./codestyle/document.js";
 import { canonicalKeyword } from "./codestyle/keywords.js";
 import { TokenKind } from "./codestyle/lexer.js";
+import { KNOWN_RULE_CODES } from "./codestyle/rules/index.js";
+import { scanSuppressions, type SuppressionIndex } from "./codestyle/suppression.js";
 
 const IDENT_PART_RE = /^[\p{L}\p{M}\p{N}_]$/u;
 const IDENT_START_RE = /^[\p{L}_]$/u;
@@ -122,7 +124,18 @@ export function filterCanonicalEditsByPolicy<T extends OffsetSpan & { readonly t
     return [];
   }
   const allowHeader = options.allowHeaderCompletion === true;
-  if (policy.keywordCase && policy.identifierCase) {
+  let suppressions: SuppressionIndex | null = null;
+  let headerOffset = 0;
+  if (source.toLowerCase().includes("@xlide-style-ignore")) {
+    const [header, body] = splitHeader(source);
+    headerOffset = header.length;
+    const scanned = scanSuppressions(new Document(body), KNOWN_RULE_CODES);
+    if (!scanned.empty) {
+      suppressions = scanned;
+    }
+  }
+
+  if (policy.keywordCase && policy.identifierCase && suppressions === null) {
     return allowHeader
       ? [...edits]
       : edits.filter((edit) => !(edit.start === edit.end && edit.text === "()"));
@@ -175,7 +188,21 @@ export function filterCanonicalEditsByPolicy<T extends OffsetSpan & { readonly t
         (edit.start > 0 && source[edit.start - 1] === ".") || source[edit.end] === ".";
       isKeyword = isRemComment || (!touchesDot && canonicalKeyword(oldWord) !== undefined);
     }
-    return isKeyword ? policy.keywordCase : policy.identifierCase;
+    const allowed = isKeyword ? policy.keywordCase : policy.identifierCase;
+    if (!allowed) {
+      return false;
+    }
+    if (suppressions !== null) {
+      const bodyStart = edit.start - headerOffset;
+      const bodyEnd = edit.end - headerOffset;
+      if (
+        bodyStart >= 0 &&
+        suppressions.suppresses(isKeyword ? "keyword-case" : "identifier-case", bodyStart, bodyEnd)
+      ) {
+        return false;
+      }
+    }
+    return true;
   });
 }
 

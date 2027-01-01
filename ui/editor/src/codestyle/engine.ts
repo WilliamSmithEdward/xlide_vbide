@@ -606,6 +606,27 @@ function buildAmbientDeclarationsPreamble(
 }
 
 /**
+ * Walks backward from `startIdx` across any stacked `'@xlide-style-ignore*` directives and
+ * intervening blank lines so `scanSuppressions`'s `nextTargetLine` semantics match whole-file
+ * formatting on Enter (#673).
+ */
+function expandLeadingSuppressions(lines: readonly string[], startIdx: number): number {
+  let cur = startIdx;
+  while (cur > 0) {
+    let probe = cur - 1;
+    while (probe > 0 && lines[probe]!.trim().length === 0) {
+      probe--;
+    }
+    if (lines[probe]!.toLowerCase().includes("@xlide-style-ignore")) {
+      cur = probe;
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
+
+/**
  * Finds the 0-based inclusive `[sliceStart, sliceEnd]` window for the enclosing procedure (or
  * module declarations block / Type / Enum block) containing `targetIdx`, keeping Enter-keystroke
  * work strictly proportional to a single procedure instead of the whole module.
@@ -647,10 +668,7 @@ function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [numb
       break;
     }
   }
-  // Include any leading `'@xlide-style-ignore*` lines directly above `start` or `targetIdx`.
-  while (start > 0 && lines[start - 1]!.toLowerCase().includes("@xlide-style-ignore")) {
-    start--;
-  }
+  start = expandLeadingSuppressions(lines, start);
   return [start, end];
 }
 
@@ -720,10 +738,13 @@ export function autoStyleCommittedLine(
 
   // Decide minimal window: full module ONLY when identifier-case with scope="module" is active
   // or a file-level/block suppression directive exists outside the local window.
+  const lowerSource = source.toLowerCase();
+  const hasSuppressionDirective = lowerSource.includes("@xlide-style-ignore");
   const needsModuleScope =
     (lineRules.has("identifier-case") &&
       resolved.rules["identifier-case"]?.["scope"] === "module") ||
-    source.toLowerCase().includes("@xlide-style-ignore-start");
+    lowerSource.includes("@xlide-style-ignore-start") ||
+    lowerSource.includes("@xlide-style-ignore-file");
 
   let sliceStart0 = 0;
   let sliceEnd0 = lines.length - 1;
@@ -737,18 +758,13 @@ export function autoStyleCommittedLine(
     if (needsProcedureScope) {
       [sliceStart0, sliceEnd0] = findLocalScopeSlice(lines, committedLine - 1);
     } else {
-      // Pure single-line rules: expand only across immediate `_` continuations and ignore-next-line.
+      // Pure single-line rules: expand only across immediate `_` continuations and leading ignore directives.
       sliceStart0 = committedLine - 1;
       sliceEnd0 = committedLine - 1;
       while (sliceStart0 > 0 && LINE_CONT_END_RE.test(lines[sliceStart0 - 1]!)) {
         sliceStart0--;
       }
-      if (
-        sliceStart0 > 0 &&
-        lines[sliceStart0 - 1]!.toLowerCase().includes("@xlide-style-ignore")
-      ) {
-        sliceStart0--;
-      }
+      sliceStart0 = expandLeadingSuppressions(lines, sliceStart0);
       while (sliceEnd0 + 1 < lines.length && LINE_CONT_END_RE.test(lines[sliceEnd0]!)) {
         sliceEnd0++;
       }
@@ -788,10 +804,27 @@ export function autoStyleCommittedLine(
     const alignOpts = resolved.rules["align-declarations"]!;
     const style = String(alignOpts["style"] ?? "compact");
     if (style === "column") {
-      const patch = alignAsBlockAtLine(workLines.join(eol), maxTouched, {
-        style: "column",
-        maxEndLine: maxTouched,
-      });
+      let alignSuppressed = false;
+      if (hasSuppressionDirective) {
+        const [hdr, body] = splitHeader(source);
+        const hdrLines = hdr.length > 0 ? hdr.split(/\r\n|\r|\n/).length - 1 : 0;
+        const bodyLineIdx = committedLine - 1 - hdrLines;
+        const fullDoc = new Document(body);
+        const suppressions = scanSuppressions(fullDoc, KNOWN_RULE_CODES);
+        const targetDocLine = fullDoc.lines[bodyLineIdx];
+        if (
+          targetDocLine &&
+          suppressions.suppresses("align-declarations", targetDocLine.start, targetDocLine.end)
+        ) {
+          alignSuppressed = true;
+        }
+      }
+      const patch = alignSuppressed
+        ? null
+        : alignAsBlockAtLine(workLines.join(eol), maxTouched, {
+            style: "column",
+            maxEndLine: maxTouched,
+          });
       if (patch) {
         workLines.splice(
           patch.startLine - 1,

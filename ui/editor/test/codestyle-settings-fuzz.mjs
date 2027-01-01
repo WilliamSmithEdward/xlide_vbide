@@ -1535,3 +1535,117 @@ console.log(
 console.log(
   "ok   exhaustive Setting x Auto-Save x Auto-Enter combination regressions (ambient preamble, align bounds, indent12, Rem mirror, 136 Enter pairs, JSON/custom preset, partial preservation) passed",
 );
+
+// ---------------------------------------------------------------------------
+// 9. Suppression Directive Regressions on Enter & Live Canonical Casing (#673 novel Cubit catch)
+// ---------------------------------------------------------------------------
+{
+  const fullColCfg = mod.normalizeCodeStyleConfig({
+    ...mod.DEFAULT_CODE_STYLE_CONFIG,
+    preset: "full",
+    rules: { "align-declarations": { enabled: true, options: { style: "column" } } },
+    autoStyle: {
+      formatOnSave: true,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: mod.LINE_COMMIT_SAFE_RULES.map((r) => r.code),
+    },
+  });
+
+  // 9a. '@xlide-style-ignore-file suppresses Enter (rem-comments, keyword-case, spacing, align-declarations column).
+  const ignoreFileSrc = [
+    "'@xlide-style-ignore-file",
+    "Option Explicit",
+    "Public Sub IgnoredFile()",
+    "    rem keep-file-ignored",
+    "    dim rawkeep as long",
+    "End Sub",
+  ].join("\r\n");
+  assert.equal(mod.autoStyleCommittedLine(ignoreFileSrc, 4, fullColCfg), null);
+  assert.equal(mod.autoStyleCommittedLine(ignoreFileSrc, 5, fullColCfg), null);
+
+  // 9b. Stacked '@xlide-style-ignore-next-line across blank line suppresses targeted rules on Enter.
+  const stackedSrc = [
+    "Option Explicit",
+    "Public Sub StackedIgnore()",
+    "    '@xlide-style-ignore-next-line: rem-comments",
+    "    '@xlide-style-ignore-next-line: keyword-case",
+    "",
+    "    rem stacked-note",
+    "End Sub",
+  ].join("\r\n");
+  assert.equal(mod.autoStyleCommittedLine(stackedSrc, 6, fullColCfg), null);
+
+  // 9c. '@xlide-style-ignore-next-line: align-declarations suppresses column alignment on Enter.
+  const ignoreAlignSrc = [
+    "Option Explicit",
+    "Public Sub IgnoreAlignCol()",
+    "    '@xlide-style-ignore-next-line: align-declarations",
+    "    Dim rawAlign As Long",
+    "End Sub",
+  ].join("\r\n");
+  assert.equal(mod.autoStyleCommittedLine(ignoreAlignSrc, 4, fullColCfg), null);
+
+  // 9d. Live canonical-case engine pass (`filterCanonicalEditsByPolicy` + `TypingAutomation`)
+  //     respects '@xlide-style-ignore-file, -next-line (targeted keyword vs identifier), and -start..-end!
+  const supSrc = [
+    "Option Explicit",
+    "Public Sub LiveSuppress()",
+    "    '@xlide-style-ignore-next-line: keyword-case",
+    "    dim totalamt as long",
+    "    '@xlide-style-ignore-start",
+    "    let totalamt=1",
+    "    '@xlide-style-ignore-end",
+    "    dim activeVar as long",
+    "End Sub",
+  ].join("\r\n");
+  const allOn = { keywordCase: true, identifierCase: true };
+  const spanAt = (needle, from = 0) => {
+    const start = supSrc.indexOf(needle, from);
+    assert.ok(start >= 0, `missing ${needle}`);
+    return { start, end: start + needle.length };
+  };
+  const supEdits = [
+    { ...spanAt("dim"), text: "Dim" }, // line 4: keyword-case suppressed!
+    { ...spanAt("totalamt"), text: "totalAmt" }, // line 4: identifier-case NOT suppressed!
+    { ...spanAt("let"), text: "Let" }, // line 6: inside -start..-end (ALL suppressed!)
+    { ...spanAt("totalamt", supSrc.indexOf("let")), text: "totalAmt" }, // line 6: suppressed!
+    { ...spanAt("dim", supSrc.indexOf("ignore-end")), text: "Dim" }, // line 8: outside -> allowed!
+  ];
+  const filtered = mod.filterCanonicalEditsByPolicy(supSrc, supEdits, allOn);
+  assert.deepEqual(
+    filtered.map((e) => `${e.text}@${e.start}`),
+    [`totalAmt@${supEdits[1].start}`, `Dim@${supEdits[4].start}`],
+    "filterCanonicalEditsByPolicy honors targeted -next-line and -start..-end suppressions",
+  );
+
+  // Full TypingAutomation integration: pressing Enter inside -start..-end must not recase `let`!
+  mod.applySettings({ codeStyle: fullColCfg });
+  const hSup = makeTypingHarness([
+    "Option Explicit",
+    "Public Sub LiveBlockSuppress()",
+    "    '@xlide-style-ignore-start",
+    "    ",
+    "    '@xlide-style-ignore-end",
+    "End Sub",
+  ]);
+  try {
+    hSup.typeAt(4, 5, "let x=1+2");
+    hSup.pressEnter("    ");
+    await hSup.flushMicrotasks();
+    await new Promise((r) => setTimeout(r, 240));
+    hSup.blur();
+    await hSup.flushMicrotasks();
+    assert.equal(
+      hSup.model.getLineContent(4),
+      "    let x=1+2",
+      "TypingAutomation Enter + idle + blur keeps suppressed line untouched",
+    );
+  } finally {
+    hSup.dispose();
+  }
+  mod.applySettings(mod.DEFAULT_SETTINGS);
+}
+console.log(
+  "ok   suppression directive regressions ('@xlide-style-ignore-file, stacked -next-line, -start..-end, column align, live recase) passed",
+);
