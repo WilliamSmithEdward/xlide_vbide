@@ -184,22 +184,29 @@ try {
   check(". repeats the change on another word", (await line(5)) === "    Dim total As Long", said(await line(5)));
   check("u, pressed until it is all undone, leaves the module as it was", await undoneTo(MODULE), said(await pageText()).slice(0, 160));
 
-  // What the editor writes around the typing is not typing. A line typed in lower case is
-  // respelled a moment after it rests; a repeat that had recorded the respelling as well would
-  // type the line and its correction both.
+  // What the editor writes around the typing is not typing. Completed keywords on a line typed
+  // in lower case respell while still in insert mode (leaving the token under the caret alone
+  // until the line is left, #669); a repeat that had recorded the respelling as well would type
+  // the line and its correction both.
   await placeCaret(7);
   await keys.press("o");
   check("o opens a line below, in insert mode", (await mode()) === "insert" && (await lineCount()) === 14, `${await mode()}, ${await lineCount()} lines`);
   await keys.type("dim delta as long");
-  const respelled = await waitFor("the line to be respelled", async () => (await line(8)) === "    Dim delta As Long",
+  const respelled = await waitFor("the line to be respelled", async () => (await line(8)) === "    Dim delta As long",
     { budgetMs: 8000, pollMs: 200 }).then(() => true, () => false);
-  check("a line typed in lower case is respelled while still in insert mode", respelled, said(await line(8)));
+  check("completed keywords respell while still in insert mode without recasing the token at the caret", respelled, said(await line(8)));
   await keys.press("Escape");
   await placeCaret(12);
+  const settledLine8 = await waitFor("line 8 to settle on line leave", async () => (await line(8)) === "    Dim delta As Long",
+    { budgetMs: 4000, pollMs: 100 }).then(() => true, () => false);
+  check("leaving the line settles the final token", settledLine8, said(await line(8)));
   await keys.press(".");
-  const repeated = await waitFor("the repeat to be respelled", async () => (await line(13)) === "    Dim delta As Long",
+  const repeatedIdle = await waitFor("the repeat to be respelled", async () => (await line(13)) === "    Dim delta As long",
     { budgetMs: 8000, pollMs: 200 }).then(() => true, () => false);
-  check(". types the line once, and the editor respells it as it did the first", repeated && (await lineCount()) === 15,
+  await placeCaret(12);
+  const repeatedSettled = await waitFor("the repeated line to settle", async () => (await line(13)) === "    Dim delta As Long",
+    { budgetMs: 4000, pollMs: 100 }).then(() => true, () => false);
+  check(". types the line once, and the editor respells it as it did the first", repeatedIdle && repeatedSettled && (await lineCount()) === 15,
     `${await lineCount()} lines; ${said(await line(13))}`);
   check("u, pressed until it is all undone, takes both lines away", await undoneTo(MODULE), `${await lineCount()} lines`);
 
