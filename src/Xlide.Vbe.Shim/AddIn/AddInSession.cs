@@ -725,6 +725,8 @@ internal sealed partial class AddInSession : IDisposable
         // developer looking at the module they were already on, wondering whether the click landed.
         _editorSurface.ModuleRequested = (component, project, face) =>
         {
+            CancelPendingSaveAsCloseIfUnsaved();
+
             // A designer tab is this product's own state, not a mirror of a native pane: the
             // native designer window stays down (the Toolbox trap), so activating one changes
             // nothing in the object model and everything in the published strip.
@@ -805,6 +807,7 @@ internal sealed partial class AddInSession : IDisposable
         // stopped being the truth.
         _editorSurface.TextChanged = (component, project, text) =>
         {
+            CancelPendingSaveAsCloseIfUnsaved();
             var refused = WriteModule(component, text, ProjectIdFromDisplay(project));
             var key = WrittenKey(component, project);
 
@@ -838,6 +841,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.IsHostInBreakMode = () => _inBreak || EffectiveProjectMode() == BreakMode;
         _editorSurface.DeferredEditStateChanged = () => _editorSurface?.RunOnHostThread(() =>
         {
+            CancelPendingSaveAsCloseIfUnsaved();
             PublishModules();
 
             if (_inBreak)

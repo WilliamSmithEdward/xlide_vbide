@@ -904,6 +904,7 @@ internal sealed partial class AddInSession
         var written = WrittenKey(component, display);
         var toldBefore = _writtenModules.TryGetValue(written, out var already) ? already : null;
         _writtenModules[written] = source;
+        SeedSavedBaselineIfAbsent(display, component, source);
         _editorSurface?.Show(component, display, source);
 
         if (_deferredBreakpointRestores.Count > 0)
@@ -998,6 +999,7 @@ internal sealed partial class AddInSession
         bool TearingDown
     )> _projectComIdentities = [];
     private readonly Dictionary<string, bool?> _lastPublishedSavedByDisplay = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _lastPublishedDirtyByDoc = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Puts the current workbook, module and mode on the title bar.
@@ -1277,19 +1279,14 @@ internal sealed partial class AddInSession
                 surface.TextOf(module, display)
                     ?? (_writtenModules.TryGetValue(WrittenKey(module, display), out var written) ? written : null);
 
-            // WHAT THE WORKBOOK HOLDS, which is what a clean workbook has saved. Not the surface's
-            // text while that is ahead of the module: typing reaches the surface at once and the
-            // module a pause later, and the workbook still reads Saved in between. A baseline
-            // taken from the surface in that gap was the saved text PLUS the first edit after a
-            // save, so that edit showed no dot, and putting the text back to what was saved
-            // showed one (found 2026-11-28). The last text written to the module is the module's
-            // text; with none remembered there is nothing safe to take, and the baseline waits.
+            // WHAT THE WORKBOOK HOLDS, which is what a clean workbook has saved. Always prefer the
+            // committed native VBE baseline (or last written CodeModule text) over the surface's
+            // Monaco buffer so neither in-flight typing nor a line-count-changing VBE rewrite where
+            // AdoptLines aborted can poison _savedBaselines (#670).
             string? SavedTextOf(string module, string? display) =>
-                surface.HasUnwritten(module, display)
-                    ? (_writtenModules.TryGetValue(WrittenKey(module, display), out var held)
-                        ? held
-                        : surface.NativeBaselineOf(module, display))
-                    : CurrentTextOf(module, display);
+                surface.NativeBaselineOf(module, display)
+                    ?? (_writtenModules.TryGetValue(WrittenKey(module, display), out var held) ? held : null)
+                    ?? CurrentTextOf(module, display);
 
             // One module, one answer. The dot used to be a workbook fact worn by every tab the
             // workbook owned, on the grounds that saving persists all of a workbook's modules
@@ -1312,29 +1309,47 @@ internal sealed partial class AddInSession
                     _lastPublishedSavedByDisplay[display] = saved;
                 }
 
+                var docKey = BaselineKey(display, module);
+
                 // Unreadable must not invent a dot, and a saved workbook has nothing unsaved in it
                 // unless this tab holds unwritten/break-deferred edits that have not reached
                 // CodeModule yet (#607). A clean moment is also when the saved baseline is taken.
                 if (saved != false)
                 {
+                    var dirtyWhenSaved = false;
+
                     if (saved == true)
                     {
                         if (SavedTextOf(module, display) is { } clean)
                         {
-                            _savedBaselines[BaselineKey(display, module)] = clean;
+                            _savedBaselines[docKey] = clean;
+
+                            // When the workbook is saved with zero unwritten edits, reconcile any
+                            // remaining drift between Monaco and the committed VBE text (such as a
+                            // line-count-changing VBE rewrite where AdoptLines aborted) so the next
+                            // external workbook edit never triggers a false unsaved dot (#670).
+                            if (
+                                !surface.HasUnwritten(module, display)
+                                && surface.TextOf(module, display) is { } surfaceText
+                                && !string.Equals(surfaceText, clean, StringComparison.Ordinal)
+                            )
+                            {
+                                surface.Sync(module, display, clean);
+                            }
                         }
 
                         if (
                             surface.HasUnwritten(module, display)
                             && CurrentTextOf(module, display) is { } pendingText
-                            && _savedBaselines.TryGetValue(BaselineKey(display, module), out var cleanBaseline)
+                            && _savedBaselines.TryGetValue(docKey, out var cleanBaseline)
                         )
                         {
-                            return !string.Equals(pendingText, cleanBaseline, StringComparison.Ordinal);
+                            dirtyWhenSaved = !string.Equals(pendingText, cleanBaseline, StringComparison.Ordinal);
                         }
                     }
 
-                    return false;
+                    _lastPublishedDirtyByDoc[docKey] = dirtyWhenSaved;
+                    return dirtyWhenSaved;
                 }
 
                 var text = CurrentTextOf(module, display);
@@ -1343,10 +1358,11 @@ internal sealed partial class AddInSession
                 {
                     // Something in this workbook is unsaved, but nothing here says it was this
                     // module, and a dot on a tab whose text was never read is a guess.
+                    _lastPublishedDirtyByDoc[docKey] = false;
                     return false;
                 }
 
-                if (!_savedBaselines.TryGetValue(BaselineKey(display, module), out var baseline))
+                if (!_savedBaselines.TryGetValue(docKey, out var baseline))
                 {
                     // First sight of this module, with the workbook already dirty. Taking that as
                     // proof THIS module made it dirty put a dot on a tab nobody had typed in, the
@@ -1357,11 +1373,14 @@ internal sealed partial class AddInSession
                     // The text as first read becomes the baseline instead, which is also what
                     // Don't Save restores, so the dot and the revert agree about what unchanged
                     // means.
-                    _savedBaselines[BaselineKey(display, module)] = text;
+                    _savedBaselines[docKey] = text;
+                    _lastPublishedDirtyByDoc[docKey] = false;
                     return false;
                 }
 
-                return !string.Equals(text, baseline, StringComparison.Ordinal);
+                var isDirty = !string.Equals(text, baseline, StringComparison.Ordinal);
+                _lastPublishedDirtyByDoc[docKey] = isDirty;
+                return isDirty;
             }
 
             // Designer tabs append after the mirrored panes, wearing their face. Their dirty
@@ -1404,6 +1423,13 @@ internal sealed partial class AddInSession
                 .. historyRows.Select(_ => false),
                 .. pqRows.Select(_ => false)
             ];
+
+            // Evict stale pre-save baselines for closed tabs of any workbook that just read as
+            // saved (including workbooks with zero open code tabs such as History-only saves) so
+            // reopening a previously saved-and-closed module after a later workbook edit never
+            // shows a false dirty dot or reverts to pre-save code on Don't Save (#670).
+            PruneClosedBaselinesForCleanWorkbooks(savedByProject, [.. modules.Select(m => (m.Name, m.Project))]);
+
             string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0
                 ? null
                 :
@@ -1464,6 +1490,7 @@ internal sealed partial class AddInSession
 
             if (key == _lastModulesKey)
             {
+                TryCompletePendingSaveAsClose();
                 return;
             }
 
@@ -1475,6 +1502,7 @@ internal sealed partial class AddInSession
                         : $" designer [{string.Join(",", designerRows.Select(d => d.Module))}]")
             );
             surface.ShowModules(names, projects, active, activeProject, dirty, faces, activeFace);
+            TryCompletePendingSaveAsClose();
         }
     }
 
@@ -1492,6 +1520,154 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, string> _savedBaselines = new(StringComparer.Ordinal);
 
     private static string BaselineKey(string display, string module) => (display + "\0" + module).ToLowerInvariant();
+
+    /// <summary>
+    /// Captures a module's pre-edit baseline when no baseline is yet recorded for it so an edit
+    /// made immediately after opening a module or workbook (before an idle <see cref="PublishModules"/>
+    /// tick runs) never lets <see cref="DirtyOf"/> snapshot the edited text as the saved baseline (#670).
+    /// </summary>
+    private void SeedSavedBaselineIfAbsent(string? display, string component, string? text)
+    {
+        if (display is not { Length: > 0 } || string.IsNullOrEmpty(component) || text is null)
+        {
+            return;
+        }
+
+        _savedBaselines.TryAdd(BaselineKey(display, component), text);
+    }
+
+    /// <summary>
+    /// Evicts stale <see cref="_savedBaselines"/> entries for closed modules of any workbook whose
+    /// <c>Workbook.Saved</c> flag reads <c>true</c>, including workbooks with zero open code tabs.
+    /// Does zero COM work when every tracked baseline belongs to an already-open tab (#670).
+    /// </summary>
+    private void PruneClosedBaselinesForCleanWorkbooks(
+        Dictionary<string, bool?>? alreadyCheckedSaved = null,
+        IReadOnlyCollection<(string Module, string? Project)>? openDocs = null
+    )
+    {
+        if (_savedBaselines.Count == 0)
+        {
+            return;
+        }
+
+        HashSet<string>? openKeys = null;
+
+        if (openDocs is { Count: > 0 })
+        {
+            openKeys = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var (mod, proj) in openDocs)
+            {
+                if (DisplayFromProjectId(proj) is { Length: > 0 } openDisplay)
+                {
+                    openKeys.Add(BaselineKey(openDisplay, mod));
+                }
+            }
+        }
+
+        HashSet<string>? candidateDisplays = null;
+
+        foreach (var key in _savedBaselines.Keys)
+        {
+            if (openKeys is not null && openKeys.Contains(key))
+            {
+                continue;
+            }
+
+            var sep = key.IndexOf('\0', StringComparison.Ordinal);
+
+            if (sep > 0)
+            {
+                candidateDisplays ??= new(StringComparer.OrdinalIgnoreCase);
+                candidateDisplays.Add(key[..sep]);
+            }
+        }
+
+        if (candidateDisplays is null)
+        {
+            return;
+        }
+
+        foreach (var lowerDisplay in candidateDisplays)
+        {
+            var display = _projectNames.Values.FirstOrDefault(
+                v => string.Equals(v, lowerDisplay, StringComparison.OrdinalIgnoreCase)
+            )
+                ?? lowerDisplay;
+
+            bool? saved;
+
+            if (alreadyCheckedSaved is not null && alreadyCheckedSaved.TryGetValue(display, out var known))
+            {
+                saved = known;
+            }
+
+            else
+            {
+                saved = WorkbookSaved(display);
+
+                if (alreadyCheckedSaved is not null)
+                {
+                    alreadyCheckedSaved[display] = saved;
+                }
+            }
+
+            if (saved != true)
+            {
+                continue;
+            }
+
+            HashSet<string>? keepOpen = null;
+
+            if (openDocs is { Count: > 0 })
+            {
+                foreach (var (mod, proj) in openDocs)
+                {
+                    if (string.Equals(DisplayFromProjectId(proj), display, StringComparison.OrdinalIgnoreCase))
+                    {
+                        keepOpen ??= new(StringComparer.OrdinalIgnoreCase);
+                        keepOpen.Add(mod);
+                    }
+                }
+            }
+
+            PruneClosedBaselinesForDisplay(display, keepOpen);
+        }
+    }
+
+    /// <summary>
+    /// Removes remembered <see cref="_savedBaselines"/> entries for closed modules of
+    /// <paramref name="display"/> once the workbook has saved cleanly so closed tabs cannot
+    /// retain stale pre-save snapshots (#670).
+    /// </summary>
+    private void PruneClosedBaselinesForDisplay(string display, HashSet<string>? keepOpenModules = null)
+    {
+        if (string.IsNullOrEmpty(display) || _savedBaselines.Count == 0)
+        {
+            return;
+        }
+
+        var prefix = display.ToLowerInvariant() + "\0";
+
+        foreach (var key in _savedBaselines.Keys.ToArray())
+        {
+            if (!key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var moduleName = key[prefix.Length..];
+
+            if (keepOpenModules is not null && keepOpenModules.Contains(moduleName))
+            {
+                continue;
+            }
+
+            _savedBaselines.Remove(key);
+            _lastPublishedDirtyByDoc.Remove(key);
+        }
+    }
 
     /// <summary>
     /// The host's collection of open documents, by the name the host gives it: Excel's Workbooks
@@ -1551,6 +1727,14 @@ internal sealed partial class AddInSession
         if (items is null)
         {
             return null;
+        }
+
+        if (
+            Engine.HostApp.Name == "excel"
+            && string.Equals(collectionProperty, "Workbooks", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            items.WithItemBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback);
         }
 
         try
@@ -1661,44 +1845,77 @@ internal sealed partial class AddInSession
         {
             _lastPublishedSavedByDisplay.Remove(stale);
         }
+
+        foreach (var staleKey in _lastPublishedDirtyByDoc.Keys.ToArray())
+        {
+            var sep = staleKey.IndexOf('\0', StringComparison.Ordinal);
+
+            if (sep <= 0 || !liveDisplays.Contains(staleKey[..sep]))
+            {
+                _lastPublishedDirtyByDoc.Remove(staleKey);
+            }
+        }
     }
 
     /// <summary>
-    /// Checks cached/throttled <c>Workbook.Saved</c> state for workbooks with open tabs during the
-    /// 1000ms idle poll tier, calling <see cref="PublishModules"/> only when an external save or
-    /// external workbook edit actually flipped a workbook's saved state (#658).
+    /// Checks cached/throttled <c>Workbook.Saved</c> state and open-document unwritten dirty
+    /// transitions during the 1000ms idle poll tier, calling <see cref="PublishModules"/> only
+    /// when saved or per-document dirty state actually flipped (#658, #670).
     /// </summary>
     private void WatchSavedStateOnIdle()
     {
+        TryCompletePendingSaveAsClose();
+
         if (_editorSurface is not { OpenDocuments.Count: > 0 } surface)
         {
+            PruneClosedBaselinesForCleanWorkbooks(alreadyCheckedSaved: null, openDocs: null);
             return;
         }
 
-        HashSet<string>? checkedDisplays = null;
+        Dictionary<string, bool?>? checkedSaved = null;
 
-        foreach (var (_, project) in surface.OpenDocuments)
+        foreach (var (module, project) in surface.OpenDocuments)
         {
             if (string.IsNullOrEmpty(project))
             {
                 continue;
             }
 
-            checkedDisplays ??= new(StringComparer.OrdinalIgnoreCase);
+            checkedSaved ??= new(StringComparer.OrdinalIgnoreCase);
 
-            if (!checkedDisplays.Add(project))
+            if (!checkedSaved.TryGetValue(project, out var currentSaved))
             {
-                continue;
+                currentSaved = WorkbookSaved(project);
+                checkedSaved[project] = currentSaved;
+
+                if (!_lastPublishedSavedByDisplay.TryGetValue(project, out var lastSaved) || currentSaved != lastSaved)
+                {
+                    PublishModules();
+                    return;
+                }
             }
 
-            var currentSaved = WorkbookSaved(project);
+            var docKey = BaselineKey(project, module);
+            var hasUnwritten = surface.HasUnwritten(module, project);
+            var dirtyNow = currentSaved switch
+            {
+                true when hasUnwritten => surface.TextOf(module, project) is { } pending
+                    && _savedBaselines.TryGetValue(docKey, out var cleanBase)
+                    && !string.Equals(pending, cleanBase, StringComparison.Ordinal),
+                false => surface.TextOf(module, project) is { } text
+                    && _savedBaselines.TryGetValue(docKey, out var dirtyBase)
+                    && !string.Equals(text, dirtyBase, StringComparison.Ordinal),
+                _ => false
+            };
 
-            if (!_lastPublishedSavedByDisplay.TryGetValue(project, out var lastSaved) || currentSaved != lastSaved)
+            if (_lastPublishedDirtyByDoc.TryGetValue(docKey, out var lastDirty) && lastDirty != dirtyNow)
             {
                 PublishModules();
                 return;
             }
         }
+
+        PruneClosedBaselinesForCleanWorkbooks(checkedSaved, surface.OpenDocuments);
     }
 
     /// <summary>
@@ -1878,6 +2095,7 @@ internal sealed partial class AddInSession
         if (!string.Equals(oldDisplay, newDisplay, StringComparison.Ordinal))
         {
             RekeyDisplayPrefix(_savedBaselines, oldDisplay, newDisplay);
+            RekeyDisplayPrefix(_lastPublishedDirtyByDoc, oldDisplay, newDisplay);
             RekeyDisplayPrefix(_writtenModules, oldDisplay, newDisplay);
             RekeyDisplayPrefix(_breakpoints, oldDisplay, newDisplay, rec => rec with { Project = newDisplay });
             RekeyDisplayPrefix(_saidAboutWrite, oldDisplay, newDisplay);
@@ -1893,6 +2111,8 @@ internal sealed partial class AddInSession
             _lastPublishedSavedByDisplay.Remove(oldDisplay);
             _editorSurface?.AdoptProjectRename(oldDisplay, newDisplay);
         }
+
+        AdoptPendingSaveAsCloseRename(oldId, oldDisplay, newId, newDisplay);
 
         foreach (var pubKey in _designerMarkupPublished.ToArray())
         {
@@ -2024,9 +2244,17 @@ internal sealed partial class AddInSession
             return shown;
         }
 
-        return projectId.Contains('\\') || projectId.Contains('/')
-            ? Path.GetFileName(projectId)
-            : projectId.Contains('#') ? projectId[..projectId.IndexOf('#')] : projectId;
+        // Callers such as DirtyOf pass an already-resolved display name (which may legitimately
+        // contain '#' like "Report #1.xlsm"); never treat a known display name as a synthetic id (#670).
+        foreach (var existingDisplay in _projectNames.Values)
+        {
+            if (string.Equals(existingDisplay, projectId, StringComparison.OrdinalIgnoreCase))
+            {
+                return existingDisplay;
+            }
+        }
+
+        return Core.Editor.ProjectDisplayName.FromIdentity(projectId);
     }
 
     /// <summary>

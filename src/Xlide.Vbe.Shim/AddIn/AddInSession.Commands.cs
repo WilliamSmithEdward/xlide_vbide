@@ -453,6 +453,10 @@ internal sealed partial class AddInSession
 
         using var activityScope = HostActivity.Enter("command", CommandPhaseName(command));
 
+        // Any explicit user command after cancelling an interactive Save As clears the pending
+        // Confirm-Close Save As hook so a later independent Ctrl+S never auto-closes the tab (#670).
+        CancelPendingSaveAsCloseIfUnsaved();
+
         // The Object Browser is ours (developer, 2026-08-05): a floating themed window of our
         // own over the typelib catalog, outside the canvas. The native window - which cannot
         // float, cannot be adopted, and paints only docked (lesson 32) - is never opened at all.
@@ -756,6 +760,7 @@ internal sealed partial class AddInSession
                 && _settings.CodeStyle?.AutoStyle?.FormatOnSave
                 == true
                 && _activeDesignerTab is null
+                && _activeHistoryTab is null
                 && _activePqTab is null
                 && !_pqModalOpen
                 && _editorSurface?.Module is { Length: > 0 } formatModule
@@ -803,6 +808,17 @@ internal sealed partial class AddInSession
                 if (!string.IsNullOrWhiteSpace(designDisp))
                 {
                     ActivateProject(designDisp);
+                }
+            }
+
+            else if (_activeHistoryTab is { } activeHistory)
+            {
+                saveProjectId = activeHistory.ProjectId;
+                var historyDisp = DisplayFromProjectId(activeHistory.ProjectId);
+
+                if (!string.IsNullOrWhiteSpace(historyDisp))
+                {
+                    ActivateProject(historyDisp);
                 }
             }
 

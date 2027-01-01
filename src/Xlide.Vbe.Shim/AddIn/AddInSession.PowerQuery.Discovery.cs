@@ -74,6 +74,7 @@ internal sealed partial class AddInSession
                     return map;
                 }
 
+                workbooks.WithItemBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback);
                 var count = workbooks.GetInt32("Count");
 
                 for (var i = 1; i <= count; i++)
@@ -96,6 +97,11 @@ internal sealed partial class AddInSession
                             map[name] = book;
                             transferred = true;
                         }
+                    }
+
+                    catch (Exception)
+                    {
+                        // Skip an unreadable workbook rather than discarding healthy siblings (#670).
                     }
 
                     finally

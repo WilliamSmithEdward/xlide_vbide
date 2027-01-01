@@ -280,7 +280,9 @@ internal sealed partial class AddInSession
 
                 if (_hostApp is not null)
                 {
-                    using var activeBook = _hostApp.GetObject("ActiveWorkbook");
+                    using var activeBook = _hostApp
+                        .GetObject("ActiveWorkbook")
+                        ?.WithBrokenDispatchFallback(Core.Editor.ExcelDispatchIds.TryResolveWorkbookFallback);
                     var activeName = activeBook?.GetString("Name");
 
                     if (!string.IsNullOrWhiteSpace(activeName))
