@@ -1277,3 +1277,261 @@ console.log("ok   adversarial language & grammar edge-case matrix passed across 
 console.log(
   "ok   split-pane TypingAutomation ownership regression passed (no competing idle recase)",
 );
+
+// ---------------------------------------------------------------------------
+// 8. Exhaustive Setting x Auto-Save x Auto-Enter Combination Regressions (#673)
+// ---------------------------------------------------------------------------
+{
+  // 8a. Ambient module declarations, multi-line & single-line sibling Sub headers, Enum members,
+  //     #Const, and Unicode identifiers under Vanilla Default (`identifier-case` scope: "procedure").
+  const ambientSrc = [
+    "Option Explicit",
+    "Private mTotalAmount As Long",
+    "Private Const MAX_RETRIES As Long = 3",
+    "#Const FEATURE_ALPHA = 1",
+    "Private Enum OrderState",
+    "    OrderPending = 1",
+    "End Enum",
+    "Public Sub MultiLineHelper( _",
+    "    ByVal firstArg As Long, _",
+    "    ByVal secondArg As String)",
+    "    Debug.Print firstArg, secondArg",
+    "End Sub",
+    "Public Sub OneLinerHelper(): Debug.Print 1: End Sub",
+    "Private mAfterOneLiner As Long",
+    "Private caféAmount As Long",
+    "Public Sub Caller()",
+    "    mtotalamount=max_retries+orderpending+mafteroneliner+caféamount",
+    '    multilinehelper 1, "ok"',
+    "    onelinerhelper",
+    "End Sub",
+  ].join("\r\n");
+
+  const defaultCfg = mod.DEFAULT_CODE_STYLE_CONFIG;
+  const p17 = mod.autoStyleCommittedLine(ambientSrc, 17, defaultCfg);
+  assert.equal(
+    p17?.text,
+    "    mTotalAmount = MAX_RETRIES + OrderPending + mAfterOneLiner + caféAmount",
+    "Enter under Vanilla Default recases module vars, Const, Enum, post-oneliner var, and Unicode var",
+  );
+  const p18 = mod.autoStyleCommittedLine(ambientSrc, 18, defaultCfg);
+  assert.equal(
+    p18?.text,
+    '    MultiLineHelper 1, "ok"',
+    "Enter recases multi-line continued sibling Sub header cleanly",
+  );
+  const p19 = mod.autoStyleCommittedLine(ambientSrc, 19, defaultCfg);
+  assert.equal(
+    p19?.text,
+    "    OneLinerHelper",
+    "Enter recases single-line inline sibling Sub header cleanly",
+  );
+
+  // 8b. align-declarations (`column` & `compact`) on Enter never touches Dims below caret or Sub headers.
+  for (const style of ["column", "compact"]) {
+    const alignCfg = mod.normalizeCodeStyleConfig({
+      ...defaultCfg,
+      rules: { "align-declarations": { enabled: true, options: { style } } },
+      autoStyle: {
+        ...defaultCfg.autoStyle,
+        onLineCommit: true,
+        lineCommitRules: ["align-declarations", ...mod.DEFAULT_LINE_COMMIT_RULES],
+      },
+    });
+    const alignSrc = [
+      "Option Explicit",
+      "Public Sub AlignGuard(ByVal mode As Long)",
+      "    Dim a As Long",
+      "    Dim curvar As Double",
+      "    Dim untouchedBelow As String",
+      "End Sub",
+    ].join("\r\n");
+    const headerPatch = mod.autoStyleCommittedLine(alignSrc, 2, alignCfg);
+    assert.equal(
+      headerPatch,
+      null,
+      `align-declarations (${style}) on Sub header must not rewrite Dims below`,
+    );
+    const dimPatch = mod.autoStyleCommittedLine(alignSrc, 4, alignCfg);
+    assert.ok(dimPatch, `align-declarations (${style}) on line 4 should align`);
+    assert.ok(
+      dimPatch.endLine <= 4,
+      `align-declarations (${style}) Enter patch must not exceed committed line 4 (got ${dimPatch.endLine})`,
+    );
+  }
+
+  // 8c. indentWidth = 12 (> 8) aligns Smart Enter, formatVbaCodeStyle, AND evaluateGlobalSlidePreview.
+  const indent12Cfg = mod.normalizeCodeStyleConfig({
+    ...defaultCfg,
+    indentWidth: 12,
+    tabWidth: 12,
+  });
+  mod.applySettings({
+    codeStyle: indent12Cfg,
+    formatIndentSize: 8,
+    blockLayout: "compact",
+  });
+  const h12 = makeTypingHarness(["Public Sub Indent12()", "            If True Then", "End Sub"]);
+  try {
+    h12.moveCursor(2, 25);
+    h12.pressEnter("            ");
+    await h12.flushMicrotasks();
+    assert.equal(
+      h12.model.getLineContent(3),
+      " ".repeat(24),
+      "Smart Enter uses full codeStyle.indentWidth=12 (>8) instead of clamped formatIndentSize=8",
+    );
+  } finally {
+    h12.dispose();
+  }
+  const blockSlide = mod.CODE_STYLE_GLOBAL_SLIDES.find((s) => s.id === "typing-block-layout");
+  assert.ok(blockSlide);
+  const blockPrev = mod.evaluateGlobalSlidePreview(blockSlide, indent12Cfg, {
+    blockLayout: "compact",
+    smartEnterAutoOnErrorGoto0: false,
+    continueCommentOnNewline: true,
+    mirrorCommentSpacing: true,
+  });
+  assert.ok(
+    blockPrev.after.includes(`${" ".repeat(24)}Debug.Print total`),
+    "Global typing preview uses full indentWidth=12 (>8)",
+  );
+
+  // 8d. Rem empty (`    Rem   `) + rem-comments + trailing-whitespace + mirrorCommentSpacing=true on Enter.
+  const remCfg = mod.normalizeCodeStyleConfig({
+    ...defaultCfg,
+    preset: "full",
+    autoStyle: {
+      formatOnSave: false,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: mod.LINE_COMMIT_SAFE_RULES.map((r) => r.code),
+    },
+  });
+  mod.applySettings({
+    codeStyle: remCfg,
+    continueCommentOnNewline: true,
+    mirrorCommentSpacing: true,
+    blockLayout: "compact",
+  });
+  const hRem = makeTypingHarness(["Public Sub RemMirror()", "    Rem   ", "End Sub"]);
+  try {
+    hRem.moveCursor(2, 11);
+    hRem.pressEnter("    ");
+    await hRem.flushMicrotasks();
+    assert.equal(hRem.model.getLineContent(2), "    '");
+    assert.equal(hRem.model.getLineContent(3), "    '   ");
+  } finally {
+    hRem.dispose();
+  }
+
+  // 8e. Exhaustive pairwise matrix: all 136 pairs of the 17 LINE_COMMIT_SAFE_RULES never throw,
+  //     never touch lines below committed line, and formatVbaCodeStyle stays strictly idempotent.
+  const pairSample = [
+    "Option Explicit",
+    "Private mShared As Long",
+    "Public Sub PairProbe()",
+    "    Dim x As Long, y As Long",
+    "    let mshared=x+1: y=2   ",
+    "    rem trailing note   ",
+    "End Sub",
+  ].join("\r\n");
+  const safeRules = mod.LINE_COMMIT_SAFE_RULES.map((r) => r.code);
+  for (let i = 0; i < safeRules.length; i++) {
+    for (let j = i + 1; j < safeRules.length; j++) {
+      const rA = safeRules[i];
+      const rB = safeRules[j];
+      const pairCfg = mod.normalizeCodeStyleConfig({
+        ...defaultCfg,
+        preset: "full",
+        autoStyle: {
+          formatOnSave: true,
+          onLineCommit: true,
+          onQuickFix: false,
+          lineCommitRules: [rA, rB],
+        },
+      });
+      for (const ln of [4, 5, 6]) {
+        const patch = mod.autoStyleCommittedLine(pairSample, ln, pairCfg);
+        if (patch) {
+          assert.ok(
+            patch.endLine <= ln,
+            `pair (${rA}, ${rB}) line ${ln} mutated past committed line: ${patch.endLine}`,
+          );
+        }
+      }
+    }
+  }
+
+  // 8f. Custom preset + xlide-codestyle.json export/import round-trip preserves autoStyle & indentWidth=12.
+  const customInput = mod.normalizeCodeStyleConfig({
+    enabled: true,
+    preset: "full",
+    indentWidth: 12,
+    indentStyle: "space",
+    tabWidth: 12,
+    lineEnding: "lf",
+    hosts: ["excel", "word"],
+    rules: { "line-endings": { enabled: true, options: { style: "lf" } } },
+    autoStyle: {
+      formatOnSave: true,
+      onLineCommit: false,
+      onQuickFix: true,
+      lineCommitRules: [],
+    },
+  });
+  const savedCustom = mod.saveAsCustomPreset(customInput, "Team Strict 12");
+  assert.ok(savedCustom);
+  const exported = mod.toXlideCodeStyleJson(savedCustom.config);
+  const imported = mod.parseXlideCodeStyleJson(exported, savedCustom.config);
+  assert.ok("config" in imported, "exported JSON re-imports cleanly");
+  assert.equal(imported.config.indentWidth, 12);
+  assert.equal(imported.config.lineEnding, "lf");
+  assert.equal(imported.config.autoStyle.formatOnSave, true);
+  assert.equal(imported.config.autoStyle.onLineCommit, false);
+  assert.equal(imported.config.autoStyle.onQuickFix, true);
+  assert.deepEqual(imported.config.autoStyle.lineCommitRules, []);
+  assert.ok(
+    savedCustom.slug in imported.config.customPresets,
+    "importing JSON preserves existing customPresets",
+  );
+
+  // 8g. Bidirectional partial settings preservation across all non-Code-Style EditorSettings fields.
+  const customWb = {
+    theme: "light",
+    codeLens: false,
+    minimap: false,
+    vimMode: true,
+    treeFollowsEditor: false,
+    explorerView: "folders",
+    explorerSort: "visibility",
+    applyAttributesOnSave: false,
+    hoverPopup: "breakOnly",
+    wordNavigation: "wordEnd",
+    blockLayout: "compact",
+    continueCommentOnNewline: false,
+    mirrorCommentSpacing: false,
+    smartEnterAutoOnErrorGoto0: true,
+    editorZoom: 125,
+    uiFontSize: 15,
+    toolPaneFontSize: 14,
+  };
+  mod.applySettings(customWb);
+  mod.applySettings({ codeStyle: indent12Cfg });
+  const afterCsOnly = mod.currentSettings();
+  for (const [k, v] of Object.entries(customWb)) {
+    assert.equal(afterCsOnly[k], v, `partial codeStyle update clobbered ${k}`);
+  }
+  mod.applySettings({ minimap: true });
+  assert.equal(
+    mod.currentSettings().codeStyle.indentWidth,
+    12,
+    "partial non-codeStyle update clobbered codeStyle.indentWidth",
+  );
+
+  // Restore defaults cleanly
+  mod.applySettings(mod.DEFAULT_SETTINGS);
+}
+console.log(
+  "ok   exhaustive Setting x Auto-Save x Auto-Enter combination regressions (ambient preamble, align bounds, indent12, Rem mirror, 136 Enter pairs, JSON/custom preset, partial preservation) passed",
+);

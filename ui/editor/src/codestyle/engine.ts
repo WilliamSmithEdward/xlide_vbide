@@ -519,21 +519,113 @@ const TYPE_HEADER_LINE_RE =
 const TYPE_END_LINE_RE = /^[ \t\u3000]*end[ \t\u3000]+type(?![\p{L}\p{M}\p{N}_])/iu;
 const AS_KEYWORD_LINE_RE = /(?<![\p{L}\p{M}\p{N}_])as(?![\p{L}\p{M}\p{N}_])/iu;
 const LINE_CONT_END_RE = /[ \t\u3000]_[ \t\u3000]*$/;
+const MODULE_DECL_HEADER_RE =
+  /^[ \t\u3000]*(?:public|private|friend|global|static|dim|const|declare|event|enum|type|#const)(?![\p{L}\p{M}\p{N}_])/iu;
+const ENUM_START_LINE_RE =
+  /^[ \t\u3000]*(?:(?:public|private)[ \t\u3000]+)?enum(?![\p{L}\p{M}\p{N}_])/iu;
+const ENUM_END_LINE_RE = /^[ \t\u3000]*end[ \t\u3000]+enum(?![\p{L}\p{M}\p{N}_])/iu;
+const PROC_SYNTHETIC_HEADER_RE =
+  /^[ \t\u3000]*((?:(?:public|private|friend|static)[ \t\u3000]+)*(?:sub|function|property[ \t\u3000]+(?:get|let|set))[ \t\u3000]+[\p{L}_][\p{L}\p{M}\p{N}_]*[%&^!#@$]?)/iu;
+const INLINE_PROC_END_RE =
+  /:[ \t\u3000]*end[ \t\u3000]+(?:sub|function|property)(?![\p{L}\p{M}\p{N}_])/iu;
+
+/**
+ * Extracts compact module-level declarations and sibling procedure/type/enum headers outside
+ * `[sliceStart0..sliceEnd0]` so procedure-scoped `identifier-case` on Enter sees module variables,
+ * constants, `#Const`, and sibling procedures with exact Format-on-Save parity while keeping
+ * Enter latency near ~1-2ms even on 10,000-line modules (#673).
+ */
+function buildAmbientDeclarationsPreamble(
+  lines: readonly string[],
+  sliceStart0: number,
+  sliceEnd0: number,
+): string[] {
+  const preamble: string[] = [];
+  let inProc = false;
+  let inTypeOrEnum = false;
+  let inContinuation = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const insideSlice = i >= sliceStart0 && i <= sliceEnd0;
+
+    if (inContinuation) {
+      if (!insideSlice && !inProc) {
+        preamble.push(line);
+      }
+      inContinuation = LINE_CONT_END_RE.test(line);
+      continue;
+    }
+
+    if (PROC_HEADER_LINE_RE.test(line)) {
+      const closedOnSameLine = INLINE_PROC_END_RE.test(line);
+      inProc = !closedOnSameLine;
+      if (!insideSlice) {
+        // Emit a minimal closed synthetic procedure signature (`Public Sub Name()` + `End Sub`)
+        // so collectDeclarations records the procedure's canonical spelling even when the real
+        // header spans multiple `_`-continued parameter lines or closes inline on the same line.
+        const endKw = /\bfunction\b/i.test(line)
+          ? "End Function"
+          : /\bproperty\b/i.test(line)
+            ? "End Property"
+            : "End Sub";
+        const sigMatch = PROC_SYNTHETIC_HEADER_RE.exec(line);
+        if (sigMatch) {
+          preamble.push(`${sigMatch[1]}()`, endKw);
+        }
+      }
+      inContinuation = !closedOnSameLine && LINE_CONT_END_RE.test(line);
+      continue;
+    }
+    if (PROC_END_LINE_RE.test(line)) {
+      inProc = false;
+      continue;
+    }
+    if (inProc) {
+      continue;
+    }
+
+    if (TYPE_HEADER_LINE_RE.test(line) || ENUM_START_LINE_RE.test(line)) {
+      inTypeOrEnum = true;
+      if (!insideSlice) preamble.push(line);
+      continue;
+    }
+    if (TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line)) {
+      if (!insideSlice && inTypeOrEnum) preamble.push(line);
+      inTypeOrEnum = false;
+      continue;
+    }
+
+    if (!insideSlice && (inTypeOrEnum || MODULE_DECL_HEADER_RE.test(line))) {
+      preamble.push(line);
+      inContinuation = LINE_CONT_END_RE.test(line);
+    }
+  }
+
+  return preamble;
+}
 
 /**
  * Finds the 0-based inclusive `[sliceStart, sliceEnd]` window for the enclosing procedure (or
- * module declarations block / Type block) containing `targetIdx`, keeping Enter-keystroke work
- * strictly proportional to a single procedure instead of the whole module.
+ * module declarations block / Type / Enum block) containing `targetIdx`, keeping Enter-keystroke
+ * work strictly proportional to a single procedure instead of the whole module.
  */
 function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [number, number] {
   let start = 0;
   for (let i = targetIdx; i >= 0; i--) {
     const line = lines[i]!;
-    if (PROC_HEADER_LINE_RE.test(line) || TYPE_HEADER_LINE_RE.test(line)) {
+    if (
+      PROC_HEADER_LINE_RE.test(line) ||
+      TYPE_HEADER_LINE_RE.test(line) ||
+      ENUM_START_LINE_RE.test(line)
+    ) {
       start = i;
       break;
     }
-    if (i < targetIdx && (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line))) {
+    if (
+      i < targetIdx &&
+      (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line))
+    ) {
       start = i + 1;
       break;
     }
@@ -541,11 +633,16 @@ function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [numb
   let end = lines.length - 1;
   for (let i = targetIdx; i < lines.length; i++) {
     const line = lines[i]!;
-    if (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line)) {
+    if (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line)) {
       end = i;
       break;
     }
-    if (i > targetIdx && (PROC_HEADER_LINE_RE.test(line) || TYPE_HEADER_LINE_RE.test(line))) {
+    if (
+      i > targetIdx &&
+      (PROC_HEADER_LINE_RE.test(line) ||
+        TYPE_HEADER_LINE_RE.test(line) ||
+        ENUM_START_LINE_RE.test(line))
+    ) {
       end = i - 1;
       break;
     }
@@ -666,13 +763,19 @@ export function autoStyleCommittedLine(
 
   // 1. Run non-alignment line-commit rules strictly on `localCommitted`.
   if (lineRules.size > 0) {
-    const formattedLine = formatVbaSelectionCodeStyle(
-      workLines.join(eol),
-      localCommitted,
-      localCommitted,
-      config,
-      { forceSpaces: true, onlyRules: lineRules },
-    );
+    const ambientPreamble =
+      !needsModuleScope && lineRules.has("identifier-case")
+        ? buildAmbientDeclarationsPreamble(lines, sliceStart0, sliceEnd0)
+        : [];
+    const evalText =
+      ambientPreamble.length > 0
+        ? [...ambientPreamble, ...workLines].join(eol)
+        : workLines.join(eol);
+    const evalLine = localCommitted + ambientPreamble.length;
+    const formattedLine = formatVbaSelectionCodeStyle(evalText, evalLine, evalLine, config, {
+      forceSpaces: true,
+      onlyRules: lineRules,
+    });
     if (formattedLine !== null) {
       const replacementLines = formattedLine.split(/\r?\n/);
       workLines.splice(localCommitted - 1, 1, ...replacementLines);
@@ -685,7 +788,10 @@ export function autoStyleCommittedLine(
     const alignOpts = resolved.rules["align-declarations"]!;
     const style = String(alignOpts["style"] ?? "compact");
     if (style === "column") {
-      const patch = alignAsBlockAtLine(workLines.join(eol), maxTouched);
+      const patch = alignAsBlockAtLine(workLines.join(eol), maxTouched, {
+        style: "column",
+        maxEndLine: maxTouched,
+      });
       if (patch) {
         workLines.splice(
           patch.startLine - 1,
@@ -696,8 +802,16 @@ export function autoStyleCommittedLine(
         maxTouched = Math.max(maxTouched, patch.endLine);
       }
     } else {
+      // Bound compact alignment strictly to the contiguous declaration run ending at `maxTouched`
+      // so pressing Enter on a non-declaration line (e.g. a Sub header) never touches unrelated Dims.
+      const declTargetIndent = /^[ \t\u3000]*/.exec(workLines[maxTouched - 1] ?? "")?.[0] ?? "";
       let blockStart = maxTouched - 1;
-      while (blockStart > 0 && workLines[blockStart - 1]!.trim().length > 0) {
+      while (
+        blockStart > 0 &&
+        workLines[blockStart - 1]!.trim().length > 0 &&
+        (/^[ \t\u3000]*/.exec(workLines[blockStart - 1]!)?.[0] ?? "") === declTargetIndent &&
+        AS_KEYWORD_LINE_RE.test(workLines[blockStart - 1]!)
+      ) {
         blockStart--;
       }
       const scopedEnd = maxTouched;

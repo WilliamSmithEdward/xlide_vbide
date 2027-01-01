@@ -282,7 +282,7 @@ function boot(): void {
     // Backspace in a line's leading whitespace takes back a whole indent level rather than one
     // space, so spaces behave like tabs where a developer actually feels the difference.
     // detectIndentation stays off, or monaco would guess from the file and overrule the width.
-    tabSize: currentSettings().formatIndentSize,
+    tabSize: currentSettings().codeStyle.indentWidth || currentSettings().formatIndentSize,
     insertSpaces: true,
     useTabStops: true,
     detectIndentation: false,
@@ -467,7 +467,8 @@ function boot(): void {
 
     const highlightOptions = highlightOccurrencesOptions(next.highlightOccurrences);
     const hoverOption = editorHoverOptions(next.hoverPopup, shell?.getDebugMode() ?? "design");
-    editorOptions.tabSize = next.formatIndentSize;
+    const effectiveTabSize = next.codeStyle.indentWidth || next.formatIndentSize;
+    editorOptions.tabSize = effectiveTabSize;
     editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
     editorOptions.guides = guidesOption;
@@ -479,7 +480,7 @@ function boot(): void {
     editorOptions.minimap = { ...editorOptions.minimap, enabled: next.minimap };
     for (const editor of workspace.editors()) {
       editor.updateOptions({
-        tabSize: next.formatIndentSize,
+        tabSize: effectiveTabSize,
         fontFamily: nextFontCss,
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
@@ -1078,11 +1079,18 @@ function boot(): void {
     const run = (async () => {
       try {
         await ensureCodeStyleNamesLoaded();
+        const cs = currentSettings().codeStyle;
         // Resolve strictly by requested module/project (never fall back to a different active tab).
         const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
-        if (model && !model.isDisposed() && model.getLanguageId() === VBA_LANGUAGE_ID) {
+        if (
+          cs.enabled &&
+          cs.autoStyle.formatOnSave &&
+          model &&
+          !model.isDisposed() &&
+          model.getLanguageId() === VBA_LANGUAGE_ID
+        ) {
           const text = model.getValue();
-          const result = formatVbaCodeStyle(text, currentSettings().codeStyle, {
+          const result = formatVbaCodeStyle(text, cs, {
             forceSpaces: true,
           });
           if (result.safetyRefused) {

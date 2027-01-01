@@ -761,7 +761,7 @@ export function evaluateGlobalSlidePreview(
   typing: GlobalTypingPreviewState,
 ): GlobalSlidePreviewResult {
   const source = slide.source;
-  const unit = " ".repeat(Math.min(8, Math.max(1, config.indentWidth)));
+  const unit = " ".repeat(Math.min(16, Math.max(1, config.indentWidth)));
 
   switch (slide.id) {
     case "auto-format-on-save": {

@@ -550,6 +550,180 @@ try {
       splitQuiet === 0,
     JSON.stringify({ splitGroups, splitPar, splitQuiet }),
   );
+
+  // 10. Vanilla Default Enter recases module-level Private var & continued sibling Sub + align-declarations (column) Enter bounds
+  await setCodeStyle({
+    enabled: true,
+    preset: "default",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: false, onLineCommit: true, onQuickFix: false, lineCommitRules: [...DEFAULT_COMMIT_RULES] },
+  });
+  await setActiveModelText(
+    [
+      "Option Explicit",
+      "Private mAmbientTotal As Long",
+      "Public Sub MultiLineHelper( _",
+      "    ByVal arg As Long)",
+      "    Debug.Print arg",
+      "End Sub",
+      "Public Sub AmbientCaller()",
+      "    ",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await focusAndPlaceCaret(8, 5);
+  await kb.type("mambienttotal=10");
+  await commitEnter();
+  await kb.type("multilinehelper 1");
+  await commitEnter();
+  await wait(250);
+  const ambientTxt = await readLive();
+
+  await setCodeStyle({
+    enabled: true,
+    preset: "default",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: { "align-declarations": { enabled: true, options: { style: "column" } } },
+    autoStyle: {
+      formatOnSave: false,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: ["align-declarations", ...DEFAULT_COMMIT_RULES],
+    },
+  });
+  await setActiveModelText(
+    [
+      "Option Explicit",
+      "Public Sub AlignColGuard(ByVal mode As Long)",
+      "    Dim a As Long",
+      "    ",
+      "    Dim untouchedBelow As String",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await focusAndPlaceCaret(4, 5);
+  await kb.type("dim curvar as double");
+  await commitEnter();
+  await wait(250);
+  const alignColTxt = await readLive();
+  const alignColPar = await waitParity("align-declarations column Enter bounds");
+  check(
+    "10. Vanilla Default Enter recases module var & continued sibling Sub, and align-declarations (column) Enter never touches Dims below caret",
+    ambientTxt.includes("    mAmbientTotal = 10\r\n") &&
+      ambientTxt.includes("    MultiLineHelper 1\r\n") &&
+      /    Dim curvar {10,}As Double\r\n/.test(alignColTxt) &&
+      alignColTxt.includes("    Dim untouchedBelow As String\r\n") &&
+      alignColPar.ok,
+    JSON.stringify({ ambientLines: ambientTxt.split(CRLF).slice(6, 10), alignColTxt, alignColPar }),
+  );
+
+  // 11. indentWidth=12 (>8) syncs Monaco tabSize, Smart Enter body indent, and Format-on-Save + Rem mirrorCommentSpacing
+  await api.settings({ continueCommentOnNewline: true, mirrorCommentSpacing: true, blockLayout: "compact" });
+  await setCodeStyle({
+    enabled: true,
+    preset: "default",
+    indentWidth: 12,
+    indentStyle: "space",
+    tabWidth: 12,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: true, onLineCommit: true, onQuickFix: false, lineCommitRules: [...DEFAULT_COMMIT_RULES] },
+  });
+  await setActiveModelText(["Option Explicit", "Public Sub Indent12Live()", "            If True Then", "End Sub", ""].join(CRLF));
+  await focusAndPlaceCaret(3, 25);
+  await commitEnter();
+  await wait(220);
+  const liveTab12 = await api.ask(`window.xlideBridge.workspace.activeEditor().getModel().getOptions().tabSize`);
+  const liveIndent12 = ((await readLive()).split(CRLF)[3] ?? "").length;
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: {
+      formatOnSave: false,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: ["rem-comments", "trailing-whitespace"],
+    },
+  });
+  await setActiveModelText(["Option Explicit", "Public Sub RemMirrorLive()", "    Rem   ", "End Sub", ""].join(CRLF));
+  await focusAndPlaceCaret(3, 11);
+  await commitEnter();
+  await wait(220);
+  const remLiveLines = (await readLive()).split(CRLF);
+  check(
+    "11. indentWidth=12 syncs Monaco tabSize (12) + Smart Enter (24), and Rem empty preserves mirrorCommentSpacing on Enter",
+    liveTab12 === 12 && liveIndent12 === 24 && remLiveLines[2] === "    '" && remLiveLines[3] === "    '   ",
+    JSON.stringify({ liveTab12, liveIndent12, rem3: remLiveLines[2], rem4: remLiveLines[3] }),
+  );
+
+  // 12. formatOnSave + applyAttributesOnSave + Full preset (all 27 rules) executes cleanly with 3-way parity and 0 quietWrites
+  await api.settings({ applyAttributesOnSave: true });
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: true, onLineCommit: true, onQuickFix: false, lineCommitRules: [...DEFAULT_COMMIT_RULES] },
+  });
+  await setActiveModelText(
+    [
+      "'@Description(\"Issue 673 live save witness\")",
+      "Public Function SaveCombo673() As Long",
+      "dim shortX as long",
+      "dim veryLongVar as long",
+      "let shortX=10: veryLongVar=32",
+      "SaveCombo673=shortX+veryLongVar",
+      "End Function",
+      "",
+    ].join(CRLF),
+  );
+  await wait(140);
+  await api.command("save");
+  await api.waitUntilResponsive({ timeout: 20000 }).catch(() => {});
+  await waitFor(
+    "save clean 673",
+    async () => (await api.scm({ action: "status", project: project.projectId }))?.dirty === false,
+    { budgetMs: 12000, pollMs: 150 },
+  ).catch(() => {});
+  await wait(220);
+  const saveComboTxt = (await api.readModule(MOD, project.projectId))?.text ?? "";
+  const saveComboPar = await waitParity("formatOnSave + applyAttributesOnSave + Full");
+  const saveComboExec = await api.immediate(`?${MOD}.SaveCombo673()`);
+  const saveComboQuiet = await measureQuietWrites();
+  await api.settings({ applyAttributesOnSave: initialSettings.applyAttributesOnSave ?? false });
+  check(
+    "12. formatOnSave + applyAttributesOnSave + Full preset formats all rules, preserves '@Description, executes to 42, 3-way parity, 0 quietWrites",
+    saveComboTxt.includes("Option Explicit") &&
+      saveComboTxt.includes("'@Description(\"Issue 673 live save witness\")") &&
+      saveComboTxt.includes("shortX = 10") &&
+      saveComboTxt.includes("veryLongVar = 32") &&
+      saveComboPar.ok &&
+      saveComboExec?.text === "42" &&
+      saveComboQuiet === 0,
+    JSON.stringify({ saveComboPar, saveComboExec, saveComboQuiet }),
+  );
 } finally {
   await api.act("closeDialogs").catch(() => {});
   await api.command("reset").catch(() => {});
@@ -565,6 +739,8 @@ try {
       treeFollowsEditor: initialSettings.treeFollowsEditor ?? true,
       codeLens: initialSettings.codeLens ?? true,
       explorerSort: initialSettings.explorerSort ?? "code",
+      blockLayout: initialSettings.blockLayout ?? "comfy",
+      applyAttributesOnSave: initialSettings.applyAttributesOnSave ?? true,
       continueCommentOnNewline: initialSettings.continueCommentOnNewline ?? true,
       mirrorCommentSpacing: initialSettings.mirrorCommentSpacing ?? true,
       codeStyle: initialSettings.codeStyle ? JSON.stringify(initialSettings.codeStyle) : "null",

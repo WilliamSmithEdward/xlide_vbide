@@ -91,7 +91,9 @@ function settled(): Promise<void> {
  * agrees. Never a tab: VBA's code store will not hold one, and expands any it is handed.
  */
 function indentUnitOf(): string {
-  return " ".repeat(Math.max(1, currentSettings().formatIndentSize));
+  const s = currentSettings();
+  const width = s.codeStyle?.indentWidth ?? s.formatIndentSize;
+  return " ".repeat(Math.min(16, Math.max(1, Math.round(width || 4))));
 }
 
 /** The change a plain Enter makes: a newline plus whatever indent the editor added. */
@@ -1297,13 +1299,16 @@ class TypingAutomation {
         return;
       }
 
-      // If `trailing-whitespace` trimmed an empty comment prefix (`' ` -> `'`) above, read the
-      // pre-trim comment spacing so `mirrorCommentSpacing` preserves the developer's gap (#673).
+      // If `trailing-whitespace` trimmed an empty comment prefix (`'   ` or `Rem   ` -> `'`),
+      // read the pre-trim comment spacing so `mirrorCommentSpacing` preserves the developer's gap (#673).
+      const normalizedRawComment = /^([ \t]*)rem(?=[ \t]*$)/i.test(rawOpenerBeforeAutoStyle)
+        ? rawOpenerBeforeAutoStyle.replace(/^([ \t]*)rem/i, "$1'")
+        : rawOpenerBeforeAutoStyle;
       const commentSourceLine =
         activeOpenerLineNumber === openerLineNumber &&
-        rawOpenerBeforeAutoStyle.trimStart().startsWith("'") &&
-        openerLine === rawOpenerBeforeAutoStyle.trimEnd()
-          ? rawOpenerBeforeAutoStyle
+        normalizedRawComment.trimStart().startsWith("'") &&
+        openerLine === normalizedRawComment.trimEnd()
+          ? normalizedRawComment
           : openerLine;
       const continuation = maybeComment
         ? commentContinuationForLine(commentSourceLine, settings.mirrorCommentSpacing)
