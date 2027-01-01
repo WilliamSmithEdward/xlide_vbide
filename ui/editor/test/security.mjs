@@ -40,4 +40,27 @@ const stress = spawnSync(
   { timeout: 2000 },
 );
 assert.equal(stress.status, 0, "malformed markup must not stall the editor");
+
+const vbaStress = spawnSync(
+  process.execPath,
+  [
+    "-e",
+    `
+      const inc = new RegExp(process.argv[1], process.argv[2]);
+      const dec = new RegExp(process.argv[3], process.argv[4]);
+      const q = '    Select Case ' + '"'.repeat(10000) + 'x';
+      const qClosed = q + ': End Select';
+      const c = '    For i = 1 To 10' + ': '.repeat(5000) + 'x';
+      const cClosed = c + ': Next i';
+      if (!inc.test(q) || dec.test(q) || inc.test(qClosed)) process.exit(2);
+      if (!inc.test(c) || dec.test(c) || inc.test(cClosed)) process.exit(3);
+    `,
+    indent.source,
+    indent.flags,
+    vbaLanguageConfiguration.indentationRules.decreaseIndentPattern.source,
+    vbaLanguageConfiguration.indentationRules.decreaseIndentPattern.flags,
+  ],
+  { timeout: 2000 },
+);
+assert.equal(vbaStress.status, 0, "malformed VBA quotes/colons must not stall indentation regexes");
 console.log("Unicode indentation and malformed markup security regressions passed");

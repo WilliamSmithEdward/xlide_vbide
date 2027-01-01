@@ -28,10 +28,13 @@ import { autoStyleCommittedLine } from "./codestyle/engine.js";
 import { isLineContinuationCursor } from "./completiongate.js";
 import { markNotTyped } from "./format.js";
 import {
-  editTouchesSelectCaseKeyword,
-  isCaseIdentifierContinuation,
+  detectAutoOutdentKeyword,
+  editTouchesAutoOutdentKeyword,
+  hasEnclosingBlockForKeyword,
+  isKeywordIdentifierContinuation,
   resolveSelectCaseLineIndent,
   shouldIndentCaseArms,
+  type AutoOutdentKeyword,
 } from "./selectcaseindent.js";
 import { currentSettings } from "./settings.js";
 import {
@@ -288,23 +291,29 @@ class TypingAutomation {
   private candidate: { model: monaco.editor.ITextModel; position: monaco.Position } | null = null;
 
   /**
-   * Tracks an automatic `Case` indent adjustment on the current line so that if the very next
-   * keystroke turns `case` into an identifier (for example `caseCount`), the body indent is
-   * restored seamlessly in both `indent.case = true` and `false` modes (#652).
+   * Model owning `lastAutoOutdents` and `prevLineIndents`. Tracking per-line maps keeps
+   * single-cursor and multi-cursor (`Ctrl+Alt+Down`) typing, Backspace recovery, and stray
+   * outdent reversion consistent across every active line (#652, #667).
    */
-  private lastAutoCaseAdjust: {
-    model: monaco.editor.ITextModel;
-    line: number;
-    fromIndent: string;
-    toIndent: string;
-  } | null = null;
+  private autoOutdentModel: monaco.editor.ITextModel | null = null;
 
-  /** Leading whitespace seen on the current line before `case` was completed (#652). */
-  private prevLineIndent: {
-    model: monaco.editor.ITextModel;
-    line: number;
-    indent: string;
-  } | null = null;
+  /**
+   * Records automatic keyword outdents (`Case`, `Next`, `Loop`, `Wend`, `Else`, `ElseIf`, `EndIf`)
+   * per 1-based line number so continuing into an identifier (`caseCount`, `nextItem`, `loopCount`,
+   * `wendy`, `elseValue`, `elseIfCount`, `endIfCount`, Unicode `case数`) or pressing Backspace
+   * immediately restores the original body indent (#652, #667).
+   */
+  private readonly lastAutoOutdents = new Map<
+    number,
+    {
+      keyword: AutoOutdentKeyword;
+      fromIndent: string;
+      toIndent: string;
+    }
+  >();
+
+  /** Leading whitespace seen on each active line before a keyword auto-outdent fired (#652, #667). */
+  private readonly prevLineIndents = new Map<number, string>();
 
   constructor(
     private readonly editor: monaco.editor.IStandaloneCodeEditor,
@@ -364,6 +373,9 @@ class TypingAutomation {
     const model = editor.getModel();
     const position = editor.getPosition();
     this.candidate = model && position ? { model, position } : null;
+    if (model) {
+      this.captureLandingLineIndents(model);
+    }
   }
 
   private onContentChanged(event: monaco.editor.IModelContentChangedEvent): void {
@@ -376,8 +388,7 @@ class TypingAutomation {
       // The host rewrote text under us, or Monaco is replaying undo/redo/flush: do not fire
       // Smart Enter, recase, or loop-sync on top of it (which would corrupt undone text and
       // destroy the redo stack), and forget stale line touches.
-      this.lastAutoCaseAdjust = null;
-      this.prevLineIndent = null;
+      this.clearLineIndentTracking(model);
       this.forgetModel(model);
       return;
     }
@@ -421,44 +432,59 @@ class TypingAutomation {
       });
     }
 
-    if (event.changes.length !== 1) {
-      return;
-    }
-    const change = event.changes[0];
-    if (!change) {
+    if (event.changes.length === 0) {
       return;
     }
 
-    if (change.rangeLength === 0 && PLAIN_ENTER.test(change.text)) {
+    const singleChange = event.changes.length === 1 ? event.changes[0] : null;
+    if (singleChange && singleChange.rangeLength === 0 && PLAIN_ENTER.test(singleChange.text)) {
       // After the event settles, the way the extension's document listener runs after the
       // editor's own Enter: the editor's auto-indent is already on the body line, and editing
       // from inside a content event would re-enter this listener mid-flight.
-      const openerLineNumber = change.range.startLineNumber;
+      this.clearLineIndentTracking(model);
+      const openerLineNumber = singleChange.range.startLineNumber;
       queueMicrotask(() => this.smartEnter(model, openerLineNumber));
       return;
     }
 
-    if (!/[\r\n]/.test(change.text)) {
+    const touchesLineCount = event.changes.some(
+      (c) => /[\r\n]/.test(c.text) || c.range.startLineNumber !== c.range.endLineNumber,
+    );
+    if (!touchesLineCount) {
+      if (this.autoOutdentModel !== model) {
+        this.clearLineIndentTracking(model);
+      }
       const version = model.getVersionId();
-      const lineNumber = change.range.startLineNumber;
-      const shouldAlign = this.shouldScheduleSelectCaseAlign(model, lineNumber, change);
-      if (shouldAlign) {
-        queueMicrotask(() => this.alignSelectCaseClause(model, lineNumber, change));
-      } else if (lineNumber >= 1 && lineNumber <= model.getLineCount()) {
-        const lineText = model.getLineContent(lineNumber);
-        const trimmed = lineText.trimStart();
-        if (!/^case(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed)) {
-          this.prevLineIndent = {
-            model,
-            line: lineNumber,
-            indent: /^[ \t]*/.exec(lineText)?.[0] ?? "",
-          };
+      const scheduled: {
+        lineNumber: number;
+        change: monaco.editor.IModelContentChange;
+      }[] = [];
+      const seenLines = new Set<number>();
+
+      for (const change of event.changes) {
+        const lineNumber = change.range.startLineNumber;
+        if (seenLines.has(lineNumber) || lineNumber < 1 || lineNumber > model.getLineCount()) {
+          continue;
+        }
+        seenLines.add(lineNumber);
+        if (this.shouldScheduleLineIndentGuard(model, lineNumber, change)) {
+          scheduled.push({ lineNumber, change });
+        } else if (!this.lastAutoOutdents.has(lineNumber)) {
+          const lineText = model.getLineContent(lineNumber);
+          if (!detectAutoOutdentKeyword(lineText)) {
+            this.prevLineIndents.set(lineNumber, /^[ \t]*/.exec(lineText)?.[0] ?? "");
+          }
         }
       }
-      queueMicrotask(() => this.maybeLoopSync(model, change, version));
+
+      if (scheduled.length > 0) {
+        queueMicrotask(() => this.applyLineIndentGuards(model, scheduled));
+      }
+      if (singleChange) {
+        queueMicrotask(() => this.maybeLoopSync(model, singleChange, version));
+      }
     } else {
-      this.lastAutoCaseAdjust = null;
-      this.prevLineIndent = null;
+      this.clearLineIndentTracking(model);
     }
   }
 
@@ -1186,127 +1212,198 @@ class TypingAutomation {
    * auto-indent event in the same tick (for example on `End Select`), the queued structural pass
    * still runs against the final line text without being canceled by the intermediate version bump.
    */
-  private shouldScheduleSelectCaseAlign(
+  private shouldScheduleLineIndentGuard(
     model: monaco.editor.ITextModel,
     lineNumber: number,
     change: monaco.editor.IModelContentChange,
   ): boolean {
     if (lineNumber < 1 || lineNumber > model.getLineCount()) {
-      this.lastAutoCaseAdjust = null;
+      this.lastAutoOutdents.delete(lineNumber);
       return false;
     }
-    if (change.text.trim().length === 0) {
-      return false;
+    if (this.autoOutdentModel === model && this.lastAutoOutdents.has(lineNumber)) {
+      return true;
     }
     const lineText = model.getLineContent(lineNumber);
-    const pending = this.lastAutoCaseAdjust;
-    if (pending && pending.model === model && pending.line === lineNumber) {
-      if (isCaseIdentifierContinuation(lineText)) {
-        return true;
-      }
+    const detected = detectAutoOutdentKeyword(lineText);
+    if (!detected) {
+      return false;
     }
-    const trimmed = lineText.trimStart();
-    return (
-      /^case(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed) ||
-      /^end[ \t]+select(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed)
-    );
+    return editTouchesAutoOutdentKeyword(change.range.startColumn, change.text, detected);
   }
 
   /**
-   * Aligns a newly typed or accepted `Case` / `End Select` keyword structurally to its enclosing
-   * `Select Case` opener, honoring Code Style's `indent.case` setting (#652). Also restores body
-   * indent if the very next keystroke turns `case` into an identifier (such as `caseCount`).
+   * Aligns `Case` / `End Select` structurally to their enclosing `Select Case` opener (#652),
+   * reverts eager Monaco `decreaseIndentPattern` outdents when no matching block is open (such as
+   * `nextItem`, `loopCount`, `wendy`, `elseValue`, `endIfCount`, `Case `, or stray `End Select`
+   * outside their block), and restores the original body indent if the next keystroke continues an
+   * identifier or presses Backspace across single-cursor and multi-cursor edits (#667).
    */
-  private alignSelectCaseClause(
+  private applyLineIndentGuards(
     model: monaco.editor.ITextModel,
-    lineNumber: number,
-    change: monaco.editor.IModelContentChange,
+    entries: readonly {
+      lineNumber: number;
+      change: monaco.editor.IModelContentChange;
+    }[],
   ): void {
     if (
       this.editor.getModel() !== model ||
       model.isDisposed() ||
       this.applying ||
-      this.bridge.isApplyingHostEdit ||
-      lineNumber < 1 ||
-      lineNumber > model.getLineCount()
+      this.bridge.isApplyingHostEdit
     ) {
       return;
     }
 
-    const lineText = model.getLineContent(lineNumber);
-    const currentIndent = /^[ \t]*/.exec(lineText)?.[0] ?? "";
-
-    const pending = this.lastAutoCaseAdjust;
-    if (pending && pending.model === model && pending.line === lineNumber) {
-      if (currentIndent === pending.toIndent && isCaseIdentifierContinuation(lineText)) {
-        this.lastAutoCaseAdjust = null;
-        this.applying = true;
-        try {
-          this.editor.executeEdits("xlide-select-case-indent", [
-            {
-              range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
-              text: pending.fromIndent,
-            },
-          ]);
-        } finally {
-          this.applying = false;
-        }
-        return;
-      }
-      if (change.range.startColumn > currentIndent.length + 5) {
-        this.lastAutoCaseAdjust = null;
-      }
-    } else if (pending) {
-      this.lastAutoCaseAdjust = null;
+    if (this.autoOutdentModel !== model) {
+      this.clearLineIndentTracking(model);
     }
 
+    const lines = model.getLinesContent();
     const indentCaseArms = shouldIndentCaseArms(currentSettings().codeStyle);
-    const resolution = resolveSelectCaseLineIndent(
-      model.getLinesContent(),
-      lineNumber - 1,
-      indentUnitOf(),
-      indentCaseArms,
-    );
-    if (!resolution) {
-      return;
-    }
+    const indentUnit = indentUnitOf();
+    const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
 
-    if (!editTouchesSelectCaseKeyword(change.range.startColumn, change.text, resolution)) {
-      return;
-    }
+    for (const { lineNumber, change } of entries) {
+      if (lineNumber < 1 || lineNumber > lines.length) {
+        this.lastAutoOutdents.delete(lineNumber);
+        continue;
+      }
 
-    const prevIndent =
-      this.prevLineIndent &&
-      this.prevLineIndent.model === model &&
-      this.prevLineIndent.line === lineNumber
-        ? this.prevLineIndent.indent
-        : currentIndent;
+      const lineText = lines[lineNumber - 1] ?? "";
+      const currentIndent = /^[ \t]*/.exec(lineText)?.[0] ?? "";
+      const detected = detectAutoOutdentKeyword(lineText);
+      const pending = this.lastAutoOutdents.get(lineNumber);
 
-    if (resolution.kind === "case") {
-      if (resolution.expectedIndent !== prevIndent) {
-        this.lastAutoCaseAdjust = {
-          model,
-          line: lineNumber,
+      if (pending) {
+        if (
+          currentIndent === pending.toIndent &&
+          isKeywordIdentifierContinuation(lineText, pending.keyword)
+        ) {
+          this.lastAutoOutdents.delete(lineNumber);
+          this.prevLineIndents.set(lineNumber, pending.fromIndent);
+          edits.push({
+            range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+            text: pending.fromIndent,
+          });
+          continue;
+        }
+
+        // Backspace / delete inside the keyword (not deleting leading indentation whitespace)
+        // undoes the premature auto-outdent and keeps `prevLineIndents` at the body indent (#667).
+        if (
+          currentIndent === pending.toIndent &&
+          change.text.length === 0 &&
+          change.rangeLength > 0 &&
+          change.range.startColumn > currentIndent.length &&
+          detected?.keyword !== pending.keyword
+        ) {
+          this.lastAutoOutdents.delete(lineNumber);
+          this.prevLineIndents.set(lineNumber, pending.fromIndent);
+          edits.push({
+            range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+            text: pending.fromIndent,
+          });
+          continue;
+        }
+
+        if (currentIndent !== pending.toIndent) {
+          this.lastAutoOutdents.delete(lineNumber);
+          this.prevLineIndents.set(lineNumber, currentIndent);
+        } else if (
+          !detected ||
+          detected.keyword !== pending.keyword ||
+          change.range.startColumn > detected.keywordEndColumn + 1
+        ) {
+          this.lastAutoOutdents.delete(lineNumber);
+        }
+      }
+
+      if (
+        !detected ||
+        !editTouchesAutoOutdentKeyword(change.range.startColumn, change.text, detected)
+      ) {
+        if (!this.lastAutoOutdents.has(lineNumber) && !detected) {
+          this.prevLineIndents.set(lineNumber, currentIndent);
+        }
+        continue;
+      }
+
+      const prevIndent = this.prevLineIndents.get(lineNumber) ?? currentIndent;
+
+      if (detected.keyword === "case" || detected.keyword === "endSelect") {
+        const resolution = resolveSelectCaseLineIndent(
+          lines,
+          lineNumber - 1,
+          indentUnit,
+          indentCaseArms,
+        );
+        if (!resolution) {
+          // Outside any enclosing `Select Case`: revert any eager outdent back to `prevIndent`.
+          this.lastAutoOutdents.delete(lineNumber);
+          this.prevLineIndents.set(lineNumber, prevIndent);
+          if (currentIndent !== prevIndent) {
+            edits.push({
+              range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+              text: prevIndent,
+            });
+          }
+          continue;
+        }
+
+        if (resolution.kind === "case") {
+          if (resolution.expectedIndent !== prevIndent) {
+            this.lastAutoOutdents.set(lineNumber, {
+              keyword: "case",
+              fromIndent: prevIndent,
+              toIndent: resolution.expectedIndent,
+            });
+          } else {
+            this.lastAutoOutdents.delete(lineNumber);
+          }
+        } else {
+          this.lastAutoOutdents.delete(lineNumber);
+        }
+
+        if (currentIndent !== resolution.expectedIndent) {
+          edits.push({
+            range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+            text: resolution.expectedIndent,
+          });
+        }
+        continue;
+      }
+
+      // Single-word block closers / branches (`Next`, `Loop`, `Wend`, `Else`, `ElseIf `, `EndIf`).
+      const hasEnclosing = hasEnclosingBlockForKeyword(lines, lineNumber - 1, detected.keyword);
+      if (!hasEnclosing) {
+        this.lastAutoOutdents.delete(lineNumber);
+        this.prevLineIndents.set(lineNumber, prevIndent);
+        if (currentIndent !== prevIndent) {
+          edits.push({
+            range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
+            text: prevIndent,
+          });
+        }
+        continue;
+      }
+
+      if (currentIndent !== prevIndent) {
+        this.lastAutoOutdents.set(lineNumber, {
+          keyword: detected.keyword,
           fromIndent: prevIndent,
-          toIndent: resolution.expectedIndent,
-        };
-      } else {
-        this.lastAutoCaseAdjust = null;
+          toIndent: currentIndent,
+        });
       }
     }
 
-    if (currentIndent === resolution.expectedIndent) {
+    if (edits.length === 0) {
       return;
     }
 
     this.applying = true;
     try {
-      this.editor.executeEdits("xlide-select-case-indent", [
-        {
-          range: new monaco.Range(lineNumber, 1, lineNumber, currentIndent.length + 1),
-          text: resolution.expectedIndent,
-        },
-      ]);
+      this.editor.executeEdits("xlide-select-case-indent", edits);
     } finally {
       this.applying = false;
     }
@@ -1369,11 +1466,11 @@ class TypingAutomation {
       return;
     }
 
+    this.captureLandingLineIndents(model);
+
     const previous = this.candidate;
     if (previous && previous.model === model) {
       if (previous.position.lineNumber !== event.position.lineNumber) {
-        this.lastAutoCaseAdjust = null;
-        this.captureLandingLineIndent(model, event.position.lineNumber);
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
         if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
@@ -1449,32 +1546,61 @@ class TypingAutomation {
     this.timers.clear();
     this.touched.clear();
     this.settledHeaderVersion.clear();
-    this.lastAutoCaseAdjust = null;
-    this.prevLineIndent = null;
-
     const model = this.editor.getModel();
+    this.clearLineIndentTracking(model);
+
     const position = this.editor.getPosition();
     this.candidate = model && position ? { model, position } : null;
-    if (model && position) {
-      this.captureLandingLineIndent(model, position.lineNumber);
+    if (model) {
+      this.captureLandingLineIndents(model);
     }
   }
 
-  private captureLandingLineIndent(model: monaco.editor.ITextModel, lineNumber: number): void {
-    if (lineNumber < 1 || lineNumber > model.getLineCount()) {
-      this.prevLineIndent = null;
-      return;
+  private clearLineIndentTracking(model: monaco.editor.ITextModel | null = null): void {
+    this.autoOutdentModel = model;
+    this.lastAutoOutdents.clear();
+    this.prevLineIndents.clear();
+  }
+
+  private captureLandingLineIndents(model: monaco.editor.ITextModel): void {
+    if (this.autoOutdentModel !== model) {
+      this.clearLineIndentTracking(model);
     }
-    const lineText = model.getLineContent(lineNumber);
-    if (/^case(?![\p{L}\p{M}\p{N}_])/iu.test(lineText.trimStart())) {
-      this.prevLineIndent = null;
-      return;
+    const selections = this.editor.getSelections();
+    const activeLines = new Set<number>();
+    if (selections && selections.length > 0) {
+      for (const sel of selections) {
+        activeLines.add(sel.positionLineNumber);
+      }
+    } else {
+      const pos = this.editor.getPosition();
+      if (pos) {
+        activeLines.add(pos.lineNumber);
+      }
     }
-    this.prevLineIndent = {
-      model,
-      line: lineNumber,
-      indent: /^[ \t]*/.exec(lineText)?.[0] ?? "",
-    };
+
+    for (const trackedLine of [...this.lastAutoOutdents.keys()]) {
+      if (!activeLines.has(trackedLine)) {
+        this.lastAutoOutdents.delete(trackedLine);
+      }
+    }
+    for (const trackedLine of [...this.prevLineIndents.keys()]) {
+      if (!activeLines.has(trackedLine)) {
+        this.prevLineIndents.delete(trackedLine);
+      }
+    }
+
+    const lineCount = model.getLineCount();
+    for (const lineNumber of activeLines) {
+      if (lineNumber < 1 || lineNumber > lineCount || this.lastAutoOutdents.has(lineNumber)) {
+        continue;
+      }
+      const lineText = model.getLineContent(lineNumber);
+      if (detectAutoOutdentKeyword(lineText)) {
+        continue;
+      }
+      this.prevLineIndents.set(lineNumber, /^[ \t]*/.exec(lineText)?.[0] ?? "");
+    }
   }
 
   private forgetModel(model: monaco.editor.ITextModel): void {

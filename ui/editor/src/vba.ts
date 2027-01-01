@@ -786,23 +786,27 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
   indentationRules: {
     // Opens a block. `Declare [PtrSafe] Function` never matches: the line starts with Declare,
     // which is not among the modifiers. A one-line `If ... Then <stmt>` never matches: Then
-    // must end the line, give or take a trailing comment.
+    // must end the line, give or take a trailing comment. Closed single-line blocks such as
+    // `Select Case x: Case 1: End Select`, `For i = 1 To 5: Next i`, or `With obj: End With`
+    // are excluded outside strings and comments so Enter keeps the current indent level (#667).
+    // Uses Unicode-aware identifier boundaries (`(?![\p{L}\p{M}\p{N}_])` with `/iu`) rather than
+    // ASCII `\b` so non-ASCII identifiers like `case数 = 1` or `caseé = 1` never match (#667).
     increaseIndentPattern: new RegExp(
-      "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]" +
-        "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]" +
-        "|^[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*(?:For[ \\t]+Each[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]+In[ \\t]+\\S.*" +
-        "|For[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]*=.*\\bTo\\b.+)[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*Do(?:[ \\t]+(?:While|Until)[ \\t]+\\S.*)?[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*While[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*With[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*Case\\b.+$" +
-        "|^[ \\t]*Else(?:[ \\t]*'.*)?$" +
-        "|^[ \\t]*ElseIf[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]" +
-        "|^[ \\t]*#[ \\t]*(?:If|ElseIf)[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
-        "|^[ \\t]*#[ \\t]*Else(?:[ \\t]*'.*)?$",
+      '^[ \\t]*(?:(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+(?:Sub|Function)(?![\\p{L}\\p{M}\\p{N}_]))(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]' +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+Property(?![\\p{L}\\p{M}\\p{N}_]))(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]' +
+        "|If[ \\t]+\\S.+(?<![\\p{L}\\p{M}\\p{N}_])Then[ \\t]*(?:'.*)?$" +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*Next(?![\\p{L}\\p{M}\\p{N}_]))(?:For[ \\t]+Each[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]+In[ \\t]+\\S.*' +
+        "|For[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]*=.*(?<![\\p{L}\\p{M}\\p{N}_])To(?![\\p{L}\\p{M}\\p{N}_]).+)[ \\t]*(?:'.*)?$" +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*Loop(?![\\p{L}\\p{M}\\p{N}_]))Do(?:[ \\t]+(?:While|Until)[ \\t]+\\S.*)?[ \\t]*(?:\'.*)?$' +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*Wend(?![\\p{L}\\p{M}\\p{N}_]))While[ \\t]+\\S.*[ \\t]*(?:\'.*)?$' +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+With(?![\\p{L}\\p{M}\\p{N}_]))With[ \\t]+\\S.*[ \\t]*(?:\'.*)?$' +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+Select(?![\\p{L}\\p{M}\\p{N}_]))Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:\'.*)?$' +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+Select(?![\\p{L}\\p{M}\\p{N}_]))Case[ \\t]+\\S.*$' +
+        "|Else(?:[ \\t]*'.*)?$" +
+        "|ElseIf[ \\t]+\\S.+(?<![\\p{L}\\p{M}\\p{N}_])Then[ \\t]*(?:'.*)?$" +
+        '|(?!(?:[^"\'\\r\\n]|"[^"\\r\\n]*")*:(?!=)[ \\t]*End[ \\t]+(?:Type|Enum)(?![\\p{L}\\p{M}\\p{N}_]))(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]' +
+        "|#[ \\t]*(?:If|ElseIf)[ \\t]+\\S.+(?<![\\p{L}\\p{M}\\p{N}_])Then[ \\t]*(?:'.*)?$" +
+        "|#[ \\t]*Else(?:[ \\t]*'.*)?$)",
       // `u` so the \p{L} in the rules above is a letter rather than a literal 'p{L}', which
       // would match nothing and quietly stop the rule firing for every loop, ASCII included.
       "iu",
@@ -811,11 +815,17 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     // lines that follow them again.
     // `EndIf` in one word closes a block If as `End If` does (MS-VBAL 5.4.2.8), and the VBE writes
     // it back as `End If`; the directive's `#EndIf` was already here and the block's was not
-    // (upstream #88, 2026-09-23). `\b` keeps a name like `EndIfCount` from outdenting.
+    // (upstream #88, 2026-09-23). `Case` and `ElseIf` require trailing horizontal whitespace so
+    // typing identifier prefixes (`caseCount`, `case数`, `elseIfCount`) never triggers a stray
+    // outdent, while single-word closers (`Next`, `Loop`, `Wend`, `Else`, `EndIf`) use Unicode
+    // boundaries and are guarded structurally in `typing.ts` (#667).
     decreaseIndentPattern: new RegExp(
-      "^[ \\t]*(?:End[ \\t]+(?:Sub|Function|Property|If|With|Select|Type|Enum)" +
-        "|EndIf\\b|#[ \\t]*End[ \\t]*If\\b|#[ \\t]*Else(?:If)?\\b|Next\\b|Loop\\b|Wend\\b|Else\\b|ElseIf\\b|Case\\b)",
-      "i",
+      "^[ \\t]*(?:End[ \\t]+(?:Sub|Function|Property|If|With|Select|Type|Enum)(?![\\p{L}\\p{M}\\p{N}_])" +
+        "|EndIf(?![\\p{L}\\p{M}\\p{N}_])|#[ \\t]*End[ \\t]*If(?![\\p{L}\\p{M}\\p{N}_])" +
+        "|#[ \\t]*Else(?:If)?(?![\\p{L}\\p{M}\\p{N}_])" +
+        "|Next(?![\\p{L}\\p{M}\\p{N}_])|Loop(?![\\p{L}\\p{M}\\p{N}_])|Wend(?![\\p{L}\\p{M}\\p{N}_])" +
+        "|Else(?![\\p{L}\\p{M}\\p{N}_])|ElseIf(?=[ \\t])|Case(?=[ \\t]))",
+      "iu",
     ),
   },
 
@@ -827,52 +837,59 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
           "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]",
         "iu",
       ),
-      end: new RegExp("^[ \\t]*End[ \\t]+(?:Sub|Function|Property|Type|Enum)\\b", "i"),
+      end: new RegExp(
+        "^[ \\t]*End[ \\t]+(?:Sub|Function|Property|Type|Enum)(?![\\p{L}\\p{M}\\p{N}_])",
+        "iu",
+      ),
     },
   },
 
   onEnterRules: [
     {
-      beforeText: /^[ \t]*If[ \t]+\S.+\bThen[ \t]*(?:'.*)?$/i,
+      beforeText: /^[ \t]*If[ \t]+\S.+(?<![\p{L}\p{M}\p{N}_])Then[ \t]*(?:'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*Else(?:If\b.*\bThen)?[ \t]*(?:'.*)?$/i,
-      action: { indentAction: monaco.languages.IndentAction.Indent },
-    },
-    {
-      beforeText: /^[ \t]*Case\b.+$/i,
+      beforeText: /^[ \t]*Else(?:If[ \t]+\S.+(?<![\p{L}\p{M}\p{N}_])Then)?[ \t]*(?:'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
       beforeText:
-        /^[ \t]*(?:For[ \t]+Each[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]+In[ \t]+\S.*|For[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]*=.*\bTo\b.+|Do(?:[ \t]+(?:While|Until)[ \t]+\S.*)?|While[ \t]+\S.*|With[ \t]+\S.*)[ \t]*(?:'.*)?$/iu,
-      action: { indentAction: monaco.languages.IndentAction.Indent },
-    },
-    {
-      beforeText: /^[ \t]*Select[ \t]+Case[ \t]+\S.*$/i,
+        /^[ \t]*(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+Select(?![\p{L}\p{M}\p{N}_]))Case[ \t]+\S.*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
       beforeText:
-        /^[ \t]*(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+[\p{L}_].*$/iu,
+        /^[ \t]*(?:(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*Next(?![\p{L}\p{M}\p{N}_]))(?:For[ \t]+Each[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]+In[ \t]+\S.*|For[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]*=.*(?<![\p{L}\p{M}\p{N}_])To(?![\p{L}\p{M}\p{N}_]).+)|(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*Loop(?![\p{L}\p{M}\p{N}_]))Do(?:[ \t]+(?:While|Until)[ \t]+\S.*)?|(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*Wend(?![\p{L}\p{M}\p{N}_]))While[ \t]+\S.*|(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+With(?![\p{L}\p{M}\p{N}_]))With[ \t]+\S.*)[ \t]*(?:'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
       beforeText:
-        /^[ \t]*(?:(?:Public|Private|Friend|Static)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+[\p{L}_].*$/iu,
+        /^[ \t]*(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+Select(?![\p{L}\p{M}\p{N}_]))Select[ \t]+Case[ \t]+\S.*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:(?:Public|Private|Global)[ \t]+)*(?:Type|Enum)[ \t]+[\p{L}_].*$/iu,
+      beforeText:
+        /^[ \t]*(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+(?:Sub|Function)(?![\p{L}\p{M}\p{N}_]))(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*#[ \t]*(?:If|ElseIf)[ \t]+\S.+\bThen[ \t]*(?:'.*)?$/i,
+      beforeText:
+        /^[ \t]*(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+Property(?![\p{L}\p{M}\p{N}_]))(?:(?:Public|Private|Friend|Static)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*#[ \t]*Else(?:[ \t]*'.*)?$/i,
+      beforeText:
+        /^[ \t]*(?!(?:[^"'\r\n]|"[^"\r\n]*")*:(?!=)[ \t]*End[ \t]+(?:Type|Enum)(?![\p{L}\p{M}\p{N}_]))(?:(?:Public|Private|Global)[ \t]+)*(?:Type|Enum)[ \t]+[\p{L}_].*$/iu,
+      action: { indentAction: monaco.languages.IndentAction.Indent },
+    },
+    {
+      beforeText:
+        /^[ \t]*#[ \t]*(?:If|ElseIf)[ \t]+\S.+(?<![\p{L}\p{M}\p{N}_])Then[ \t]*(?:'.*)?$/iu,
+      action: { indentAction: monaco.languages.IndentAction.Indent },
+    },
+    {
+      beforeText: /^[ \t]*#[ \t]*Else(?:[ \t]*'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
