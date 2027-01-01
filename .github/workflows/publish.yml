@@ -259,6 +259,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: xlide_vbide
+          persist-credentials: false
+
+      # Beside this checkout, where access-forms.mjs reads the pinned analyzer's Access fixtures.
+      - name: Check out the pinned analyzer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: WilliamSmithEdward/xlide_vscode
+          ref: ${{ needs.prepare.outputs.analyzer }}
+          path: xlide_vscode
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -270,14 +280,14 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-engine
-          path: engine/dist
+          path: xlide_vbide/engine/dist
 
       - name: Run functional and refactoring engine suites
-        working-directory: engine
+        working-directory: xlide_vbide/engine
         run: node test/run-parallel.mjs --all
 
       - name: Run serial performance ratio engine suites
-        working-directory: engine
+        working-directory: xlide_vbide/engine
         run: |
           for suite in pass-cost edit-reuse index-reuse project-size; do
             echo "==> $suite"
