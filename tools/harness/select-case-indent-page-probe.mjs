@@ -156,32 +156,45 @@ await runPageProbe({
       JSON.stringify(afterFirstCase.slice(2, 7)),
     );
 
-    // Undo right after `case` should revert `e` in ONE undo stop back to `            cas`
-    // while keeping the 12-space indent intact (no stray outdented `        case` undo state).
+    // Typing bare `case` without trailing whitespace does not fire decreaseIndentPattern (#667), so
+    // Ctrl+Z cleanly undoes the word `case` back to the 12-space indent. Typing `case ` (which DOES
+    // match `Case(?=[ \t])` and is preserved at 12 spaces by TypingAutomation) followed by Ctrl+Z
+    // cleanly reverts only the trailing space back to `            case` in ONE undo stop (no stray
+    // outdented `        case ` undo state).
     await pressUndo();
     await sleep(120);
-    const afterUndoCase = await readLines();
+    const afterUndoBareCase = await readLines();
     check(
-      "Ctrl+Z after first `case` cleanly reverts `e` back to `cas` while keeping 12-space indent",
-      afterUndoCase[4] === "            cas",
-      JSON.stringify(afterUndoCase[4]),
+      "Ctrl+Z after bare `case` cleanly reverts to 12-space indent with no stray outdent undo state",
+      afterUndoBareCase[4] === "            ",
+      JSON.stringify(afterUndoBareCase[4]),
     );
-    await typeText("e 1");
+    await typeText("case ");
+    await sleep(180);
+    await pressUndo();
+    await sleep(120);
+    const afterUndoCaseSpace = await readLines();
+    check(
+      "Ctrl+Z after `case ` cleanly reverts trailing space back to `case` while keeping 12-space indent",
+      afterUndoCaseSpace[4] === "            case",
+      JSON.stringify(afterUndoCaseSpace[4]),
+    );
+    await typeText(" 1");
     await pressEnter();
     await sleep(120);
     await typeText("DoOne");
     await pressEnter();
     await sleep(120);
-    await typeText("case");
+    await typeText("case ");
     await sleep(180);
     const afterSecondCase = await readLines();
     check(
-      "typing subsequent `case` from 16-space body outdents cleanly to 12 spaces (aligned with Case 1)",
-      afterSecondCase[6] === "            case",
+      "typing subsequent `case ` from 16-space body outdents cleanly to 12 spaces (aligned with Case 1)",
+      afterSecondCase[6] === "            case ",
       JSON.stringify(afterSecondCase.slice(3, 9)),
     );
 
-    await typeText(" 2");
+    await typeText("2");
     await pressEnter();
     await sleep(120);
     await typeText("DoTwo");
@@ -422,6 +435,48 @@ await runPageProbe({
         afterComfy[5] === "            case 1" &&
         afterComfy[7] === "        End Select",
       JSON.stringify(afterComfy.slice(3, 8)),
+    );
+
+    // 9. Issue #667: keyword-prefixed ASCII/Unicode identifiers outside blocks never outdent
+    //    or trigger false +4 Enter indents, and closed single-line blocks do not indent on Enter.
+    await applyIndentCase(false, "default");
+    await loadDocAndCaret(
+      [
+        "Option Explicit",
+        "Public Sub Issue667Guard()",
+        "    ",
+        "End Sub",
+      ],
+      3,
+      5,
+    );
+    await typeText("caseCount = 1");
+    await pressEscape();
+    await pressEnter();
+    await sleep(120);
+    await typeText("case数 = 2");
+    await pressEscape();
+    await pressEnter();
+    await sleep(120);
+    await typeText("nextItem = 3");
+    await pressEscape();
+    await pressEnter();
+    await sleep(120);
+    await typeText("For i = 1 To 3: Next i");
+    await pressEscape();
+    await pressEnter();
+    await sleep(120);
+    await typeText("done = True");
+    await sleep(150);
+    const after667 = await readLines();
+    check(
+      "#667: keyword-prefixed ASCII/Unicode identifiers and closed single-line blocks preserve 4-space indent",
+      after667[2] === "    caseCount = 1" &&
+        after667[3] === "    case数 = 2" &&
+        after667[4] === "    nextItem = 3" &&
+        after667[5] === "    For i = 1 To 3: Next i" &&
+        after667[6] === "    done = True",
+      JSON.stringify(after667.slice(2, 7)),
     );
   },
 });

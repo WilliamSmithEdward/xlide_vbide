@@ -5,8 +5,12 @@ import { importTsModule, stubMonacoPlugin, xlideSpecAlias } from "./_bundle.mjs"
 
 const {
   alignSelectCaseSnippetToCodeStyle,
+  detectAutoOutdentKeyword,
+  editTouchesAutoOutdentKeyword,
   editTouchesSelectCaseKeyword,
+  hasEnclosingBlockForKeyword,
   isCaseIdentifierContinuation,
+  isKeywordIdentifierContinuation,
   resolveSelectCaseLineIndent,
   shouldIndentCaseArms,
 } = await importTsModule("src/selectcaseindent.ts", { alias: xlideSpecAlias });
@@ -247,6 +251,217 @@ check(
       alignSelectCaseSnippetToCodeStyle(rawSnippet, false),
       "Select Case ${1:expression}\nCase ${2:value}\n\t$0\nEnd Select",
     );
+  },
+);
+
+check(
+  "Unicode boundaries prevent non-ASCII identifier prefixes from matching Case/ElseIf/EndIf/Next/Loop/Wend/Else (#667)",
+  () => {
+    const { increaseIndentPattern, decreaseIndentPattern } =
+      vbaMod.vbaLanguageConfiguration.indentationRules;
+    const onEnterMatches = (line) =>
+      vbaMod.vbaLanguageConfiguration.onEnterRules.some((r) => r.beforeText.test(line));
+
+    // Bare `case` / `elseIf` and identifier prefixes (ASCII & non-ASCII) never trigger decreaseIndentPattern.
+    for (const line of [
+      "    case",
+      "    caseCount = 1",
+      "    case_id = 1",
+      "    case1 = 1",
+      "    case数 = 1",
+      "    caseあ = 1",
+      "    caseア = 1",
+      "    caseé = 1",
+      "    elseIf",
+      "    elseIfCount = 1",
+      "    elseIf数 = 1",
+      "    EndIf数 = 1",
+      "    next数 = 1",
+      "    loop数 = 1",
+      "    wend数 = 1",
+      "    else値 = 1",
+    ]) {
+      assert.equal(
+        decreaseIndentPattern.test(line),
+        false,
+        `expected decreaseIndentPattern NOT to match: ${line}`,
+      );
+    }
+
+    // Non-ASCII `case` identifiers must never trigger increaseIndentPattern or onEnterRules (+4sp).
+    for (const line of [
+      "    case数 = 1",
+      "    caseあ = 1",
+      "    caseア = 1",
+      "    caseé = 1",
+      "    case_数 = 1",
+      "    caseCount = 1",
+    ]) {
+      assert.equal(
+        increaseIndentPattern.test(line),
+        false,
+        `expected increaseIndentPattern NOT to match: ${line}`,
+      );
+      assert.equal(onEnterMatches(line), false, `expected onEnterRules NOT to match: ${line}`);
+    }
+
+    // Real Case clauses (including Unicode expressions) still match.
+    for (const line of ["    Case 1", "    Case Else", "    Case 値", '    Case "あ"']) {
+      assert.equal(increaseIndentPattern.test(line), true, `increase: ${line}`);
+      assert.equal(decreaseIndentPattern.test(line), true, `decrease: ${line}`);
+      assert.equal(onEnterMatches(line), true, `onEnter: ${line}`);
+    }
+  },
+);
+
+check(
+  "closed single-line blocks do not false-indent on Enter, while string/comment closers still indent (#667)",
+  () => {
+    const { increaseIndentPattern } = vbaMod.vbaLanguageConfiguration.indentationRules;
+    const onEnterMatches = (line) =>
+      vbaMod.vbaLanguageConfiguration.onEnterRules.some((r) => r.beforeText.test(line));
+
+    for (const closed of [
+      "    Select Case x: Case 1: End Select",
+      '    Select Case "a": Case "a": End Select',
+      "    For i = 1 To 5: Next i",
+      "    For Each x In arr: Next",
+      "    With obj: End With",
+      "    Do While flag: Loop",
+      "    While flag: Wend",
+      "    Case 1: End Select",
+      "    Sub Foo(): End Sub",
+      "    Function Bar() As Long: End Function",
+      "    Type T: End Type",
+      "    Enum E: End Enum",
+    ]) {
+      assert.equal(
+        increaseIndentPattern.test(closed),
+        false,
+        `expected increaseIndentPattern NOT to match closed block: ${closed}`,
+      );
+      assert.equal(
+        onEnterMatches(closed),
+        false,
+        `expected onEnterRules NOT to match closed block: ${closed}`,
+      );
+    }
+
+    for (const open of [
+      '    With obj: Debug.Print ": End With"',
+      "    With obj ' : End With",
+      "    With obj: x = 1",
+      '    For i = 1 To 5: Debug.Print ": Next"',
+      "    Select Case x ' : End Select",
+    ]) {
+      assert.equal(
+        increaseIndentPattern.test(open),
+        true,
+        `expected increaseIndentPattern to match open block: ${open}`,
+      );
+      assert.equal(
+        onEnterMatches(open),
+        true,
+        `expected onEnterRules to match open block: ${open}`,
+      );
+    }
+  },
+);
+
+check("tab-indented Select Case preserves tabs instead of mixing tabs and spaces (#667)", () => {
+  const tabbed = [
+    "Sub Tabbed()",
+    "\tSelect Case x",
+    "\t\tCase 1",
+    "\t\t\tDoOne",
+    "\t\tCase 2",
+    "\tEnd Select",
+    "End Sub",
+  ];
+  assert.equal(resolveSelectCaseLineIndent(tabbed, 4, "    ", true)?.expectedIndent, "\t\t");
+  assert.equal(resolveSelectCaseLineIndent(tabbed, 4, "    ", false)?.expectedIndent, "\t");
+  assert.equal(resolveSelectCaseLineIndent(tabbed, 5, "    ", true)?.expectedIndent, "\t");
+});
+
+check(
+  "structural block guard distinguishes inside vs outside blocks and identifier continuations (#667)",
+  () => {
+    assert.equal(detectAutoOutdentKeyword("    case"), null);
+    assert.equal(detectAutoOutdentKeyword("    case ")?.keyword, "case");
+    assert.equal(detectAutoOutdentKeyword("    elseIf"), null);
+    assert.equal(detectAutoOutdentKeyword("    elseIf ")?.keyword, "elseIf");
+    assert.equal(detectAutoOutdentKeyword("    next")?.keyword, "next");
+    assert.equal(detectAutoOutdentKeyword("    loop")?.keyword, "loop");
+    assert.equal(detectAutoOutdentKeyword("    wend")?.keyword, "wend");
+    assert.equal(detectAutoOutdentKeyword("    else")?.keyword, "else");
+    assert.equal(detectAutoOutdentKeyword("    endIf")?.keyword, "endIf");
+    assert.equal(detectAutoOutdentKeyword("    End Select")?.keyword, "endSelect");
+
+    const caseDet = detectAutoOutdentKeyword("    case ");
+    assert.ok(caseDet);
+    assert.equal(editTouchesAutoOutdentKeyword(9, " ", caseDet), true);
+    assert.equal(editTouchesAutoOutdentKeyword(1, "    ", caseDet), false);
+    assert.equal(editTouchesAutoOutdentKeyword(10, "1", caseDet), false);
+
+    assert.equal(isKeywordIdentifierContinuation("    nextItem", "next"), true);
+    assert.equal(isKeywordIdentifierContinuation("    next数", "next"), true);
+    assert.equal(isKeywordIdentifierContinuation("    next i", "next"), false);
+    assert.equal(isKeywordIdentifierContinuation("    loopCount", "loop"), true);
+    assert.equal(isKeywordIdentifierContinuation("    wendy", "wend"), true);
+    assert.equal(isKeywordIdentifierContinuation("    elseValue", "else"), true);
+    assert.equal(isKeywordIdentifierContinuation("    elseIfCount", "elseIf"), true);
+    assert.equal(isKeywordIdentifierContinuation("    endIfCount", "endIf"), true);
+    assert.equal(isKeywordIdentifierContinuation("    case数", "case"), true);
+
+    const outside = [
+      "Sub Test()",
+      "    For i = 1 To 5: Next i",
+      "    If True Then x = 1",
+      "    next",
+      "    loop",
+      "    wend",
+      "    else",
+      "    endIf",
+      "    End Select",
+      "End Sub",
+    ];
+    assert.equal(hasEnclosingBlockForKeyword(outside, 3, "next"), false);
+    assert.equal(hasEnclosingBlockForKeyword(outside, 4, "loop"), false);
+    assert.equal(hasEnclosingBlockForKeyword(outside, 5, "wend"), false);
+    assert.equal(hasEnclosingBlockForKeyword(outside, 6, "else"), false);
+    assert.equal(hasEnclosingBlockForKeyword(outside, 7, "endIf"), false);
+    assert.equal(hasEnclosingBlockForKeyword(outside, 8, "endSelect"), false);
+
+    const inside = [
+      "Sub Blocks()",
+      "    For i = 1 To 10",
+      "        For j = 1 To 5",
+      "            Next j, i",
+      "        next",
+      "    For k = 1 To 3",
+      "        next",
+      "    Next k",
+      "    Do While True",
+      "        loop",
+      "    Loop",
+      "    While True",
+      "        wend",
+      "    Wend",
+      "    If True Then",
+      "        else",
+      "        elseIf ",
+      "        endIf",
+      "    End If",
+      "End Sub",
+    ];
+    // Line 4 follows `Next j, i` which closed both nested For loops -> no open For.
+    assert.equal(hasEnclosingBlockForKeyword(inside, 4, "next"), false);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 6, "next"), true);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 9, "loop"), true);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 12, "wend"), true);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 15, "else"), true);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 16, "elseIf"), true);
+    assert.equal(hasEnclosingBlockForKeyword(inside, 17, "endIf"), true);
   },
 );
 

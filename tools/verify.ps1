@@ -977,6 +977,7 @@ if ($Live) {
                                      'issue-649-broken-continuation-live.mjs',
                                      'issue-650-line-continuation-completion-live.mjs',
                                      'issue-652-select-case-indent-live.mjs',
+                                    'issue-667-keyword-prefix-outdent-live.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
                                      # menu-keys reads the editor's context menu off the page and
                                      # holds every key it shows to one the page actually gets (#90).
