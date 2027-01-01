@@ -246,6 +246,9 @@ internal sealed partial class AddInSession
                             WordNavigation = request.Query.TryGetValue("wordNavigation", out var wordNav)
                                 ? wordNav
                                 : settings.WordNavigation,
+                            HoverPopup = request.Query.TryGetValue("hoverPopup", out var hoverPopup)
+                                ? hoverPopup
+                                : settings.HoverPopup,
                             ExplorerHideProblemBadges = Flag(
                                 "explorerHideProblemBadges",
                                 settings.ExplorerHideProblemBadges
@@ -391,7 +394,8 @@ internal sealed partial class AddInSession
                             settings.CodeStyle,
                             settings.CodeStyleWelcomeDismissed,
                             settings.HighlightOccurrences,
-                            settings.WordNavigation ?? "wordStart"
+                            settings.WordNavigation ?? "wordStart",
+                            settings.HoverPopup ?? "always"
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

@@ -83,6 +83,27 @@ settings.applySettings({ wordNavigation: "unknown" });
 assert.equal(settings.currentSettings().wordNavigation, "wordStart");
 console.log("ok   applySettings normalizes wordNavigation across wordStart/wordEnd (#634)");
 
+assert.equal(settings.DEFAULT_SETTINGS.hoverPopup, "always");
+settings.applySettings({ hoverPopup: "breakOnly" });
+assert.equal(settings.currentSettings().hoverPopup, "breakOnly");
+settings.applySettings({ minimap: false });
+assert.equal(settings.currentSettings().hoverPopup, "breakOnly");
+settings.applySettings({ hoverPopup: "BREAKONLY" });
+assert.equal(settings.currentSettings().hoverPopup, "breakOnly");
+settings.applySettings({ hoverPopup: "vbe" });
+assert.equal(settings.currentSettings().hoverPopup, "breakOnly");
+settings.applySettings({ hoverPopup: "never" });
+assert.equal(settings.currentSettings().hoverPopup, "never");
+settings.applySettings({ hoverPopup: "off" });
+assert.equal(settings.currentSettings().hoverPopup, "never");
+settings.applySettings({ hoverPopup: "ctrl+i" });
+assert.equal(settings.currentSettings().hoverPopup, "never");
+settings.applySettings({ hoverPopup: "unknown" });
+assert.equal(settings.currentSettings().hoverPopup, "always");
+console.log(
+  "ok   applySettings normalizes and preserves hoverPopup across always/breakOnly/never (#675)",
+);
+
 settings.applySettings({
   explorerHideProblemBadges: true,
   editorHideTabProblemBadges: true,

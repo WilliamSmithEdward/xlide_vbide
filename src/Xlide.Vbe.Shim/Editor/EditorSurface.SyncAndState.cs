@@ -1229,7 +1229,8 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.CodeStyle,
                     settings.CodeStyleWelcomeDismissed,
                     settings.HighlightOccurrences,
-                    settings.WordNavigation ?? "wordStart"
+                    settings.WordNavigation ?? "wordStart",
+                    settings.HoverPopup ?? "always"
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )

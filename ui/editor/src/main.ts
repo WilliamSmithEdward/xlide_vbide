@@ -87,6 +87,7 @@ import {
   highlightOccurrencesOptions,
   syncHighlightOccurrences,
 } from "./highlightOccurrences.js";
+import { editorHoverOptions } from "./hoverPopup.js";
 import { createWordNavigationController } from "./wordNavigation.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
@@ -302,10 +303,8 @@ function boot(): void {
     // Monaco's plain-text word scraper off so empty slots (comments, invalid dots, or manual
     // Ctrl+Space on `& _`) never fall back to raw comment/string words (#650).
     wordBasedSuggestions: "off",
-    // Snappier hover popup (Monaco defaults to 300ms).
-    hover: {
-      delay: 120,
-    },
+    // Snappier hover popup (Monaco defaults to 300ms); mouse hover honors `editor.hoverPopup` (#675).
+    hover: editorHoverOptions(currentSettings().hoverPopup, "design"),
     // Asked for outright. The default defers to the theme, and a standalone theme has no way to
     // say yes: the flag is hardcoded off on every one of them, so a provider would be registered,
     // asked nothing, and paint nothing.
@@ -439,6 +438,16 @@ function boot(): void {
     saveDirtyDesigners: views.saveDirtyDesigners,
   });
 
+  const applyHoverPopup = (mode: EditorSettings["hoverPopup"], debugMode: string): void => {
+    const hover = editorHoverOptions(mode, debugMode);
+    editorOptions.hover = hover;
+    for (const editor of workspace.editors()) {
+      editor.updateOptions({ hover });
+    }
+    views.updateHistoryEditorOptions({ hover });
+    shell?.immediateInput.editor.updateOptions({ hover });
+  };
+
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
     const nextFontCss = editorFontFamilyCss(next);
@@ -457,10 +466,12 @@ function boot(): void {
     };
 
     const highlightOptions = highlightOccurrencesOptions(next.highlightOccurrences);
+    const hoverOption = editorHoverOptions(next.hoverPopup, shell?.getDebugMode() ?? "design");
     editorOptions.tabSize = next.formatIndentSize;
     editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
     editorOptions.guides = guidesOption;
+    editorOptions.hover = hoverOption;
     editorOptions.occurrencesHighlight = highlightOptions.occurrencesHighlight;
     editorOptions.selectionHighlight = highlightOptions.selectionHighlight;
     // The minimap the same way (#283): hidden in one group is hidden in every group, and in each
@@ -473,6 +484,7 @@ function boot(): void {
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
         guides: guidesOption,
+        hover: hoverOption,
         ...highlightOptions,
       });
       syncHighlightOccurrences(editor, next.highlightOccurrences);
@@ -482,8 +494,10 @@ function boot(): void {
       fontSize: editorFontPixels(next),
       minimap: { enabled: next.minimap },
       guides: guidesOption,
+      hover: hoverOption,
       ...highlightOptions,
     });
+    shell?.immediateInput.editor.updateOptions({ hover: hoverOption });
     if (!next.highlightOccurrences) {
       clearAllModelOccurrenceHighlights(monaco.editor.getModels());
     }
@@ -1018,6 +1032,10 @@ function boot(): void {
     },
   });
   activeBridge.shell = shell;
+  shell.onDebugModeChange((mode) => {
+    applyHoverPopup(currentSettings().hoverPopup, mode);
+  });
+  applyHoverPopup(currentSettings().hoverPopup, shell.getDebugMode());
 
   outline = createOutlineController({
     bridge: activeBridge,

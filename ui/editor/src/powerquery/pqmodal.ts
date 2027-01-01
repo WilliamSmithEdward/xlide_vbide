@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { highlightOccurrencesOptions, syncHighlightOccurrences } from "../highlightOccurrences.js";
+import { editorHoverOptions } from "../hoverPopup.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
@@ -907,7 +908,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       quickSuggestions: { other: true, comments: false, strings: false },
       suggestOnTriggerCharacters: true,
       parameterHints: { enabled: true },
-      hover: { enabled: "on", delay: 180 },
+      hover: editorHoverOptions(settings.hoverPopup, "design", 180),
       fixedOverflowWidgets: true,
       ...highlightOccurrencesOptions(settings.highlightOccurrences),
     });
@@ -920,6 +921,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         fontFamily: editorFontFamilyCss(next),
         fontSize: editorFontPixels(next),
         tabSize: next.formatIndentSize,
+        hover: editorHoverOptions(next.hoverPopup, "design", 180),
         ...highlightOccurrencesOptions(next.highlightOccurrences),
       });
       syncHighlightOccurrences(editor, next.highlightOccurrences);

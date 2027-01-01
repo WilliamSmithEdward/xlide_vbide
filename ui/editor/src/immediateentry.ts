@@ -17,6 +17,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/features/placeholderText/register.js";
 import "./i18nCatalog.js";
 import { isLineContinuationCursor } from "./completiongate.js";
+import { editorHoverOptions } from "./hoverPopup.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
@@ -77,6 +78,7 @@ export class ImmediateEntry {
       padding: { top: 2, bottom: 2 },
       // The lists and tips are taller than the line; drawn fixed they can leave its box.
       fixedOverflowWidgets: true,
+      hover: editorHoverOptions(currentSettings().hoverPopup, "design"),
       suggest: { showStatusBar: false },
       wordBasedSuggestions: "off",
       quickSuggestions: { other: true, comments: false, strings: false },

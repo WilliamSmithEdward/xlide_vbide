@@ -32,6 +32,7 @@ import {
 import type { PictureLayer } from "./formpicture.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { editorHoverOptions } from "./hoverPopup.js";
 import {
   currentSettings,
   editorFontFamilyCss,
@@ -270,6 +271,7 @@ export class DesignerView {
       scrollBeyondLastLine: false,
       renderLineHighlight: "none",
       occurrencesHighlight: "off",
+      hover: editorHoverOptions(currentSettings().hoverPopup, "design"),
       fixedOverflowWidgets: true,
       padding: { top: 8, bottom: 8 },
       contextmenu: false,
@@ -468,6 +470,7 @@ export class DesignerView {
       this.editor.updateOptions({
         fontFamily: editorFontFamilyCss(next),
         fontSize: editorFontPixels(next),
+        hover: editorHoverOptions(next.hoverPopup, "design"),
       });
       this.applyZoom();
     });

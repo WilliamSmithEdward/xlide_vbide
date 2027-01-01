@@ -64,6 +64,7 @@ type SettingRowDefinition =
         | "editorFontFamily"
         | "indentGuideStyle"
         | "wordNavigation"
+        | "hoverPopup"
         | "explorerPersonalWorkbookMode"
         | "explorerFolderAutoCollapse"
         | "explorerModuleAutoCollapse"
@@ -235,6 +236,18 @@ function buildOptions(): SettingRowDefinition[] {
       choices: [
         { value: "wordStart", label: uiT("ui.vbide.settings.wordNavigation.wordStart") },
         { value: "wordEnd", label: uiT("ui.vbide.settings.wordNavigation.wordEnd") },
+      ],
+    },
+    {
+      key: "hoverPopup",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.hoverPopup.label"),
+      description: uiT("ui.vbide.settings.hoverPopup.description"),
+      choices: [
+        { value: "always", label: uiT("ui.vbide.settings.hoverPopup.always") },
+        { value: "breakOnly", label: uiT("ui.vbide.settings.hoverPopup.breakOnly") },
+        { value: "never", label: uiT("ui.vbide.settings.hoverPopup.never") },
       ],
     },
     {
@@ -812,6 +825,23 @@ export function openSettingsDialog(
         "vscode",
         "wordstart",
         "wordend",
+      );
+    } else if (option.key === "hoverPopup") {
+      parts.push(
+        "editor.hoverPopup",
+        "hover",
+        "quick info",
+        "quickinfo",
+        "tooltip",
+        "datatip",
+        "popup",
+        "ctrl+i",
+        "mouse",
+        "break",
+        "vbe",
+        "always",
+        "breakonly",
+        "never",
       );
     }
     return parts.join(" ").toLowerCase();
