@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "設定をフィルター...",
   "ui.webviews.moduleSearch.findPlaceholder": "検索",
   "ui.webviews.moduleSearch.replaceAll": "すべて置換",
-  "ui.webviews.moduleSearch.replaceOne": "置換"
+  "ui.webviews.moduleSearch.replaceOne": "置換",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter 時の自動スタイル適用を有効にして、このルールを Enter 時に適用",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enter 時に実行するには、先にこのルールを有効にしてください",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter 時の選択は保存済みです。有効にすると適用されます",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "編集するには自動スタイル ルールを有効にしてください",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter 時に有効なルールについて",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Enter 時に実行されるのは「ルール」タブで有効なルールのみです。「ルール」タブで無効なルールもチェック状態を保持したまま無効表示で残るため、再度有効にすると選択が復元されます。",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "有効な Enter 対応ルールをすべて選択",
+  "ui.vbide.codestyle.auto.clearAllHint": "有効な Enter 対応ルールをすべて解除 (無効ルールの保存済み選択は保持)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: 自動スタイル ルールがオフです",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: 編集するには「Enter で確定した行を自動スタイル適用」をオンにしてください",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: 「ルール」タブで無効 (Enter 選択は保存済み。「ルール」で有効にすると適用されます)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: 「ルール」タブで無効 (Enter 時に実行するには「ルール」で有効にしてください)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "コメントのスペース数を引き継ぐには「コメントの改行時、次の行の先頭にアポストロフィを挿入」をオンにしてください"
 }

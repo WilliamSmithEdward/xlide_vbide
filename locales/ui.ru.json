@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Фильтр настроек...",
   "ui.webviews.moduleSearch.findPlaceholder": "Найти",
   "ui.webviews.moduleSearch.replaceAll": "Заменить все",
-  "ui.webviews.moduleSearch.replaceOne": "Заменить"
+  "ui.webviews.moduleSearch.replaceOne": "Заменить",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Включить автостилизацию по Enter и применять это правило при нажатии Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Сначала включите это правило, чтобы оно работало по Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Выбор для Enter сохранён; включите это правило для активации",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Включите Правила автостилизации для редактирования",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "О правилах, активных по Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "По Enter срабатывают только правила, включённые на вкладке Правила. Отключённые в Правилах пункты остаются видимыми здесь в неактивном виде с сохранённым выбором для Enter, поэтому повторное включение восстановит вашу настройку.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Выбрать все включённые правила, безопасные для Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Снять выбор со всех включённых правил для Enter (сохраняет выбор отключённых правил)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Правила автостилизации отключены",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: включите автостилизацию строки по Enter для редактирования",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: отключено на вкладке Правила (выбор для Enter сохранён; включите в Правилах)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: отключено на вкладке Правила (включите в Правилах для работы по Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Включите Продолжать комментарии при нажатии Enter, чтобы повторять отступ комментария"
 }

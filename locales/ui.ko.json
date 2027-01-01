@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "설정 필터...",
   "ui.webviews.moduleSearch.findPlaceholder": "찾기",
   "ui.webviews.moduleSearch.replaceAll": "모두 바꾸기",
-  "ui.webviews.moduleSearch.replaceOne": "바꾸기"
+  "ui.webviews.moduleSearch.replaceOne": "바꾸기",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter 자동 스타일 적용을 켜고 이 규칙을 Enter 시 적용합니다",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enter 시 실행하려면 먼저 이 규칙을 활성화하세요",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter 선택 상태가 저장되었습니다. 이 규칙을 활성화하면 적용됩니다",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "편집하려면 자동 스타일 규칙을 켜세요",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter 시 활성화되는 규칙 안내",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "규칙 탭에서 활성화된 규칙만 Enter 시 실행됩니다. 규칙 탭에서 끈 규칙도 Enter 선택 상태를 유지한 채 비활성 칩으로 표시되므로, 규칙을 다시 켜면 기존 선택이 복원됩니다.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "활성화된 모든 Enter 지원 규칙 선택",
+  "ui.vbide.codestyle.auto.clearAllHint": "활성화된 모든 Enter 지원 규칙 해제 (비활성 규칙의 저장된 선택은 유지)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: 자동 스타일 규칙이 꺼져 있습니다",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: 편집하려면 Enter로 확정된 줄 자동 스타일 적용을 켜세요",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: 규칙 탭에서 비활성화됨 (Enter 선택 저장됨. 규칙 탭에서 켜면 활성화)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: 규칙 탭에서 비활성화됨 (Enter 시 실행하려면 규칙 탭에서 활성화하세요)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "주석 공백을 유지하려면 Enter 입력 시 주석 이어가기를 켜세요"
 }

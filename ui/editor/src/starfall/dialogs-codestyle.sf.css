@@ -480,6 +480,10 @@
       padding: 2px 4px;
       border-radius: $radius.sm;
 
+      &.disabled .cs-global-text {
+        opacity: 0.6;
+      }
+
       & .cs-opt-select {
         flex: 0 0 196px;
         width: 196px;
@@ -566,6 +570,13 @@
       justify-content: space-between;
       padding-top: 6px;
       border-top: 1px solid $color.border-subtle;
+      min-width: 0;
+    }
+
+    & .cs-commit-title-group {
+      @include xl-flex-row(4px);
+      min-width: 0;
+      flex: 1 1 auto;
     }
 
     & .cs-commit-actions {

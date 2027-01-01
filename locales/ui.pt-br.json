@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrar configurações...",
   "ui.webviews.moduleSearch.findPlaceholder": "Localizar",
   "ui.webviews.moduleSearch.replaceAll": "Substituir tudo",
-  "ui.webviews.moduleSearch.replaceOne": "Substituir"
+  "ui.webviews.moduleSearch.replaceOne": "Substituir",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Ativar autoestilo ao pressionar Enter e aplicar esta regra ao pressionar Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Ative esta regra primeiro para executá-la ao pressionar Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Seleção de Enter salva; ative esta regra para habilitá-la",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Ative as Regras de autoestilo para editar",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Sobre as regras ativas ao pressionar Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Apenas regras ativadas na aba Regras são executadas ao pressionar Enter. Regras desativadas em Regras continuam visíveis aqui como opções desabilitadas com sua seleção de Enter salva, para que reativá-las restaure sua escolha.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Selecionar todas as regras ativadas seguras para Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Limpar todas as regras ativadas seguras para Enter (preserva a seleção salva das regras desativadas)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: as Regras de autoestilo estão desativadas",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: ative o autoestilo ao pressionar Enter para editar",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: desativada na aba Regras (seleção de Enter salva; ative em Regras)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: desativada na aba Regras (ative em Regras para executar ao pressionar Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Ative Continuar comentários ao pressionar Enter para espelhar o espaçamento do comentário"
 }

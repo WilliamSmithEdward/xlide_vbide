@@ -552,12 +552,28 @@ export function openSettingsDialog(
 
   let stopSettings = (): void => {};
   let stopLanguage = (): void => {};
+  const closeInfoTooltips: Array<() => boolean> = [];
 
   const { card, dismiss } = openModal({
     backdropId: "settings-backdrop",
     cardId: "settings-card",
     label: uiT("ui.vbide.settings.title"),
+    shouldDismissOnEscape: (event) => {
+      let dismissed = false;
+      for (const closeOne of closeInfoTooltips) {
+        if (closeOne()) {
+          dismissed = true;
+        }
+      }
+      if (dismissed) {
+        event.preventDefault();
+        event.stopPropagation();
+        return false;
+      }
+      return true;
+    },
     closed: () => {
+      closeInfoTooltips.length = 0;
       stopSettings();
       stopLanguage();
       closed();
@@ -956,6 +972,7 @@ export function openSettingsDialog(
       more.type = "button";
       more.id = `setting-${option.key}-more`;
       more.className = "settings-more";
+      more.dataset.sf = sf("xl-info-btn");
       moreBtn = more;
 
       const glyph = document.createElement("span");
@@ -974,7 +991,9 @@ export function openSettingsDialog(
       const detail = document.createElement("div");
       detail.className = "settings-detail";
       detail.id = detailId;
+      detail.dataset.sf = sf("xl-info-tooltip");
       detail.setAttribute("role", "tooltip");
+      detail.hidden = true;
       detail.textContent = option.detail;
       detailEl = detail;
 
@@ -991,7 +1010,7 @@ export function openSettingsDialog(
         more.setAttribute("aria-expanded", String(open));
         detail.classList.remove("above");
         detail.style.removeProperty("transform");
-        detail.classList.toggle("shown", open);
+        detail.hidden = !open;
 
         if (!open) {
           return;
@@ -1060,6 +1079,14 @@ export function openSettingsDialog(
           event.stopPropagation();
           show(false);
         }
+      });
+
+      closeInfoTooltips.push(() => {
+        if (more.getAttribute("aria-expanded") !== "true") {
+          return false;
+        }
+        show(false);
+        return true;
       });
 
       const beside = document.createElement("span");

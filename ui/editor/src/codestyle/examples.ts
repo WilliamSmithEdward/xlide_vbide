@@ -597,7 +597,7 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     section: "autoStyle",
     titleKey: "ui.vbide.codestyle.auto.onLineCommit",
     descriptionKey: "ui.vbide.codestyle.auto.onLineCommitDesc",
-    focusRules: ["spacing", "keyword-case", "align-declarations"],
+    focusRules: ["keyword-case", "identifier-case", "spacing", "trailing-whitespace"],
     source: [
       "Option Explicit",
       "",

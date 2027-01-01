@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Lọc cài đặt...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tìm",
   "ui.webviews.moduleSearch.replaceAll": "Thay thế tất cả",
-  "ui.webviews.moduleSearch.replaceOne": "Thay thế"
+  "ui.webviews.moduleSearch.replaceOne": "Thay thế",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Bật tự động định dạng khi nhấn Enter và áp dụng quy tắc này khi nhấn Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Bật quy tắc này trước để chạy khi nhấn Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Đã lưu lựa chọn Enter; bật quy tắc này để kích hoạt",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Bật Quy tắc tự động định dạng để chỉnh sửa",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Về các quy tắc đang bật khi nhấn Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Chỉ các quy tắc được bật trong thẻ Quy tắc mới chạy khi nhấn Enter. Các quy tắc đang tắt trong Quy tắc vẫn hiển thị tại đây ở trạng thái vô hiệu hóa cùng lựa chọn Enter đã lưu, nên khi bật lại lựa chọn của bạn sẽ được khôi phục.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Chọn tất cả quy tắc đang bật tương thích với Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Bỏ chọn tất cả quy tắc đang bật cho Enter (giữ nguyên lựa chọn đã lưu của quy tắc đang tắt)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Quy tắc tự động định dạng đang tắt",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: bật tự động định dạng khi nhấn Enter để chỉnh sửa",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: đang tắt trong thẻ Quy tắc (đã lưu lựa chọn Enter; bật trong Quy tắc để kích hoạt)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: đang tắt trong thẻ Quy tắc (bật trong Quy tắc để chạy khi nhấn Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Bật Tiếp tục chú thích khi nhấn Enter để sao chép khoảng trắng chú thích"
 }

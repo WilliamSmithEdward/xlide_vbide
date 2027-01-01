@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "সেটিংস ফিল্টার করুন...",
   "ui.webviews.moduleSearch.findPlaceholder": "খুঁজুন",
   "ui.webviews.moduleSearch.replaceAll": "সব প্রতিস্থাপন",
-  "ui.webviews.moduleSearch.replaceOne": "প্রতিস্থাপন"
+  "ui.webviews.moduleSearch.replaceOne": "প্রতিস্থাপন",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter চাপলে সম্পন্ন লাইন অটো-স্টাইল চালু করুন এবং Enter-এ এই নিয়ম প্রয়োগ করুন",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enter-এ চালাতে প্রথমে এই নিয়মটি চালু করুন",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter নির্বাচন সংরক্ষিত আছে; সক্রিয় করতে এই নিয়মটি চালু করুন",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "সম্পাদনা করতে অটো-স্টাইল নিয়ম চালু করুন",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter-এ সক্রিয় নিয়ম সম্পর্কে",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "শুধুমাত্র নিয়ম ট্যাবে চালু থাকা নিয়মগুলো Enter-এ চলে। নিয়ম ট্যাবে বন্ধ থাকা নিয়মগুলো এখানে নিষ্ক্রিয় চিপ হিসেবে দৃশ্যমান থাকে এবং তাদের Enter নির্বাচন সংরক্ষিত থাকে, ফলে নিয়মটি আবার চালু করলে আপনার পছন্দ ফিরে আসে।",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "সব চালু থাকা Enter-নিরাপদ নিয়ম নির্বাচন করুন",
+  "ui.vbide.codestyle.auto.clearAllHint": "সব চালু থাকা Enter-নিরাপদ নিয়ম মুছুন (বন্ধ নিয়মের সংরক্ষিত নির্বাচন অক্ষুণ্ণ থাকে)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: অটো-স্টাইল নিয়ম বন্ধ আছে",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: সম্পাদনা করতে Enter চাপলে সম্পন্ন লাইন অটো-স্টাইল চালু করুন",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: নিয়ম ট্যাবে বন্ধ আছে (Enter নির্বাচন সংরক্ষিত; সক্রিয় করতে নিয়ম ট্যাবে চালু করুন)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: নিয়ম ট্যাবে বন্ধ আছে (Enter-এ চালাতে নিয়ম ট্যাবে চালু করুন)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "কমেন্টের ফাঁকা স্থান অনুকরণ করতে Enter চাপলে কমেন্ট চালিয়ে যান চালু করুন"
 }

@@ -227,6 +227,13 @@ export function presetGlobalsFor(name: CodeStylePreset): {
   return { lineEnding: "auto", hosts: ["excel"] };
 }
 
+export const DEFAULT_LINE_COMMIT_RULES: readonly string[] = [
+  "identifier-case",
+  "keyword-case",
+  "spacing",
+  "trailing-whitespace",
+];
+
 export const DEFAULT_CODE_STYLE_CONFIG: CodeStyleConfig = {
   enabled: true,
   preset: "default",
@@ -240,7 +247,7 @@ export const DEFAULT_CODE_STYLE_CONFIG: CodeStyleConfig = {
     formatOnSave: false,
     onLineCommit: true,
     onQuickFix: false,
-    lineCommitRules: [],
+    lineCommitRules: [...DEFAULT_LINE_COMMIT_RULES],
   },
   customPresets: {},
 };
@@ -377,17 +384,22 @@ function normalizeLineEnding(raw: unknown, fallback: LineEndingStyle): LineEndin
 function normalizeAutoStyle(raw: unknown, legacyAutoAlign?: boolean): CodeStyleAutoStyleConfig {
   const rawAuto =
     raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  let lineCommitRules: string[];
+  if (rawAuto?.lineCommitRules !== undefined) {
+    lineCommitRules = normalizeLineCommitRules(rawAuto.lineCommitRules);
+  } else {
+    const defaults = new Set<string>(DEFAULT_LINE_COMMIT_RULES);
+    if (legacyAutoAlign === true) {
+      defaults.add("align-declarations");
+    }
+    lineCommitRules = [...defaults].sort();
+  }
   return {
     formatOnSave: rawAuto?.formatOnSave === true,
     onLineCommit: rawAuto?.onLineCommit !== false,
     onQuickFix:
       rawAuto?.onQuickFix !== undefined ? rawAuto.onQuickFix === true : legacyAutoAlign === true,
-    lineCommitRules:
-      rawAuto?.lineCommitRules !== undefined
-        ? normalizeLineCommitRules(rawAuto.lineCommitRules)
-        : legacyAutoAlign === true
-          ? ["align-declarations"]
-          : [],
+    lineCommitRules,
   };
 }
 
@@ -638,22 +650,47 @@ export function resolveCodeStyleSettings(config: CodeStyleConfig): ResolvedCodeS
 /**
  * Derives the editor settings that are owned by Code Style rules (`option-explicit`,
  * `declaration-placement`, `next-variable`) so New Module, Quick Fix, and Smart Enter stay in sync.
+ * When Code Style is paused (`enabled === false`), rule-owned overrides stand down cleanly.
  */
 export function deriveRuleSyncedSettings(config: CodeStyleConfig): {
   insertOptionExplicit: boolean;
   declareVariablePosition: "top" | "aboveUsage";
   smartEnterOmitNextVariable: boolean;
 } {
+  if (config.enabled === false) {
+    return {
+      insertOptionExplicit: false,
+      declareVariablePosition: "top",
+      smartEnterOmitNextVariable: false,
+    };
+  }
   const resolved = resolveConfiguredRules(config);
   const insertOptionExplicit = Boolean(resolved["option-explicit"]);
-  const rawPos =
-    resolved["declaration-placement"]?.["position"] ??
-    config.rules["declaration-placement"]?.options?.["position"];
+  const rawPos = resolved["declaration-placement"]?.["position"];
   const declareVariablePosition: "top" | "aboveUsage" =
     rawPos === "aboveUsage" ? "aboveUsage" : "top";
   const nextVar = resolved["next-variable"];
   const smartEnterOmitNextVariable = Boolean(nextVar && nextVar["style"] !== "explicit");
   return { insertOptionExplicit, declareVariablePosition, smartEnterOmitNextVariable };
+}
+
+/**
+ * Returns true when `config` has declaration alignment active on Quick Fix or on Enter,
+ * mirroring `ProductSettings.IsLegacyAutoAlignActive` in C# so TS and host stay in sync.
+ */
+export function isLegacyAutoAlignActive(config: CodeStyleConfig): boolean {
+  if (config.enabled === false) {
+    return false;
+  }
+  const resolved = resolveConfiguredRules(config);
+  if (!resolved["align-declarations"]) {
+    return false;
+  }
+  return (
+    config.autoStyle.onQuickFix ||
+    (config.autoStyle.onLineCommit &&
+      config.autoStyle.lineCommitRules.includes("align-declarations"))
+  );
 }
 
 export function instantiateRules(

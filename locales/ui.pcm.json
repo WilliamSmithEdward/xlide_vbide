@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filter settings...",
   "ui.webviews.moduleSearch.findPlaceholder": "Find",
   "ui.webviews.moduleSearch.replaceAll": "Replace All",
-  "ui.webviews.moduleSearch.replaceOne": "Replace"
+  "ui.webviews.moduleSearch.replaceOne": "Replace",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "On Auto-style line when you press Enter make dis rule run on Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "On dis rule first make e fit run when you press Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter choice dey saved; on dis rule make e start work",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "On Auto-style rules make you fit edit am",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "About rules wey dey work on Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Na only rules wey you on for Rules tab go run when you press Enter. Rules wey off for Rules go still show here as disabled chips with dia Enter choice saved, so if you on am back your choice go come back.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Select all Enter-safe rules wey dey on",
+  "ui.vbide.codestyle.auto.clearAllHint": "Clear all Enter-safe rules wey dey on (e go keep saved choice for disabled rules)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Auto-style rules dey off",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: on Auto-style line on Enter make you fit edit am",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: e dey off for Rules tab (Enter choice dey saved; on am for Rules make e work)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: e dey off for Rules tab (on am for Rules make e fit run on Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "On Continue comments when you press Enter make e fit copy comment space"
 }

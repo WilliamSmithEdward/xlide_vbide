@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Chuja mipangilio...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tafuta",
   "ui.webviews.moduleSearch.replaceAll": "Badilisha Zote",
-  "ui.webviews.moduleSearch.replaceOne": "Badilisha"
+  "ui.webviews.moduleSearch.replaceOne": "Badilisha",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Washa mtindo otomatiki kwa Enter na utumie kanuni hii kwa Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Washa kanuni hii kwanza ili ifanye kazi kwa Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Chaguo la Enter limehifadhiwa; washa kanuni hii ili ianze kutumika",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Washa Kanuni za mtindo otomatiki ili kuhariri",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Kuhusu kanuni zinazotumika kwa Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Kanuni zilizowashwa kwenye kichupo cha Kanuni pekee ndizo hufanya kazi kwa Enter. Kanuni zilizozimwa kwenye Kanuni huendelea kuonekana hapa zikiwa zimezimwa pamoja na chaguo lake la Enter lililohifadhiwa, ili ukiwasha tena chaguo lako lirudi.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Chagua kanuni zote zilizowashwa salama kwa Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Futa kanuni zote zilizowashwa kwa Enter (huhifadhi machaguo ya kanuni zilizozimwa)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Kanuni za mtindo otomatiki zimezimwa",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: washa mtindo otomatiki kwa Enter ili kuhariri",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: imezimwa kwenye kichupo cha Kanuni (chaguo la Enter limehifadhiwa; washa kwenye Kanuni)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: imezimwa kwenye kichupo cha Kanuni (washa kwenye Kanuni ili itumike kwa Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Washa Endeleza maoni unapobonyeza Enter ili kuiga nafasi za maoni"
 }

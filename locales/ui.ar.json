@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "تصفية الإعدادات...",
   "ui.webviews.moduleSearch.findPlaceholder": "بحث",
   "ui.webviews.moduleSearch.replaceAll": "استبدال الكل",
-  "ui.webviews.moduleSearch.replaceOne": "استبدال"
+  "ui.webviews.moduleSearch.replaceOne": "استبدال",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "فعّل تنسيق السطر المكتمل تلقائيًا عند Enter وطبّق هذه القاعدة عند Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "فعّل هذه القاعدة أولًا لتشغيلها عند Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "تم حفظ تحديد Enter؛ فعّل هذه القاعدة لتنشيطها",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "فعّل قواعد التنسيق التلقائي للتحرير",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "حول القواعد النشطة عند Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "تعمل عند Enter القواعد المفعّلة في علامة تبويب القواعد فقط. تبقى القواعد المعطّلة في القواعد ظاهرة هنا كخانات معطّلة مع حفظ تحديد Enter الخاص بها، بحيث يؤدي إعادة تفعيل القاعدة إلى استعادة اختيارك.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "تحديد كل القواعد المفعّلة والآمنة عند Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "مسح كل القواعد المفعّلة والآمنة عند Enter (يحفظ تحديدات القواعد المعطّلة)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: قواعد التنسيق التلقائي متوقفة",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: فعّل تنسيق السطر المكتمل تلقائيًا عند Enter للتحرير",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: معطّلة في علامة تبويب القواعد (تم حفظ تحديد Enter؛ فعّلها في القواعد لتنشيطها)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: معطّلة في علامة تبويب القواعد (فعّلها في القواعد لتعمل عند Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "فعّل متابعة التعليقات عند الضغط على Enter لعكس تباعد التعليقات"
 }

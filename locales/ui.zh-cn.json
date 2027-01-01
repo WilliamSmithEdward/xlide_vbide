@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "筛选设置...",
   "ui.webviews.moduleSearch.findPlaceholder": "查找",
   "ui.webviews.moduleSearch.replaceAll": "全部替换",
-  "ui.webviews.moduleSearch.replaceOne": "替换"
+  "ui.webviews.moduleSearch.replaceOne": "替换",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "开启按 Enter 自动应用样式，并在按 Enter 时应用此规则",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "请先启用此规则，才能在按 Enter 时运行",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "已保存 Enter 勾选状态；启用此规则即可生效",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "开启自动样式规则后才能编辑",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "关于按 Enter 时生效的规则",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "只有已在“规则”标签页启用的规则才会在按 Enter 时运行。在“规则”中关闭的规则仍会以禁用状态显示在此处，并保留其 Enter 勾选状态，重新启用规则即可恢复您的选择。",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "选中所有已启用的 Enter 适用规则",
+  "ui.vbide.codestyle.auto.clearAllHint": "取消选中所有已启用的 Enter 适用规则 (保留禁用规则已保存的勾选状态)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: 自动样式规则已关闭",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: 开启“按 Enter 提交行时自动应用样式”后才能编辑",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: 已在“规则”标签页禁用 (已保存 Enter 选择；在“规则”中启用即可生效)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: 已在“规则”标签页禁用 (在“规则”中启用后才能在按 Enter 时运行)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "开启“按 Enter 时延续注释”后才能保持注释空格"
 }

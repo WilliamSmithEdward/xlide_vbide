@@ -1008,6 +1008,108 @@ const DRIVE = `(async () => {
         csBadCursors,
       }),
     );
+
+    // 4b. Verify #673 Vanilla Default auto-rules, (i) info tooltip + Escape + Light contrast,
+    //     Clear All -> 1-click Select All & Auto: Enter recovery, and master pause gating.
+    csCard.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    const commitCountText = document.getElementById('codestyle-commit-count')?.textContent?.trim() ?? '';
+    const selectAllDisabledAtDefault = !!document.getElementById('codestyle-commit-all')?.disabled;
+    const infoBtn = document.getElementById('codestyle-commit-info');
+    const infoTip = document.getElementById('codestyle-commit-info-detail');
+    infoBtn?.click();
+    await sleep(40);
+    const tipVisible = !!infoTip && !infoTip.hidden && infoBtn?.getAttribute('aria-expanded') === 'true';
+    const tipRect = infoTip?.getBoundingClientRect();
+    const tipInBounds =
+      !!tipRect &&
+      tipRect.left >= 0 &&
+      tipRect.top >= 0 &&
+      tipRect.right <= window.innerWidth + 1 &&
+      tipRect.bottom <= window.innerHeight + 1;
+    // Escape while tooltip is open (even without focus on infoBtn) closes ONLY the tooltip, not the modal!
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await sleep(40);
+    const escClosedOnlyTip =
+      !!document.getElementById('codestyle-card') &&
+      !!document.getElementById('codestyle-commit-info-detail')?.hidden &&
+      document.getElementById('codestyle-commit-info')?.getAttribute('aria-expanded') === 'false';
+    // Clear All turns onLineCommit off while leaving Select All enabled for 1-click recovery
+    document.getElementById('codestyle-commit-none')?.click();
+    await sleep(50);
+    const clearAllTurnedOffEnter =
+      document.getElementById('codestyle-auto-enter')?.checked === false &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '0 / 4' &&
+      document.getElementById('codestyle-commit-none')?.disabled === true &&
+      document.getElementById('codestyle-commit-all')?.disabled === false;
+    document.getElementById('codestyle-commit-all')?.click();
+    await sleep(50);
+    const selectAllRecovered =
+      document.getElementById('codestyle-auto-enter')?.checked === true &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '4 / 4' &&
+      document.getElementById('codestyle-commit-all')?.disabled === true;
+    // Master pause disables save/enter/qf/tabWidth/SelectAll/ClearAll while keeping indentWidth & (i) enabled
+    document.getElementById('codestyle-master-toggle')?.click();
+    await sleep(50);
+    const pausedGatesOk =
+      !!document.getElementById('codestyle-auto-save')?.disabled &&
+      !!document.getElementById('codestyle-auto-enter')?.disabled &&
+      !!document.getElementById('codestyle-auto-enter')?.checked &&
+      !!document.getElementById('codestyle-auto-quickfix')?.disabled &&
+      !!document.getElementById('codestyle-tab-width')?.disabled &&
+      !!document.getElementById('codestyle-commit-all')?.disabled &&
+      !!document.getElementById('codestyle-commit-none')?.disabled &&
+      !document.getElementById('codestyle-indent-width')?.disabled &&
+      !document.getElementById('codestyle-commit-info')?.disabled;
+    document.getElementById('codestyle-master-toggle')?.click();
+    await sleep(50);
+    // Light theme tooltip contrast check (must not fall back to dark #252526 background!)
+    act('settings', { key: 'theme', value: 'light' });
+    await sleep(70);
+    document.getElementById('codestyle-commit-info')?.click();
+    await sleep(40);
+    const lightTipBg = getComputedStyle(document.getElementById('codestyle-commit-info-detail')).backgroundColor;
+    const lightTipFg = getComputedStyle(document.getElementById('codestyle-commit-info-detail')).color;
+    const bgMatch = lightTipBg.match(/[0-9]+/g);
+    const fgMatch = lightTipFg.match(/[0-9]+/g);
+    const lightTipContrastOk =
+      !!bgMatch &&
+      bgMatch.length >= 3 &&
+      !!fgMatch &&
+      fgMatch.length >= 3 &&
+      (Number(bgMatch[0]) + Number(bgMatch[1]) + Number(bgMatch[2])) / 3 > 180 &&
+      (Number(fgMatch[0]) + Number(fgMatch[1]) + Number(fgMatch[2])) / 3 < 90;
+    act('settings', { key: 'theme', value: 'dark' });
+    await sleep(60);
+    check(
+      'Code Style #673 Vanilla Default (4/4), (i) tooltip Escape & Light contrast, 1-click Select All recovery, and pause gating pass',
+      commitCountText === '4 / 4' &&
+        selectAllDisabledAtDefault &&
+        tipVisible &&
+        tipInBounds &&
+        escClosedOnlyTip &&
+        clearAllTurnedOffEnter &&
+        selectAllRecovered &&
+        pausedGatesOk &&
+        lightTipContrastOk,
+      JSON.stringify({
+        commitCountText,
+        selectAllDisabledAtDefault,
+        tipVisible,
+        tipInBounds,
+        escClosedOnlyTip,
+        clearAllTurnedOffEnter,
+        selectAllRecovered,
+        pausedGatesOk,
+        lightTipBg,
+        lightTipFg,
+        lightTipContrastOk,
+      }),
+    );
   } else {
     check('Code Style modal opens cleanly from Settings (#570)', false, 'missing #codestyle-card');
   }

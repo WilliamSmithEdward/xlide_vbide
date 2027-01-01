@@ -17,6 +17,8 @@ import {
 import {
   DEFAULT_CODE_STYLE_CONFIG,
   cloneCodeStyleConfig,
+  deriveRuleSyncedSettings,
+  isLegacyAutoAlignActive,
   normalizeCodeStyleConfig,
   type CodeStyleConfig,
 } from "./codestyle/config.js";
@@ -492,10 +494,8 @@ const normalizeExplorerView = (value: unknown): "tree" | "type" | "folders" => {
 
 /** Adopts settings the host sent, and tells everyone who asked to hear about it. */
 export function applySettings(next: IncomingSettings): void {
-  const nextAutoAlign =
-    next.autoAlignAsKeywords !== undefined
-      ? next.autoAlignAsKeywords === true
-      : current.autoAlignAsKeywords;
+  const explicitAutoAlign =
+    next.autoAlignAsKeywords !== undefined ? next.autoAlignAsKeywords === true : undefined;
 
   const rawCsIndent =
     next.codeStyle &&
@@ -516,39 +516,38 @@ export function applySettings(next: IncomingSettings): void {
     ),
   );
 
-  const nextInsertOptionExplicit =
-    next.insertOptionExplicit !== undefined
-      ? next.insertOptionExplicit !== false
-      : current.insertOptionExplicit;
-  const nextDeclareVariablePosition: DeclareVariablePosition =
+  const incomingInsertOptionExplicit =
+    next.insertOptionExplicit !== undefined ? next.insertOptionExplicit !== false : undefined;
+  const incomingDeclareVariablePosition: DeclareVariablePosition | undefined =
     next.declareVariablePosition !== undefined
       ? typeof next.declareVariablePosition === "string" &&
         next.declareVariablePosition.trim().toLowerCase() === "aboveusage"
         ? "aboveUsage"
         : "top"
-      : current.declareVariablePosition;
-  const nextSmartEnterOmitNextVariable =
+      : undefined;
+  const incomingSmartEnterOmitNextVariable =
     next.smartEnterOmitNextVariable !== undefined
       ? next.smartEnterOmitNextVariable === true
-      : current.smartEnterOmitNextVariable;
+      : undefined;
 
   let nextCodeStyle: CodeStyleConfig;
   if (next.codeStyle !== undefined) {
     nextCodeStyle = normalizeCodeStyleConfig(next.codeStyle, {
       formatIndentSize: nextFormatIndentSize,
-      autoAlignAsKeywords: nextAutoAlign,
-      insertOptionExplicit: nextInsertOptionExplicit,
-      declareVariablePosition: nextDeclareVariablePosition,
-      smartEnterOmitNextVariable: nextSmartEnterOmitNextVariable,
+      autoAlignAsKeywords: explicitAutoAlign ?? current.autoAlignAsKeywords,
+      insertOptionExplicit: incomingInsertOptionExplicit ?? current.insertOptionExplicit,
+      declareVariablePosition: incomingDeclareVariablePosition ?? current.declareVariablePosition,
+      smartEnterOmitNextVariable:
+        incomingSmartEnterOmitNextVariable ?? current.smartEnterOmitNextVariable,
     });
   } else {
     nextCodeStyle = cloneCodeStyleConfig(current.codeStyle);
     if (next.formatIndentSize !== undefined) {
       nextCodeStyle.indentWidth = nextFormatIndentSize;
     }
-    if (next.autoAlignAsKeywords !== undefined) {
-      nextCodeStyle.autoStyle.onQuickFix = nextAutoAlign;
-      if (nextAutoAlign) {
+    if (explicitAutoAlign !== undefined) {
+      nextCodeStyle.autoStyle.onQuickFix = explicitAutoAlign;
+      if (explicitAutoAlign) {
         if (!nextCodeStyle.rules["align-declarations"]) {
           nextCodeStyle.rules["align-declarations"] = {
             enabled: true,
@@ -580,34 +579,96 @@ export function applySettings(next: IncomingSettings): void {
     }
   }
 
+  const syncedFromCodeStyle =
+    next.codeStyle !== undefined ? deriveRuleSyncedSettings(nextCodeStyle) : null;
+  const nextAutoAlign =
+    explicitAutoAlign !== undefined
+      ? explicitAutoAlign
+      : next.codeStyle !== undefined
+        ? isLegacyAutoAlignActive(nextCodeStyle)
+        : current.autoAlignAsKeywords;
+  const nextInsertOptionExplicit =
+    incomingInsertOptionExplicit ??
+    syncedFromCodeStyle?.insertOptionExplicit ??
+    current.insertOptionExplicit;
+  const nextDeclareVariablePosition: DeclareVariablePosition =
+    incomingDeclareVariablePosition ??
+    syncedFromCodeStyle?.declareVariablePosition ??
+    current.declareVariablePosition;
+  const nextSmartEnterOmitNextVariable =
+    incomingSmartEnterOmitNextVariable ??
+    syncedFromCodeStyle?.smartEnterOmitNextVariable ??
+    current.smartEnterOmitNextVariable;
+
   current = {
-    blockLayout: next.blockLayout === "compact" ? "compact" : "comfy",
-    continueCommentOnNewline: next.continueCommentOnNewline !== false,
-    mirrorCommentSpacing: next.mirrorCommentSpacing !== false,
-    insertOptionExplicit: next.insertOptionExplicit !== false,
-    treeFollowsEditor: next.treeFollowsEditor !== false,
+    blockLayout:
+      next.blockLayout !== undefined
+        ? next.blockLayout === "compact"
+          ? "compact"
+          : "comfy"
+        : current.blockLayout,
+    continueCommentOnNewline:
+      next.continueCommentOnNewline !== undefined
+        ? next.continueCommentOnNewline !== false
+        : current.continueCommentOnNewline,
+    mirrorCommentSpacing:
+      next.mirrorCommentSpacing !== undefined
+        ? next.mirrorCommentSpacing !== false
+        : current.mirrorCommentSpacing,
+    insertOptionExplicit: nextInsertOptionExplicit,
+    treeFollowsEditor:
+      next.treeFollowsEditor !== undefined
+        ? next.treeFollowsEditor !== false
+        : current.treeFollowsEditor,
     explorerView:
       next.explorerView !== undefined
         ? normalizeExplorerView(next.explorerView)
         : current.explorerView,
     explorerSort:
-      next.explorerSort === "name"
-        ? "name"
-        : next.explorerSort === "kind"
-          ? "kind"
-          : next.explorerSort === "visibility"
-            ? "visibility"
-            : "code",
-    outlineAutoExpand: next.outlineAutoExpand !== false,
-    applyAttributesOnSave: next.applyAttributesOnSave !== false,
+      next.explorerSort !== undefined
+        ? next.explorerSort === "name"
+          ? "name"
+          : next.explorerSort === "kind"
+            ? "kind"
+            : next.explorerSort === "visibility"
+              ? "visibility"
+              : "code"
+        : current.explorerSort,
+    outlineAutoExpand:
+      next.outlineAutoExpand !== undefined
+        ? next.outlineAutoExpand !== false
+        : current.outlineAutoExpand,
+    applyAttributesOnSave:
+      next.applyAttributesOnSave !== undefined
+        ? next.applyAttributesOnSave !== false
+        : current.applyAttributesOnSave,
     formatIndentSize: nextFormatIndentSize,
-    syncEngine: next.syncEngine === "builtIn" ? "builtIn" : "xlide",
+    syncEngine:
+      next.syncEngine !== undefined
+        ? next.syncEngine === "builtIn"
+          ? "builtIn"
+          : "xlide"
+        : current.syncEngine,
     designerSnap:
-      next.designerSnap === "objects" ? "objects" : next.designerSnap === "off" ? "off" : "grid",
-    designerGridSize: Math.min(24, Math.max(2, Math.round(next.designerGridSize ?? 6) || 6)),
-    theme: isThemeSetting(next.theme) ? next.theme : "system",
-    codeLens: next.codeLens !== false,
-    vimMode: next.vimMode === true,
+      next.designerSnap !== undefined
+        ? next.designerSnap === "objects"
+          ? "objects"
+          : next.designerSnap === "off"
+            ? "off"
+            : "grid"
+        : current.designerSnap,
+    designerGridSize:
+      next.designerGridSize !== undefined
+        ? Math.min(24, Math.max(2, Math.round(next.designerGridSize) || 6))
+        : current.designerGridSize,
+    theme:
+      next.theme !== undefined
+        ? isThemeSetting(next.theme)
+          ? next.theme
+          : "system"
+        : current.theme,
+    codeLens: next.codeLens !== undefined ? next.codeLens !== false : current.codeLens,
+    vimMode: next.vimMode !== undefined ? next.vimMode === true : current.vimMode,
     editorFontFamily:
       next.editorFontFamily !== undefined
         ? normalizeEditorFontFamily(next.editorFontFamily)
@@ -631,41 +692,59 @@ export function applySettings(next: IncomingSettings): void {
           return result;
         })()
       : current.installedMonospaceFonts,
-    editorZoom: Math.min(
-      MAX_EDITOR_ZOOM,
-      Math.max(
-        MIN_EDITOR_ZOOM,
-        Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM,
-      ),
-    ),
-    uiFontSize: Math.min(
-      MAX_UI_FONT_SIZE,
-      Math.max(
-        MIN_UI_FONT_SIZE,
-        Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE,
-      ),
-    ),
-    toolPaneFontSize: (() => {
-      const raw = Math.round(next.toolPaneFontSize ?? DEFAULT_TOOL_PANE_FONT_SIZE);
-      if (!Number.isFinite(raw) || raw <= 0) {
-        return DEFAULT_TOOL_PANE_FONT_SIZE;
-      }
-      return Math.min(MAX_TOOL_PANE_FONT_SIZE, Math.max(MIN_TOOL_PANE_FONT_SIZE, raw));
-    })(),
-    updateCheckOnStart: next.updateCheckOnStart !== false,
-    minimap: next.minimap !== false,
+    editorZoom:
+      next.editorZoom !== undefined
+        ? Math.min(
+            MAX_EDITOR_ZOOM,
+            Math.max(MIN_EDITOR_ZOOM, Math.round(next.editorZoom) || DEFAULT_EDITOR_ZOOM),
+          )
+        : current.editorZoom,
+    uiFontSize:
+      next.uiFontSize !== undefined
+        ? Math.min(
+            MAX_UI_FONT_SIZE,
+            Math.max(MIN_UI_FONT_SIZE, Math.round(next.uiFontSize) || DEFAULT_UI_FONT_SIZE),
+          )
+        : current.uiFontSize,
+    toolPaneFontSize:
+      next.toolPaneFontSize !== undefined
+        ? (() => {
+            const raw = Math.round(next.toolPaneFontSize);
+            if (!Number.isFinite(raw) || raw <= 0) {
+              return DEFAULT_TOOL_PANE_FONT_SIZE;
+            }
+            return Math.min(MAX_TOOL_PANE_FONT_SIZE, Math.max(MIN_TOOL_PANE_FONT_SIZE, raw));
+          })()
+        : current.toolPaneFontSize,
+    updateCheckOnStart:
+      next.updateCheckOnStart !== undefined
+        ? next.updateCheckOnStart !== false
+        : current.updateCheckOnStart,
+    minimap: next.minimap !== undefined ? next.minimap !== false : current.minimap,
     highlightOccurrences:
       next.highlightOccurrences !== undefined
         ? next.highlightOccurrences !== false
         : current.highlightOccurrences,
-    ignoredProjects: Array.isArray(next.ignoredProjects)
-      ? next.ignoredProjects
-          .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
-          .map((entry) => entry.trim())
-      : [],
-    language: normalizeConfiguredLanguage(next.language),
-    languageWelcomeDismissed: next.languageWelcomeDismissed === true,
-    codeStyleWelcomeDismissed: next.codeStyleWelcomeDismissed === true,
+    ignoredProjects:
+      next.ignoredProjects !== undefined
+        ? Array.isArray(next.ignoredProjects)
+          ? next.ignoredProjects
+              .filter(
+                (entry): entry is string => typeof entry === "string" && entry.trim().length > 0,
+              )
+              .map((entry) => entry.trim())
+          : []
+        : current.ignoredProjects,
+    language:
+      next.language !== undefined ? normalizeConfiguredLanguage(next.language) : current.language,
+    languageWelcomeDismissed:
+      next.languageWelcomeDismissed !== undefined
+        ? next.languageWelcomeDismissed === true
+        : current.languageWelcomeDismissed,
+    codeStyleWelcomeDismissed:
+      next.codeStyleWelcomeDismissed !== undefined
+        ? next.codeStyleWelcomeDismissed === true
+        : current.codeStyleWelcomeDismissed,
     detectedLanguage:
       typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
         ? next.detectedLanguage.trim()
@@ -769,22 +848,13 @@ export function applySettings(next: IncomingSettings): void {
       next.immediateFreeEditMode !== undefined
         ? next.immediateFreeEditMode === true
         : current.immediateFreeEditMode,
-    smartEnterOmitNextVariable:
-      next.smartEnterOmitNextVariable !== undefined
-        ? next.smartEnterOmitNextVariable === true
-        : current.smartEnterOmitNextVariable,
+    smartEnterOmitNextVariable: nextSmartEnterOmitNextVariable,
     smartEnterAutoOnErrorGoto0:
       next.smartEnterAutoOnErrorGoto0 !== undefined
         ? next.smartEnterAutoOnErrorGoto0 === true
         : current.smartEnterAutoOnErrorGoto0,
     autoAlignAsKeywords: nextAutoAlign,
-    declareVariablePosition:
-      next.declareVariablePosition !== undefined
-        ? typeof next.declareVariablePosition === "string" &&
-          next.declareVariablePosition.trim().toLowerCase() === "aboveusage"
-          ? "aboveUsage"
-          : "top"
-        : current.declareVariablePosition,
+    declareVariablePosition: nextDeclareVariablePosition,
     customThemes:
       next.customThemes !== undefined &&
       typeof next.customThemes === "object" &&

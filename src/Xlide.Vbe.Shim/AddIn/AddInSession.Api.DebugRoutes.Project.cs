@@ -120,6 +120,7 @@ internal sealed partial class AddInSession
                             request.Query.ContainsKey("codeStyleFormatOnSave")
                             || request.Query.ContainsKey("codeStyleOnLineCommit")
                             || request.Query.ContainsKey("codeStyleOnQuickFix")
+                            || request.Query.ContainsKey("codeStyleLineCommitRules")
                         )
                         {
                             var baseCs = nextCodeStyle
@@ -128,13 +129,29 @@ internal sealed partial class AddInSession
                                     settings.AutoAlignAsKeywords
                                 );
                             var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
+                            var nextCommitRules = baseAuto.LineCommitRules;
+
+                            if (request.Query.TryGetValue("codeStyleLineCommitRules", out var commitRaw))
+                            {
+                                nextCommitRules = string.IsNullOrWhiteSpace(commitRaw)
+                                    ? []
+                                    :
+                                    [
+                                        .. commitRaw.Split(
+                                            [',', ';'],
+                                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                                        )
+                                    ];
+                            }
+
                             nextCodeStyle = baseCs with
                             {
                                 AutoStyle = baseAuto with
                                 {
                                     FormatOnSave = Flag("codeStyleFormatOnSave", baseAuto.FormatOnSave),
                                     OnLineCommit = Flag("codeStyleOnLineCommit", baseAuto.OnLineCommit),
-                                    OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix)
+                                    OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix),
+                                    LineCommitRules = nextCommitRules
                                 }
                             };
                             hasExplicitCodeStyle = true;

@@ -36,8 +36,8 @@
   $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #3794ff));
   $color.link: var(--vscode-textLink-foreground, #3794ff);
   $color.hover: var(--vscode-list-hoverBackground, #2a2d2e);
-  $color.hover-bg: var(--vscode-editorHoverWidget-background, #252526);
-  $color.hover-fg: var(--vscode-editorHoverWidget-foreground, inherit);
+  $color.hover-bg: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background, #252526));
+  $color.hover-fg: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground, #d4d4d4));
   $color.selection: var(--vscode-list-activeSelectionBackground, #094771);
   $color.selection-subtle: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
   $color.on-selection: var(--vscode-list-activeSelectionForeground, #ffffff);

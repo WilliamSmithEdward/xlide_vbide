@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "सेटिंग्ज फिल्टर करा...",
   "ui.webviews.moduleSearch.findPlaceholder": "शोधा",
   "ui.webviews.moduleSearch.replaceAll": "सर्व बदला",
-  "ui.webviews.moduleSearch.replaceOne": "बदला"
+  "ui.webviews.moduleSearch.replaceOne": "बदला",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter वरील ऑटो-स्टाइल सुरू करा आणि हा नियम Enter वर लागू करा",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enter वर चालवण्यासाठी प्रथम हा नियम सुरू करा",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter निवड जतन केली आहे; सक्रिय करण्यासाठी हा नियम सुरू करा",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "संपादनासाठी ऑटो-स्टाइल नियम सुरू करा",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter वरील सक्रिय नियमांविषयी",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "फक्त नियम टॅबमध्ये सुरू असलेले नियमच Enter वर चालतात. नियम टॅबमध्ये बंद असलेले नियम येथे अक्षम चिप्स म्हणून दिसतात आणि त्यांची Enter निवड जतन राहते, त्यामुळे नियम पुन्हा सुरू केल्यावर तुमची निवड परत येते.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "सर्व सुरू असलेले Enter-सुरक्षित नियम निवडा",
+  "ui.vbide.codestyle.auto.clearAllHint": "सर्व सुरू असलेले Enter-सुरक्षित नियम काढा (बंद नियमांच्या जतन निवडी तशाच राहतात)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: ऑटो-स्टाइल नियम बंद आहेत",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: संपादनासाठी Enter वरील ऑटो-स्टाइल सुरू करा",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: नियम टॅबमध्ये बंद (Enter निवड जतन; सक्रिय करण्यासाठी नियम टॅबमध्ये सुरू करा)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: नियम टॅबमध्ये बंद (Enter वर चालवण्यासाठी नियम टॅबमध्ये सुरू करा)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "कमेंटमधील अंतर जुळवण्यासाठी Enter दाबल्यावर कमेंट सुरू ठेवा चालू करा"
 }

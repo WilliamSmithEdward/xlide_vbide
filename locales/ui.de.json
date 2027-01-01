@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Einstellungen filtern...",
   "ui.webviews.moduleSearch.findPlaceholder": "Suchen",
   "ui.webviews.moduleSearch.replaceAll": "Alle ersetzen",
-  "ui.webviews.moduleSearch.replaceOne": "Ersetzen"
+  "ui.webviews.moduleSearch.replaceOne": "Ersetzen",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Automatisches Stylen bei Enter aktivieren und diese Regel bei Enter anwenden",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Aktivieren Sie diese Regel zuerst, um sie bei Enter auszuführen",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter-Auswahl gespeichert; aktivieren Sie diese Regel zum Einschalten",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Auto-Stil-Regeln zum Bearbeiten einschalten",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Über aktive Regeln bei Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Nur Regeln, die auf der Registerkarte Regeln aktiviert sind, laufen bei Enter. In Regeln deaktivierte Regeln bleiben hier als deaktivierte Chips mit gespeicherter Enter-Auswahl sichtbar, sodass das erneute Aktivieren Ihre Auswahl wiederherstellt.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Alle aktivierten Enter-sicheren Regeln auswählen",
+  "ui.vbide.codestyle.auto.clearAllHint": "Alle aktivierten Enter-sicheren Regeln abwählen (gespeicherte Auswahlen deaktivierter Regeln bleiben erhalten)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Auto-Stil-Regeln sind ausgeschaltet",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: Bestätigte Zeile bei Enter automatisch stylen zum Bearbeiten einschalten",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: im Tab Regeln deaktiviert (Enter-Auswahl gespeichert; in Regeln aktivieren)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: im Tab Regeln deaktiviert (in Regeln aktivieren, um bei Enter auszuführen)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Kommentare bei Enter fortsetzen aktivieren, um Kommentar-Abstände zu spiegeln"
 }

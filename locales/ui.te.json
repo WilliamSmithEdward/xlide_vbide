@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "సెట్టింగులను ఫిల్టర్ చేయి...",
   "ui.webviews.moduleSearch.findPlaceholder": "వెతుకు",
   "ui.webviews.moduleSearch.replaceAll": "అన్నీ మార్చు",
-  "ui.webviews.moduleSearch.replaceOne": "మార్చు"
+  "ui.webviews.moduleSearch.replaceOne": "మార్చు",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter పై ఆటో-స్టైల్ను ఆన్ చేసి, Enter పై ఈ నియమాన్ని వర్తింపజేయండి",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "దీన్ని Enter పై అమలు చేయడానికి ముందుగా ఈ నియమాన్ని ప్రారంభించండి",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter ఎంపిక సేవ్ చేయబడింది; సక్రియం చేయడానికి ఈ నియమాన్ని ప్రారంభించండి",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "సవరించడానికి ఆటో-స్టైల్ నియమాలను ఆన్ చేయండి",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter పై సక్రియ నియమాల గురించి",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "నియమాలు ట్యాబ్లో ప్రారంభించిన నియమాలు మాత్రమే Enter పై అమలవుతాయి. నియమాలు ట్యాబ్లో ఆఫ్ చేసిన నియమాలు వాటి Enter ఎంపిక సేవ్ చేయబడి ఇక్కడ నిష్క్రియ చిప్లుగా కనిపిస్తాయి, కాబట్టి నియమాన్ని మళ్లీ ప్రారంభించినప్పుడు మీ ఎంపిక పునరుద్ధరించబడుతుంది.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "ప్రారంభించిన అన్ని Enter-సురక్షిత నియమాలను ఎంచుకోండి",
+  "ui.vbide.codestyle.auto.clearAllHint": "ప్రారంభించిన అన్ని Enter-సురక్షిత నియమాలను తీసివేయండి (ఆఫ్ నియమాల సేవ్ చేసిన ఎంపికలు అలాగే ఉంటాయి)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: ఆటో-స్టైల్ నియమాలు ఆఫ్లో ఉన్నాయి",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: సవరించడానికి Enter పై ఆటో-స్టైల్ను ఆన్ చేయండి",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: నియమాలు ట్యాబ్లో ఆఫ్లో ఉంది (Enter ఎంపిక సేవ్ చేయబడింది; సక్రియం చేయడానికి నియమాలు ట్యాబ్లో ఆన్ చేయండి)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: నియమాలు ట్యాబ్లో ఆఫ్లో ఉంది (Enter పై అమలు చేయడానికి నియమాలు ట్యాబ్లో ఆన్ చేయండి)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "కామెంట్ స్పేసింగ్ను అనుసరించడానికి Enter నొక్కినప్పుడు కామెంట్లను కొనసాగించు ఆన్ చేయండి"
 }

@@ -1,15 +1,183 @@
 /*
- * Pure, Monaco-free boundary helpers for VBA typing-time canonical casing (#669).
+ * Pure, Monaco-free boundary helpers for VBA typing-time canonical casing (#669, #673).
  *
  * Idle line recasing (`CANONICAL_LINE_IDLE_DELAY_MS = 200`) should canonicalize already-completed
  * tokens earlier on a line (for example `dim ` -> `Dim `), while leaving the unfinished identifier
  * currently touching a caret or selection untouched so pausing mid-word (such as typing `nextItem`,
  * switching to a CJK IME for `case数`, or pressing Left arrow inside a word to fix a typo) never
  * rewrites the prefix into a capitalized keyword (`NextItem`, `Case数`).
+ *
+ * Live canonical casing is governed by Code Style (`enabled`, `autoStyle.onLineCommit`,
+ * `autoStyle.lineCommitRules`, and rule enablement for `keyword-case` / `identifier-case`) so UI
+ * state and live typing behavior never contradict each other (#673).
  */
+
+import { resolveCodeStyleSettings, type CodeStyleConfig } from "./codestyle/config.js";
+import { contextualKeywords } from "./codestyle/contextual.js";
+import { Document } from "./codestyle/document.js";
+import { canonicalKeyword } from "./codestyle/keywords.js";
+import { TokenKind } from "./codestyle/lexer.js";
 
 const IDENT_PART_RE = /^[\p{L}\p{M}\p{N}_]$/u;
 const IDENT_START_RE = /^[\p{L}_]$/u;
+
+export interface LiveCanonicalCasePolicy {
+  readonly keywordCase: boolean;
+  readonly identifierCase: boolean;
+}
+
+/**
+ * Computes which live canonical-casing categories (`keyword-case` and `identifier-case`) are
+ * active for typing automation under the given Code Style configuration (#673).
+ */
+export function liveCanonicalCasePolicy(config: CodeStyleConfig): LiveCanonicalCasePolicy {
+  if (
+    config.enabled === false ||
+    !config.autoStyle.onLineCommit ||
+    config.autoStyle.lineCommitRules.length === 0
+  ) {
+    return { keywordCase: false, identifierCase: false };
+  }
+  const resolved = resolveCodeStyleSettings(config);
+  const commitSet = new Set(config.autoStyle.lineCommitRules);
+  return {
+    keywordCase: resolved.rules["keyword-case"] !== undefined && commitSet.has("keyword-case"),
+    identifierCase:
+      resolved.rules["identifier-case"] !== undefined && commitSet.has("identifier-case"),
+  };
+}
+
+function logicalLineWindow(
+  source: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  let winStart = Math.max(0, Math.min(start, source.length));
+  while (winStart > 0 && source[winStart - 1] !== "\n" && source[winStart - 1] !== "\r") {
+    winStart--;
+  }
+  // Walk back across preceding ` _` line continuations so contextual keywords/comments stay accurate.
+  while (winStart > 0) {
+    const prevEnd =
+      source[winStart - 1] === "\n" && winStart >= 2 && source[winStart - 2] === "\r"
+        ? winStart - 2
+        : winStart - 1;
+    let prevStart = prevEnd;
+    while (prevStart > 0 && source[prevStart - 1] !== "\n" && source[prevStart - 1] !== "\r") {
+      prevStart--;
+    }
+    if (!/(?:^|[ \t\u3000])_[ \t\u3000]*$/.test(source.slice(prevStart, prevEnd))) {
+      break;
+    }
+    winStart = prevStart;
+  }
+
+  let winEnd = Math.max(winStart, Math.min(end, source.length));
+  while (winEnd < source.length && source[winEnd] !== "\n" && source[winEnd] !== "\r") {
+    winEnd++;
+  }
+  while (winEnd < source.length) {
+    let lineStart = winEnd;
+    while (
+      lineStart > winStart &&
+      source[lineStart - 1] !== "\n" &&
+      source[lineStart - 1] !== "\r"
+    ) {
+      lineStart--;
+    }
+    if (!/(?:^|[ \t\u3000])_[ \t\u3000]*$/.test(source.slice(lineStart, winEnd))) {
+      break;
+    }
+    winEnd += source[winEnd] === "\r" && source[winEnd + 1] === "\n" ? 2 : 1;
+    while (winEnd < source.length && source[winEnd] !== "\n" && source[winEnd] !== "\r") {
+      winEnd++;
+    }
+  }
+
+  return { start: winStart, end: winEnd };
+}
+
+function isDebugMemberAccess(doc: Document, j: number): boolean {
+  const dot = doc.prevCode(j);
+  const obj = dot !== null ? doc.prevCode(dot) : null;
+  return obj !== null && doc.tokens[obj]!.lower === "debug";
+}
+
+/**
+ * Filters canonical-case edits returned by the analyzer engine according to the active
+ * `LiveCanonicalCasePolicy` (#673):
+ * - Header paren insertions (`start === end && text === "()"`) are kept only when
+ *   `options.allowHeaderCompletion` is true.
+ * - Keyword recasing edits (including contextual keywords and `Rem`) are kept only when
+ *   `policy.keywordCase` is true.
+ * - Identifier/member/library recasing edits are kept only when `policy.identifierCase` is true.
+ */
+export function filterCanonicalEditsByPolicy<T extends OffsetSpan & { readonly text: string }>(
+  source: string,
+  edits: readonly T[],
+  policy: LiveCanonicalCasePolicy,
+  options: { readonly allowHeaderCompletion?: boolean } = {},
+): T[] {
+  if (edits.length === 0) {
+    return [];
+  }
+  const allowHeader = options.allowHeaderCompletion === true;
+  if (policy.keywordCase && policy.identifierCase) {
+    return allowHeader
+      ? [...edits]
+      : edits.filter((edit) => !(edit.start === edit.end && edit.text === "()"));
+  }
+  if (!policy.keywordCase && !policy.identifierCase) {
+    return allowHeader ? edits.filter((edit) => edit.start === edit.end && edit.text === "()") : [];
+  }
+
+  let minStart = Number.POSITIVE_INFINITY;
+  let maxEnd = -1;
+  for (const edit of edits) {
+    if (edit.start === edit.end && edit.text === "()") continue;
+    if (edit.start < minStart) minStart = edit.start;
+    if (edit.end > maxEnd) maxEnd = edit.end;
+  }
+  if (maxEnd < 0) {
+    return allowHeader ? [...edits] : [];
+  }
+
+  const win = logicalLineWindow(source, minStart, maxEnd);
+  const doc = new Document(source.slice(win.start, win.end));
+  const contextual = contextualKeywords(doc);
+  const tokensBySpan = new Map<string, number>();
+  for (let j = 0; j < doc.tokens.length; j++) {
+    const tok = doc.tokens[j]!;
+    tokensBySpan.set(`${win.start + tok.start}:${win.start + tok.end}`, j);
+  }
+
+  return edits.filter((edit) => {
+    if (edit.start === edit.end && edit.text === "()") {
+      return allowHeader;
+    }
+    const tokIdx = tokensBySpan.get(`${edit.start}:${edit.end}`);
+    let isKeyword: boolean;
+    if (tokIdx !== undefined) {
+      const tok = doc.tokens[tokIdx]!;
+      if (tok.kind === TokenKind.KEYWORD) {
+        isKeyword = !doc.isMemberName(tokIdx) || isDebugMemberAccess(doc, tokIdx);
+      } else if (tok.kind === TokenKind.IDENTIFIER) {
+        isKeyword = contextual.has(tokIdx);
+      } else {
+        isKeyword = false;
+      }
+    } else {
+      // Handle `rem` prefix inside a comment token or synthetic test slices.
+      const oldWord = source.slice(edit.start, edit.end);
+      const isRemComment =
+        edit.end - edit.start === 3 && oldWord.toLowerCase() === "rem" && edit.text === "Rem";
+      const touchesDot =
+        (edit.start > 0 && source[edit.start - 1] === ".") || source[edit.end] === ".";
+      isKeyword = isRemComment || (!touchesDot && canonicalKeyword(oldWord) !== undefined);
+    }
+    return isKeyword ? policy.keywordCase : policy.identifierCase;
+  });
+}
 
 export interface ColumnSpan {
   /** 1-based inclusive start column of the identifier on the line. */

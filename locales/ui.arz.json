@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "فلترة الإعدادات...",
   "ui.webviews.moduleSearch.findPlaceholder": "بحث",
   "ui.webviews.moduleSearch.replaceAll": "استبدال الكل",
-  "ui.webviews.moduleSearch.replaceOne": "استبدال"
+  "ui.webviews.moduleSearch.replaceOne": "استبدال",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "شغّل تنسيق السطر تلقائي لما تضغط Enter وطبّق القاعدة دي عند Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "شغّل القاعدة دي الأول عشان تشتغل عند Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "اختيار Enter محفوظ؛ شغّل القاعدة دي عشان تتفعل",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "شغّل قواعد التنسيق التلقائي عشان تعدّل",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "معلومات عن القواعد الشغالة عند Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "القواعد اللي شغالة في تاب القواعد بس هي اللي بتشتغل عند Enter. القواعد المقفولة في القواعد بتفضل ظاهرة هنا كمربعات مقفولة واختيار Enter بتاعها محفوظ، عشان لما ترجع تشغّلها يرجع اختيارك.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "اختار كل القواعد الشغالة والآمنة عند Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "امسح كل القواعد الشغالة والآمنة عند Enter (بيحفظ اختيارات القواعد المقفولة)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: قواعد التنسيق التلقائي مقفولة",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: شغّل تنسيق السطر تلقائي لما تضغط Enter عشان تعدّل",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: مقفولة في تاب القواعد (اختيار Enter محفوظ؛ شغّلها في القواعد عشان تتفعل)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: مقفولة في تاب القواعد (شغّلها في القواعد عشان تشتغل عند Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "شغّل تكميل التعليقات مع Enter عشان تحاكي مسافات التعليق"
 }

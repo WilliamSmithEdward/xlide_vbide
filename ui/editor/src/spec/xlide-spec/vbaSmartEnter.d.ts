@@ -64,6 +64,11 @@ export function commentContinuationText(
   mirrorSpacing: boolean,
 ): string | undefined;
 
+export function commentContinuationForLine(
+  previousLine: string,
+  mirrorSpacing: boolean,
+): string | undefined;
+
 export function withMemberContinuationText(
   source: string,
   previousLineIndex: number,

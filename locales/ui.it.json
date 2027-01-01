@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtra impostazioni...",
   "ui.webviews.moduleSearch.findPlaceholder": "Trova",
   "ui.webviews.moduleSearch.replaceAll": "Sostituisci tutto",
-  "ui.webviews.moduleSearch.replaceOne": "Sostituisci"
+  "ui.webviews.moduleSearch.replaceOne": "Sostituisci",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Attiva lo stile automatico con Invio e applica questa regola con Invio",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Abilita prima questa regola per eseguirla con Invio",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Selezione Invio salvata; abilita questa regola per attivarla",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Attiva le Regole di stile automatico per modificare",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Informazioni sulle regole attive con Invio",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Solo le regole abilitate nella scheda Regole vengono eseguite con Invio. Le regole disattivate in Regole restano visibili qui come chip disabilitati con la selezione Invio salvata, così riabilitandole viene ripristinata la tua scelta.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Seleziona tutte le regole abilitate compatibili con Invio",
+  "ui.vbide.codestyle.auto.clearAllHint": "Deseleziona tutte le regole abilitate compatibili con Invio (conserva le scelte salvate delle regole disattivate)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: le Regole di stile automatico sono disattivate",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: attiva lo stile automatico con Invio per modificare",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: disattivata nella scheda Regole (selezione Invio salvata; abilitala in Regole)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: disattivata nella scheda Regole (abilitala in Regole per eseguirla con Invio)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Attiva Continua i commenti premendo Enter per replicare la spaziatura del commento"
 }

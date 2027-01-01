@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrar configuración...",
   "ui.webviews.moduleSearch.findPlaceholder": "Buscar",
   "ui.webviews.moduleSearch.replaceAll": "Reemplazar todo",
-  "ui.webviews.moduleSearch.replaceOne": "Reemplazar"
+  "ui.webviews.moduleSearch.replaceOne": "Reemplazar",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Activar el autoestilo al pulsar Enter y aplicar esta regla al pulsar Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Activa primero esta regla para ejecutarla al pulsar Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Selección de Enter guardada; activa esta regla para habilitarla",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Activa las reglas de autoestilo para editar",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Acerca de las reglas activas al pulsar Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Solo se ejecutan al pulsar Enter las reglas activadas en la pestaña Reglas. Las reglas desactivadas en Reglas siguen visibles aquí como casillas deshabilitadas con su selección de Enter guardada, de modo que al reactivarlas se restaura tu elección.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Seleccionar todas las reglas activadas aptas para Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Desmarcar todas las reglas activadas aptas para Enter (conserva la selección guardada de las reglas desactivadas)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: las reglas de autoestilo están desactivadas",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: activa el autoestilo al pulsar Enter para editar",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: desactivada en la pestaña Reglas (selección de Enter guardada; actívala en Reglas)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: desactivada en la pestaña Reglas (actívala en Reglas para ejecutarla al pulsar Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Activa Continuar comentarios al pulsar Enter para reflejar el espaciado del comentario"
 }

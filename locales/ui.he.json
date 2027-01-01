@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "סינון הגדרות...",
   "ui.webviews.moduleSearch.findPlaceholder": "חיפוש",
   "ui.webviews.moduleSearch.replaceAll": "החלף הכול",
-  "ui.webviews.moduleSearch.replaceOne": "החלף"
+  "ui.webviews.moduleSearch.replaceOne": "החלף",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "הפעל עיצוב אוטומטי ב-Enter והחל כלל זה בלחיצה על Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "הפעל כלל זה תחילה כדי להריץ אותו ב-Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "בחירת Enter נשמרה; הפעל כלל זה כדי להפעיל אותו",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "הפעל כללי עיצוב אוטומטי כדי לערוך",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "אודות כללים פעילים בעת Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "רק כללים המופעלים בלשונית כללים פועלים בעת Enter. כללים שכובו בכללים נשארים מוצגים כאן כתיבות מושבתות כשבחירת ה-Enter שלהם שמורה, כך שהפעלתם מחדש משחזרת את הבחירה שלך.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "בחר את כל הכללים המופעלים התומכים ב-Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "נקה את כל הכללים המופעלים ב-Enter (שומר על בחירות שמורות של כללים כבויים)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: כללי עיצוב אוטומטי כבויים",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: הפעל עיצוב אוטומטי ב-Enter כדי לערוך",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: כבוי בלשונית כללים (בחירת Enter שמורה; הפעל בכללים כדי להפעיל)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: כבוי בלשונית כללים (הפעל בכללים כדי להריץ ב-Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "הפעל המשך הערות בלחיצה על Enter כדי לשקף ריווח בהערות"
 }

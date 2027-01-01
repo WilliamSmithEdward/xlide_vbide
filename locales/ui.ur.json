@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "ترتیبات فلٹر کریں...",
   "ui.webviews.moduleSearch.findPlaceholder": "تلاش کریں",
   "ui.webviews.moduleSearch.replaceAll": "سب بدلیں",
-  "ui.webviews.moduleSearch.replaceOne": "بدلیں"
+  "ui.webviews.moduleSearch.replaceOne": "بدلیں",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Enter پر خودکار اسلوب فعال کریں اور یہ اصول Enter پر لاگو کریں",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enter پر چلانے کے لیے پہلے یہ اصول فعال کریں",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Enter کا انتخاب محفوظ ہے؛ اسے فعال کرنے کے لیے یہ اصول چالو کریں",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "ترمیم کے لیے خودکار اسلوب کے اصول فعال کریں",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Enter پر فعال اصولوں کے بارے میں",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "صرف اصول ٹیب میں فعال اصول ہی Enter پر چلتے ہیں۔ اصول ٹیب میں بند کیے گئے اصول یہاں غیر فعال چپس کے طور پر نظر آتے ہیں اور ان کا Enter انتخاب محفوظ رہتا ہے، تاکہ دوبارہ فعال کرنے پر آپ کا انتخاب بحال ہو جائے۔",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "تمام فعال Enter محفوظ اصول منتخب کریں",
+  "ui.vbide.codestyle.auto.clearAllHint": "تمام فعال Enter محفوظ اصول صاف کریں (غیر فعال اصولوں کے محفوظ انتخاب برقرار رہتے ہیں)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: خودکار اسلوب کے اصول بند ہیں",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: ترمیم کے لیے Enter پر خودکار اسلوب فعال کریں",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: اصول ٹیب میں غیر فعال ہے (Enter انتخاب محفوظ؛ فعال کرنے کے لیے اصول میں چالو کریں)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: اصول ٹیب میں غیر فعال ہے (Enter پر چلانے کے لیے اصول میں چالو کریں)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "تبصرے کا فاصلہ برقرار رکھنے کے لیے Enter پر تبصرے جاری رکھیں فعال کریں"
 }

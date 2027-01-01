@@ -4107,6 +4107,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.badge.reportOnly": "Report only",
   "ui.vbide.codestyle.autoOnEnterPill": "Auto: Enter",
   "ui.vbide.codestyle.autoOnEnterHint": "Apply this rule when pressing Enter on a line",
+  "ui.vbide.codestyle.autoOnEnterEnableHint":
+    "Turn on Auto-style line on Enter and apply this rule on Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enable this rule first to run it on Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint":
+    "Enter selection saved; enable this rule to activate",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Turn on Auto-style rules to edit",
   "ui.vbide.codestyle.previewRuleHint": "Click to preview this setting",
   "ui.vbide.codestyle.slideRulesLabel": "Rules:",
   "ui.vbide.codestyle.section.autoStyle": "Auto-Style Triggers",
@@ -4119,7 +4125,22 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.auto.onLineCommitDesc":
     "Apply selected rules to the line you leave when pressing Enter.",
   "ui.vbide.codestyle.auto.lineCommitRulesLabel": "Rules active on Enter:",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "About rules active on Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip":
+    "Only rules enabled in the Rules tab run on Enter. Rules turned off in Rules stay visible here as disabled chips with their Enter selection saved, so re-enabling a rule restores your choice.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Select all enabled Enter-safe rules",
   "ui.vbide.codestyle.auto.clearAll": "Clear All",
+  "ui.vbide.codestyle.auto.clearAllHint":
+    "Clear all enabled Enter-safe rules (preserves disabled rules' saved selections)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Auto-style rules are off",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: turn on Auto-style line on Enter to edit",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint":
+    "{rule}: disabled in Rules tab (Enter selection saved; enable in Rules to activate)",
+  "ui.vbide.codestyle.auto.chipDisabledHint":
+    "{rule}: disabled in Rules tab (enable in Rules to run on Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint":
+    "Turn on Continue comment on newline to mirror comment spacing",
   "ui.vbide.codestyle.auto.onQuickFix": "Auto-align declarations on Quick Fix",
   "ui.vbide.codestyle.auto.onQuickFixDesc":
     "Align As keywords when Quick Fix adds or edits declarations.",

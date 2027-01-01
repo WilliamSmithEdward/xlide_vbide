@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Tace saituna...",
   "ui.webviews.moduleSearch.findPlaceholder": "Nemo",
   "ui.webviews.moduleSearch.replaceAll": "Sauya Duka",
-  "ui.webviews.moduleSearch.replaceOne": "Sauya"
+  "ui.webviews.moduleSearch.replaceOne": "Sauya",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Kunna tsara layi akan Enter kuma aiwatar da wannan doka akan Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Kunna wannan doka tukuna domin ta yi aiki akan Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "An ajiye zaɓin Enter; kunna wannan doka don fara aiki",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Kunna Dokokin tsara kansa don gyara",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Game da dokokin da ke aiki akan Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Dokokin da aka kunna a shafin Dokoki ne kawai ke aiki akan Enter. Dokokin da aka kashe a Dokoki suna ci gaba da bayyana a nan a kashe tare da ajiye zaɓin Enter dinsu, domin sake kunna doka ya dawo da zaɓinka.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Zaɓi dukkan dokokin da aka kunna masu aiki akan Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Share dukkan dokokin da aka kunna akan Enter (yana kiyaye zaɓin dokokin da aka kashe)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Dokokin tsara kansa suna kashe",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: kunna tsara layi akan Enter don gyara",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: an kashe a shafin Dokoki (an ajiye zaɓin Enter; kunna a Dokoki don fara aiki)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: an kashe a shafin Dokoki (kunna a Dokoki don ya yi aiki akan Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Kunna Ci gaba da sharhi idan an danna Enter don kwaikwayon tazarar sharhi"
 }

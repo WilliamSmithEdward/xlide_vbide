@@ -2060,12 +2060,21 @@ try {
       window.showSaveFilePicker = origPicker;
     }
 
-    // Fuzz invalid / adversarial payloads
-    const badPayloads = ['', '{bad json', '[]', '{"format":"wrong"}'];
-    let allBadRejected = true;
+    // Empty input disables both Import JSON and Clear (#673), preventing no-op clicks
+    importArea.value = '';
+    importArea.dispatchEvent(new Event('input', { bubbles: true }));
+    const emptyDisabled = importApply.disabled && importClear.disabled;
+
+    // Fuzz non-empty invalid / adversarial payloads
+    const badPayloads = ['{bad json', '[]', '{"format":"wrong"}'];
+    let allBadRejected = emptyDisabled;
     for (const payload of badPayloads) {
       importArea.value = payload;
       importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      if (importApply.disabled) {
+        allBadRejected = false;
+        break;
+      }
       importApply.click();
       await sleep(30);
       const status = document.getElementById('codestyle-foot-status')?.textContent ?? '';

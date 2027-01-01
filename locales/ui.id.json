@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filter pengaturan...",
   "ui.webviews.moduleSearch.findPlaceholder": "Cari",
   "ui.webviews.moduleSearch.replaceAll": "Ganti Semua",
-  "ui.webviews.moduleSearch.replaceOne": "Ganti"
+  "ui.webviews.moduleSearch.replaceOne": "Ganti",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Aktifkan gaya otomatis saat Enter dan terapkan aturan ini saat Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Aktifkan aturan ini terlebih dahulu untuk menjalankannya saat Enter",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Pilihan Enter tersimpan; aktifkan aturan ini untuk mengaktifkannya",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Aktifkan Aturan gaya otomatis untuk mengedit",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "Tentang aturan yang aktif saat Enter",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Hanya aturan yang aktif di tab Aturan yang berjalan saat Enter. Aturan yang dimatikan di Aturan tetap terlihat di sini sebagai chip nonaktif dengan pilihan Enter tersimpan, sehingga mengaktifkannya kembali akan memulihkan pilihan Anda.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Pilih semua aturan aktif yang aman untuk Enter",
+  "ui.vbide.codestyle.auto.clearAllHint": "Hapus semua aturan aktif yang aman untuk Enter (pilihan tersimpan aturan nonaktif tetap dijaga)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Aturan gaya otomatis sedang nonaktif",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: aktifkan gaya otomatis saat Enter untuk mengedit",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule}: nonaktif di tab Aturan (pilihan Enter tersimpan; aktifkan di Aturan untuk mengaktifkan)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule}: nonaktif di tab Aturan (aktifkan di Aturan untuk berjalan saat Enter)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Aktifkan Lanjutkan komentar saat menekan Enter untuk menyamakan spasi komentar"
 }

@@ -763,14 +763,30 @@ public class ProductSettingsTests
         Assert.Equal("column", migrated.Rules["align-declarations"].Options!["style"].GetString());
         Assert.NotNull(migrated.AutoStyle);
         Assert.True(migrated.AutoStyle!.OnQuickFix);
-        Assert.Equal(["align-declarations"], migrated.AutoStyle.LineCommitRules);
+        Assert.Equal(
+            ["align-declarations", "identifier-case", "keyword-case", "spacing", "trailing-whitespace"],
+            migrated.AutoStyle.LineCommitRules
+        );
         Assert.True(ProductSettings.IsLegacyAutoAlignActive(migrated));
 
         var disabled = ProductSettings.ApplyLegacyAutoAlign(migrated, 2, autoAlignAsKeywords: false);
         Assert.False(disabled.Rules!["align-declarations"].Enabled);
         Assert.False(disabled.AutoStyle!.OnQuickFix);
-        Assert.Empty(disabled.AutoStyle.LineCommitRules!);
+        Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, disabled.AutoStyle.LineCommitRules);
         Assert.False(ProductSettings.IsLegacyAutoAlignActive(disabled));
+
+        // Explicit empty lineCommitRules stays empty (never silently repopulated with defaults).
+        var explicitEmpty = ProductSettings.Parse(
+            """{ "codeStyle": { "preset": "default", "autoStyle": { "onLineCommit": false, "lineCommitRules": [] } } }"""
+        );
+        Assert.NotNull(explicitEmpty.CodeStyle?.AutoStyle);
+        Assert.False(explicitEmpty.CodeStyle!.AutoStyle!.OnLineCommit);
+        Assert.Empty(explicitEmpty.CodeStyle.AutoStyle.LineCommitRules!);
+
+        // Omitted autoStyle / omitted lineCommitRules defaults to the 4 vanilla VBE rules.
+        var omittedAuto = ProductSettings.Parse("""{ "codeStyle": { "preset": "default" } }""");
+        Assert.True(omittedAuto.CodeStyle!.AutoStyle!.OnLineCommit);
+        Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, omittedAuto.CodeStyle.AutoStyle.LineCommitRules);
     }
 
     [Fact]
@@ -810,6 +826,33 @@ public class ProductSettingsTests
         Assert.False(ovSynced.InsertOptionExplicit);
         Assert.Equal("aboveUsage", ovSynced.DeclareVariablePosition);
         Assert.False(ovSynced.SmartEnterOmitNextVariable);
+
+        // Disabled declaration-placement must not leak stale position="aboveUsage".
+        var disabledDecl =
+            ProductSettings.Parse(
+                """
+        {
+          "codeStyle": {
+            "preset": "default",
+            "rules": {
+              "declaration-placement": { "enabled": false, "options": { "position": "aboveUsage" } }
+            }
+          }
+        }
+        """
+            ).CodeStyle!;
+        Assert.Equal("top", ProductSettings.DeriveRuleSyncedSettings(disabledDecl).DeclareVariablePosition);
+
+        // Paused master switch (Enabled=false) stands down all rule-synced overrides.
+        var pausedFull = new CodeStyleSettings
+        {
+            Enabled = false,
+            Preset = "full"
+        };
+        var pausedSynced = ProductSettings.DeriveRuleSyncedSettings(pausedFull);
+        Assert.False(pausedSynced.InsertOptionExplicit);
+        Assert.Equal("top", pausedSynced.DeclareVariablePosition);
+        Assert.False(pausedSynced.SmartEnterOmitNextVariable);
 
         Assert.False(ProductSettings.Default.CodeStyleWelcomeDismissed);
         var dismissedJson = (ProductSettings.Default with { CodeStyleWelcomeDismissed = true }).ToJson();

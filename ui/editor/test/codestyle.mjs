@@ -925,8 +925,14 @@ console.log(
   assert.equal(saveOn.changed, true);
   assert.notEqual(saveOff.after, saveOn.after);
 
-  // 13.2 auto-on-line-commit
-  const enterOff = evalSlide("auto-on-line-commit", defCfg);
+  // 13.2 auto-on-line-commit (active by default with the 4 vanilla VBE rules; off when disabled)
+  const enterDefault = evalSlide("auto-on-line-commit", defCfg);
+  assert.equal(enterDefault.changed, true);
+  assert.ok(enterDefault.after.includes("Dim totalAmt As Double"));
+  const enterOff = evalSlide("auto-on-line-commit", {
+    ...defCfg,
+    autoStyle: { ...defCfg.autoStyle, onLineCommit: false },
+  });
   const enterOn = evalSlide("auto-on-line-commit", {
     ...defCfg,
     autoStyle: {

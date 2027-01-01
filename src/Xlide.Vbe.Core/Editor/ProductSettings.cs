@@ -1638,6 +1638,14 @@ public sealed record ProductSettings
         return rules.Count > 0 ? rules : null;
     }
 
+    /// <summary>
+    /// Default on-Enter auto-style rules for the vanilla VBE editing experience (#673):
+    /// the four VBE-canonical, line-commit-safe rules enabled in the Default preset.
+    /// </summary>
+    public static readonly string[] DefaultCodeStyleLineCommitRules = [
+        "identifier-case", "keyword-case", "spacing", "trailing-whitespace"
+    ];
+
     private static CodeStyleAutoStyleSettings NormalizeCodeStyleAutoStyle(CodeStyleAutoStyleSettings? rawAuto)
     {
         if (rawAuto is null)
@@ -1647,32 +1655,42 @@ public sealed record ProductSettings
                 FormatOnSave = false,
                 OnLineCommit = true,
                 OnQuickFix = false,
-                LineCommitRules = []
+                LineCommitRules = [.. DefaultCodeStyleLineCommitRules]
             };
         }
 
-        var commitRules = new List<string>();
+        List<string> commitRules;
 
-        if (rawAuto.LineCommitRules is { Count: > 0 })
+        if (rawAuto.LineCommitRules is null)
         {
-            var seenRule = new HashSet<string>(StringComparer.Ordinal);
+            commitRules = [.. DefaultCodeStyleLineCommitRules];
+        }
 
-            foreach (var entry in rawAuto.LineCommitRules)
+        else
+        {
+            commitRules = [];
+
+            if (rawAuto.LineCommitRules.Count > 0)
             {
-                var slug = NormalizeCodeStyleSlug(entry);
+                var seenRule = new HashSet<string>(StringComparer.Ordinal);
 
-                if (slug is not null && seenRule.Add(slug))
+                foreach (var entry in rawAuto.LineCommitRules)
                 {
-                    commitRules.Add(slug);
+                    var slug = NormalizeCodeStyleSlug(entry);
 
-                    if (commitRules.Count >= 32)
+                    if (slug is not null && seenRule.Add(slug))
                     {
-                        break;
+                        commitRules.Add(slug);
+
+                        if (commitRules.Count >= 32)
+                        {
+                            break;
+                        }
                     }
                 }
-            }
 
-            commitRules.Sort(StringComparer.Ordinal);
+                commitRules.Sort(StringComparer.Ordinal);
+            }
         }
 
         return new CodeStyleAutoStyleSettings
@@ -1781,7 +1799,14 @@ public sealed record ProductSettings
             IndentWidth = width,
             TabWidth = width,
             LineEnding = "auto",
-            Hosts = ["excel"]
+            Hosts = ["excel"],
+            AutoStyle = new CodeStyleAutoStyleSettings
+            {
+                FormatOnSave = false,
+                OnLineCommit = true,
+                OnQuickFix = false,
+                LineCommitRules = [.. DefaultCodeStyleLineCommitRules]
+            }
         };
         return autoAlignAsKeywords ? ApplyLegacyAutoAlign(baseline, width, true) : baseline;
     }
@@ -1800,7 +1825,9 @@ public sealed record ProductSettings
             ? new Dictionary<string, CodeStyleRuleOverride>(current.Rules, StringComparer.Ordinal)
             : new Dictionary<string, CodeStyleRuleOverride>(StringComparer.Ordinal);
         var auto = current.AutoStyle ?? new CodeStyleAutoStyleSettings();
-        List<string> commitRules = auto.LineCommitRules is not null ? [.. auto.LineCommitRules] : [];
+        List<string> commitRules = auto.LineCommitRules is not null
+            ? [.. auto.LineCommitRules]
+            : [.. DefaultCodeStyleLineCommitRules];
 
         if (autoAlignAsKeywords)
         {
@@ -1908,6 +1935,11 @@ public sealed record ProductSettings
     {
         ArgumentNullException.ThrowIfNull(codeStyle);
 
+        if (!codeStyle.Enabled)
+        {
+            return (false, "top", false);
+        }
+
         var basePreset = codeStyle.Preset;
         CodeStyleCustomPreset? custom = null;
 
@@ -1947,7 +1979,8 @@ public sealed record ProductSettings
         var insertOptionExplicit = optExpOv is not null ? optExpOv.Enabled : !isMinimal;
 
         var declOv = EffectiveOverride("declaration-placement");
-        var rawPos = declOv?.Options is not null
+        var declEnabled = declOv is not null ? declOv.Enabled : !isMinimal;
+        var rawPos = declEnabled && declOv?.Options is not null
             && declOv.Options.TryGetValue("position", out var posEl)
             && posEl.ValueKind == JsonValueKind.String
             ? posEl.GetString()

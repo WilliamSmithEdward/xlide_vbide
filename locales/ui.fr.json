@@ -3677,5 +3677,19 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrer les paramètres...",
   "ui.webviews.moduleSearch.findPlaceholder": "Rechercher",
   "ui.webviews.moduleSearch.replaceAll": "Tout remplacer",
-  "ui.webviews.moduleSearch.replaceOne": "Remplacer"
+  "ui.webviews.moduleSearch.replaceOne": "Remplacer",
+  "ui.vbide.codestyle.autoOnEnterEnableHint": "Activer le style auto sur Entrée et appliquer cette règle sur Entrée",
+  "ui.vbide.codestyle.autoOnEnterDisabledHint": "Activez d'abord cette règle pour l'exécuter sur Entrée",
+  "ui.vbide.codestyle.autoOnEnterDisabledSavedHint": "Sélection Entrée enregistrée ; activez cette règle pour l'appliquer",
+  "ui.vbide.codestyle.autoOnEnterPausedHint": "Activez les règles de style auto pour modifier",
+  "ui.vbide.codestyle.auto.lineCommitInfoAria": "À propos des règles actives sur Entrée",
+  "ui.vbide.codestyle.auto.lineCommitInfoTooltip": "Seules les règles activées dans l'onglet Règles s'exécutent sur Entrée. Les règles désactivées dans Règles restent visibles ici comme options grisées avec leur choix Entrée conservé, afin que leur réactivation restaure votre sélection.",
+  "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
+  "ui.vbide.codestyle.auto.selectAllHint": "Sélectionner toutes les règles activées compatibles avec Entrée",
+  "ui.vbide.codestyle.auto.clearAllHint": "Désélectionner toutes les règles activées compatibles avec Entrée (conserve les choix des règles désactivées)",
+  "ui.vbide.codestyle.auto.chipPausedHint": "{rule} : les règles de style auto sont désactivées",
+  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule} : activez le style auto sur Entrée pour modifier",
+  "ui.vbide.codestyle.auto.chipDisabledSavedHint": "{rule} : désactivée dans l'onglet Règles (choix Entrée enregistré ; réactivez-la dans Règles)",
+  "ui.vbide.codestyle.auto.chipDisabledHint": "{rule} : désactivée dans l'onglet Règles (activez-la dans Règles pour l'exécuter sur Entrée)",
+  "ui.vbide.codestyle.mirrorCommentRequiresContinueHint": "Activez Continuer les commentaires avec Enter pour reproduire l'espacement du commentaire"
 }
