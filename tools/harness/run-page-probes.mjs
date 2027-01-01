@@ -17,13 +17,16 @@ const EXTRA_AUDIT_PROBES = ["i18n-completeness-probe.mjs", "starfall-ui-audit.mj
 
 // Place slower Chromium probes first so round-robin sharding spreads them evenly across runners.
 const HEAVY_PROBES_FIRST = [
-  "localization-page-probe.mjs",
-  "starfall-ui-audit.mjs",
+  "custom-hotkeys-page-probe.mjs",
   "i18n-completeness-probe.mjs",
+  "folders-page-probe.mjs",
+  "starfall-ui-audit.mjs",
+  "hover-popup-page-probe.mjs",
   "select-case-indent-page-probe.mjs",
   "line-continuation-completion-page-probe.mjs",
+  "wrapped-params-indent-page-probe.mjs",
+  "localization-page-probe.mjs",
   "word-navigation-page-probe.mjs",
-  "hover-popup-page-probe.mjs",
 ];
 
 let includeAudits = false;

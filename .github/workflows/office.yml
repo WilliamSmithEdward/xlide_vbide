@@ -115,6 +115,13 @@ jobs:
         with:
           global-json-file: xlide_vbide/global.json
 
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-office-${{ runner.os }}-${{ hashFiles('xlide_vbide/**/*.csproj', 'xlide_vbide/Directory.Build.props', 'xlide_vbide/global.json') }}
+          restore-keys: nuget-office-${{ runner.os }}-
+
       # Overlap Office installation (~2-3 min network download + Click-to-Run setup) with all
       # Node/esbuild/SEA/.NET AOT build work on the same runner so both finish in parallel.
       - name: Install Excel and build engine, page, and Debug shim in parallel
