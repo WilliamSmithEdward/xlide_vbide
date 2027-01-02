@@ -94,6 +94,13 @@ export interface ModalOptions {
   resizable?: ModalResizeConfig;
 
   /**
+   * Enables maximize/restore viewport fill on this modal card (opt-in; other modals stay untouched).
+   * When paired with `resizable`, maximizing temporarily hides the corner grip and preserves the
+   * user's saved normal dimensions for restore.
+   */
+  maximizable?: boolean | { onChange?: (maximized: boolean) => void };
+
+  /**
    * Optional predicate checked before Escape dismisses the modal. Return false to let an
    * inner widget (such as a Monaco completion popup, hover, find bar, or selection) handle Escape.
    */
@@ -118,6 +125,18 @@ export interface OpenModal {
 
   /** Forces the modal down, bypassing beforeDismiss (used after user confirms discard). */
   forceDismiss: () => void;
+
+  /** True while the modal is maximized (always false unless `maximizable` was enabled). */
+  isMaximized: () => boolean;
+
+  /** Sets the maximized state (no-op unless `maximizable` was enabled). */
+  setMaximized: (next: boolean) => void;
+
+  /** Toggles maximized state and returns the resulting state (false unless `maximizable`). */
+  toggleMaximized: () => boolean;
+
+  /** Subscribes to maximize/restore transitions on this modal; returns an unsubscribe callback. */
+  onMaximizedChange: (listener: (maximized: boolean) => void) => () => void;
 }
 
 /** The cards standing, in the order they opened: the last is the one on top. */
@@ -226,7 +245,39 @@ export function openModal(options: ModalOptions): OpenModal {
   // while the card stands; restoring focus on the way out is that promise kept in reverse.
   const wasFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let standing = true;
+  let maximized = false;
+  const maxEnabled = Boolean(options.maximizable);
+  const maxOnChange =
+    typeof options.maximizable === "object" ? options.maximizable.onChange : undefined;
+  const maxListeners = new Set<(next: boolean) => void>();
   let disposeResize: (() => void) | null = null;
+  let syncResizeForMaximize: (() => void) | null = null;
+
+  const setMaximized = (next: boolean): void => {
+    if (!maxEnabled || !standing || maximized === next) {
+      return;
+    }
+    maximized = next;
+    card.classList.toggle("modal-maximized", maximized);
+    backdrop.classList.toggle("modal-backdrop-maximized", maximized);
+    syncResizeForMaximize?.();
+    for (const listener of [...maxListeners]) {
+      listener(maximized);
+    }
+    maxOnChange?.(maximized);
+  };
+
+  const toggleMaximized = (): boolean => {
+    setMaximized(!maximized);
+    return maximized;
+  };
+
+  const onMaximizedChange = (listener: (next: boolean) => void): (() => void) => {
+    maxListeners.add(listener);
+    return () => {
+      maxListeners.delete(listener);
+    };
+  };
 
   const forceDismiss = (): void => {
     if (!standing) {
@@ -234,8 +285,10 @@ export function openModal(options: ModalOptions): OpenModal {
     }
 
     standing = false;
+    maxListeners.clear();
     disposeResize?.();
     disposeResize = null;
+    syncResizeForMaximize = null;
     closeContextMenu();
     const at = standingCards.lastIndexOf(card);
     const wasTop = at === standingCards.length - 1;
@@ -365,6 +418,7 @@ export function openModal(options: ModalOptions): OpenModal {
       minWidth: cfg.minWidth,
       minHeight: cfg.minHeight,
       viewportMargin: cfg.viewportMargin ?? 32,
+      isMaximized: () => maximized,
       getSize: () => saved,
       onResize: (width, height) => {
         saved.width = width;
@@ -378,6 +432,10 @@ export function openModal(options: ModalOptions): OpenModal {
       },
     });
     disposeResize = resize.dispose;
+    syncResizeForMaximize = () => {
+      resize.handle.hidden = maximized;
+      resize.applySize();
+    };
     card.appendChild(resize.handle);
     resize.applySize();
   }
@@ -385,7 +443,16 @@ export function openModal(options: ModalOptions): OpenModal {
   backdrop.appendChild(card);
   document.body.appendChild(backdrop);
 
-  return { backdrop, card, dismiss, forceDismiss };
+  return {
+    backdrop,
+    card,
+    dismiss,
+    forceDismiss,
+    isMaximized: () => maximized,
+    setMaximized,
+    toggleMaximized,
+    onMaximizedChange,
+  };
 }
 
 /**
@@ -512,15 +579,59 @@ export function createModalCloseButton(options: {
 }
 
 /**
- * Shared header row for tool modals: a title heading paired with a 24x24 close button.
- * Keeps title truncation, alignment, Escape tooltip, and codicon rendering uniform.
+ * Shared 24x24 modal maximize/restore button using StarfallCSS `xl-modal-close`, staying
+ * visually and semantically aligned with the Power Query modal maximize/restore control.
+ */
+export function createModalMaximizeButton(options: {
+  id?: string | undefined;
+  modal: OpenModal;
+}): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  if (options.id) {
+    button.id = options.id;
+  }
+  button.className = "modal-maximize";
+  button.dataset.sf = sf("xl-modal-close");
+
+  const icon = document.createElement("span");
+  icon.setAttribute("aria-hidden", "true");
+  button.appendChild(icon);
+
+  const sync = (isMax: boolean): void => {
+    icon.className = isMax ? "codicon codicon-screen-normal" : "codicon codicon-screen-full";
+    const label = uiT(
+      isMax ? "ui.vbide.pq.modal.restoreWindow" : "ui.vbide.pq.modal.maximizeWindow",
+    );
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-pressed", String(isMax));
+  };
+  sync(options.modal.isMaximized());
+  options.modal.onMaximizedChange(sync);
+  button.addEventListener("click", () => {
+    options.modal.toggleMaximized();
+  });
+  return button;
+}
+
+/**
+ * Shared header row for tool modals: a title heading paired with a 24x24 close button
+ * (and optional inline subtitle + maximize/restore button when opted in).
  */
 export function createModalHeader(options: {
   title: string;
   closeId: string;
   onClose: () => void;
   titleClass?: string;
-}): { head: HTMLDivElement; title: HTMLHeadingElement; close: HTMLButtonElement } {
+  subtitle?: HTMLElement;
+  maximize?: { id?: string; modal: OpenModal };
+}): {
+  head: HTMLDivElement;
+  title: HTMLHeadingElement;
+  close: HTMLButtonElement;
+  maximize?: HTMLButtonElement;
+} {
   const head = document.createElement("div");
   head.className = "modal-head";
 
@@ -530,7 +641,35 @@ export function createModalHeader(options: {
 
   const close = createModalCloseButton({ id: options.closeId, onClose: options.onClose });
 
-  head.append(title, close);
+  let titleNode: HTMLElement = title;
+  if (options.subtitle) {
+    const main = document.createElement("div");
+    main.className = "modal-head-main";
+    main.append(title, options.subtitle);
+    titleNode = main;
+  }
+
+  if (options.maximize) {
+    const maxModal = options.maximize.modal;
+    const maximize = createModalMaximizeButton({
+      id: options.maximize.id,
+      modal: maxModal,
+    });
+    const actions = document.createElement("div");
+    actions.className = "modal-head-actions";
+    actions.append(maximize, close);
+    head.append(titleNode, actions);
+    head.addEventListener("dblclick", (event) => {
+      if ((event.target as Element | null)?.closest("button, input, select, a")) {
+        return;
+      }
+      window.getSelection()?.removeAllRanges();
+      maxModal.toggleMaximized();
+    });
+    return { head, title, close, maximize };
+  }
+
+  head.append(titleNode, close);
   return { head, title, close };
 }
 
@@ -560,6 +699,7 @@ export interface ModalResizeHandleOptions {
   minWidth: number;
   minHeight: number;
   viewportMargin?: number;
+  isMaximized?: () => boolean;
   getSize: () => { width?: number; height?: number };
   onResize: (width: number, height: number) => void;
   onCommit: () => void;
@@ -575,10 +715,18 @@ export function attachModalResizeHandle(options: ModalResizeHandleOptions): {
   applySize: () => void;
   dispose: () => void;
 } {
-  const { card, handleId, minWidth, minHeight, getSize, onResize, onCommit, onReset } = options;
+  const { card, handleId, minWidth, minHeight, isMaximized, getSize, onResize, onCommit, onReset } =
+    options;
   const margin = options.viewportMargin ?? 32;
 
   const applySize = (): void => {
+    if (isMaximized?.()) {
+      card.style.removeProperty("width");
+      card.style.removeProperty("height");
+      card.style.removeProperty("max-width");
+      card.style.removeProperty("max-height");
+      return;
+    }
     const size = getSize();
     if (size.width !== undefined && size.height !== undefined) {
       const clamped = clampModalSize(
@@ -615,7 +763,7 @@ export function attachModalResizeHandle(options: ModalResizeHandleOptions): {
 
   let abortActiveResize: (() => void) | null = null;
   handle.addEventListener("pointerdown", (startEvent) => {
-    if (startEvent.button !== 0) {
+    if (startEvent.button !== 0 || isMaximized?.()) {
       return;
     }
     abortActiveResize?.();

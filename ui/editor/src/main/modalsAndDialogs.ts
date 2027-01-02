@@ -209,6 +209,9 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
       initialProject: activeProject,
       requestMap: (proj) => bridge.requestReferenceMap(proj),
       saveFile: (proj, ext, content) => bridge.saveReferenceMap(proj, ext, content),
+      openDependencyGraph: (proj) => {
+        void bridge.productivity?.openDependencyGraph(proj);
+      },
       closed: focusActiveEditor,
     });
   };

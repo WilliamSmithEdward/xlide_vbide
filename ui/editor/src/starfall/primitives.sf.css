@@ -157,6 +157,14 @@
   z-index: $z.dialog;
 }
 
+@macro xl-modal-maximized-rules() {
+  width: calc(100vw - 12px);
+  height: calc(100vh - 12px);
+  max-width: none;
+  max-height: none;
+  border-radius: $radius.md;
+}
+
 @macro xl-modal-surface-rules() {
   background: $color.surface-2;
   border: 1px solid $color.widget-border;

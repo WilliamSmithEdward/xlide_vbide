@@ -1,5 +1,11 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { docKeyOf, isPowerQueryFace, knownFace, type DocumentId } from "../documents.js";
+import {
+  docKeyOf,
+  isHistoryFace,
+  isPowerQueryFace,
+  knownFace,
+  type DocumentId,
+} from "../documents.js";
 import {
   ALL_ZONES,
   DragCompass,
@@ -697,6 +703,32 @@ export class WorkspaceDragController {
             void navigator.clipboard?.writeText(id.module).catch(() => {});
           },
         },
+        ...(!isPowerQueryFace(id) && !isHistoryFace(id)
+          ? [
+              {
+                label: uiT("ui.vbide.depgraph.showInGraph"),
+                run: () => {
+                  const win = window as unknown as {
+                    xlideBridge?: {
+                      productivity?: {
+                        openDependencyGraph(
+                          project?: string,
+                          options?: {
+                            focusModule?: string;
+                            initialScope?: "all" | "1-hop" | "2-hop";
+                          },
+                        ): Promise<void>;
+                      };
+                    };
+                  };
+                  void win.xlideBridge?.productivity?.openDependencyGraph(id.project ?? undefined, {
+                    focusModule: id.module,
+                    initialScope: "1-hop",
+                  });
+                },
+              },
+            ]
+          : []),
         ...tabBadgeToggleItems,
       ]);
     });

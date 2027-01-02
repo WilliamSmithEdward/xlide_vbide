@@ -2839,5 +2839,132 @@ await runPageProbe({
       ),
       JSON.stringify({ bpRuleAudit, bpRuleNarrow }),
     );
+
+    // Verify Module Dependency Graph modal (#depgraph-card) maximize/restore, 0px frame/controls
+    // stability across All / 1-hop / 2-hop toggles, Dark/Light/RTL, and narrow 480x720 containment.
+    const depGraphAudit = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      const runEnv = async (theme, rtl) => {
+        window.xlideUi.act("settings", { key: "theme", value: theme });
+        if (rtl) document.documentElement.setAttribute("dir", "rtl");
+        else document.documentElement.removeAttribute("dir");
+        await pause(40);
+        await window.xlideBridge?.productivity?.openDependencyGraph?.();
+        await pause(120);
+        const card = document.getElementById("depgraph-card");
+        if (!card) return { ok: false, reason: "no-depgraph-card" };
+        const maxBtn = document.getElementById("depgraph-maximize");
+        const handle = document.getElementById("depgraph-resize-handle");
+        const head = card.querySelector(".modal-head");
+        const headPos = head ? getComputedStyle(head).position : "";
+        const normRect = card.getBoundingClientRect();
+        // Manual zoom before maximizing should still auto-refit when maximizing.
+        document.getElementById("depgraph-zoom-in")?.click();
+        await pause(20);
+        const manualZoomText = document.getElementById("depgraph-zoom-pct")?.textContent;
+        maxBtn?.click();
+        await pause(80);
+        const maxRect = card.getBoundingClientRect();
+        const maxZoomText = document.getElementById("depgraph-zoom-pct")?.textContent;
+        const maxOk =
+          card.classList.contains("modal-maximized") &&
+          Boolean(handle?.hidden) &&
+          maxBtn?.getAttribute("aria-pressed") === "true" &&
+          maxZoomText !== manualZoomText &&
+          Math.abs(maxRect.width - (window.innerWidth - 12)) <= 3 &&
+          Math.abs(maxRect.height - (window.innerHeight - 12)) <= 3;
+
+        // Focus first node and verify 0px frame/controls/footer shift across 1-hop / 2-hop / All.
+        const firstNode = card.querySelector("g.depgraph-node");
+        let hopZeroShift = true;
+        if (firstNode) {
+          firstNode.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+          await pause(40);
+          const baseCard = card.getBoundingClientRect();
+          const baseHead = head.getBoundingClientRect();
+          const baseFoot = card.querySelector(".depgraph-foot").getBoundingClientRect();
+          const s1 = document.getElementById("depgraph-scope-1hop");
+          const s2 = document.getElementById("depgraph-scope-2hop");
+          const sAll = document.getElementById("depgraph-scope-all");
+          for (const btn of [s1, s2, sAll]) {
+            btn?.click();
+            await pause(50);
+            const c = card.getBoundingClientRect();
+            const h = head.getBoundingClientRect();
+            const f = card.querySelector(".depgraph-foot").getBoundingClientRect();
+            if (
+              Math.round(Math.abs(c.top - baseCard.top)) !== 0 ||
+              Math.round(Math.abs(c.height - baseCard.height)) !== 0 ||
+              Math.round(Math.abs(h.top - baseHead.top)) !== 0 ||
+              Math.round(Math.abs(f.top - baseFoot.top)) !== 0
+            ) {
+              hopZeroShift = false;
+            }
+          }
+        }
+        maxBtn?.click();
+        await pause(80);
+        const restoredRect = card.getBoundingClientRect();
+        const restoreOk =
+          !card.classList.contains("modal-maximized") &&
+          !handle?.hidden &&
+          Math.abs(restoredRect.width - normRect.width) <= 2 &&
+          Math.abs(restoredRect.height - normRect.height) <= 2;
+        const stageDir = getComputedStyle(document.getElementById("depgraph-stage")).direction;
+        document.getElementById("depgraph-close")?.click();
+        await pause(40);
+        return {
+          ok: maxOk && restoreOk && hopZeroShift && headPos === "static" && stageDir === "ltr" && !document.getElementById("depgraph-card"),
+          maxOk,
+          restoreOk,
+          hopZeroShift,
+          headPos,
+          stageDir,
+        };
+      };
+      const dark = await runEnv("dark", false);
+      const light = await runEnv("light", false);
+      const rtl = await runEnv("dark", true);
+      document.documentElement.removeAttribute("dir");
+      window.xlideUi.act("settings", { key: "theme", value: "dark" });
+      return { dark, light, rtl };
+    })()`);
+
+    await send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 480, height: 720, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    const depGraphNarrow = await inPage(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      await window.xlideBridge?.productivity?.openDependencyGraph?.();
+      await pause(100);
+      const card = document.getElementById("depgraph-card");
+      if (!card) return { ok: false, reason: "no-depgraph-narrow" };
+      const cr = card.getBoundingClientRect();
+      const stage = document.getElementById("depgraph-stage").getBoundingClientRect();
+      const titleEl = card.querySelector(".modal-head-main .health-title");
+      const titleIntact = titleEl ? titleEl.scrollWidth <= titleEl.clientWidth + 1 : false;
+      const fitsNorm = cr.left >= -1 && cr.right <= window.innerWidth + 1 && cr.bottom <= window.innerHeight + 1 && stage.height > 80 && titleIntact;
+      document.getElementById("depgraph-maximize")?.click();
+      await pause(60);
+      const mr = card.getBoundingClientRect();
+      const fitsMax = mr.left >= -1 && mr.right <= window.innerWidth + 1 && mr.bottom <= window.innerHeight + 1;
+      document.getElementById("depgraph-close")?.click();
+      await pause(40);
+      return { ok: fitsNorm && fitsMax && !document.getElementById("depgraph-card"), fitsNorm, fitsMax, titleIntact, w: Math.round(cr.width), vw: window.innerWidth };
+    })()`);
+    await send("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+
+    check(
+      "Module Dependency Graph modal (#depgraph-card) supports maximize/restore with 0px shift across scopes, Dark/Light/RTL, and 480x720",
+      Boolean(
+        depGraphAudit?.dark?.ok &&
+        depGraphAudit?.light?.ok &&
+        depGraphAudit?.rtl?.ok &&
+        depGraphNarrow?.ok,
+      ),
+      JSON.stringify({ depGraphAudit, depGraphNarrow }),
+    );
   },
 });

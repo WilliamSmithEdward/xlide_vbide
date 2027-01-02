@@ -25,6 +25,7 @@ export interface ReferenceMapDialogOptions {
   initialProject?: string | null;
   requestMap: (project: string) => Promise<{ map: ReferenceMapData | null; error?: string }>;
   saveFile: (project: string, ext: string, content: string) => void;
+  openDependencyGraph?: (project: string) => void;
   closed?: () => void;
 }
 
@@ -179,13 +180,31 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
   saveBtn.className = "modal-button";
   saveBtn.textContent = uiT("ui.vbide.refmap.saveFile");
 
+  const graphBtn = options.openDependencyGraph ? document.createElement("button") : null;
+  if (graphBtn) {
+    graphBtn.type = "button";
+    graphBtn.id = "refmap-open-depgraph";
+    graphBtn.className = "modal-button";
+    graphBtn.textContent = uiT("ui.vbide.depgraph.title");
+    graphBtn.disabled = options.projects.length === 0;
+    graphBtn.addEventListener("click", () => {
+      const proj = selectedProject;
+      dismiss();
+      if (proj) options.openDependencyGraph?.(proj);
+    });
+  }
+
   const doneBtn = document.createElement("button");
   doneBtn.type = "button";
   doneBtn.className = "modal-button";
   doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
   doneBtn.addEventListener("click", dismiss);
 
-  buttons.append(saveBtn, copyBtn, doneBtn);
+  if (graphBtn) {
+    buttons.append(graphBtn, saveBtn, copyBtn, doneBtn);
+  } else {
+    buttons.append(saveBtn, copyBtn, doneBtn);
+  }
   foot.appendChild(buttons);
   card.appendChild(foot);
 

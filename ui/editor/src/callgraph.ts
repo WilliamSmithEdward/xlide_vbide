@@ -15,7 +15,7 @@ import {
   VBA_PROC_START_RE,
 } from "./procedureat.js";
 export { stripVbaLineStringsAndComments as stripStringsAndComments } from "./procedureat.js";
-import type { ReferenceMapData } from "./referencemap.js";
+import { escapeMermaidLabel, MERMAID_RESERVED_IDS, type ReferenceMapData } from "./referencemap.js";
 
 export interface CallGraphModuleInput {
   project?: string | null;
@@ -670,20 +670,24 @@ export function formatDependencyGraphMermaid(depGraph: ModuleDependencyGraph): s
   const usedIds = new Set<string>();
   let nextFallback = 1;
   const safeId = (name: string): string => {
-    const existing = idByModule.get(name);
+    const key = name.toLowerCase();
+    const existing = idByModule.get(key);
     if (existing) return existing;
-    const ascii = name.replace(/[^A-Za-z0-9_]/g, "_");
-    let candidate = /^[A-Za-z][A-Za-z0-9_]*$/.test(ascii) ? ascii : `M${nextFallback++}`;
-    while (usedIds.has(candidate)) {
+    const isCleanAscii = /^[A-Za-z][A-Za-z0-9_]*$/.test(name);
+    let candidate =
+      isCleanAscii && !MERMAID_RESERVED_IDS.has(key) && !usedIds.has(name)
+        ? name
+        : `M${nextFallback++}`;
+    while (usedIds.has(candidate) || MERMAID_RESERVED_IDS.has(candidate.toLowerCase())) {
       candidate = `M${nextFallback++}`;
     }
     usedIds.add(candidate);
-    idByModule.set(name, candidate);
+    idByModule.set(key, candidate);
     return candidate;
   };
   for (const node of depGraph.nodes) {
     const id = safeId(node.module);
-    const label = node.module.replace(/"/g, "&quot;");
+    const label = escapeMermaidLabel(node.module);
     lines.push(`  ${id}["${label} (${node.procedureCount})"]`);
   }
   for (const edge of depGraph.edges) {

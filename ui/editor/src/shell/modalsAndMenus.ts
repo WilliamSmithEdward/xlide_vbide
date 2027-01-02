@@ -225,6 +225,28 @@ export class ShellModalsAndMenus {
       },
     ];
 
+    if (!project || !explorer.isProjectLocked(project)) {
+      items.push({
+        label: uiT("ui.vbide.depgraph.showInGraph"),
+        run: () => {
+          const win = window as unknown as {
+            xlideBridge?: {
+              productivity?: {
+                openDependencyGraph(
+                  project?: string,
+                  options?: { focusModule?: string; initialScope?: "all" | "1-hop" | "2-hop" },
+                ): Promise<void>;
+              };
+            };
+          };
+          void win.xlideBridge?.productivity?.openDependencyGraph(project, {
+            focusModule: name,
+            initialScope: "1-hop",
+          });
+        },
+      });
+    }
+
     // A form's designer HAS no shorter gesture - the click opens the code-behind - so the
     // menu is exactly where it belongs by this menu's own rule.
     if (kind === ComponentKind.Form) {
