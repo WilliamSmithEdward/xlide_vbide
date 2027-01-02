@@ -399,6 +399,7 @@ export function buildProcedureGraphSvg(
     node: ProcedureGraphNode;
     g: SVGGElement;
     dKey: string;
+    pointerId: number;
     moved: boolean;
     startClientX: number;
     startClientY: number;
@@ -448,6 +449,7 @@ export function buildProcedureGraphSvg(
       node: hit.node,
       g: hit.g,
       dKey: hit.dKey,
+      pointerId: e.pointerId,
       moved: false,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -456,11 +458,6 @@ export function buildProcedureGraphSvg(
       latestClientX: e.clientX,
       latestClientY: e.clientY,
     };
-    try {
-      hit.g.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable.
-    }
   });
 
   const applyPendingNodeDrag = (): void => {
@@ -511,6 +508,11 @@ export function buildProcedureGraphSvg(
       activeDrag.moved = true;
       activeDrag.g.classList.add("procgraph-node-dragging");
       nodeGroup.appendChild(activeDrag.g);
+      try {
+        activeDrag.g.setPointerCapture(activeDrag.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable.
+      }
     }
     if (dragRaf === null) {
       dragRaf = requestAnimationFrame(applyPendingNodeDrag);

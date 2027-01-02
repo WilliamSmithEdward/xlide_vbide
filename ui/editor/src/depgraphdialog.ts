@@ -1652,17 +1652,34 @@ export function openDepGraphDialog(
   tabList.setAttribute("role", "tablist");
   tabList.setAttribute("aria-label", uiT("ui.vbide.depgraph.tabsAria"));
 
-  const makeTabBtn = (id: string, tab: DepGraphTab): HTMLButtonElement => {
+  const makeTabBtn = (
+    id: string,
+    tab: DepGraphTab,
+    iconClass: string,
+  ): { btn: HTMLButtonElement; label: HTMLSpanElement } => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = id;
     btn.className = "depgraph-tab";
     btn.setAttribute("role", "tab");
     btn.dataset.tab = tab;
-    return btn;
+    const icon = document.createElement("span");
+    icon.className = `codicon ${iconClass}`;
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    btn.append(icon, label);
+    return { btn, label };
   };
-  const modulesTabBtn = makeTabBtn("depgraph-tab-modules", "modules");
-  const proceduresTabBtn = makeTabBtn("depgraph-tab-procedures", "procedures");
+  const { btn: modulesTabBtn, label: modulesTabLabel } = makeTabBtn(
+    "depgraph-tab-modules",
+    "modules",
+    "codicon-symbol-module",
+  );
+  const { btn: proceduresTabBtn, label: proceduresTabLabel } = makeTabBtn(
+    "depgraph-tab-procedures",
+    "procedures",
+    "codicon-symbol-method",
+  );
   tabList.append(modulesTabBtn, proceduresTabBtn);
 
   const summary = document.createElement("span");
@@ -2132,6 +2149,7 @@ export function openDepGraphDialog(
   // native scrollLeft/scrollTop on release/settle with 0.0px jump.
   let dragging = false;
   let didDrag = false;
+  let dragPointerId: number | null = null;
   let suppressNextModuleClick = false;
   let dragStartX = 0;
   let dragStartY = 0;
@@ -2327,6 +2345,7 @@ export function openDepGraphDialog(
     zoomSession = null;
     dragging = false;
     didDrag = false;
+    dragPointerId = null;
     stage.classList.remove("depgraph-stage-panning");
     if (currentSvgEl) {
       currentSvgEl.style.transform = "";
@@ -2436,6 +2455,7 @@ export function openDepGraphDialog(
     e.preventDefault();
     dragging = true;
     didDrag = false;
+    dragPointerId = e.pointerId;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     pendingDragClientX = e.clientX;
@@ -2444,11 +2464,6 @@ export function openDepGraphDialog(
     scrollStartY = stage.scrollTop;
     panMaxScrollX = Math.max(0, stage.scrollWidth - stage.clientWidth);
     panMaxScrollY = Math.max(0, stage.scrollHeight - stage.clientHeight);
-    try {
-      stage.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable.
-    }
   });
   const computeClampedDragScroll = (): { x: number; y: number } => ({
     x: Math.max(0, Math.min(panMaxScrollX, scrollStartX - (pendingDragClientX - dragStartX))),
@@ -2472,6 +2487,15 @@ export function openDepGraphDialog(
       if (Math.hypot(dx, dy) <= 4) return;
       didDrag = true;
       stage.classList.add("depgraph-stage-panning");
+      // Defer pointer capture until an actual drag begins so simple clicks on module nodes
+      // or clickable edges are never retargeted away from the clicked SVG element.
+      if (dragPointerId !== null) {
+        try {
+          stage.setPointerCapture(dragPointerId);
+        } catch {
+          // Ignore if pointer capture is unavailable.
+        }
+      }
     }
     if (panRaf === null) {
       panRaf = requestAnimationFrame(flushDragPan);
@@ -2481,6 +2505,16 @@ export function openDepGraphDialog(
     if (panRaf !== null) {
       cancelAnimationFrame(panRaf);
       panRaf = null;
+    }
+    if (dragPointerId !== null) {
+      try {
+        if (stage.hasPointerCapture(dragPointerId)) {
+          stage.releasePointerCapture(dragPointerId);
+        }
+      } catch {
+        // Ignore if pointer capture is unavailable.
+      }
+      dragPointerId = null;
     }
     if (dragging && didDrag) {
       const target = computeClampedDragScroll();
@@ -2495,6 +2529,7 @@ export function openDepGraphDialog(
       }, 0);
     }
     dragging = false;
+    didDrag = false;
     stage.classList.remove("depgraph-stage-panning");
   };
   stage.addEventListener("pointerup", endDrag);
@@ -2826,10 +2861,10 @@ export function openDepGraphDialog(
 
   const syncTabChrome = (): void => {
     const isMod = activeTab === "modules";
-    modulesTabBtn.textContent = uiT("ui.vbide.depgraph.tabModules", {
+    modulesTabLabel.textContent = uiT("ui.vbide.depgraph.tabModules", {
       count: String(graph.nodes.length),
     });
-    proceduresTabBtn.textContent = uiT("ui.vbide.depgraph.tabProcedures", {
+    proceduresTabLabel.textContent = uiT("ui.vbide.depgraph.tabProcedures", {
       count: String(procGraph.nodes.length),
     });
     modulesTabBtn.setAttribute("aria-selected", String(isMod));
