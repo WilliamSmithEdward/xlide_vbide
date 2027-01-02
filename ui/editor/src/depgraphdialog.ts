@@ -17,7 +17,8 @@ import {
   type ModuleDependencyGraph,
   type ModuleDependencyNode,
 } from "./callgraph.js";
-import { copyWithButtonFeedback } from "./clipboard.js";
+import { copyWithButtonFeedback, writeClipboardText } from "./clipboard.js";
+import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { compareLocaleStrings, uiT } from "./i18n.js";
 import { clampModalSize, createModalHeader, openModal } from "./modal.js";
@@ -25,6 +26,15 @@ import { sf } from "./sf.js";
 
 export interface DepGraphDialogHost {
   navigate(module: string, line: number, project: string | null): void;
+}
+
+export interface DepGraphDialogOptions {
+  /** Optional module to focus immediately on open (e.g. from Explorer / Tab / Editor context menu). */
+  initialFocus?: string | undefined;
+  /** Optional scope to open into when `initialFocus` is present (defaults to `"all"`). */
+  initialScope?: NeighborhoodScope | undefined;
+  /** Optional currently open editor module offered as a 1-click Focus shortcut in the footer. */
+  activeModule?: string | undefined;
 }
 
 export const DEPGRAPH_MIN_WIDTH = 480;
@@ -177,6 +187,32 @@ export function computeNeighborhood(
     }
   }
   return distances;
+}
+
+/**
+ * Ranks modules matching `query` for quick-jump search on large workbooks:
+ * exact match -> prefix match -> substring match, breaking ties by total degree then name.
+ */
+export function rankModuleSearchMatches(
+  nodes: readonly ModuleDependencyNode[],
+  query: string,
+  limit = 12,
+): ModuleDependencyNode[] {
+  const q = query.trim().toLowerCase();
+  if (!q || limit <= 0) return [];
+  const scored: { node: ModuleDependencyNode; tier: number; deg: number }[] = [];
+  for (const node of nodes) {
+    const low = node.module.toLowerCase();
+    const idx = low.indexOf(q);
+    if (idx < 0) continue;
+    const tier = low === q ? 0 : idx === 0 ? 1 : 2;
+    scored.push({ node, tier, deg: node.inDegree + node.outDegree });
+  }
+  scored.sort(
+    (a, b) =>
+      a.tier - b.tier || b.deg - a.deg || compareLocaleStrings(a.node.module, b.node.module),
+  );
+  return scored.slice(0, limit).map((entry) => entry.node);
 }
 
 export interface FilteredDepGraph {
@@ -1130,6 +1166,7 @@ function buildGraphSvg(
     onFocusModule: (node: ModuleDependencyNode, detail: number) => void;
     onOpenModule: (node: ModuleDependencyNode) => void;
     onKeyboardFocus: (node: ModuleDependencyNode) => void;
+    onContextMenu?: (node: ModuleDependencyNode, event: MouseEvent) => void;
   },
 ): {
   svg: SVGSVGElement;
@@ -1349,6 +1386,11 @@ function buildGraphSvg(
       event.stopPropagation();
       handlers.onOpenModule(node);
     });
+    g.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      handlers.onContextMenu?.(node, event);
+    });
     g.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -1387,7 +1429,11 @@ function buildGraphSvg(
   return { svg, width, height, visibleNodes, visibleEdges, effectiveScope };
 }
 
-export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphDialogHost): void {
+export function openDepGraphDialog(
+  graph: ModuleDependencyGraph,
+  host: DepGraphDialogHost,
+  options?: DepGraphDialogOptions,
+): void {
   closeDepGraphDialog();
 
   let recenterTimer: number | null = null;
@@ -1458,13 +1504,26 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   const controls = document.createElement("div");
   controls.className = "depgraph-controls";
 
+  const filterWrap = document.createElement("div");
+  filterWrap.className = "depgraph-filter-wrap";
+
   const filterInput = document.createElement("input");
   filterInput.type = "search";
   filterInput.id = "depgraph-filter";
   filterInput.className = "depgraph-filter";
   filterInput.dataset.sf = sf("xl-field");
   filterInput.dataset.escapeClear = "";
+  filterInput.setAttribute("autocomplete", "off");
   filterInput.placeholder = uiT("ui.vbide.depgraph.filterPlaceholder");
+
+  const searchMenu = document.createElement("div");
+  searchMenu.id = "depgraph-search-menu";
+  searchMenu.className = "depgraph-search-menu";
+  searchMenu.setAttribute("role", "listbox");
+  searchMenu.setAttribute("aria-label", uiT("ui.vbide.depgraph.searchResultsAria"));
+  searchMenu.hidden = true;
+
+  filterWrap.append(filterInput, searchMenu);
 
   const cyclesLabel = document.createElement("label");
   cyclesLabel.className = "depgraph-check";
@@ -1486,9 +1545,21 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   isoText.textContent = uiT("ui.vbide.depgraph.hideIsolated");
   isoLabel.append(isoBox, isoText);
 
+  const findGraphNode = (name: string | undefined): ModuleDependencyNode | null => {
+    if (!name) return null;
+    const low = name.toLowerCase();
+    return graph.nodes.find((n) => n.module.toLowerCase() === low) ?? null;
+  };
+  const initialFocusedNode = findGraphNode(options?.initialFocus);
+  const activeEditorNode = findGraphNode(options?.activeModule);
+
   let layoutMode: LayoutMode = graph.nodes.length >= 4 ? "layered" : "circular";
-  let scope: NeighborhoodScope = "all";
-  let focusedNode: ModuleDependencyNode | null = null;
+  let scope: NeighborhoodScope =
+    initialFocusedNode && options?.initialScope && options.initialScope !== "all"
+      ? options.initialScope
+      : "all";
+  let focusedNode: ModuleDependencyNode | null = initialFocusedNode;
+  const focusHistory: { module: string; scope: NeighborhoodScope }[] = [];
   let zoom = 1;
   let userManualZoom = false;
 
@@ -1619,7 +1690,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   });
 
   controls.append(
-    filterInput,
+    filterWrap,
     cyclesLabel,
     isoLabel,
     scopeGroup,
@@ -1738,10 +1809,26 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   focusInfo.id = "depgraph-focus-info";
   focusInfo.className = "depgraph-focus-info";
 
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.id = "depgraph-back";
+  backBtn.className = "modal-button depgraph-back-btn";
+  backBtn.hidden = true;
+  const backIcon = document.createElement("span");
+  backIcon.className = "codicon codicon-arrow-left";
+  backIcon.setAttribute("aria-hidden", "true");
+  backBtn.appendChild(backIcon);
+
+  const focusActiveBtn = document.createElement("button");
+  focusActiveBtn.type = "button";
+  focusActiveBtn.id = "depgraph-focus-active";
+  focusActiveBtn.className = "modal-button depgraph-foot-action";
+  focusActiveBtn.hidden = true;
+
   const openFocusedBtn = document.createElement("button");
   openFocusedBtn.type = "button";
   openFocusedBtn.id = "depgraph-open-focused";
-  openFocusedBtn.className = "modal-button";
+  openFocusedBtn.className = "modal-button depgraph-foot-action";
   openFocusedBtn.hidden = true;
   openFocusedBtn.addEventListener("click", () => {
     if (!focusedNode) return;
@@ -1754,10 +1841,95 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   doneBtn.className = "modal-button primary";
   doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
   doneBtn.addEventListener("click", () => dismiss());
-  foot.append(focusInfo, openFocusedBtn, doneBtn);
+  foot.append(focusInfo, backBtn, focusActiveBtn, openFocusedBtn, doneBtn);
+
+  const scrollNodeIntoView = (moduleName: string): void => {
+    if (!currentSvgEl) return;
+    const el = [...currentSvgEl.querySelectorAll<SVGGElement>("g.depgraph-node")].find(
+      (n) => n.getAttribute("data-module") === moduleName,
+    );
+    if (!el) return;
+    const m = /translate\(([\d.-]+),\s*([\d.-]+)\)/.exec(el.getAttribute("transform") ?? "");
+    if (!m) return;
+    const nx = Number(m[1]) * zoom;
+    const ny = Number(m[2]) * zoom;
+    if (stage.scrollWidth > stage.clientWidth + 4) {
+      stage.scrollLeft = Math.max(0, nx - stage.clientWidth / 2);
+    }
+    if (stage.scrollHeight > stage.clientHeight + 4) {
+      stage.scrollTop = Math.max(0, ny - stage.clientHeight / 2);
+    }
+  };
+
+  const pushFocusHistory = (): void => {
+    if (!focusedNode) return;
+    const last = focusHistory[focusHistory.length - 1];
+    if (last && last.module === focusedNode.module && last.scope === scope) return;
+    focusHistory.push({ module: focusedNode.module, scope });
+    if (focusHistory.length > 30) {
+      focusHistory.shift();
+    }
+  };
+
+  const jumpToModule = (
+    target: ModuleDependencyNode,
+    opts?: { nextScope?: NeighborhoodScope; recordHistory?: boolean; autoFit?: boolean },
+  ): void => {
+    clearRecenterTimer();
+    if (opts?.recordHistory !== false && focusedNode && focusedNode.module !== target.module) {
+      pushFocusHistory();
+    }
+    if (filterInput.value.trim().length > 0) {
+      filterInput.value = "";
+    }
+    closeSearchMenu();
+    if (cyclesBox.checked && !target.inCycle) {
+      cyclesBox.checked = false;
+    }
+    focusedNode = target;
+    if (opts?.nextScope !== undefined) {
+      scope = opts.nextScope;
+      if (scope === "1-hop" && layoutMode === "circular") {
+        layoutMode = "layered";
+        updateLayoutBtn();
+      }
+    }
+    const shouldFit = opts?.autoFit ?? (scope !== "all" || !userManualZoom);
+    if (shouldFit) {
+      userManualZoom = false;
+    }
+    rerender(shouldFit);
+    requestAnimationFrame(() => scrollNodeIntoView(target.module));
+  };
+
+  const navigateBack = (): void => {
+    const prev = focusHistory.pop();
+    if (!prev) return;
+    const target = findGraphNode(prev.module);
+    if (!target) {
+      syncFooter();
+      return;
+    }
+    jumpToModule(target, { nextScope: prev.scope, recordHistory: false, autoFit: true });
+  };
+
+  backBtn.addEventListener("click", () => navigateBack());
+  focusActiveBtn.addEventListener("click", () => {
+    if (!activeEditorNode) return;
+    jumpToModule(activeEditorNode, { recordHistory: false });
+  });
 
   const syncFooter = (): void => {
     syncScopeButtons();
+    const prev = focusHistory[focusHistory.length - 1];
+    if (prev) {
+      const tip = uiT("ui.vbide.depgraph.back", { module: prev.module });
+      backBtn.title = tip;
+      backBtn.setAttribute("aria-label", tip);
+      backBtn.hidden = false;
+    } else {
+      backBtn.hidden = true;
+    }
     if (focusedNode) {
       focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
         module: focusedNode.module,
@@ -1769,10 +1941,81 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
         module: focusedNode.module,
       });
       openFocusedBtn.hidden = false;
+      focusActiveBtn.hidden = true;
     } else {
       focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
       openFocusedBtn.hidden = true;
+      if (activeEditorNode) {
+        focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
+          module: activeEditorNode.module,
+        });
+        focusActiveBtn.hidden = false;
+      } else {
+        focusActiveBtn.hidden = true;
+      }
     }
+  };
+
+  // Quick-jump module search dropdown anchored under #depgraph-filter.
+  let searchMatches: ModuleDependencyNode[] = [];
+  let searchActiveIdx = 0;
+
+  const closeSearchMenu = (): void => {
+    searchMatches = [];
+    searchActiveIdx = 0;
+    searchMenu.hidden = true;
+    searchMenu.replaceChildren();
+  };
+
+  const renderSearchMenu = (): void => {
+    const q = filterInput.value.trim();
+    if (!q || document.activeElement !== filterInput) {
+      closeSearchMenu();
+      return;
+    }
+    searchMatches = rankModuleSearchMatches(graph.nodes, q, 12);
+    if (searchMatches.length === 0) {
+      closeSearchMenu();
+      return;
+    }
+    if (searchActiveIdx >= searchMatches.length) {
+      searchActiveIdx = 0;
+    }
+    const frag = document.createDocumentFragment();
+    searchMatches.forEach((node, idx) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className =
+        idx === searchActiveIdx ? "depgraph-search-item active" : "depgraph-search-item";
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(idx === searchActiveIdx));
+      row.dataset.module = node.module;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "depgraph-search-name";
+      nameEl.textContent = node.module;
+
+      const metaEl = document.createElement("span");
+      metaEl.className = node.inCycle
+        ? "depgraph-search-meta depgraph-search-meta-cycle"
+        : "depgraph-search-meta";
+      metaEl.textContent = uiT("ui.vbide.depgraph.searchMeta", {
+        incoming: String(node.inDegree),
+        outgoing: String(node.outDegree),
+      });
+
+      row.append(nameEl, metaEl);
+      row.addEventListener("mousedown", (e) => {
+        // Prevent blur from hiding the menu before click picks the module.
+        e.preventDefault();
+      });
+      row.addEventListener("click", () => {
+        jumpToModule(node);
+      });
+      frag.appendChild(row);
+    });
+    searchMenu.replaceChildren(frag);
+    searchMenu.hidden = false;
   };
 
   /**
@@ -1874,6 +2117,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
           if (focusedNode?.module === node.module) {
             return;
           }
+          pushFocusHistory();
           focusedNode = node;
           applyFocusState();
           clearRecenterTimer();
@@ -1896,10 +2140,43 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
             focusedNode = focusedNode?.module === node.module ? null : node;
             applyFocusState();
           } else if (focusedNode?.module !== node.module) {
+            pushFocusHistory();
             focusedNode = node;
             userManualZoom = false;
             rerender(true);
           }
+        },
+        onContextMenu: (node, event) => {
+          showContextMenu(event.clientX, event.clientY, [
+            {
+              label: uiT("ui.vbide.depgraph.openModule", { module: node.module }),
+              run: () => {
+                clearRecenterTimer();
+                dismiss();
+                host.navigate(node.module, 1, node.project);
+              },
+            },
+            {},
+            {
+              label: uiT("ui.vbide.depgraph.scope1Hop"),
+              run: () => jumpToModule(node, { nextScope: "1-hop", autoFit: true }),
+            },
+            {
+              label: uiT("ui.vbide.depgraph.scope2Hop"),
+              run: () => jumpToModule(node, { nextScope: "2-hop", autoFit: true }),
+            },
+            {
+              label: uiT("ui.vbide.depgraph.scopeAll"),
+              run: () => jumpToModule(node, { nextScope: "all", autoFit: true }),
+            },
+            {},
+            {
+              label: uiT("ui.vbide.explorer.copyModuleName"),
+              run: () => {
+                void writeClipboardText(node.module);
+              },
+            },
+          ]);
         },
       },
     );
@@ -1969,10 +2246,21 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     });
   };
 
-  // Standard Ctrl+= / Ctrl+- / Ctrl+0 zoom shortcuts inside the dependency graph modal.
+  // Standard Ctrl+= / Ctrl+- / Ctrl+0 zoom, Ctrl+F search focus, and Alt+ArrowLeft walk-back.
   card.addEventListener("keydown", (event) => {
+    if (event.altKey && !event.ctrlKey && event.key === "ArrowLeft") {
+      if (focusHistory.length > 0) {
+        event.preventDefault();
+        navigateBack();
+      }
+      return;
+    }
     if (!event.ctrlKey || event.altKey) return;
-    if (event.key === "=" || event.key === "+") {
+    if (event.key === "f" || event.key === "F") {
+      event.preventDefault();
+      filterInput.focus();
+      filterInput.select();
+    } else if (event.key === "=" || event.key === "+") {
       event.preventDefault();
       zoom = Math.min(MAX_ZOOM, zoom * 1.2);
       userManualZoom = true;
@@ -2048,7 +2336,39 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     fitToStage(1.2);
   });
 
-  filterInput.addEventListener("input", () => rerender(false));
+  filterInput.addEventListener("input", () => {
+    searchActiveIdx = 0;
+    rerender(false);
+    renderSearchMenu();
+  });
+  filterInput.addEventListener("focus", () => renderSearchMenu());
+  filterInput.addEventListener("blur", () => closeSearchMenu());
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      if (searchMatches.length === 0 && filterInput.value.trim().length > 0) {
+        renderSearchMenu();
+      }
+      if (searchMatches.length > 0) {
+        event.preventDefault();
+        searchActiveIdx = (searchActiveIdx + 1) % searchMatches.length;
+        renderSearchMenu();
+      }
+    } else if (event.key === "ArrowUp" && searchMatches.length > 0) {
+      event.preventDefault();
+      searchActiveIdx = (searchActiveIdx - 1 + searchMatches.length) % searchMatches.length;
+      renderSearchMenu();
+    } else if (event.key === "Enter") {
+      const pick =
+        searchMatches[searchActiveIdx] ??
+        rankModuleSearchMatches(graph.nodes, filterInput.value, 1)[0];
+      if (pick) {
+        event.preventDefault();
+        jumpToModule(pick);
+      }
+    } else if (event.key === "Escape" && !searchMenu.hidden) {
+      closeSearchMenu();
+    }
+  });
   cyclesBox.addEventListener("change", () => {
     userManualZoom = false;
     rerender(true);
@@ -2066,8 +2386,13 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   requestAnimationFrame(() => {
     if (stage.clientWidth > 200 && stage.clientHeight > 160) {
       rerender(false);
-      if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
+      if (scope !== "all") {
+        fitToStage(1.15);
+      } else if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
         fitToStage(1);
+      }
+      if (focusedNode) {
+        scrollNodeIntoView(focusedNode.module);
       }
     }
   });

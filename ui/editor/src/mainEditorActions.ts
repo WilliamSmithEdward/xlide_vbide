@@ -774,6 +774,26 @@ export function registerHostActions(
     });
 
     addAction({
+      id: "xlide.showInDependencyGraph",
+      label: uiT("ui.vbide.depgraph.showInGraph"),
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.39,
+      precondition: "editorLangId == vba",
+      run: (ed) => {
+        const model = ed.getModel();
+        const id = model ? bridge.documents.idOf(model) : null;
+        if (id && !isPowerQueryFace(id) && !isHistoryFace(id)) {
+          void bridge.productivity?.openDependencyGraph(id.project ?? undefined, {
+            focusModule: id.module,
+            initialScope: "1-hop",
+          });
+        } else {
+          void bridge.productivity?.openDependencyGraph();
+        }
+      },
+    });
+
+    addAction({
       id: "xlide.wrapErrorHandler",
       label: uiT("ui.vbide.action.wrapErrorHandler"),
       contextMenuGroupId: "1_refactor",

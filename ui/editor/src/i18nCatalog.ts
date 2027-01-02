@@ -1777,6 +1777,11 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Click a module to focus or filter 1-hop / 2-hop; double-click to open; Ctrl+Scroll to zoom",
   "ui.vbide.depgraph.callersGroup": "Callers ({count})",
   "ui.vbide.depgraph.calleesGroup": "Callees ({count})",
+  "ui.vbide.depgraph.showInGraph": "Show in Dependency Graph",
+  "ui.vbide.depgraph.focusActive": "Focus {module}",
+  "ui.vbide.depgraph.back": "Back to {module}",
+  "ui.vbide.depgraph.searchResultsAria": "Matching modules",
+  "ui.vbide.depgraph.searchMeta": "in: {incoming}, out: {outgoing}",
   "ui.vbide.health.fixOptionExplicit": "Fix Missing Option Explicit",
   "ui.vbide.refactor.errorHandlerExists": "This procedure already has an On Error GoTo handler.",
   "ui.vbide.refactor.caretProcedure":

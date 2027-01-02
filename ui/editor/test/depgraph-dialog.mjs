@@ -11,6 +11,7 @@ const {
   DEPGRAPH_MIN_HEIGHT,
   DEPGRAPH_MIN_WIDTH,
   filterGraphNodesAndEdges,
+  rankModuleSearchMatches,
   truncateGraphLabel,
 } = await importTsModule("src/depgraphdialog.ts");
 
@@ -506,6 +507,31 @@ check("downstream callees of a cyclic pair advance to the next layer", () => {
   assert.equal(laid.pos.get("HubA").x, laid.pos.get("HubB").x, "HubA and HubB in same column");
   assert.ok(laid.pos.get("HubA").x < laid.pos.get("UtilDB").x, "UtilDB right of HubA");
   assert.ok(laid.pos.get("HubB").x < laid.pos.get("UtilLog").x, "UtilLog right of HubB");
+});
+
+// 10. Quick-jump search ranks exact -> prefix -> substring -> degree cleanly.
+check("rankModuleSearchMatches prioritizes exact, prefix, substring, and high-degree hubs", () => {
+  const mk = (module, deg) => ({
+    module,
+    project: "P",
+    procedureCount: 2,
+    inDegree: deg,
+    outDegree: 0,
+    inCycle: false,
+    isHub: deg >= 10,
+    isIsolated: deg === 0,
+  });
+  const nodes = [
+    mk("SubOrderExport", 4),
+    mk("Order", 2),
+    mk("OrderSync", 12),
+    mk("OrderAudit", 3),
+    mk("MainCustOrder", 20),
+    mk("Unrelated", 50),
+  ];
+  const ranked = rankModuleSearchMatches(nodes, "order", 10).map((n) => n.module);
+  assert.deepEqual(ranked, ["Order", "OrderSync", "OrderAudit", "MainCustOrder", "SubOrderExport"]);
+  assert.deepEqual(rankModuleSearchMatches(nodes, "   "), []);
 });
 
 console.log(`${passed}/${passed} passed`);

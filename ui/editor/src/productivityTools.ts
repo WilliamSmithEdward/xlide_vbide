@@ -19,7 +19,7 @@ import {
 } from "./callgraph.js";
 import type { CallHierarchyPane } from "./callhierarchypane.js";
 import { analyzeProjectComplexity } from "./complexity.js";
-import { openDepGraphDialog } from "./depgraphdialog.js";
+import { openDepGraphDialog, type NeighborhoodScope } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
@@ -50,7 +50,10 @@ export interface ProductivityToolsApi {
     procedure?: string,
     direction?: "incoming" | "outgoing",
   ): boolean;
-  openDependencyGraph(project?: string): Promise<void>;
+  openDependencyGraph(
+    project?: string,
+    options?: { focusModule?: string; initialScope?: NeighborhoodScope },
+  ): Promise<void>;
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
   stopActiveProfile(): void;
@@ -165,17 +168,29 @@ export function createProductivityTools(deps: {
     return buildProjectCallGraph(collectModules());
   };
 
-  const openDependencyGraph = async (project?: string): Promise<void> => {
+  const openDependencyGraph = async (
+    project?: string,
+    options?: { focusModule?: string; initialScope?: NeighborhoodScope },
+  ): Promise<void> => {
+    const activeDoc = workspace.activeDocument();
     const targetProject =
-      project ??
-      workspace.activeDocument()?.project ??
-      shell.currentProjects()[0]?.name ??
-      undefined;
+      project ?? activeDoc?.project ?? shell.currentProjects()[0]?.name ?? undefined;
+    const activeModule =
+      activeDoc &&
+      !isPowerQueryFace(activeDoc) &&
+      (!targetProject || !activeDoc.project || activeDoc.project === targetProject)
+        ? activeDoc.module
+        : undefined;
+    const dialogOpts = {
+      ...(options?.focusModule ? { initialFocus: options.focusModule } : {}),
+      ...(options?.initialScope ? { initialScope: options.initialScope } : {}),
+      ...(activeModule ? { activeModule } : {}),
+    };
     try {
       const answer = await bridge.requestReferenceMap(targetProject);
       if (answer.map && answer.map.modules.length > 0) {
         const depGraph = buildModuleDependencyGraphFromReferenceMap(answer.map);
-        openDepGraphDialog(depGraph, { navigate });
+        openDepGraphDialog(depGraph, { navigate }, dialogOpts);
         return;
       }
     } catch {
@@ -183,7 +198,7 @@ export function createProductivityTools(deps: {
     }
     const modules = collectModules();
     const depGraph = buildModuleDependencyGraph(modules);
-    openDepGraphDialog(depGraph, { navigate });
+    openDepGraphDialog(depGraph, { navigate }, dialogOpts);
   };
 
   const fixMissingOptionExplicit = (): number => {

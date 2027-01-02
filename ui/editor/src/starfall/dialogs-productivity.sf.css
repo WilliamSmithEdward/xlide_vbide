@@ -22,9 +22,75 @@
     flex-wrap: wrap;
   }
 
-  .depgraph-filter {
+  .depgraph-filter-wrap {
+    position: relative;
+    display: flex;
     flex: 1 1 150px;
     min-width: 110px;
+  }
+
+  .depgraph-filter {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .depgraph-search-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline: 0;
+    z-index: $z.dropdown;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid $color.menu-border;
+    border-radius: $radius.md;
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+    box-shadow: $shadow.menu;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .depgraph-search-menu[hidden] {
+    display: none;
+  }
+
+  .depgraph-search-item {
+    @include xl-row-btn-reset-rules();
+    @include xl-flex-center-rules();
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: $radius.sm;
+    font-size: 12px;
+  }
+
+  .depgraph-search-item:hover {
+    background: $color.hover;
+  }
+
+  .depgraph-search-item.active {
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
+  }
+
+  .depgraph-search-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .depgraph-search-meta {
+    @include xl-metric-rules();
+  }
+
+  .depgraph-search-meta-cycle {
+    color: $color.warning;
+  }
+
+  .depgraph-search-item.active .depgraph-search-meta {
+    color: $color.menu-selection-fg;
   }
 
   .depgraph-check {
@@ -155,6 +221,24 @@
     color: $color.muted;
     font-size: 12px;
     @include xl-truncate-rules();
+  }
+
+  .depgraph-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 4px 8px;
+  }
+
+  .depgraph-back-btn[hidden],
+  .depgraph-foot-action[hidden] {
+    display: none;
+  }
+
+  .depgraph-foot-action {
+    flex: 0 1 auto;
+    max-width: 190px;
   }
 
   .depgraph-edge {
