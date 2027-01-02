@@ -151,3 +151,16 @@ assert.equal(darkTweakVars["--vscode-sideBar-background"], undefined);
 assert.equal(darkTweakVars["--vscode-list-activeSelectionBackground"], undefined);
 assert.equal(darkTweakVars["--vscode-panel-background"], undefined);
 console.log("ok   syntax-only edits on standard Dark/Light preserve workbench chrome");
+
+// 7. Changing UI accent on standard Dark/Light propagates active option border without shifting chrome
+const accentTweak = mod.resolveThemeDraft("dark", {});
+accentTweak.accent = "#10b981";
+const accentTweakVars = mod.customThemeCssVariables(accentTweak);
+assert.ok(accentTweakVars["--vscode-focusBorder"], "custom accent sets focusBorder");
+assert.equal(
+  accentTweakVars["--vscode-inputOption-activeBorder"],
+  accentTweakVars["--vscode-focusBorder"],
+  "custom accent propagates inputOption-activeBorder for segmented toggles",
+);
+assert.equal(accentTweakVars["--vscode-sideBar-background"], undefined);
+console.log("ok   custom accent propagates inputOption-activeBorder cleanly");

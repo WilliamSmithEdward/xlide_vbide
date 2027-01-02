@@ -739,6 +739,7 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
       return {
         ...editorAndDebugVars,
         "--vscode-focusBorder": accentVars["--vscode-focusBorder"]!,
+        "--vscode-inputOption-activeBorder": accentVars["--vscode-inputOption-activeBorder"]!,
         "--vscode-textLink-foreground": accentVars["--vscode-textLink-foreground"]!,
         "--vscode-button-background": accentVars["--vscode-button-background"]!,
         "--vscode-button-hoverBackground": accentVars["--vscode-button-hoverBackground"]!,

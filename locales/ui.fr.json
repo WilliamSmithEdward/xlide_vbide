@@ -703,7 +703,7 @@
   "ui.vbide.depgraph.summaryFiltered": "{visible} sur {total} modules ({edges} liens)",
   "ui.vbide.depgraph.idleHint": "Cliquez sur un module pour cibler ou filtrer 1-saut / 2-sauts ; double-clic pour ouvrir ; Ctrl+Molette pour zoomer",
   "ui.vbide.depgraph.callersGroup": "Appelants ({count})",
-  "ui.vbide.depgraph.calleesGroup": "Appeles ({count})",
+  "ui.vbide.depgraph.calleesGroup": "Appelés ({count})",
   "ui.vbide.depgraph.summary": "{modules} modules, {edges} dépendances inter-modules, {cycles} groupes de dépendances circulaires",
   "ui.vbide.depgraph.title": "Graphe des dépendances de modules",
   "ui.vbide.depgraph.zoomFit": "Ajuster",

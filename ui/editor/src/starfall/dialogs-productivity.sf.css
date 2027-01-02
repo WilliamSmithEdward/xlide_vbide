@@ -67,6 +67,7 @@
   .depgraph-scope-btn.active {
     background: $color.option-active-bg;
     color: $color.option-active-fg;
+    box-shadow: inset 0 -2px 0 $color.option-active-border;
   }
 
   .depgraph-scope-btn:disabled {

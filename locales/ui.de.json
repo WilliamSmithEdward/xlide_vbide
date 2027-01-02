@@ -701,7 +701,7 @@
   "ui.vbide.depgraph.scope2Hop": "2 Hops",
   "ui.vbide.depgraph.scopeNeedFocus": "Modul auswählen, um seine Nachbarschaft zu filtern",
   "ui.vbide.depgraph.summaryFiltered": "{visible} von {total} Modulen ({edges} Kanten)",
-  "ui.vbide.depgraph.idleHint": "Modul anklicken fuer Fokus oder 1-Hop/2-Hop-Filter; Doppelklick oeffnet; Strg+Mausrad zoomt",
+  "ui.vbide.depgraph.idleHint": "Modul anklicken für Fokus oder 1-Hop/2-Hop-Filter; Doppelklick öffnet; Strg+Mausrad zoomt",
   "ui.vbide.depgraph.callersGroup": "Aufrufer ({count})",
   "ui.vbide.depgraph.calleesGroup": "Aufgerufene ({count})",
   "ui.vbide.depgraph.summary": "{modules} Module, {edges} modulübergreifende Abhängigkeiten, {cycles} zirkuläre Abhängigkeitsgruppen",
