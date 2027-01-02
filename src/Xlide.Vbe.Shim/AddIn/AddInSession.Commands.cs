@@ -1689,7 +1689,7 @@ internal sealed partial class AddInSession
     {
         var at = ActivePaneSelection();
 
-        if (at is null)
+        if (at is null || IsEphemeralComponent(at.Module))
         {
             Log.Info($"compile: {error} - the editor has no code pane to follow");
             return;

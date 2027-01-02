@@ -881,6 +881,8 @@ internal sealed partial class AddInSession
             }
 
             code.Invoke("InsertLines", 1, "Option Explicit");
+            _hostCaretFollow.CancelFollow();
+            RecordHostCaretBaselineFromActivePane();
         }
 
         catch (Exception ex)

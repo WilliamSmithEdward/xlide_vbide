@@ -976,6 +976,11 @@ try {
     afterSelectiveSave.includes("    Rem keep rem on save");
 
   await api.act("panel", { name: "problems", open: true });
+  await api.ask(`(() => {
+    const tab = document.querySelector('.panel-tab[data-panel="problems"]');
+    if (tab instanceof HTMLElement) tab.click();
+    return true;
+  })()`);
   await wait(450);
   const probCheck1 = await api.ask(`(() => {
     const rows = [...document.querySelectorAll('#panel-list .row[data-line]')].map((r) => ({
@@ -1160,6 +1165,7 @@ try {
   await api.pane("close", { module: MOD, project: project.projectId, answer: "discard" }).catch(() => {});
   await api.component("remove", { name: MOD, project: project.projectId }).catch(() => {});
   await api.component("remove", { name: PAUSED_MOD, project: project.projectId }).catch(() => {});
+  await api.command("save").catch(() => {});
   await restorePlainTyping().catch(() => {});
   await api
     .settings({

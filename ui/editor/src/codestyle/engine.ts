@@ -710,14 +710,10 @@ export function autoStyleCommittedLine(
   }
 
   const committedText = lines[committedLine - 1]!;
-  if (committedText.length === 0) {
-    return null;
-  }
-  if (
-    committedText.trim().length === 0 &&
-    !activeCommitRules.has("trailing-whitespace") &&
-    !activeCommitRules.has("indent")
-  ) {
+  // Never strip whitespace-only blank lines on Enter: XLIDE keeps trimAutoWhitespace disabled
+  // so pressing Enter twice inside an indented block preserves the blank line's indent like
+  // VBE7. Whole-document Format / Format on Save still applies trailing-whitespace blank-lines.
+  if (committedText.trim().length === 0) {
     return null;
   }
 

@@ -520,6 +520,13 @@ internal sealed partial class AddInSession
 
             NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
 
+            // Writing to a VBE CodeModule moves VBE7's native ActiveCodePane caret to the end of
+            // the written range as a side effect. Cancel any active host-caret follow window and
+            // refresh the baseline so a trailing follow poll never mistakes our own write for a
+            // host-initiated navigation.
+            _hostCaretFollow.CancelFollow();
+            RecordHostCaretBaselineFromActivePane();
+
             Log.Verbose(
                 $"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
                     + (windows is { Count: 1 } touched
