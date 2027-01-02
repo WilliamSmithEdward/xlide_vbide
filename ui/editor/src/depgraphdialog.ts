@@ -245,6 +245,48 @@ function sortByConnectivity(list: ModuleDependencyNode[]): void {
 }
 
 /**
+ * Walks a cyclic component along its directed edges so multi-node cycles (triangles, 4-rings,
+ * pentagons) sit sequentially around their perimeter without crossing star-shaped edges.
+ */
+function orderCycleRing(
+  comp: readonly ModuleDependencyNode[],
+  edges: readonly ModuleDependencyEdge[],
+): ModuleDependencyNode[] {
+  if (comp.length <= 2) return [...comp];
+  const byName = new Map(comp.map((n) => [n.module, n]));
+  const outAdj = new Map<string, string[]>();
+  const inAdj = new Map<string, string[]>();
+  for (const n of comp) {
+    outAdj.set(n.module, []);
+    inAdj.set(n.module, []);
+  }
+  for (const e of edges) {
+    if (e.from === e.to || !byName.has(e.from) || !byName.has(e.to)) continue;
+    outAdj.get(e.from)!.push(e.to);
+    inAdj.get(e.to)!.push(e.from);
+  }
+
+  const ordered: ModuleDependencyNode[] = [];
+  const used = new Set<string>();
+  const seed = [...comp];
+  sortByConnectivity(seed);
+
+  for (const start of seed) {
+    if (used.has(start.module)) continue;
+    let cur: string | null = start.module;
+    while (cur !== null && !used.has(cur)) {
+      used.add(cur);
+      ordered.push(byName.get(cur)!);
+      const nextOut: string | null = (outAdj.get(cur) ?? []).find((m) => !used.has(m)) ?? null;
+      const nextIn: string | null =
+        nextOut ?? (inAdj.get(cur) ?? []).find((m) => !used.has(m)) ?? null;
+      cur = nextIn;
+    }
+  }
+  return ordered;
+}
+
+/**
  * Orders nodes within a horizontal tier so intra-layer circular dependency partners sit
  * immediately adjacent to each other (never split across row boundaries when avoidable),
  * preventing cycle arrows from slicing diagonally across unrelated modules.
@@ -334,45 +376,114 @@ export function computeLayeredPositions(
 
   const nodeNames = new Set(nodes.map((n) => n.module));
   const outMap = new Map<string, string[]>();
+  const inMap = new Map<string, string[]>();
   const inDeg = new Map<string, number>();
   for (const n of nodes) {
     outMap.set(n.module, []);
+    inMap.set(n.module, []);
     inDeg.set(n.module, 0);
   }
   for (const e of edges) {
     if (!nodeNames.has(e.from) || !nodeNames.has(e.to)) continue;
     outMap.get(e.from)!.push(e.to);
+    inMap.get(e.to)!.push(e.from);
     inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1);
   }
 
-  // Assign layers via Kahn longest-path layering (cycles placed cleanly by remaining degree).
+  // Assign layers via Kahn longest-path layering, iteratively breaking cycle stalls so
+  // non-cycle downstream callees of cyclic hubs advance cleanly to subsequent columns/tiers.
   const layerOf = new Map<string, number>();
   const remainingIn = new Map(inDeg);
+  const processed = new Set<string>();
+  const pinned = new Set<string>();
   const queue: string[] = [];
-  for (const n of nodes) {
-    if (!n.isIsolated && (remainingIn.get(n.module) ?? 0) === 0) {
-      queue.push(n.module);
-      layerOf.set(n.module, 0);
-    }
-  }
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const curLayer = layerOf.get(cur) ?? 0;
-    for (const next of outMap.get(cur) ?? []) {
-      const nextLayer = Math.max(layerOf.get(next) ?? 0, Math.min(curLayer + 1, 8));
-      layerOf.set(next, nextLayer);
-      const deg = (remainingIn.get(next) ?? 1) - 1;
-      remainingIn.set(next, deg);
-      if (deg === 0) queue.push(next);
-    }
-  }
+  const connectedNodes = nodes.filter((n) => !n.isIsolated);
 
-  // Place any cycle members not reached by zero-in-degree roots.
-  for (const n of nodes) {
-    if (n.isIsolated) continue;
-    if (!layerOf.has(n.module)) {
-      layerOf.set(n.module, n.inDegree === 0 ? 0 : 1);
+  const drainQueue = (): void => {
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (processed.has(cur)) continue;
+      processed.add(cur);
+      const curLayer = layerOf.get(cur) ?? 0;
+      for (const next of outMap.get(cur) ?? []) {
+        if (processed.has(next)) continue;
+        if (!pinned.has(next)) {
+          const nextLayer = Math.max(layerOf.get(next) ?? 0, Math.min(curLayer + 1, 8));
+          layerOf.set(next, nextLayer);
+        }
+        const deg = (remainingIn.get(next) ?? 1) - 1;
+        remainingIn.set(next, deg);
+        if (deg <= 0) queue.push(next);
+      }
     }
+  };
+
+  for (const n of connectedNodes) {
+    if ((remainingIn.get(n.module) ?? 0) === 0) {
+      layerOf.set(n.module, 0);
+      queue.push(n.module);
+    }
+  }
+  drainQueue();
+
+  // Break any remaining cycle stalls: seed unlayered cycle members from their deepest
+  // already-layered callers, then propagate downstream callees cleanly to layer + 1.
+  while (processed.size < connectedNodes.length) {
+    const unproc = connectedNodes.filter((n) => !processed.has(n.module));
+    if (unproc.length === 0) break;
+
+    const seeds = unproc.filter((n) => n.inCycle);
+    const pool = seeds.length > 0 ? seeds : unproc;
+    // Prefer nodes that already have a layered incoming caller, or lowest remaining in-degree.
+    let bestLayer = Infinity;
+    let chosen: ModuleDependencyNode[] = [];
+    for (const n of pool) {
+      let maxCaller = -1;
+      for (const caller of inMap.get(n.module) ?? []) {
+        if (processed.has(caller)) {
+          maxCaller = Math.max(maxCaller, layerOf.get(caller) ?? 0);
+        }
+      }
+      const candidateLayer =
+        maxCaller >= 0
+          ? Math.min(maxCaller + 1, 8)
+          : (layerOf.get(n.module) ?? (n.inDegree === 0 ? 0 : 1));
+      if (candidateLayer < bestLayer) {
+        bestLayer = candidateLayer;
+        chosen = [n];
+      } else if (candidateLayer === bestLayer) {
+        chosen.push(n);
+      }
+    }
+
+    // Group mutual cycle partners onto the same tier before propagating their callees onward.
+    const chosenSet = new Set(chosen.map((n) => n.module));
+    const batch: ModuleDependencyNode[] = [];
+    for (const n of chosen) {
+      batch.push(n);
+      if (n.inCycle) {
+        for (const nxt of outMap.get(n.module) ?? []) {
+          if (
+            !processed.has(nxt) &&
+            !chosenSet.has(nxt) &&
+            (inMap.get(n.module) ?? []).includes(nxt)
+          ) {
+            const partner = unproc.find((u) => u.module === nxt);
+            if (partner) {
+              chosenSet.add(nxt);
+              batch.push(partner);
+            }
+          }
+        }
+      }
+    }
+
+    for (const n of batch) {
+      pinned.add(n.module);
+      layerOf.set(n.module, bestLayer);
+      queue.push(n.module);
+    }
+    drainQueue();
   }
 
   const layers = new Map<number, ModuleDependencyNode[]>();
@@ -430,8 +541,7 @@ export function computeLayeredPositions(
           }
         }
       }
-      sortByConnectivity(comp);
-      components.push(comp);
+      components.push(orderCycleRing(comp, edges));
     }
 
     if (components.length >= 2) {
@@ -532,6 +642,14 @@ export function computeLayeredPositions(
     );
     const maxColsUsed = Math.min(targetCols, Math.max(maxLayerSize, 1));
     const gridW = maxColsUsed * colPitch - (colPitch - NODE_W);
+    const isoCols =
+      isolated.length > 0
+        ? Math.max(targetCols, Math.min(12, Math.ceil(Math.sqrt(isolated.length * 1.8))))
+        : 0;
+    const isoUsedCols = Math.min(isoCols, isolated.length);
+    const isoGridW = isoUsedCols > 0 ? isoUsedCols * colPitch - (colPitch - NODE_W) : 0;
+    const layoutW = Math.max(gridW, isoGridW);
+    const tierOffsetX = padX + (layoutW - gridW) / 2;
 
     let cursorY = padY;
     layerKeys.forEach((lKey, tierIdx) => {
@@ -544,7 +662,7 @@ export function computeLayeredPositions(
         const start = r * targetCols;
         const rowNodes = list.slice(start, start + targetCols);
         const rowW = rowNodes.length * colPitch - (colPitch - NODE_W);
-        const rowStartX = padX + (gridW - rowW) / 2 + NODE_W / 2;
+        const rowStartX = tierOffsetX + (gridW - rowW) / 2 + NODE_W / 2;
         const y = cursorY + r * rowPitch + NODE_H / 2;
         rowNodes.forEach((node, idx) => {
           pos.set(node.module, { x: rowStartX + idx * colPitch, y });
@@ -554,7 +672,7 @@ export function computeLayeredPositions(
 
       const bandHeight = maxRowY + NODE_H / 2 + bandPadY - bandTop;
       bands.push({
-        x: padX - bandPadX,
+        x: tierOffsetX - bandPadX,
         y: bandTop,
         width: gridW + bandPadX * 2,
         height: bandHeight,
@@ -565,16 +683,13 @@ export function computeLayeredPositions(
 
     let maxY = cursorY - tierGap + 36;
     if (isolated.length > 0) {
-      const isoCols = Math.max(
-        targetCols,
-        Math.min(12, Math.ceil(Math.sqrt(isolated.length * 1.8))),
-      );
+      const isoStartX = padX + (layoutW - isoGridW) / 2;
       const isoStartY = cursorY;
       let maxIsoY = isoStartY;
       isolated.forEach((node, idx) => {
         const gx = idx % isoCols;
         const gy = Math.floor(idx / isoCols);
-        const x = padX + gx * colPitch + NODE_W / 2;
+        const x = isoStartX + gx * colPitch + NODE_W / 2;
         const y = isoStartY + gy * rowPitch + NODE_H / 2;
         pos.set(node.module, { x, y });
         if (y > maxIsoY) maxIsoY = y;
@@ -721,12 +836,22 @@ export function computeFocalPositions(
   // columns by half a row pitch so outer curves thread between inner cards instead of behind them.
   const rowSpacing = multiCol ? NODE_H + 20 : NODE_H + 16;
   const mutualSpacing = NODE_H + 40;
-  const subColSpacing = multiCol ? NODE_W + 24 : NODE_W + 20;
-  const groupGap = 92;
+  const subColSpacing = multiCol ? NODE_W + 30 : NODE_W + 20;
+  const groupGap = 94;
   const padX = 72;
   const hasGroupLabels = callers.length > 0 || callees.length > 0;
   const labelBandH = hasGroupLabels ? 24 : 0;
   const padY = 48 + labelBandH;
+
+  // Alternate mutual 2-cycle partners below (+1), above (-1), below (+2), above (-2)...
+  // so 2 mutual cycle partners never hide each other's opposing arrows behind the first partner.
+  const mutualOffsets = mutual.map((_, idx) => {
+    const rank = Math.floor(idx / 2) + 1;
+    return idx % 2 === 0 ? rank : -rank;
+  });
+  const minMutualOff = mutualOffsets.length > 0 ? Math.min(0, ...mutualOffsets) : 0;
+  const maxMutualOff = mutualOffsets.length > 0 ? Math.max(0, ...mutualOffsets) : 0;
+  const centerH = (maxMutualOff - minMutualOff) * mutualSpacing;
 
   const callerH =
     callerPack.rows > 0
@@ -736,7 +861,6 @@ export function computeFocalPositions(
     calleePack.rows > 0
       ? (calleePack.rows - 1) * rowSpacing + (calleePack.cols > 1 ? rowSpacing * 0.5 : 0)
       : 0;
-  const centerH = mutual.length * mutualSpacing;
   const totalContentH = Math.max(callerH, calleeH, centerH);
   const centerY = padY + totalContentH / 2;
 
@@ -768,12 +892,12 @@ export function computeFocalPositions(
   }
 
   if (centerNode) {
-    const centerBlockStartY = mutual.length === 0 ? centerY : centerY - centerH / 2;
-    pos.set(centerNode.module, { x: cursorX, y: centerBlockStartY });
+    const centerNodeY = centerY - ((minMutualOff + maxMutualOff) * mutualSpacing) / 2;
+    pos.set(centerNode.module, { x: cursorX, y: centerNodeY });
     mutual.forEach((node, idx) => {
       pos.set(node.module, {
         x: cursorX,
-        y: centerBlockStartY + (idx + 1) * mutualSpacing,
+        y: centerNodeY + mutualOffsets[idx]! * mutualSpacing,
       });
     });
     cursorX += NODE_W + groupGap;
@@ -826,26 +950,76 @@ export function computeFocalPositions(
   return { pos, width, height, orientation: "lr", bands, groupLabels };
 }
 
-function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): PositionedGraph {
+/**
+ * Arranges nodes on a single non-overlapping ellipse for compact graphs (<= 24 nodes) or
+ * concentric radial ellipses (highest-degree hubs inward, outer modules outward) for large
+ * graphs so 100+ module circular views keep balanced ~1.5:1 aspect ratio and zero overlaps.
+ */
+export function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): PositionedGraph {
   const pos = new Map<string, { x: number; y: number }>();
   const n = nodes.length;
   if (n === 0) return { pos, width: 680, height: 300, orientation: "lr", bands: [] };
+  if (n === 1) {
+    pos.set(nodes[0]!.module, { x: 340, y: 150 });
+    return { pos, width: 680, height: 300, orientation: "lr", bands: [] };
+  }
 
-  const minPerimeter = n * 148;
-  const radius = Math.max(120, Math.ceil(minPerimeter / (2 * Math.PI)));
-  const width = Math.max(720, radius * 2 + 220);
-  const height = Math.max(340, Math.min(960, Math.round(radius * 1.45 + 120)));
+  if (n <= 24) {
+    // Guarantee non-overlap at all angles on the ellipse: rx*dt >= 170 and ry*dt >= 52.
+    const rx = Math.max(150, Math.ceil((n * 172) / (2 * Math.PI)));
+    const ry = Math.max(105, Math.ceil((n * 54) / (2 * Math.PI)), Math.round(rx * 0.65));
+    const width = Math.max(720, rx * 2 + NODE_W + 84);
+    const height = Math.max(340, ry * 2 + NODE_H + 84);
+    const cx = width / 2;
+    const cy = height / 2;
+    nodes.forEach((node, idx) => {
+      const angle = (2 * Math.PI * idx) / n - Math.PI / 2;
+      pos.set(node.module, { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+    });
+    return { pos, width, height, orientation: "lr", bands: [] };
+  }
+
+  // Concentric rings for large graphs: hubs on inner rings, outer callers/leaves outward.
+  const ordered = [...nodes];
+  sortByConnectivity(ordered);
+  const rings: { nodes: ModuleDependencyNode[]; rx: number; ry: number }[] = [];
+  let idx = 0;
+  let rx = 340;
+  let ry = 220;
+  const stepX = NODE_W + 42;
+  const stepY = Math.round(stepX * 0.66);
+
+  while (idx < ordered.length) {
+    const cap = Math.max(
+      8,
+      Math.min(Math.floor((2 * Math.PI * rx) / 172), Math.floor((2 * Math.PI * ry) / 54)),
+    );
+    const slice = ordered.slice(idx, idx + cap);
+    rings.push({ nodes: slice, rx, ry });
+    idx += slice.length;
+    rx += stepX;
+    ry += stepY;
+  }
+
+  const maxRx = rings[rings.length - 1]!.rx;
+  const maxRy = rings[rings.length - 1]!.ry;
+  const width = Math.max(760, Math.round(maxRx * 2 + NODE_W + 96));
+  const height = Math.max(480, Math.round(maxRy * 2 + NODE_H + 96));
   const cx = width / 2;
   const cy = height / 2;
-  const rx = Math.max(120, width / 2 - 100);
-  const ry = Math.max(96, height / 2 - 48);
 
-  nodes.forEach((node, idx) => {
-    const angle = (2 * Math.PI * idx) / n - Math.PI / 2;
-    const x = n === 1 ? cx : cx + rx * Math.cos(angle);
-    const y = n === 1 ? cy : cy + ry * Math.sin(angle);
-    pos.set(node.module, { x, y });
+  rings.forEach((ring, rIdx) => {
+    const count = ring.nodes.length;
+    const phase = rIdx % 2 === 1 ? Math.PI / count : 0;
+    ring.nodes.forEach((node, i) => {
+      const angle = (2 * Math.PI * i) / count - Math.PI / 2 + phase;
+      pos.set(node.module, {
+        x: cx + ring.rx * Math.cos(angle),
+        y: cy + ring.ry * Math.sin(angle),
+      });
+    });
   });
+
   return { pos, width, height, orientation: "lr", bands: [] };
 }
 
@@ -855,10 +1029,23 @@ function computeEdgePath(
   layout: LayoutMode,
   orientation: LayoutOrientation,
 ): string {
-  // Same-column stacked nodes (such as bidirectional cycle pairs): bow opposing arrows cleanly
-  // left and right between top/bottom edges so arrowheads never collide.
+  // Same-column stacked nodes (such as bidirectional cycle pairs):
+  // - Tightly stacked nodes (< 30px vertical gap, e.g. lr columns) bow cleanly off the right/left
+  //   box edges so arrowheads are never squished inside a 16px vertical gap.
+  // - Wide-gap stacked cycle pairs (>= 30px gap, e.g. 1-hop focal / Circular-only) bow between
+  //   their top and bottom edges.
   if (Math.abs(b.x - a.x) <= 10 && Math.abs(b.y - a.y) > NODE_H * 0.6) {
     const goingDown = b.y > a.y;
+    if (Math.abs(b.y - a.y) < NODE_H + 30) {
+      const side = goingDown ? 1 : -1;
+      const x1 = a.x + side * (NODE_W / 2);
+      const y1 = a.y;
+      const x2 = b.x + side * (NODE_W / 2 + 4);
+      const y2 = b.y;
+      const ctrlX = x1 + side * 24;
+      const midY = (y1 + y2) / 2;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${ctrlX.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
     const bowX = goingDown ? 24 : -24;
     const x1 = a.x + (goingDown ? 12 : -12);
     const y1 = goingDown ? a.y + NODE_H / 2 : a.y - NODE_H / 2;
@@ -908,7 +1095,7 @@ function computeEdgePath(
     const y1 = a.y;
     const x2 = b.x > a.x ? b.x - NODE_W / 2 - 4 : b.x + NODE_W / 2 + 4;
     const y2 = b.y;
-    const ctrlDx = Math.max(36, Math.abs(x2 - x1) * 0.52);
+    const ctrlDx = Math.max(36, Math.abs(x2 - x1) * 0.56);
     const c1x = b.x > a.x ? x1 + ctrlDx : x1 - ctrlDx;
     const c2x = b.x > a.x ? x2 - ctrlDx : x2 + ctrlDx;
     return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${y1.toFixed(1)}, ${c2x.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
@@ -1299,7 +1486,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   isoText.textContent = uiT("ui.vbide.depgraph.hideIsolated");
   isoLabel.append(isoBox, isoText);
 
-  let layoutMode: LayoutMode = graph.nodes.length >= 8 ? "layered" : "circular";
+  let layoutMode: LayoutMode = graph.nodes.length >= 4 ? "layered" : "circular";
   let scope: NeighborhoodScope = "all";
   let focusedNode: ModuleDependencyNode | null = null;
   let zoom = 1;
@@ -1329,6 +1516,10 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       // Clearing a search query used to find the focused node ensures all callers/callees appear.
       if (scope === "all" && mode !== "all" && filterInput.value.trim().length > 0) {
         filterInput.value = "";
+      }
+      if (mode === "1-hop" && layoutMode === "circular") {
+        layoutMode = "layered";
+        updateLayoutBtn();
       }
       scope = mode;
       userManualZoom = false;

@@ -112,6 +112,14 @@
     cursor: grabbing;
   }
 
+  .depgraph-stage .health-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    text-align: center;
+  }
+
   .depgraph-svg {
     display: block;
     margin: auto;

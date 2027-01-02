@@ -4,6 +4,7 @@ import { importTsModule } from "./_bundle.mjs";
 
 const {
   clampDepGraphSize,
+  computeCircularPositions,
   computeFocalPositions,
   computeLayeredPositions,
   computeNeighborhood,
@@ -449,5 +450,62 @@ check(
     );
   },
 );
+
+// 8. Concentric circular layout maintains zero overlaps and balanced aspect across 1..150 nodes.
+check(
+  "computeCircularPositions keeps zero overlaps and balanced aspect from 1 to 150 nodes",
+  () => {
+    for (const n of [1, 5, 12, 24, 25, 60, 122, 150]) {
+      const nodes = Array.from({ length: n }, (_, i) => ({
+        module: `C_${i}`,
+        project: "P",
+        procedureCount: 2,
+        inDegree: i % 5,
+        outDegree: (i * 3) % 7,
+        inCycle: false,
+        isHub: i < 5,
+        isIsolated: false,
+      }));
+      const circ = computeCircularPositions(nodes);
+      assertNoOverlapAndInBounds(circ, `circular-${n}`);
+      const aspect = circ.width / circ.height;
+      assert.ok(aspect >= 1.0 && aspect <= 2.4, `circular-${n} bad aspect ${aspect}`);
+    }
+  },
+);
+
+// 9. Downstream callees of cyclic hubs advance cleanly to subsequent columns instead of stacking.
+check("downstream callees of a cyclic pair advance to the next layer", () => {
+  const mk = (m, inc, out, cyc) => ({
+    module: m,
+    project: "P",
+    procedureCount: 2,
+    inDegree: inc,
+    outDegree: out,
+    inCycle: cyc,
+    isHub: false,
+    isIsolated: false,
+  });
+  const nodes = [
+    mk("Form1", 0, 1, false),
+    mk("HubA", 2, 2, true),
+    mk("HubB", 1, 2, true),
+    mk("UtilDB", 1, 0, false),
+    mk("UtilLog", 1, 0, false),
+  ];
+  const edges = [
+    { from: "Form1", to: "HubA", callCount: 1, inCycle: false },
+    { from: "HubA", to: "HubB", callCount: 1, inCycle: true },
+    { from: "HubB", to: "HubA", callCount: 1, inCycle: true },
+    { from: "HubA", to: "UtilDB", callCount: 1, inCycle: false },
+    { from: "HubB", to: "UtilLog", callCount: 1, inCycle: false },
+  ];
+  const laid = computeLayeredPositions(nodes, edges);
+  assertNoOverlapAndInBounds(laid, "cycle-downstream");
+  assert.ok(laid.pos.get("Form1").x < laid.pos.get("HubA").x, "Form1 left of HubA");
+  assert.equal(laid.pos.get("HubA").x, laid.pos.get("HubB").x, "HubA and HubB in same column");
+  assert.ok(laid.pos.get("HubA").x < laid.pos.get("UtilDB").x, "UtilDB right of HubA");
+  assert.ok(laid.pos.get("HubB").x < laid.pos.get("UtilLog").x, "UtilLog right of HubB");
+});
 
 console.log(`${passed}/${passed} passed`);
