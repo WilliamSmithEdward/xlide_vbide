@@ -170,6 +170,13 @@
     flex-wrap: wrap;
   }
 
+  .depgraph-controls > .modal-button,
+  .depgraph-zoom-group > .modal-button {
+    height: 26px;
+    box-sizing: border-box;
+    padding-block: 0;
+  }
+
   .depgraph-filter-wrap {
     position: relative;
     display: flex;
@@ -248,6 +255,8 @@
     display: inline-flex;
     align-items: center;
     flex: 0 0 auto;
+    height: 26px;
+    box-sizing: border-box;
     border: 1px solid $color.button-border;
     border-radius: $radius.sm;
     overflow: hidden;
@@ -256,7 +265,10 @@
 
   .depgraph-scope-btn {
     @include xl-truncate-rules();
+    display: inline-flex;
+    align-items: center;
     flex: 0 0 auto;
+    height: 100%;
     border: 0;
     border-inline-end: 1px solid $color.button-border;
     background: transparent;
@@ -264,7 +276,7 @@
     font: inherit;
     font-size: 12px;
     font-weight: 500;
-    padding: 4px 9px;
+    padding: 0 9px;
     cursor: pointer;
     unicode-bidi: isolate;
   }
@@ -292,12 +304,12 @@
 
   .depgraph-zoom-btn {
     min-width: 26px;
-    padding: 4px 7px;
+    padding-inline: 7px;
   }
 
   .depgraph-zoom-pct {
     min-width: 50px;
-    padding: 4px 6px;
+    padding-inline: 6px;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }

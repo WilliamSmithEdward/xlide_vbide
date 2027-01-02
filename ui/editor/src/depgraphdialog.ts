@@ -1742,7 +1742,7 @@ export function openDepGraphDialog(
   filterInput.type = "search";
   filterInput.id = "depgraph-filter";
   filterInput.className = "depgraph-filter";
-  filterInput.dataset.sf = sf("xl-field");
+  filterInput.dataset.sf = sf("xl-field", "compact");
   filterInput.dataset.escapeClear = "";
   filterInput.setAttribute("autocomplete", "off");
   filterInput.placeholder = uiT("ui.vbide.depgraph.filterPlaceholder");
@@ -1761,7 +1761,7 @@ export function openDepGraphDialog(
   const procModuleSelect = document.createElement("select");
   procModuleSelect.id = "depgraph-proc-module";
   procModuleSelect.className = "depgraph-proc-module";
-  procModuleSelect.dataset.sf = sf("xl-select");
+  procModuleSelect.dataset.sf = sf("xl-select", "dense");
   procModuleSelect.setAttribute("aria-label", uiT("ui.vbide.depgraph.procModuleFilterAria"));
   procModuleSelect.hidden = true;
 
@@ -2200,6 +2200,27 @@ export function openDepGraphDialog(
     if (!currentSvgEl) return;
     currentSvgEl.style.width = `${Math.round(currentSvgW * zoom)}px`;
     currentSvgEl.style.height = `${Math.round(currentSvgH * zoom)}px`;
+  };
+
+  /** Zooms smoothly anchored at the current stage viewport center (used by +/-/100%/Ctrl+=/Ctrl+-). */
+  const zoomAroundCenter = (nextZoom: number): void => {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+    if (clamped === zoom) return;
+    if (!currentSvgEl) {
+      zoom = clamped;
+      userManualZoom = true;
+      applyZoom();
+      return;
+    }
+    const cx = stage.clientWidth / 2;
+    const cy = stage.clientHeight / 2;
+    const docX = (stage.scrollLeft + cx) / zoom;
+    const docY = (stage.scrollTop + cy) / zoom;
+    zoom = clamped;
+    userManualZoom = true;
+    applyZoom();
+    stage.scrollLeft = Math.max(0, docX * zoom - cx);
+    stage.scrollTop = Math.max(0, docY * zoom - cy);
   };
 
   const fitToStage = (maxZoom = 1.15): void => {
@@ -3541,14 +3562,10 @@ export function openDepGraphDialog(
       filterInput.select();
     } else if (event.key === "=" || event.key === "+") {
       event.preventDefault();
-      zoom = Math.min(MAX_ZOOM, zoom * 1.2);
-      userManualZoom = true;
-      applyZoom();
+      zoomAroundCenter(zoom * 1.2);
     } else if (event.key === "-") {
       event.preventDefault();
-      zoom = Math.max(MIN_ZOOM, zoom / 1.2);
-      userManualZoom = true;
-      applyZoom();
+      zoomAroundCenter(zoom / 1.2);
     } else if (event.key === "0") {
       event.preventDefault();
       userManualZoom = false;
@@ -3595,21 +3612,9 @@ export function openDepGraphDialog(
     userManualZoom = false;
     rerender(true);
   });
-  zoomInBtn.addEventListener("click", () => {
-    zoom = Math.min(MAX_ZOOM, zoom * 1.2);
-    userManualZoom = true;
-    applyZoom();
-  });
-  zoomOutBtn.addEventListener("click", () => {
-    zoom = Math.max(MIN_ZOOM, zoom / 1.2);
-    userManualZoom = true;
-    applyZoom();
-  });
-  zoomPctBtn.addEventListener("click", () => {
-    zoom = 1;
-    userManualZoom = true;
-    applyZoom();
-  });
+  zoomInBtn.addEventListener("click", () => zoomAroundCenter(zoom * 1.2));
+  zoomOutBtn.addEventListener("click", () => zoomAroundCenter(zoom / 1.2));
+  zoomPctBtn.addEventListener("click", () => zoomAroundCenter(1));
   zoomFitBtn.addEventListener("click", () => {
     userManualZoom = false;
     fitToStage(1.2);
