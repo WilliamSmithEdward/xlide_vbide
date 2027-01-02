@@ -2814,6 +2814,7 @@ export function openDepGraphDialog(
       }
       if (searchActiveIdx >= searchModMatches.length) searchActiveIdx = 0;
       const frag = document.createDocumentFragment();
+      let activeRow: HTMLButtonElement | null = null;
       searchModMatches.forEach((node, idx) => {
         const row = document.createElement("button");
         row.type = "button";
@@ -2822,6 +2823,7 @@ export function openDepGraphDialog(
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(idx === searchActiveIdx));
         row.dataset.module = node.module;
+        if (idx === searchActiveIdx) activeRow = row;
 
         const nameEl = document.createElement("span");
         nameEl.className = "depgraph-search-name";
@@ -2843,6 +2845,7 @@ export function openDepGraphDialog(
       });
       searchMenu.replaceChildren(frag);
       searchMenu.hidden = false;
+      (activeRow as HTMLButtonElement | null)?.scrollIntoView?.({ block: "nearest" });
     } else {
       searchModMatches = [];
       searchProcMatches = rankProcedureSearchMatches(procGraph.nodes, q, 14);
@@ -2852,6 +2855,7 @@ export function openDepGraphDialog(
       }
       if (searchActiveIdx >= searchProcMatches.length) searchActiveIdx = 0;
       const frag = document.createDocumentFragment();
+      let activeRow: HTMLButtonElement | null = null;
       searchProcMatches.forEach((node, idx) => {
         const row = document.createElement("button");
         row.type = "button";
@@ -2860,6 +2864,7 @@ export function openDepGraphDialog(
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(idx === searchActiveIdx));
         row.dataset.procId = domProcKey(node.id);
+        if (idx === searchActiveIdx) activeRow = row;
 
         const nameEl = document.createElement("span");
         nameEl.className = "depgraph-search-name";
@@ -2881,6 +2886,7 @@ export function openDepGraphDialog(
       });
       searchMenu.replaceChildren(frag);
       searchMenu.hidden = false;
+      (activeRow as HTMLButtonElement | null)?.scrollIntoView?.({ block: "nearest" });
     }
   };
 
@@ -3363,6 +3369,13 @@ export function openDepGraphDialog(
         const prevProcId = procFocused?.id;
         graph = next.moduleGraph;
         procGraph = next.procGraph;
+        if (
+          procModuleFilter &&
+          !procGraph.modules.some((m) => m.toLowerCase() === procModuleFilter!.toLowerCase())
+        ) {
+          procModuleFilter = null;
+        }
+        populateModuleSelect(procModuleFilter);
         activeEditorNode = findGraphNode(options?.activeModule);
         procActiveEditor = findProcNode(options?.activeProcedure);
         focusedNode = prevModName ? findGraphNode(prevModName) : null;

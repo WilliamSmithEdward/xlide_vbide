@@ -210,12 +210,36 @@ export function registerModalBeforeOpen(callback: () => void): void {
   (beforeOpenCallbacks ??= []).push(callback);
 }
 
+/** Closes any open Monaco shadow-root context menu so it never floats above an XLIDE modal. */
+function dismissMonacoContextMenu(): void {
+  for (const host of document.querySelectorAll(".shadow-root-host")) {
+    const menu = host.shadowRoot?.querySelector<HTMLElement>(".monaco-menu");
+    if (!menu) continue;
+    menu.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        keyCode: 27,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    if (host.shadowRoot?.querySelector(".monaco-menu")) {
+      document.body.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, cancelable: true }),
+      );
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    }
+  }
+}
+
 /**
  * Opens an empty modal and hands back its card for the caller to fill. The caller focuses its
  * own first control once the content is in; the trap keeps the cycle inside from then on.
  */
 export function openModal(options: ModalOptions): OpenModal {
   dismissPopups();
+  dismissMonacoContextMenu();
   if (beforeOpenCallbacks) {
     for (const callback of beforeOpenCallbacks) {
       callback();
