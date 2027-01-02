@@ -4391,7 +4391,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Click any rule or global option to jump to its preview slide and see what it changes.",
   "ui.vbide.codestyle.welcome.autoTitle": "Auto-Style and Import / Export",
   "ui.vbide.codestyle.welcome.autoDesc":
-    "Optionally format on Save, on Enter, or on Quick Fix, and share settings as JSON.",
+    "Trigger rules on Save, on Enter, on Quick Fix, or show them in Problems, and share settings as JSON.",
+  "ui.vbide.codestyle.welcome.v2Note":
+    "Auto-Style v2: On Save, On Enter, and Problems triggers now live on each rule in the Rules tab, and Default enables the four core VBE rules on Enter. If you run into any issues, open Code Style, pick Default (or your preset), and click Reset to Preset.",
   "ui.vbide.codestyle.welcome.dontShowAgain": "Don't show this again",
   "ui.vbide.codestyle.welcome.openButton": "Open Code Style",
   "ui.vbide.codestyle.welcome.closeButton": "Close",

@@ -719,6 +719,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const synced = deriveRuleSyncedSettings(config);
     const patch: Partial<EditorSettings> = {
       codeStyle: config,
+      autoAlignAsKeywords: isLegacyAutoAlignActive(config),
       insertOptionExplicit: synced.insertOptionExplicit,
       declareVariablePosition: synced.declareVariablePosition,
       smartEnterOmitNextVariable: synced.smartEnterOmitNextVariable,
@@ -1349,7 +1350,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const configuredCount = Object.keys(configuredRules).length;
     const activeCount = masterEnabled ? configuredCount : 0;
     const customized = isCustomizedFromPreset(config);
-    const canReset = customized || hasTypingCustomization();
+    const canReset = customized || !masterEnabled || hasTypingCustomization();
     const activeCustom = activeCustomPresetOf(config);
     const presetLabel = codeStylePresetDisplayName(config);
 
@@ -1617,7 +1618,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           const updated = new Set(selected);
           if (cb.checked) updated.add(ch);
           else updated.delete(ch);
-          setRuleOption(rule.code, spec.name, [...updated]);
+          const ordered = spec.choices!.filter((choice) => updated.has(choice));
+          setRuleOption(rule.code, spec.name, ordered);
         });
         const span = document.createElement("span");
         span.textContent = choiceLabel(ch);
@@ -3159,6 +3161,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   // --- Wire event handlers ---
 
   resetPresetBtn.addEventListener("click", () => {
+    closeNamePrompt();
+    dismissInfoTooltip?.();
     const next = resetConfigToPreset(config);
     config = normalizeCodeStyleConfig(next);
     recordInFlightCommit(JSON.stringify(config));
@@ -3351,6 +3355,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       }
       if (activeTab === "rules") {
         renderHeaderAndPresets();
+        if (currentGlobalSlide()?.section === "typing") {
+          renderPreview();
+        }
       } else {
         renderAll();
       }

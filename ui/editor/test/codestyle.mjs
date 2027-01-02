@@ -670,6 +670,115 @@ console.log(
   assert.equal(autoReset.autoStyle.formatOnSave, false);
   assert.equal(cs.isCustomizedFromPreset(autoReset), false);
 
+  // Reset to Preset restores Default, Full, Minimal, paused (enabled=false), and saved Custom Presets cleanly.
+  const pausedDefault = {
+    ...cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG),
+    enabled: false,
+    indentWidth: 2,
+    rules: { "rem-comments": { enabled: true } },
+    autoStyle: {
+      formatOnSave: true,
+      saveRules: ["spacing"],
+      onLineCommit: false,
+      onQuickFix: true,
+      lineCommitRules: [],
+      problemRules: ["rem-comments"],
+    },
+  };
+  const resetDef = cs.resetConfigToPreset(pausedDefault);
+  assert.equal(resetDef.enabled, true);
+  assert.equal(resetDef.preset, "default");
+  assert.equal(resetDef.indentWidth, 4);
+  assert.equal(resetDef.tabWidth, 4);
+  assert.equal(resetDef.lineEnding, "auto");
+  assert.deepEqual(resetDef.hosts, ["excel"]);
+  assert.deepEqual(resetDef.rules, {});
+  assert.equal(resetDef.autoStyle.formatOnSave, false);
+  assert.deepEqual(resetDef.autoStyle.saveRules, []);
+  assert.equal(resetDef.autoStyle.onLineCommit, true);
+  assert.deepEqual(resetDef.autoStyle.lineCommitRules, cs.DEFAULT_LINE_COMMIT_RULES);
+  assert.equal(resetDef.autoStyle.onQuickFix, false);
+  assert.deepEqual(resetDef.autoStyle.problemRules, []);
+  assert.equal(cs.isCustomizedFromPreset(resetDef), false);
+
+  const editedFull = cs.applyPresetToConfig(pausedDefault, "full");
+  editedFull.rules["rem-comments"] = { enabled: false };
+  const resetFull = cs.resetConfigToPreset(editedFull);
+  assert.equal(resetFull.enabled, true);
+  assert.equal(resetFull.preset, "full");
+  assert.equal(resetFull.lineEnding, "crlf");
+  assert.deepEqual(resetFull.hosts, ["excel", "word", "powerpoint", "access"]);
+  assert.deepEqual(resetFull.rules, {});
+  assert.deepEqual(resetFull.autoStyle.lineCommitRules, cs.DEFAULT_LINE_COMMIT_RULES);
+  assert.deepEqual(resetFull.autoStyle.saveRules, []);
+  assert.deepEqual(resetFull.autoStyle.problemRules, []);
+  assert.equal(cs.isCustomizedFromPreset(resetFull), false);
+
+  const editedMin = cs.applyPresetToConfig(pausedDefault, "minimal");
+  editedMin.rules["trailing-whitespace"] = { enabled: false };
+  editedMin.rules["spacing"] = { enabled: true };
+  assert.equal(cs.isCustomizedFromPreset(editedMin), true);
+  const resetMin = cs.resetConfigToPreset(editedMin);
+  assert.equal(resetMin.enabled, true);
+  assert.equal(resetMin.preset, "minimal");
+  assert.equal(resetMin.lineEnding, "auto");
+  assert.deepEqual(resetMin.hosts, ["excel"]);
+  assert.deepEqual(resetMin.rules, {});
+  const minResolved = cs.resolveConfiguredRules(resetMin);
+  assert.deepEqual(Object.keys(minResolved).sort(), [
+    "end-of-file",
+    "line-endings",
+    "suppression-directive",
+    "trailing-whitespace",
+  ]);
+  assert.equal(cs.isCustomizedFromPreset(resetMin), false);
+
+  // Order-only changes in enum-list options (e.g. indent.column-zero) or hosts must not falsely flag (Custom).
+  const reorderedFull = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
+  reorderedFull.hosts = ["access", "powerpoint", "word", "excel"];
+  reorderedFull.rules["indent"] = {
+    enabled: true,
+    options: { "column-zero": ["application-assignments", "on-error-goto"] },
+  };
+  assert.equal(cs.isCustomizedFromPreset(reorderedFull), false);
+
+  const customSource = cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG);
+  customSource.indentWidth = 2;
+  customSource.tabWidth = 2;
+  customSource.rules["rem-comments"] = { enabled: true };
+  customSource.autoStyle = {
+    formatOnSave: true,
+    saveRules: ["spacing", "rem-comments"],
+    onLineCommit: false,
+    onQuickFix: false,
+    lineCommitRules: [],
+    problemRules: ["rem-comments"],
+  };
+  const savedCustom = cs.saveAsCustomPreset(customSource, "Saved Team");
+  assert.ok(savedCustom !== null);
+  const mutatedCustom = cs.cloneCodeStyleConfig(savedCustom.config);
+  mutatedCustom.enabled = false;
+  mutatedCustom.indentWidth = 8;
+  mutatedCustom.rules["rem-comments"] = { enabled: false };
+  mutatedCustom.autoStyle.formatOnSave = false;
+  mutatedCustom.autoStyle.saveRules = [];
+  mutatedCustom.autoStyle.onLineCommit = true;
+  mutatedCustom.autoStyle.lineCommitRules = ["spacing"];
+  mutatedCustom.autoStyle.problemRules = [];
+  assert.equal(cs.isCustomizedFromPreset(mutatedCustom), true);
+  const resetCustom = cs.resetConfigToPreset(mutatedCustom);
+  assert.equal(resetCustom.enabled, true);
+  assert.equal(resetCustom.preset, savedCustom.config.preset);
+  assert.equal(resetCustom.indentWidth, 2);
+  assert.equal(resetCustom.tabWidth, 2);
+  assert.equal(resetCustom.rules["rem-comments"]?.enabled, true);
+  assert.equal(resetCustom.autoStyle.formatOnSave, true);
+  assert.deepEqual(resetCustom.autoStyle.saveRules, ["rem-comments", "spacing"]);
+  assert.equal(resetCustom.autoStyle.onLineCommit, false);
+  assert.deepEqual(resetCustom.autoStyle.lineCommitRules, []);
+  assert.deepEqual(resetCustom.autoStyle.problemRules, ["rem-comments"]);
+  assert.equal(cs.isCustomizedFromPreset(resetCustom), false);
+
   // Legacy preset normalization ("xlide" -> "default", "author" -> "full", "none" -> "default" with enabled=false)
   const legacyXlide = cs.normalizeCodeStyleConfig({ preset: "xlide" });
   assert.equal(legacyXlide.preset, "default");

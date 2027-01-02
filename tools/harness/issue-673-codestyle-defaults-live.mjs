@@ -1047,6 +1047,94 @@ try {
       problemRulesAfterHide: settingsAfterHide?.codeStyle?.autoStyle?.problemRules,
     }),
   );
+
+  // 16. Auto-Style Welcome card displays v2 blurb + Reset to Preset guidance, and Reset to Preset
+  //     cleanly restores paused Default, Full, Minimal, and a saved Custom Preset.
+  await api.act("closeDialogs").catch(() => {});
+  await api.act("codeStyleWelcome");
+  await waitFor("welcome card open", () => api.ask(`!!document.getElementById('codestyle-welcome-card')`), { budgetMs: 8000 });
+  const welcomeV2 = await api.ask(`(() => {
+    const card = document.getElementById('codestyle-welcome-card');
+    const note = document.getElementById('codestyle-welcome-v2-note');
+    return {
+      highlights: card?.querySelectorAll('.codestyle-welcome-item').length ?? 0,
+      noteText: note?.textContent?.trim() ?? '',
+      overflowX: card ? Math.max(0, card.scrollWidth - card.clientWidth) : -1,
+    };
+  })()`);
+  await api.ask(`document.getElementById('codestyle-welcome-open')?.click()`);
+  await waitFor("codestyle opened from welcome", () => api.ask(`!!document.getElementById('codestyle-card')`), { budgetMs: 8000 });
+  await setCodeStyle({
+    enabled: false,
+    preset: "default",
+    indentWidth: 2,
+    indentStyle: "space",
+    tabWidth: 6,
+    lineEnding: "crlf",
+    hosts: ["excel", "word"],
+    rules: { "rem-comments": { enabled: true }, spacing: { enabled: false } },
+    autoStyle: {
+      formatOnSave: true,
+      saveRules: ["rem-comments"],
+      onLineCommit: false,
+      onQuickFix: true,
+      lineCommitRules: [],
+      problemRules: ["rem-comments"],
+    },
+  });
+  const resetSuite = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const resetBtn = document.getElementById('codestyle-reset-preset');
+    const pausedEnabledReset = !!resetBtn && !resetBtn.disabled;
+    resetBtn?.click();
+    await sleep(260);
+    const defaultRestored =
+      !!document.getElementById('codestyle-master-toggle')?.checked &&
+      !!document.getElementById('codestyle-reset-preset')?.disabled &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '4 / 4';
+    // Custom preset save -> mutate + pause -> Reset to Preset -> delete custom preset
+    document.getElementById('codestyle-commit-none')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-rule-save-spacing')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-preset-save-as')?.click();
+    await sleep(50);
+    const nameIn = document.getElementById('codestyle-preset-name-input');
+    nameIn.value = 'LiveResetCustom';
+    nameIn.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('codestyle-preset-name-confirm')?.click();
+    await sleep(180);
+    document.getElementById('codestyle-commit-all')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-save-none')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-master-toggle')?.click();
+    await sleep(80);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(260);
+    const customRestored =
+      !!document.getElementById('codestyle-master-toggle')?.checked &&
+      !!document.getElementById('codestyle-reset-preset')?.disabled &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '0 / 4' &&
+      document.getElementById('codestyle-save-count')?.textContent?.trim() === '1 / 8';
+    document.getElementById('codestyle-preset-delete')?.click();
+    await sleep(140);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(180);
+    return { pausedEnabledReset, defaultRestored, customRestored };
+  })()`);
+  await api.act("closeDialogs").catch(() => {});
+  check(
+    "16. Welcome card displays Auto-Style v2 blurb + Reset guidance, and Reset to Preset restores paused Default and saved Custom Presets",
+    welcomeV2.highlights === 4 &&
+      /Auto-Style v2/i.test(welcomeV2.noteText) &&
+      /Reset to Preset/i.test(welcomeV2.noteText) &&
+      welcomeV2.overflowX <= 1 &&
+      resetSuite.pausedEnabledReset &&
+      resetSuite.defaultRestored &&
+      resetSuite.customRestored,
+    JSON.stringify({ welcomeV2, resetSuite }),
+  );
 } finally {
   await api.act("closeDialogs").catch(() => {});
   await api.command("reset").catch(() => {});

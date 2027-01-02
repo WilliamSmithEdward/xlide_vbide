@@ -290,9 +290,9 @@ function cloneAutoStyle(auto: Readonly<CodeStyleAutoStyleConfig>): CodeStyleAuto
     formatOnSave: auto.formatOnSave,
     onLineCommit: auto.onLineCommit,
     onQuickFix: auto.onQuickFix,
-    lineCommitRules: [...auto.lineCommitRules],
-    saveRules: [...(auto.saveRules ?? [])],
-    problemRules: [...(auto.problemRules ?? [])],
+    lineCommitRules: [...auto.lineCommitRules].sort(),
+    saveRules: [...(auto.saveRules ?? [])].sort(),
+    problemRules: [...(auto.problemRules ?? [])].sort(),
   };
 }
 
@@ -987,15 +987,20 @@ export function deleteCustomPreset(config: CodeStyleConfig, slug: string): CodeS
   return next;
 }
 
-function sameOptionVal(a: OptionValue | undefined, b: OptionValue | undefined): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, idx) => v === b[idx]);
-  }
-  return a === b;
-}
-
 function sameStringList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v, idx) => v === b[idx]);
+}
+
+function sameStringSet(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  return sameStringList([...a].sort(), [...b].sort());
+}
+
+function sameOptionVal(a: OptionValue | undefined, b: OptionValue | undefined): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return sameStringSet(a, b);
+  }
+  return a === b;
 }
 
 /**
@@ -1006,13 +1011,16 @@ export function resetConfigToPreset(current: CodeStyleConfig): CodeStyleConfig {
   const next = cloneCodeStyleConfig(current);
   const customSlug = customPresetSlug(next.preset);
   if (customSlug && next.customPresets[customSlug]) {
-    return applyPresetToConfig(next, next.preset);
+    return {
+      ...applyPresetToConfig(next, next.preset),
+      enabled: true,
+    };
   }
   const preset = basePresetOf(next);
   const globals = presetGlobalsFor(preset);
   return {
     schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
-    enabled: next.enabled,
+    enabled: true,
     preset,
     indentWidth: DEFAULT_CODE_STYLE_CONFIG.indentWidth,
     indentStyle: DEFAULT_CODE_STYLE_CONFIG.indentStyle,
@@ -1033,7 +1041,7 @@ export function isCustomizedFromPreset(config: CodeStyleConfig): boolean {
     baseline.indentStyle !== config.indentStyle ||
     baseline.tabWidth !== config.tabWidth ||
     baseline.lineEnding !== config.lineEnding ||
-    !sameStringList(baseline.hosts, config.hosts) ||
+    !sameStringSet(baseline.hosts, config.hosts) ||
     baseline.autoStyle.formatOnSave !== config.autoStyle.formatOnSave ||
     baseline.autoStyle.onLineCommit !== config.autoStyle.onLineCommit ||
     baseline.autoStyle.onQuickFix !== config.autoStyle.onQuickFix ||
