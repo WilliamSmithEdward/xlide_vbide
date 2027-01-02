@@ -276,6 +276,10 @@ export class Shell {
             ]);
           }
         },
+        procedureContext: (module, procedure, line, project, x, y) =>
+          this.modalsAndMenus.procedureMenu(module, procedure, line, project, x, y, (m, ln, p) =>
+            handlers.navigate(m, ln, 1, true, p),
+          ),
         projectContext: (project, x, y) => this.modalsAndMenus.projectMenu(project, x, y),
         projectAdd: (project, x, y) =>
           showContextMenu(x, y, this.modalsAndMenus.newComponentItems(project)),

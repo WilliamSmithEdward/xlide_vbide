@@ -2902,6 +2902,45 @@ await runPageProbe({
             }
           }
         }
+
+        // Verify 0px frame/header/tabbar/footer shift when switching Modules <-> Procedures tabs!
+        let tabZeroShift = true;
+        let procSvgA11yOk = true;
+        const tabBar = document.getElementById("depgraph-tabbar");
+        const tabProc = document.getElementById("depgraph-tab-procedures");
+        const tabMod = document.getElementById("depgraph-tab-modules");
+        if (tabBar && tabProc && tabMod) {
+          const baseCard = card.getBoundingClientRect();
+          const baseTabBar = tabBar.getBoundingClientRect();
+          const baseFoot = card.querySelector(".depgraph-foot").getBoundingClientRect();
+          for (const tabBtn of [tabProc, tabMod]) {
+            tabBtn.click();
+            await pause(50);
+            if (tabBtn === tabProc) {
+              const procSvg = document.querySelector("#depgraph-stage svg.procgraph-svg");
+              if (
+                procSvg &&
+                (procSvg.getAttribute("dir") !== "ltr" ||
+                  procSvg.getAttribute("role") !== "img" ||
+                  !procSvg.getAttribute("aria-label"))
+              ) {
+                procSvgA11yOk = false;
+              }
+            }
+            const c = card.getBoundingClientRect();
+            const tb = tabBar.getBoundingClientRect();
+            const f = card.querySelector(".depgraph-foot").getBoundingClientRect();
+            if (
+              Math.round(Math.abs(c.top - baseCard.top)) !== 0 ||
+              Math.round(Math.abs(c.height - baseCard.height)) !== 0 ||
+              Math.round(Math.abs(tb.top - baseTabBar.top)) !== 0 ||
+              Math.round(Math.abs(tb.height - baseTabBar.height)) !== 0 ||
+              Math.round(Math.abs(f.top - baseFoot.top)) !== 0
+            ) {
+              tabZeroShift = false;
+            }
+          }
+        }
         maxBtn?.click();
         await pause(80);
         const restoredRect = card.getBoundingClientRect();
@@ -2914,10 +2953,12 @@ await runPageProbe({
         document.getElementById("depgraph-close")?.click();
         await pause(40);
         return {
-          ok: maxOk && restoreOk && hopZeroShift && headPos === "static" && stageDir === "ltr" && !document.getElementById("depgraph-card"),
+          ok: maxOk && restoreOk && hopZeroShift && tabZeroShift && procSvgA11yOk && headPos === "static" && stageDir === "ltr" && !document.getElementById("depgraph-card"),
           maxOk,
           restoreOk,
           hopZeroShift,
+          tabZeroShift,
+          procSvgA11yOk,
           headPos,
           stageDir,
         };

@@ -55,7 +55,7 @@
 @template xl-toolbar-strip {
   @block layout {
     @include xl-flex-center-rules;
-    gap: 2px;
+    gap: 1px;
     flex: 1 1 auto;
     padding: 3px 6px 3px 2px;
     overflow-x: auto;

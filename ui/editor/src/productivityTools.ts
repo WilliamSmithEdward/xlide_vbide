@@ -19,13 +19,19 @@ import {
 } from "./callgraph.js";
 import type { CallHierarchyPane } from "./callhierarchypane.js";
 import { analyzeProjectComplexity } from "./complexity.js";
-import { openDepGraphDialog, type NeighborhoodScope } from "./depgraphdialog.js";
+import { openDepGraphDialog, type DepGraphTab, type NeighborhoodScope } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
 import { uiT, uiTPlural } from "./i18n.js";
 import { openModuleTemplateDialog } from "./moduletemplatedialog.js";
+import { VBA_PROC_END_RE } from "./procedureat.js";
+import {
+  buildProcedureDependencyGraph,
+  buildProcedureDependencyGraphFromReferenceMap,
+  type ProcedureDependencyGraph,
+} from "./procgraph.js";
 import {
   buildProfilerEvalCommand,
   instrumentModuleForProfiling,
@@ -52,7 +58,14 @@ export interface ProductivityToolsApi {
   ): boolean;
   openDependencyGraph(
     project?: string,
-    options?: { focusModule?: string; initialScope?: NeighborhoodScope },
+    options?: {
+      tab?: DepGraphTab;
+      focusModule?: string;
+      initialScope?: NeighborhoodScope;
+      focusProcedure?: { module: string; procedure: string };
+      focusCaretProcedure?: boolean;
+      moduleFilter?: string;
+    },
   ): Promise<void>;
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
@@ -168,10 +181,69 @@ export function createProductivityTools(deps: {
     return buildProjectCallGraph(collectModules());
   };
 
+  const resolveActiveEditorProcedure = (): {
+    module: string;
+    procedure: string;
+    word: string;
+  } | null => {
+    const editor = workspace.activeEditor();
+    const model = editor.getModel();
+    const doc = workspace.activeDocument();
+    const pos = editor.getPosition();
+    if (!model || !doc || !pos || isPowerQueryFace(doc)) return null;
+    const lines = model.getValue().split(/\r?\n/);
+    const word = model.getWordAtPosition(pos)?.word ?? "";
+    for (let ln = pos.lineNumber; ln >= 1; ln--) {
+      if (ln < pos.lineNumber && VBA_PROC_END_RE.test(lines[ln - 1] ?? "")) {
+        break;
+      }
+      const parsed = parseProcedureAtLine(lines, ln);
+      if (parsed) {
+        return { module: doc.module, procedure: parsed.name, word };
+      }
+    }
+    return word ? { module: doc.module, procedure: "", word } : null;
+  };
+
+  const fetchBothGraphs = async (
+    targetProject?: string,
+  ): Promise<{
+    moduleGraph: ReturnType<typeof buildModuleDependencyGraph>;
+    procGraph: ProcedureDependencyGraph;
+  }> => {
+    try {
+      const answer = await bridge.requestReferenceMap(targetProject);
+      if (answer.map && answer.map.modules.length > 0) {
+        return {
+          moduleGraph: buildModuleDependencyGraphFromReferenceMap(answer.map),
+          procGraph: buildProcedureDependencyGraphFromReferenceMap(answer.map),
+        };
+      }
+    } catch {
+      // Fall back to open editor models when the host reference map is unavailable.
+    }
+    const modules = collectModules();
+    const cg = buildProjectCallGraph(modules);
+    return {
+      moduleGraph: buildModuleDependencyGraph(modules, cg),
+      procGraph: buildProcedureDependencyGraph(cg, targetProject ?? null),
+    };
+  };
+
+  let depGraphRequestSeq = 0;
+
   const openDependencyGraph = async (
     project?: string,
-    options?: { focusModule?: string; initialScope?: NeighborhoodScope },
+    options?: {
+      tab?: DepGraphTab;
+      focusModule?: string;
+      initialScope?: NeighborhoodScope;
+      focusProcedure?: { module: string; procedure: string };
+      focusCaretProcedure?: boolean;
+      moduleFilter?: string;
+    },
   ): Promise<void> => {
+    const reqSeq = ++depGraphRequestSeq;
     const activeDoc = workspace.activeDocument();
     const targetProject =
       project ?? activeDoc?.project ?? shell.currentProjects()[0]?.name ?? undefined;
@@ -181,24 +253,54 @@ export function createProductivityTools(deps: {
       (!targetProject || !activeDoc.project || activeDoc.project === targetProject)
         ? activeDoc.module
         : undefined;
-    const dialogOpts = {
-      ...(options?.focusModule ? { initialFocus: options.focusModule } : {}),
-      ...(options?.initialScope ? { initialScope: options.initialScope } : {}),
-      ...(activeModule ? { activeModule } : {}),
-    };
-    try {
-      const answer = await bridge.requestReferenceMap(targetProject);
-      if (answer.map && answer.map.modules.length > 0) {
-        const depGraph = buildModuleDependencyGraphFromReferenceMap(answer.map);
-        openDepGraphDialog(depGraph, { navigate }, dialogOpts);
-        return;
-      }
-    } catch {
-      // Fall back to open editor models when the host reference map is unavailable.
+    const caretCtx = activeModule && activeDoc ? resolveActiveEditorProcedure() : null;
+
+    const { moduleGraph, procGraph } = await fetchBothGraphs(targetProject);
+    if (reqSeq !== depGraphRequestSeq) {
+      return;
     }
-    const modules = collectModules();
-    const depGraph = buildModuleDependencyGraph(modules);
-    openDepGraphDialog(depGraph, { navigate }, dialogOpts);
+
+    // Resolve procedure at caret (or called callee word under cursor) when requested.
+    let resolvedProcFocus = options?.focusProcedure;
+    if (!resolvedProcFocus && options?.focusCaretProcedure && caretCtx) {
+      if (caretCtx.word) {
+        const matched =
+          procGraph.nodes.find(
+            (p) =>
+              p.module.toLowerCase() === caretCtx.module.toLowerCase() &&
+              p.name.toLowerCase() === caretCtx.word.toLowerCase(),
+          ) ?? procGraph.nodes.find((p) => p.name.toLowerCase() === caretCtx.word.toLowerCase());
+        if (matched) {
+          resolvedProcFocus = { module: matched.module, procedure: matched.name };
+        }
+      }
+      if (!resolvedProcFocus && caretCtx.procedure) {
+        resolvedProcFocus = { module: caretCtx.module, procedure: caretCtx.procedure };
+      }
+    }
+
+    const activeProcedure =
+      caretCtx && caretCtx.procedure
+        ? { module: caretCtx.module, procedure: caretCtx.procedure }
+        : undefined;
+
+    openDepGraphDialog(
+      moduleGraph,
+      {
+        navigate,
+        refresh: () => fetchBothGraphs(targetProject),
+      },
+      {
+        procGraph,
+        ...(options?.tab ? { initialTab: options.tab } : {}),
+        ...(options?.focusModule ? { initialFocus: options.focusModule } : {}),
+        ...(options?.initialScope ? { initialScope: options.initialScope } : {}),
+        ...(resolvedProcFocus ? { initialProcFocus: resolvedProcFocus } : {}),
+        ...(options?.moduleFilter ? { initialModuleFilter: options.moduleFilter } : {}),
+        ...(activeModule ? { activeModule } : {}),
+        ...(activeProcedure ? { activeProcedure } : {}),
+      },
+    );
   };
 
   const fixMissingOptionExplicit = (): number => {

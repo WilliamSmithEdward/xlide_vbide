@@ -339,6 +339,7 @@ jobs:
           npm run audit:sf
           npm run audit:z-index
           npm run contrast:sf
+          node test/dry-ui-guard.mjs
 
       - name: Check page formatting
         working-directory: ui/editor

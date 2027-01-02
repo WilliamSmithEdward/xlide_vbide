@@ -142,6 +142,15 @@ export interface ExplorerHandlers {
    *  project. Without it the menu's Open, Rename and Close all resolved by bare name and would
    *  act on whichever project answered first (2026-08-08). */
   context(name: string, kind: number, x: number, y: number, project?: string): void;
+  /** Right click on an unfolded procedure row inside a module. */
+  procedureContext?(
+    module: string,
+    procedure: string,
+    line: number,
+    project: string | null,
+    x: number,
+    y: number,
+  ): void;
   /** Right click on a project's row. */
   projectContext(project: string, x: number, y: number): void;
   /** The developer pressed a project's plus: what can be added to it, under the button. */

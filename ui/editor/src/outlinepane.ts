@@ -420,6 +420,46 @@ export class OutlinePane {
         },
         {},
       ];
+      const isCallableVbaProc =
+        this.moduleFace !== "pq" &&
+        this.moduleName !== null &&
+        (sym.kind === "Sub" || sym.kind === "Function" || sym.kind.startsWith("Property "));
+      if (isCallableVbaProc && this.moduleName) {
+        const modName = this.moduleName;
+        const projName = this.projectName ?? undefined;
+        const win = window as unknown as {
+          xlideBridge?: {
+            productivity?: {
+              showCallHierarchy(module?: string, procedure?: string): boolean;
+              openDependencyGraph(
+                project?: string,
+                options?: {
+                  tab?: "modules" | "procedures";
+                  focusProcedure?: { module: string; procedure: string };
+                },
+              ): Promise<void>;
+            };
+          };
+        };
+        items.push(
+          {
+            label: uiT("ui.vbide.depgraph.showProcInGraph"),
+            run: () => {
+              void win.xlideBridge?.productivity?.openDependencyGraph(projName, {
+                tab: "procedures",
+                focusProcedure: { module: modName, procedure: sym.name },
+              });
+            },
+          },
+          {
+            label: uiT("ui.vbide.action.showCallHierarchy"),
+            run: () => {
+              win.xlideBridge?.productivity?.showCallHierarchy(modName, sym.name);
+            },
+          },
+          {},
+        );
+      }
       if (row.hasAttribute("aria-expanded")) {
         const isExpanded = row.getAttribute("aria-expanded") === "true";
         items.push({

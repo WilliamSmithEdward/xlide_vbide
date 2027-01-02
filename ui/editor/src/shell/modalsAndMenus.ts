@@ -234,12 +234,17 @@ export class ShellModalsAndMenus {
               productivity?: {
                 openDependencyGraph(
                   project?: string,
-                  options?: { focusModule?: string; initialScope?: "all" | "1-hop" | "2-hop" },
+                  options?: {
+                    tab?: "modules" | "procedures";
+                    focusModule?: string;
+                    initialScope?: "all" | "1-hop" | "2-hop";
+                  },
                 ): Promise<void>;
               };
             };
           };
           void win.xlideBridge?.productivity?.openDependencyGraph(project, {
+            tab: "modules",
             focusModule: name,
             initialScope: "1-hop",
           });
@@ -612,5 +617,81 @@ export class ShellModalsAndMenus {
         this.handlers.menuClosed();
       },
     });
+  }
+
+  /** Context menu on an unfolded procedure row inside the Explorer tree. */
+  procedureMenu(
+    module: string,
+    procedure: string,
+    line: number,
+    project: string | null,
+    x: number,
+    y: number,
+    openLine: (module: string, line: number, project?: string) => void,
+  ): void {
+    const explorer = this.handlers.getExplorer();
+    const proj = project ?? undefined;
+    const win = window as unknown as {
+      xlideBridge?: {
+        productivity?: {
+          showCallHierarchy(mod?: string, proc?: string): boolean;
+          openDependencyGraph(
+            p?: string,
+            options?: {
+              tab?: "modules" | "procedures";
+              focusModule?: string;
+              initialScope?: "all" | "1-hop" | "2-hop";
+              focusProcedure?: { module: string; procedure: string };
+            },
+          ): Promise<void>;
+        };
+      };
+    };
+
+    const items: ContextMenuItem[] = [
+      {
+        label: uiT("ui.vbide.common.goTo"),
+        run: () => openLine(module, line, proj),
+      },
+      {
+        label: uiT("ui.vbide.common.copyName"),
+        run: () => {
+          void writeClipboardText(procedure);
+        },
+      },
+    ];
+
+    if (!proj || !explorer.isProjectLocked(proj)) {
+      items.push(
+        {},
+        {
+          label: uiT("ui.vbide.depgraph.showProcInGraph"),
+          run: () => {
+            void win.xlideBridge?.productivity?.openDependencyGraph(proj, {
+              tab: "procedures",
+              focusProcedure: { module, procedure },
+            });
+          },
+        },
+        {
+          label: uiT("ui.vbide.action.showCallHierarchy"),
+          run: () => {
+            win.xlideBridge?.productivity?.showCallHierarchy(module, procedure);
+          },
+        },
+        {
+          label: uiT("ui.vbide.depgraph.showModuleInModules", { module }),
+          run: () => {
+            void win.xlideBridge?.productivity?.openDependencyGraph(proj, {
+              tab: "modules",
+              focusModule: module,
+              initialScope: "1-hop",
+            });
+          },
+        },
+      );
+    }
+
+    showContextMenu(x, y, items);
   }
 }

@@ -393,6 +393,12 @@ export const COMMANDS: ToolbarCommand[] = [
     separatorBefore: true,
   },
   {
+    id: "openDepGraph",
+    target: "editor",
+    icon: "type-hierarchy-sub",
+    labelKey: "ui.vbide.depgraph.modalTitle",
+  },
+  {
     id: "openPowerQuery",
     target: "editor",
     icon: "database",
@@ -470,13 +476,6 @@ export const COMMANDS: ToolbarCommand[] = [
     target: "editor",
     icon: "pulse",
     labelKey: "ui.vbide.health.title",
-    group: "more",
-  },
-  {
-    id: "openDepGraph",
-    target: "editor",
-    icon: "type-hierarchy-sub",
-    labelKey: "ui.vbide.depgraph.title",
     group: "more",
   },
   {

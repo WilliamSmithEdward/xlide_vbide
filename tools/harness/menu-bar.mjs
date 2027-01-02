@@ -172,7 +172,7 @@ check("the faces stand in reading order", faces === "stopped,find,lines,bookmark
 
 for (const command of ["save", "undo", "redo", "compile", "run", "break", "reset", "designMode",
   "stepInto", "stepOver", "stepOut", "runToCursor", "toggleBreakpoint", "clearAllBreakpoints", "objectBrowser",
-  "openSync", "openPowerQuery", "openAgent", "openPanes", "openCodeStyle"]) {
+  "openSync", "openDepGraph", "openPowerQuery", "openAgent", "openPanes", "openCodeStyle"]) {
   check(`${command} keeps its own button`, toolbar.includes(command) && groupOf(command) === null
     && await api.ask(`document.querySelector('#toolbar [data-command="${command}"]') !== null`));
 }
@@ -188,15 +188,15 @@ for (const [group, ids] of Object.entries({
     "editor.foldAllMarkerRegions",
     "editor.unfoldAllMarkerRegions",
   ],
-  // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Dependency Graph, Switch to native VBE, and Analyzer Rules under the gear face.
-  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "openDepGraph", "restorePaneDefaults", "switchToNativeVbe", "checkUpdates", "openHelp", "openSponsor"],
+  // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Switch to native VBE, and Analyzer Rules under the gear face.
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "restorePaneDefaults", "switchToNativeVbe", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
 }
 
 const buttons = await api.ask(`document.querySelectorAll('#toolbar button[data-command], #toolbar button[data-group]').length`);
-check("the strip is 28 buttons, down from 40", buttons === 28, String(buttons));
+check("the strip is 29 buttons, down from 40", buttons === 29, String(buttons));
 
 // The face of the commands that only exist while stopped is greyed with them: a face that
 // opened onto four dead rows would be the click into silence the greying is there to prevent.
