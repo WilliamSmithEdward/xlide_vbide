@@ -616,6 +616,7 @@ internal sealed partial class AddInSession
         {
             pane.Invoke("Show");
             _editor.SetObject("ActiveCodePane", pane);
+            ScheduleReclaimStolenFocus();
         }
     }
 
@@ -704,6 +705,7 @@ internal sealed partial class AddInSession
                 {
                     pane.Invoke("Show");
                     _editor.SetObject("ActiveCodePane", pane);
+                    ScheduleReclaimStolenFocus();
                 }
             }
 

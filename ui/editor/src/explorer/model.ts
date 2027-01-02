@@ -486,6 +486,20 @@ export function diffExcerpt(before: string, after: string): string {
   );
 }
 
+/**
+ * Formats an internal `problemCountKey` (`project\0module`) into a plain-text label for diagnostic
+ * traces so `shim-*.log` stays valid UTF-8 text without embedded NUL (`0x00`) bytes (#687).
+ */
+export function formatProblemCountKeyForLog(key: string): string {
+  const sep = key.indexOf("\0");
+  if (sep < 0) {
+    return key;
+  }
+  const project = key.slice(0, sep);
+  const module = key.slice(sep + 1).replaceAll("\0", ":");
+  return project ? `${project}:${module}` : module;
+}
+
 /** The entries that differ between two count maps, capped so the log line stays a line. */
 export function countsDelta(
   before: Map<string, ProblemBadgeSummary>,
@@ -499,7 +513,7 @@ export function countsDelta(
     if (was?.count !== now?.count || was?.badgeType !== now?.badgeType) {
       const format = (entry: ProblemBadgeSummary | undefined): string =>
         entry ? `${entry.count}(${entry.badgeType})` : "-";
-      changes.push(`${name} ${format(was)} -> ${format(now)}`);
+      changes.push(`${formatProblemCountKeyForLog(name)} ${format(was)} -> ${format(now)}`);
     }
   }
 

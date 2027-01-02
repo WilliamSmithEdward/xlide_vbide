@@ -239,10 +239,18 @@ globalThis.document = {
 const mod = await importTsSource(`
   export { Explorer, ComponentKind } from "./src/explorer.ts";
   export { applySettings, DEFAULT_SETTINGS, currentSettings } from "./src/settings.ts";
-  export { problemCountKey } from "./src/explorer/model.ts";
+  export { countsDelta, formatProblemCountKeyForLog, problemCountKey } from "./src/explorer/model.ts";
 `);
 
-const { Explorer, ComponentKind, applySettings, DEFAULT_SETTINGS, problemCountKey } = mod;
+const {
+  Explorer,
+  ComponentKind,
+  applySettings,
+  DEFAULT_SETTINGS,
+  countsDelta,
+  formatProblemCountKeyForLog,
+  problemCountKey,
+} = mod;
 
 async function flushMicrotasks(rounds = 4) {
   for (let i = 0; i < rounds; i += 1) {
@@ -521,4 +529,24 @@ function makeProcedures(moduleName, count) {
   console.log(
     `ok   Explorer multi-expand perf (30 modules / 750 procs): burstRender=1, expand=${expandAndRenderMs.toFixed(1)}ms, 100xCaret=${caret100Ms.toFixed(1)}ms (0 rebuilds), fullRender=${fullRenderMs.toFixed(1)}ms (#579)`,
   );
+}
+
+// ---------------------------------------------------------------------------
+// 7. countsDelta formats composite problemCountKey without raw NUL bytes (#687)
+// ---------------------------------------------------------------------------
+{
+  const beforeCounts = new Map();
+  const afterCounts = new Map([
+    [problemCountKey("DebugFixture.xlsm", "CsConcA"), { count: 2, badgeType: "info" }],
+    [problemCountKey("", "Module1"), { count: 1, badgeType: "error" }],
+  ]);
+  const delta = countsDelta(beforeCounts, afterCounts);
+  assert.ok(
+    !delta.includes("\0"),
+    `countsDelta must not emit raw NUL bytes: ${JSON.stringify(delta)}`,
+  );
+  assert.ok(delta.includes("debugfixture.xlsm:csconca - -> 2(info)"), `unexpected delta: ${delta}`);
+  assert.ok(delta.includes("module1 - -> 1(error)"), `unexpected projectless delta: ${delta}`);
+  assert.equal(formatProblemCountKeyForLog("plainkey"), "plainkey");
+  console.log("ok   countsDelta and formatProblemCountKeyForLog avoid raw NUL bytes (#687)");
 }

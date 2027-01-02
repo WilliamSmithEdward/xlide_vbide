@@ -1318,6 +1318,7 @@ internal sealed partial class EditorSurface : IDisposable
         surface._overlay.Elapsed = surface.FlushEdits;
         surface._overlay.Polled = () => surface.Polled?.Invoke();
         surface._overlay.SettleDue = () => surface.PlacementSettled?.Invoke();
+        surface._overlay.FocusReclaimRetryDue = () => surface.FocusReclaimRetryDue?.Invoke();
 
         // Asked for the editing document, then left alone. Creating a browser is asynchronous in two
         // stages, so mapping the content root and navigating from here would run before the browser
@@ -1518,6 +1519,15 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Starts or restarts the settle debounce; each frame event pushes it out.</summary>
     public void ArmPlacementSettle(uint milliseconds) => _overlay?.StartSettleTimer(milliseconds);
+
+    /// <summary>Raised once, on the host thread, after a post-cooldown focus reclaim retry elapses.</summary>
+    public Action? FocusReclaimRetryDue { get; set; }
+
+    /// <summary>Arms a one-shot focus reclamation retry after cooldown.</summary>
+    public void ArmFocusReclaimRetry(uint milliseconds) => _overlay?.StartFocusReclaimRetryTimer(milliseconds);
+
+    /// <summary>Cancels any pending post-cooldown focus reclamation retry.</summary>
+    public void CancelFocusReclaimRetry() => _overlay?.StopFocusReclaimRetryTimer();
 
     /// <summary>
     /// Puts keyboard focus back on the surface. Activating a native pane takes it, and a surface

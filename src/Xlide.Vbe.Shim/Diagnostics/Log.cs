@@ -167,6 +167,13 @@ internal static class Log
             return;
         }
 
+        // Guard against embedded NUL bytes (for example composite map keys in page traces) so
+        // shim-*.log always stays valid plain UTF-8 text rather than looking binary to tools (#687).
+        if (message.Contains('\0'))
+        {
+            message = message.Replace('\0', ' ');
+        }
+
         PerfCounters.LogLine();
 
         try

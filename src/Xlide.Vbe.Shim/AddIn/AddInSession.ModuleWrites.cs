@@ -1876,6 +1876,7 @@ internal sealed partial class AddInSession
                         Log.Info($"stopped project: {name} would not take the active pane " + $"({ex.GetType().Name})");
                     }
 
+                    ScheduleReclaimStolenFocus();
                     return name;
                 }
 

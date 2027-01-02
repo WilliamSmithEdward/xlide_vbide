@@ -154,4 +154,111 @@ public sealed class FocusReclaimPolicyTests
         Assert.False(FocusReclaimPolicy.ShouldReclaim(ghostPaletteForeground with { NativeVbeMode = true }));
         Assert.False(FocusReclaimPolicy.ShouldReclaim(ghostPaletteForeground with { FrameVisible = false }));
     }
+
+    [Fact]
+    public void EvaluateReturnsBoundedCooldownRetrySoBackToBackStealsCannotStrandFocus()
+    {
+        var duringCooldown = BaselineStolen(
+            focusedWindow: 0x1234,
+            nowMs: 1018,
+            lastReclaimAtMs: 1000,
+            lastReclaimedFrom: 0x1234
+        );
+
+        // First retry inside the 50ms cooldown asks the caller to re-check after the remaining 32ms.
+        var first = FocusReclaimPolicy.Evaluate(in duringCooldown, consecutiveSameWindowRetries: 0, out var delay1);
+        Assert.Equal(FocusReclaimDecision.RetryAfterCooldown, first);
+        Assert.Equal(32, delay1);
+
+        // Second retry inside the cooldown is still permitted under MaxConsecutiveSameWindowRetries.
+        var second = FocusReclaimPolicy.Evaluate(in duringCooldown, consecutiveSameWindowRetries: 1, out var delay2);
+        Assert.Equal(FocusReclaimDecision.RetryAfterCooldown, second);
+        Assert.Equal(32, delay2);
+
+        // Reaching MaxConsecutiveSameWindowRetries stops retrying so a stubborn window cannot ping-pong.
+        var capped = FocusReclaimPolicy.Evaluate(
+            in duringCooldown,
+            consecutiveSameWindowRetries: FocusReclaimPolicy.MaxConsecutiveSameWindowRetries,
+            out var delayCapped
+        );
+        Assert.Equal(FocusReclaimDecision.None, capped);
+        Assert.Equal(0, delayCapped);
+
+        // Once the cooldown elapses, Evaluate reclaims immediately regardless of prior retry count.
+        var expired = duringCooldown with { NowMs = 1000 + FocusReclaimPolicy.RepeatStolenWindowCooldownMs };
+        var after = FocusReclaimPolicy.Evaluate(
+            in expired,
+            consecutiveSameWindowRetries: FocusReclaimPolicy.MaxConsecutiveSameWindowRetries,
+            out var delayAfter
+        );
+        Assert.Equal(FocusReclaimDecision.ReclaimNow, after);
+        Assert.Equal(0, delayAfter);
+    }
+
+    [Fact]
+    public void RandomizedStateFuzzRespectsAllSafetyGatesAndRetryCap()
+    {
+        var rng = new Random(6872027);
+
+        for (var i = 0; i < 5000; i++)
+        {
+            var focused = (nint)(rng.Next(0, 4) * 0x1000);
+            var lastFrom = (nint)(rng.Next(0, 4) * 0x1000);
+            var lastAt = rng.Next(0, 2) == 0 ? 0L : 1000L;
+            var now = lastAt == 0 ? 1000L : 1000L + rng.Next(0, 80);
+            var retries = rng.Next(0, 5);
+
+            var state = new FocusReclaimSnapshot(
+                Stopped: rng.Next(10) == 0,
+                NativeVbeMode: rng.Next(10) == 0,
+                SurfaceShown: rng.Next(10) != 0,
+                SurfaceReady: rng.Next(10) != 0,
+                FrameVisible: rng.Next(10) != 0,
+                FrameEnabled: rng.Next(10) != 0,
+                FrameIsForeground: rng.Next(5) != 0,
+                NativeUnlockActive: rng.Next(12) == 0,
+                NativeImmediateOpen: rng.Next(12) == 0,
+                SelectingCallStackFrame: rng.Next(12) == 0,
+                ProbingCallStack: rng.Next(12) == 0,
+                ImmediateEvaluating: rng.Next(12) == 0,
+                CodePanesHeld: rng.Next(12) == 0,
+                DesignerRunStanding: rng.Next(8) == 0,
+                InBreak: rng.Next(2) == 0,
+                InMenuOrMoveSize: rng.Next(12) == 0,
+                FocusInsideOverlay: rng.Next(6) == 0,
+                FocusTrappedInFrame: rng.Next(5) != 0,
+                FocusedWindow: focused,
+                NowMs: now,
+                LastReclaimAtMs: lastAt,
+                LastReclaimedFrom: lastFrom,
+                ForegroundOnGhostPalette: rng.Next(8) == 0
+            );
+
+            var decision = FocusReclaimPolicy.Evaluate(in state, retries, out var delayMs);
+            var should = FocusReclaimPolicy.ShouldReclaim(in state);
+
+            Assert.Equal(decision == FocusReclaimDecision.ReclaimNow, should);
+
+            if (decision != FocusReclaimDecision.None)
+            {
+                Assert.False(state.Stopped || state.NativeVbeMode || !state.SurfaceShown || !state.SurfaceReady);
+                Assert.True(state.FrameVisible && state.FrameEnabled);
+                Assert.True(state.FrameIsForeground || state.ForegroundOnGhostPalette);
+                Assert.False(state.FocusInsideOverlay);
+                Assert.True(state.FocusTrappedInFrame || state.ForegroundOnGhostPalette);
+                Assert.False(state.DesignerRunStanding && !state.InBreak);
+            }
+
+            if (decision == FocusReclaimDecision.RetryAfterCooldown)
+            {
+                Assert.InRange(delayMs, 1, FocusReclaimPolicy.RepeatStolenWindowCooldownMs);
+                Assert.True(retries < FocusReclaimPolicy.MaxConsecutiveSameWindowRetries);
+            }
+
+            else
+            {
+                Assert.Equal(0, delayMs);
+            }
+        }
+    }
 }
