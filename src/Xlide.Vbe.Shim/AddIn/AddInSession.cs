@@ -220,7 +220,32 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            var settings = ProductSettings.Parse(UserPreferences.Read(UserStateStore.SettingsFile));
+            var raw = UserPreferences.Read(UserStateStore.SettingsFile);
+            var settings = ProductSettings.Parse(raw);
+
+            if (ProductSettings.TryBuildPreMigrationBaseline(raw, settings, out var baselineJson))
+            {
+                try
+                {
+                    var merged = UserPreferences.ApplyChanges(
+                        UserStateStore.SettingsFile,
+                        baselineJson,
+                        settings.ToJson()
+                    );
+                    settings = ProductSettings.Parse(merged);
+                    _savedSettingsJson = settings.ToJson();
+                    Log.Info("settings: persisted one-time Code Style v1 -> v2 schema migration");
+                    return settings;
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info($"settings: Code Style v2 migration could not be written on load ({ex.GetType().Name})");
+                    _savedSettingsJson = baselineJson;
+                    return settings;
+                }
+            }
+
             _savedSettingsJson = settings.ToJson();
             return settings;
         }

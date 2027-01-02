@@ -315,8 +315,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      3679,
-      `expected 3679 canonical UI keys, got ${canonicalKeys.length}`,
+      3710,
+      `expected 3710 canonical UI keys, got ${canonicalKeys.length}`,
     );
     const readmeText = readFileSync(path.join(localesDir, "README.md"), "utf8");
     const expectedCountLabel = `${canonicalKeys.length.toLocaleString("en-US")} keys`;

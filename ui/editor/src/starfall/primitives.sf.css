@@ -770,3 +770,87 @@
     border: 1px solid $color.border;
   }
 }
+
+// ---------------------------------------------------------------------------
+// 5. Info Help Button & Tooltip Popover (shared by Settings & Code Style)
+// ---------------------------------------------------------------------------
+
+@template xl-info-btn {
+  @block layout {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: $color.muted;
+    cursor: help;
+
+    & > span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      font: 600 10px/1 $font.ui;
+    }
+
+    &:is(:hover, [aria-expanded="true"]) {
+      color: $color.fg;
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-outer-rules();
+      border-radius: $radius.md;
+      color: $color.fg;
+    }
+  }
+}
+
+@template xl-info-tooltip {
+  @block layout {
+    position: absolute;
+    top: calc(100% + 6px);
+    inset-inline-start: 0;
+    z-index: $z.raised;
+    width: max-content;
+    max-width: min(360px, 70vw);
+    padding: 8px 10px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.md;
+    background: $color.hover-bg;
+    color: $color.hover-fg;
+    box-shadow: $shadow.widget;
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 1.45;
+    /* Explanatory tooltip prose intentionally wraps cleanly across lines. */
+    white-space: pre-line;
+    display: block;
+    pointer-events: auto;
+
+    &[hidden] {
+      display: none;
+      pointer-events: none;
+    }
+
+    &.above {
+      top: auto;
+      bottom: calc(100% + 6px);
+    }
+  }
+
+  @variant fixed {
+    position: fixed;
+    top: auto;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: $z.dropdown;
+    max-width: min(320px, calc(100vw - 24px));
+  }
+}

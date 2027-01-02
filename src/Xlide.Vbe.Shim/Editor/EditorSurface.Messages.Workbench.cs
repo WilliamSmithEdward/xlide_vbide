@@ -669,6 +669,20 @@ internal sealed partial class EditorSurface : IDisposable
         var autoAlignAsKeywords = explicitAutoAlign
             ?? (hasExplicitCodeStyle ? ProductSettings.IsLegacyAutoAlignActive(codeStyle) : held.AutoAlignAsKeywords);
 
+        var derivedRuleSettings = hasExplicitCodeStyle && codeStyle is not null
+            ? ProductSettings.DeriveRuleSyncedSettings(codeStyle)
+            : ((bool InsertOptionExplicit, string DeclareVariablePosition, bool SmartEnterOmitNextVariable)?)null;
+
+        var insertOptionExplicit = root.GetOptionalBoolean("insertOptionExplicit")
+            ?? derivedRuleSettings?.InsertOptionExplicit
+            ?? held.InsertOptionExplicit;
+        var declareVariablePosition = root.GetOptionalString("declareVariablePosition")
+            ?? derivedRuleSettings?.DeclareVariablePosition
+            ?? held.DeclareVariablePosition;
+        var smartEnterOmitNextVariable = root.GetOptionalBoolean("smartEnterOmitNextVariable")
+            ?? derivedRuleSettings?.SmartEnterOmitNextVariable
+            ?? held.SmartEnterOmitNextVariable;
+
         // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
         // names eight fields and zeroes the rest, so a page settings change silently
         // wiped everything the dialog does not carry - the developer's api.enabled
@@ -682,7 +696,7 @@ internal sealed partial class EditorSurface : IDisposable
                 ContinueCommentOnNewline = root.GetOptionalBoolean("continueCommentOnNewline")
                     ?? held.ContinueCommentOnNewline,
                 MirrorCommentSpacing = root.GetOptionalBoolean("mirrorCommentSpacing") ?? held.MirrorCommentSpacing,
-                InsertOptionExplicit = root.GetOptionalBoolean("insertOptionExplicit") ?? held.InsertOptionExplicit,
+                InsertOptionExplicit = insertOptionExplicit,
                 TreeFollowsEditor = root.GetOptionalBoolean("treeFollowsEditor") ?? held.TreeFollowsEditor,
                 FormatIndentSize = formatIndentSize,
                 CodeStyle = codeStyle,
@@ -722,13 +736,11 @@ internal sealed partial class EditorSurface : IDisposable
                 EditorHideTabProblemBadges = root.GetOptionalBoolean("editorHideTabProblemBadges")
                     ?? held.EditorHideTabProblemBadges,
                 ImmediateFreeEditMode = root.GetOptionalBoolean("immediateFreeEditMode") ?? held.ImmediateFreeEditMode,
-                SmartEnterOmitNextVariable = root.GetOptionalBoolean("smartEnterOmitNextVariable")
-                    ?? held.SmartEnterOmitNextVariable,
+                SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
                 SmartEnterAutoOnErrorGoto0 = root.GetOptionalBoolean("smartEnterAutoOnErrorGoto0")
                     ?? held.SmartEnterAutoOnErrorGoto0,
                 AutoAlignAsKeywords = autoAlignAsKeywords,
-                DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
-                    ?? held.DeclareVariablePosition,
+                DeclareVariablePosition = declareVariablePosition,
                 CustomThemes = customThemes,
                 HiddenPaneBadges = hiddenPaneBadges,
                 ExplorerFolderAutoCollapse = root.GetOptionalString("explorerFolderAutoCollapse")

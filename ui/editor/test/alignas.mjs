@@ -220,3 +220,26 @@ assert.equal(contMultiOut[3].indexOf("As"), 28, "single Dim below aligns normall
 console.log(
   "ok   continued Dim declarations stay grouped with adjacent declarations in column mode (#671)",
 );
+
+// 13. alignAsBlockAtLine ignores non-declaration lines (e.g. Sub headers with `ByVal x As Long`)
+//     and respects `maxEndLine` so Enter commits never mutate declarations below the caret (#673).
+const headerAndDims = [
+  "Public Sub Probe(ByVal mode As Long)",
+  "    Dim a As Long",
+  "    Dim curvar As Double",
+  "    Dim untouchedBelow As String",
+  "End Sub",
+].join("\n");
+assert.equal(
+  alignAsBlockAtLine(headerAndDims, 1, { style: "column", maxEndLine: 1 }),
+  null,
+  "Sub header with ByVal ... As Long must not trigger block alignment on Dims below",
+);
+const boundedPatch = alignAsBlockAtLine(headerAndDims, 3, { style: "column", maxEndLine: 3 });
+assert.ok(boundedPatch, "bounded Enter patch aligns declarations at/above line 3");
+assert.equal(boundedPatch.startLine, 2);
+assert.equal(boundedPatch.endLine, 3, "must not rewrite declarations below maxEndLine");
+assert.ok(!boundedPatch.text.includes("untouchedBelow"), "declaration below caret stays untouched");
+console.log(
+  "ok   alignAsBlockAtLine skips Sub headers and honors maxEndLine on Enter commits (#673)",
+);

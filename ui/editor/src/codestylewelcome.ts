@@ -33,6 +33,7 @@ export interface CodeStyleWelcomeSnapshot {
   dontShowAgainVisible: boolean;
   dontShowAgainChecked: boolean;
   highlightCount: number;
+  v2Note: string;
 }
 
 export function codeStyleWelcomeSnapshot(): CodeStyleWelcomeSnapshot | null {
@@ -44,6 +45,7 @@ export function codeStyleWelcomeSnapshot(): CodeStyleWelcomeSnapshot | null {
   const stepBadge = document.getElementById("codestyle-welcome-step");
   const checkbox = document.getElementById("codestyle-welcome-dismiss") as HTMLInputElement | null;
   const highlights = card.querySelectorAll(".codestyle-welcome-item");
+  const v2NoteEl = document.getElementById("codestyle-welcome-v2-note");
   return {
     open: true,
     dir: card.getAttribute("dir") ?? "ltr",
@@ -52,6 +54,7 @@ export function codeStyleWelcomeSnapshot(): CodeStyleWelcomeSnapshot | null {
     dontShowAgainVisible: checkbox !== null,
     dontShowAgainChecked: checkbox?.checked ?? false,
     highlightCount: highlights.length,
+    v2Note: v2NoteEl?.textContent ?? "",
   };
 }
 
@@ -202,6 +205,11 @@ export function openCodeStyleWelcomeDialog(
     list.appendChild(item);
   }
 
+  const v2Note = document.createElement("div");
+  v2Note.id = "codestyle-welcome-v2-note";
+  v2Note.className = "codestyle-welcome-banner";
+  v2Note.textContent = uiT("ui.vbide.codestyle.welcome.v2Note");
+
   let checkboxRow: HTMLLabelElement | null = null;
   if (showDontShowAgain) {
     checkboxRow = document.createElement("label");
@@ -241,7 +249,7 @@ export function openCodeStyleWelcomeDialog(
 
   buttons.append(openButton, closeButton);
 
-  card.append(head, banner, list);
+  card.append(head, banner, list, v2Note);
   if (checkboxRow) {
     card.appendChild(checkboxRow);
   }

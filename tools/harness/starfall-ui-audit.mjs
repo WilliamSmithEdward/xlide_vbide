@@ -130,7 +130,7 @@ const DRIVE = `(async () => {
     const closeCs = getComputedStyle(document.getElementById('sf-p-close'));
     check(
       'Core xl-btn primary resolves live theme brand background and nowrap',
-      btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 122, 204)' && btnCs.color === 'rgb(255, 255, 255)',
+      btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 102, 173)' && btnCs.color === 'rgb(255, 255, 255)',
       JSON.stringify({ bg: btnCs.backgroundColor, fg: btnCs.color, ws: btnCs.whiteSpace }),
     );
     check(
@@ -758,36 +758,39 @@ const DRIVE = `(async () => {
     }
     const declCardAfter = csCard.querySelector('.cs-rule-card[data-rule-code="declaration-placement"]');
     const declHoistDisabledOnAboveUsage = !!declCardAfter?.querySelector('.cs-rule-options input[type="checkbox"]')?.disabled;
-    // Check Global & Auto-Style tab renders triggers, disabled inactive Enter chips preserving check state, JSON import/export, Select All, Quick Fix -> align-declarations link, and Reset to Preset.
+    // Check Rules tab per-rule triggers (On Save / On Enter / Problems / On Quick Fix on align-declarations),
+    // disabled inactive triggers preserving saved check state, Global tab (6 slides, no Auto-Style section),
+    // JSON import/export, bulk All/None controls, and Reset to Preset.
     const hasCatSelect = !!document.getElementById('codestyle-cat-select');
-    document.getElementById('codestyle-tab-global')?.click();
-    await sleep(50);
-    const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
-    const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
-    // Inactive Enter chip (rem-comments under Default) is disabled; checking an active chip (spacing) persists its checkmark when spacing is disabled and re-enabled.
-    const inactiveRemCb = document.getElementById('codestyle-commit-rule-rem-comments');
+    const hasRuleSaveSpacing = !!document.getElementById('codestyle-rule-save-spacing');
+    const hasRuleProblemMaxLen = !!document.getElementById('codestyle-rule-problem-max-line-length');
+    const noSaveOnReportOnly = !document.getElementById('codestyle-rule-save-max-line-length');
+    // Inactive rule trigger (rem-comments under Default) is disabled; checking an active rule trigger
+    // (spacing On Enter) persists its checkmark when spacing is disabled and re-enabled.
+    const inactiveRemCb = document.getElementById('codestyle-rule-enter-rem-comments');
     const inactiveRemDisabled = !!inactiveRemCb?.disabled && !!inactiveRemCb?.closest('.cs-chip-check')?.classList.contains('disabled');
-    const spacingEnterCb = document.getElementById('codestyle-commit-rule-spacing');
+    const spacingEnterCb = document.getElementById('codestyle-rule-enter-spacing');
     if (spacingEnterCb && !spacingEnterCb.checked) {
       spacingEnterCb.click();
       await sleep(40);
     }
-    document.getElementById('codestyle-tab-rules')?.click();
-    await sleep(40);
     document.getElementById('codestyle-rule-toggle-spacing')?.click();
     await sleep(50);
-    document.getElementById('codestyle-tab-global')?.click();
-    await sleep(40);
-    const spacingWhileOff = document.getElementById('codestyle-commit-rule-spacing');
+    const spacingWhileOff = document.getElementById('codestyle-rule-enter-spacing');
     const enterCheckPersistedWhileDisabled = !!spacingWhileOff?.checked && !!spacingWhileOff?.disabled;
-    document.getElementById('codestyle-tab-rules')?.click();
-    await sleep(40);
     document.getElementById('codestyle-rule-toggle-spacing')?.click();
     await sleep(50);
-    document.getElementById('codestyle-tab-global')?.click();
-    await sleep(40);
-    const spacingRestored = document.getElementById('codestyle-commit-rule-spacing');
+    const spacingRestored = document.getElementById('codestyle-rule-enter-spacing');
     const enterCheckActiveAfterReenable = !!spacingRestored?.checked && !spacingRestored?.disabled;
+    // Switch to Global tab: confirm it holds only Global Formatting + Typing (no legacy Auto-Style checkboxes)
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
+    const globalTabHasNoAutoStyle =
+      !document.getElementById('codestyle-auto-save') &&
+      !document.getElementById('codestyle-auto-enter') &&
+      !document.getElementById('codestyle-auto-quickfix');
+    const globalTabLabel = document.getElementById('codestyle-tab-global')?.textContent?.trim() ?? '';
     // Verify consistent input widths/heights & right-edge alignment across Global Formatting numeric inputs
     const indentInputEl = document.getElementById('codestyle-indent-width');
     const tabInputEl = document.getElementById('codestyle-tab-width');
@@ -849,7 +852,7 @@ const DRIVE = `(async () => {
       importApply.click();
       await sleep(40);
       importRejectedBad = importArea.value === '{not valid json';
-      importArea.value = JSON.stringify({ format: 'xlide-codestyle', version: 1, preset: 'minimal', indentWidth: 2 });
+      importArea.value = JSON.stringify({ format: 'xlide-codestyle', version: 2, schemaVersion: 2, preset: 'minimal', indentWidth: 2 });
       importArea.dispatchEvent(new Event('input', { bubbles: true }));
       importApply.click();
       await sleep(50);
@@ -867,7 +870,7 @@ const DRIVE = `(async () => {
     const uniqueGlobalSlideIds = new Set(globalSlideRows.map((r) => r.dataset.slideId));
     const slideOptGroups = slideSelect ? slideSelect.querySelectorAll('optgroup').length : 0;
     const slideOptionCount = slideSelect ? slideSelect.options.length : 0;
-    // Clicking a Global & Auto-Style label pops straight to its dedicated slide and changing updates the preview.
+    // Clicking a Global label pops straight to its dedicated slide and changing updates the preview.
     const blockLayoutRow = csCard.querySelector('.cs-global-row[data-slide-id="typing-block-layout"]');
     blockLayoutRow?.querySelector('.cs-global-label-btn')?.click();
     await sleep(50);
@@ -883,23 +886,28 @@ const DRIVE = `(async () => {
     const previewAfterBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
     const blockPreviewChanged = previewBeforeBlock !== previewAfterBlock;
     const blockSelFits = !!blockLayoutSel && blockLayoutSel.scrollWidth <= blockLayoutSel.clientWidth + 1;
+    // Switch back to Rules tab: verify On Quick Fix on align-declarations card + Reset to Preset
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
     const selectAllLabel = document.getElementById('codestyle-commit-all')?.textContent?.trim();
-    const qfCb = document.getElementById('codestyle-auto-quickfix');
+    const alignToggle = document.getElementById('codestyle-rule-toggle-align-declarations');
     const resetBtn = document.getElementById('codestyle-reset-preset');
-    let resetActivatedOnGlobal = false;
-    let qfEnabledAlignRule = false;
-    if (qfCb && resetBtn) {
-      qfCb.click();
-      await sleep(60);
-      resetActivatedOnGlobal = !resetBtn.disabled;
-      document.getElementById('codestyle-tab-rules')?.click();
-      await sleep(40);
-      qfEnabledAlignRule = !!document.getElementById('codestyle-rule-toggle-align-declarations')?.checked;
+    let resetActivatedOnTrigger = false;
+    let qfCheckedOnAlignRule = false;
+    if (alignToggle && resetBtn) {
+      if (!alignToggle.checked) {
+        alignToggle.click();
+        await sleep(50);
+      }
+      const qfCb = document.getElementById('codestyle-rule-quickfix-align-declarations');
+      if (qfCb && !qfCb.disabled) {
+        qfCb.click();
+        await sleep(60);
+        resetActivatedOnTrigger = !resetBtn.disabled;
+        qfCheckedOnAlignRule = !!document.getElementById('codestyle-rule-quickfix-align-declarations')?.checked;
+      }
       resetBtn.click();
       await sleep(60);
-    } else {
-      document.getElementById('codestyle-tab-rules')?.click();
-      await sleep(40);
     }
     const resetClearedAfterClick = !!resetBtn && resetBtn.disabled;
     const csBadCursors = [];
@@ -907,7 +915,7 @@ const DRIVE = `(async () => {
       if (el.getClientRects().length === 0 || el.disabled) continue;
       const st = getComputedStyle(el);
       if (st.display === 'none' || st.visibility === 'hidden') continue;
-      if (st.cursor !== 'pointer') {
+      if (st.cursor !== 'pointer' && !(el.classList.contains('cs-info-btn') && st.cursor === 'help')) {
         csBadCursors.push({ tag: el.tagName.toLowerCase(), id: el.id || null, cls: el.className, cursor: st.cursor });
       }
     }
@@ -920,7 +928,7 @@ const DRIVE = `(async () => {
         && hasResizeHandle
         && JSON.stringify(presetIds) === JSON.stringify(['default', 'full', 'minimal'])
         && ruleCards.length === 27
-        && uniqueGlobalSlideIds.size === 9
+        && uniqueGlobalSlideIds.size === 6
         && slideOptGroups === 4
         && slideOptionCount >= 36
         && blockSlideSelected
@@ -937,8 +945,12 @@ const DRIVE = `(async () => {
         && hasCustomPill
         && customDeleted
         && hasCatSelect
+        && hasRuleSaveSpacing
+        && hasRuleProblemMaxLen
+        && noSaveOnReportOnly
         && hasGlobalPanel
-        && hasFormatOnSave
+        && globalTabHasNoAutoStyle
+        && globalTabLabel === 'Global'
         && numInputsAligned
         && splitterResizesCleanly
         && !hasFormatActiveBtn
@@ -954,9 +966,9 @@ const DRIVE = `(async () => {
         && enterCheckActiveAfterReenable
         && importRejectedBad
         && importAppliedValid
-        && selectAllLabel === 'Select All'
-        && resetActivatedOnGlobal
-        && qfEnabledAlignRule
+        && selectAllLabel === 'All'
+        && resetActivatedOnTrigger
+        && qfCheckedOnAlignRule
         && resetClearedAfterClick
         && csBadCursors.length === 0,
       JSON.stringify({
@@ -969,6 +981,9 @@ const DRIVE = `(async () => {
         blockPreviewChanged,
         hasResizeHandle,
         hasCatSelect,
+        hasRuleSaveSpacing,
+        hasRuleProblemMaxLen,
+        noSaveOnReportOnly,
         initialSlide,
         nextSlide,
         alignCbUnchanged: alignCbBefore === alignCbAfter,
@@ -982,7 +997,8 @@ const DRIVE = `(async () => {
         hasCustomPill,
         customDeleted,
         hasGlobalPanel,
-        hasFormatOnSave,
+        globalTabHasNoAutoStyle,
+        globalTabLabel,
         numInputsAligned,
         splitterResizesCleanly,
         hasFormatActiveBtn,
@@ -1002,10 +1018,148 @@ const DRIVE = `(async () => {
         importRejectedBad,
         importAppliedValid,
         selectAllLabel,
-        resetActivatedOnGlobal,
-        qfEnabledAlignRule,
+        resetActivatedOnTrigger,
+        qfCheckedOnAlignRule,
         resetClearedAfterClick,
         csBadCursors,
+      }),
+    );
+
+    // 4b. Verify #673 Vanilla Default auto-rules on Rules tab, per-rule Save/Enter/Problems bulk bar,
+    //     (i) info tooltip + Escape + Light contrast, 1-click All/None recovery, and master pause gating.
+    csCard.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(50);
+    const commitCountText = document.getElementById('codestyle-commit-count')?.textContent?.trim() ?? '';
+    const saveCountText = document.getElementById('codestyle-save-count')?.textContent?.trim() ?? '';
+    const problemCountText = document.getElementById('codestyle-problem-count')?.textContent?.trim() ?? '';
+    const selectAllDisabledAtDefault = !!document.getElementById('codestyle-commit-all')?.disabled;
+    const infoBtn = document.getElementById('codestyle-commit-info');
+    const infoTip = document.getElementById('codestyle-commit-info-detail');
+    infoBtn?.click();
+    await sleep(40);
+    const tipVisible = !!infoTip && !infoTip.hidden && infoBtn?.getAttribute('aria-expanded') === 'true';
+    const tipRect = infoTip?.getBoundingClientRect();
+    const tipInBounds =
+      !!tipRect &&
+      tipRect.left >= 0 &&
+      tipRect.top >= 0 &&
+      tipRect.right <= window.innerWidth + 1 &&
+      tipRect.bottom <= window.innerHeight + 1;
+    // Escape while tooltip is open closes ONLY the tooltip, not the modal!
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await sleep(40);
+    const escClosedOnlyTip =
+      !!document.getElementById('codestyle-card') &&
+      !!document.getElementById('codestyle-commit-info-detail')?.hidden &&
+      document.getElementById('codestyle-commit-info')?.getAttribute('aria-expanded') === 'false';
+    // On Enter None -> All 1-click recovery
+    document.getElementById('codestyle-commit-none')?.click();
+    await sleep(50);
+    const clearAllTurnedOffEnter =
+      document.getElementById('codestyle-rule-enter-spacing')?.checked === false &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '0 / 4' &&
+      document.getElementById('codestyle-commit-none')?.disabled === true &&
+      document.getElementById('codestyle-commit-all')?.disabled === false;
+    document.getElementById('codestyle-commit-all')?.click();
+    await sleep(50);
+    const selectAllRecovered =
+      document.getElementById('codestyle-rule-enter-spacing')?.checked === true &&
+      document.getElementById('codestyle-commit-count')?.textContent?.trim() === '4 / 4' &&
+      document.getElementById('codestyle-commit-all')?.disabled === true;
+    // On Save & Problems bulk All -> None round-trip
+    document.getElementById('codestyle-save-all')?.click();
+    await sleep(40);
+    const saveAllOk = document.getElementById('codestyle-rule-save-spacing')?.checked === true;
+    document.getElementById('codestyle-save-none')?.click();
+    await sleep(40);
+    const saveNoneOk = document.getElementById('codestyle-rule-save-spacing')?.checked === false;
+    document.getElementById('codestyle-problem-all')?.click();
+    await sleep(40);
+    const problemAllOk = document.getElementById('codestyle-rule-problem-spacing')?.checked === true;
+    document.getElementById('codestyle-problem-none')?.click();
+    await sleep(40);
+    const problemNoneOk = document.getElementById('codestyle-rule-problem-spacing')?.checked === false;
+    // Master pause disables trigger checkboxes & bulk buttons while keeping (i) and Global indentWidth enabled
+    document.getElementById('codestyle-master-toggle')?.click();
+    await sleep(50);
+    const pausedRulesGatesOk =
+      !!document.getElementById('codestyle-rule-save-spacing')?.disabled &&
+      !!document.getElementById('codestyle-rule-enter-spacing')?.disabled &&
+      !!document.getElementById('codestyle-rule-problem-spacing')?.disabled &&
+      !!document.getElementById('codestyle-commit-all')?.disabled &&
+      !!document.getElementById('codestyle-commit-none')?.disabled &&
+      !!document.getElementById('codestyle-save-all')?.disabled &&
+      !!document.getElementById('codestyle-problem-all')?.disabled &&
+      !document.getElementById('codestyle-commit-info')?.disabled;
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const pausedGlobalGatesOk =
+      !!document.getElementById('codestyle-tab-width')?.disabled &&
+      !document.getElementById('codestyle-indent-width')?.disabled;
+    const pausedGatesOk = pausedRulesGatesOk && pausedGlobalGatesOk;
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-master-toggle')?.click();
+    await sleep(50);
+    // Light theme tooltip contrast check (must not fall back to dark #252526 background!)
+    act('settings', { key: 'theme', value: 'light' });
+    await sleep(70);
+    document.getElementById('codestyle-commit-info')?.click();
+    await sleep(40);
+    const lightTipBg = getComputedStyle(document.getElementById('codestyle-commit-info-detail')).backgroundColor;
+    const lightTipFg = getComputedStyle(document.getElementById('codestyle-commit-info-detail')).color;
+    const bgMatch = lightTipBg.match(/[0-9]+/g);
+    const fgMatch = lightTipFg.match(/[0-9]+/g);
+    const lightTipContrastOk =
+      !!bgMatch &&
+      bgMatch.length >= 3 &&
+      !!fgMatch &&
+      fgMatch.length >= 3 &&
+      (Number(bgMatch[0]) + Number(bgMatch[1]) + Number(bgMatch[2])) / 3 > 180 &&
+      (Number(fgMatch[0]) + Number(fgMatch[1]) + Number(fgMatch[2])) / 3 < 90;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await sleep(30);
+    act('settings', { key: 'theme', value: 'dark' });
+    await sleep(60);
+    check(
+      'Code Style #673 Vanilla Default (4/4), per-rule Save/Enter/Problems bar, (i) tooltip Escape & Light contrast, and pause gating pass',
+      commitCountText === '4 / 4' &&
+        saveCountText.startsWith('0 / ') &&
+        problemCountText.startsWith('0 / ') &&
+        selectAllDisabledAtDefault &&
+        tipVisible &&
+        tipInBounds &&
+        escClosedOnlyTip &&
+        clearAllTurnedOffEnter &&
+        selectAllRecovered &&
+        saveAllOk &&
+        saveNoneOk &&
+        problemAllOk &&
+        problemNoneOk &&
+        pausedGatesOk &&
+        lightTipContrastOk,
+      JSON.stringify({
+        commitCountText,
+        saveCountText,
+        problemCountText,
+        selectAllDisabledAtDefault,
+        tipVisible,
+        tipInBounds,
+        escClosedOnlyTip,
+        clearAllTurnedOffEnter,
+        selectAllRecovered,
+        saveAllOk,
+        saveNoneOk,
+        problemAllOk,
+        problemNoneOk,
+        pausedGatesOk,
+        lightTipBg,
+        lightTipFg,
+        lightTipContrastOk,
       }),
     );
   } else {
@@ -1234,7 +1388,7 @@ await runPageProbe({
       check(
         "Primary blue modal button hover shifts decisively with accent border",
         hoverInfo.hover &&
-          closeBtnInfo.restBg === "rgb(0, 122, 204)" &&
+          closeBtnInfo.restBg === "rgb(0, 102, 173)" &&
           hoverInfo.hoverBg === "rgb(0, 84, 148)" &&
           hoverInfo.hoverBorder === "rgb(55, 148, 255)" &&
           hoverInfo.hoverColor === "rgb(255, 255, 255)",

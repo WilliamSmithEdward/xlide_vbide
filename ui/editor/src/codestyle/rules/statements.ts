@@ -602,6 +602,8 @@ export const OPTION_EXPLICIT_RULE: RuleDescriptor = {
   fixable: true,
   vbeCanonical: false,
   lineCommitSafe: false,
+  // Already reported by the analyzer's built-in option-explicit-missing lint rule (#673).
+  problemsEligible: false,
   options: [
     {
       name: "apply",

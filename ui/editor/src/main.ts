@@ -80,7 +80,14 @@ import {
   namesTheSameProject,
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
-import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
+import {
+  CODE_STYLE_SLIDES,
+  KNOWN_RULE_CODES,
+  RULES_BY_CODE,
+  activeSaveRulesOf,
+  ensureCodeStyleNamesLoaded,
+  formatVbaCodeStyle,
+} from "./codestyle/index.js";
 import { markNotTyped, registerFormatting, syncModelEolToOutput } from "./format.js";
 import {
   clearAllModelOccurrenceHighlights,
@@ -141,6 +148,7 @@ import {
   installGlobalHotkeys,
   installMonacoKeybindingRules,
 } from "./main/inputAndHotkeys.js";
+import { createCodeStyleProblemsController } from "./main/codeStyleProblems.js";
 import { createModalsAndDialogs, installErrorForwarding } from "./main/modalsAndDialogs.js";
 import { createPowerQueryMenus } from "./main/powerQueryMenus.js";
 import { createPowerQueryRuntime } from "./main/powerQueryRuntime.js";
@@ -282,7 +290,7 @@ function boot(): void {
     // Backspace in a line's leading whitespace takes back a whole indent level rather than one
     // space, so spaces behave like tabs where a developer actually feels the difference.
     // detectIndentation stays off, or monaco would guess from the file and overrule the width.
-    tabSize: currentSettings().formatIndentSize,
+    tabSize: currentSettings().codeStyle.indentWidth || currentSettings().formatIndentSize,
     insertSpaces: true,
     useTabStops: true,
     detectIndentation: false,
@@ -467,7 +475,8 @@ function boot(): void {
 
     const highlightOptions = highlightOccurrencesOptions(next.highlightOccurrences);
     const hoverOption = editorHoverOptions(next.hoverPopup, shell?.getDebugMode() ?? "design");
-    editorOptions.tabSize = next.formatIndentSize;
+    const effectiveTabSize = next.codeStyle.indentWidth || next.formatIndentSize;
+    editorOptions.tabSize = effectiveTabSize;
     editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
     editorOptions.guides = guidesOption;
@@ -479,7 +488,7 @@ function boot(): void {
     editorOptions.minimap = { ...editorOptions.minimap, enabled: next.minimap };
     for (const editor of workspace.editors()) {
       editor.updateOptions({
-        tabSize: next.formatIndentSize,
+        tabSize: effectiveTabSize,
         fontFamily: nextFontCss,
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
@@ -792,7 +801,7 @@ function boot(): void {
         return;
       }
 
-      activeBridge.closeModule(id.module, id.project ?? undefined, action, id.face);
+      closeCodeModule(id.module, id.project ?? undefined, action, id.face);
     },
     activeChanged: (id, editor) => {
       // The search widget floats over the active group and searches its editor.
@@ -836,6 +845,16 @@ function boot(): void {
 
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
+
+  const codeStyleTitleKeyByCode = new Map<string, string>(
+    CODE_STYLE_SLIDES.map((s) => [s.ruleCode, s.titleKey]),
+  );
+  const codeStyleProblems = createCodeStyleProblemsController({
+    documents,
+    getBridge: () => activeBridge,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+  });
 
   shell = new Shell(document.body, {
     activateModule: (name, project) => activeBridge.activateModule(name, project),
@@ -924,8 +943,24 @@ function boot(): void {
     turnOffRule: (code) => activeBridge.setRuleSeverity(code, "off"),
     canTurnOffRule: (code) => getTurnOffableCodes()?.has(code) ?? false,
     canSuppressRule: (code) => code !== SUPPRESSION_DIRECTIVE_CODE,
-    formatRuleLabel: (code) => formatRuleLabelForCode(code),
+    formatRuleLabel: (code) => {
+      if (KNOWN_RULE_CODES.has(code)) {
+        const key = codeStyleTitleKeyByCode.get(code);
+        const title = key ? uiT(key) : "";
+        return title ? `${title} (${code})` : code;
+      }
+      return formatRuleLabelForCode(code);
+    },
     openAnalysisRules: modals.openAnalysisRules,
+    isCodeStyleRule: (code) => KNOWN_RULE_CODES.has(code),
+    canFixCodeStyleRule: (code) => RULES_BY_CODE.get(code)?.fixable === true,
+    fixCodeStyleRule: (module, project, code) =>
+      codeStyleProblems.fixRuleInModule(module, project, code),
+    suppressCodeStyleFinding: (module, project, line, code) =>
+      codeStyleProblems.suppressFindingInline(module, project, line, code),
+    hideCodeStyleRuleFromProblems: (code) => codeStyleProblems.hideRuleFromProblems(code),
+    openCodeStyle: (focusRuleCode) =>
+      modals.openCodeStyle(focusRuleCode ? { focusRuleCode } : undefined),
     command: modals.runShellCommand,
     commandAvailable: modals.isShellCommandAvailable,
     pinnedCommandsChanged: (next) => activeBridge.changeSetting("toolbarPinnedCommands", next),
@@ -1005,7 +1040,7 @@ function boot(): void {
         );
       });
     },
-    closeModule: (name, project, action) => activeBridge.closeModule(name, project, action),
+    closeModule: (name, project, action) => closeCodeModule(name, project, action),
     insertComponent: (kind, project) => activeBridge.insertComponent(kind, project),
     removeComponent: (name, project, exportFirst) =>
       activeBridge.removeComponent(name, project, exportFirst),
@@ -1056,6 +1091,7 @@ function boot(): void {
     pqRuntime,
     outline,
     searchWidget,
+    codeStyleProblems,
   });
 
   pqRuntime.wireBridgeAndFocusHandlers();
@@ -1065,9 +1101,103 @@ function boot(): void {
     outline?.handleDocumentTextChanged(module, project);
     shell?.refreshExplorerOutline(module, project);
     panes?.regionsPane.schedule();
+    codeStyleProblems.handleDocumentTextChanged(module, project);
   };
+  activeBridge.onDocumentClosed = (id, model) => {
+    codeStyleProblems.handleDocumentClosed(id, model);
+  };
+  activeBridge.onDocumentsCleared = () => {
+    codeStyleProblems.handleClearAll();
+  };
+  codeStyleProblems.scheduleAll(0);
 
   let formatBeforeSaveInFlight: Promise<void> | null = null;
+
+  onSettingsApplied((next) => {
+    if (activeSaveRulesOf(next.codeStyle).size > 0) {
+      void ensureCodeStyleNamesLoaded();
+    }
+  });
+
+  const applyFormatVbaModelForSave = (moduleName: string, project: string | null): void => {
+    const cs = currentSettings().codeStyle;
+    const saveRules = activeSaveRulesOf(cs);
+    // Resolve strictly by requested module/project (never fall back to a different active tab).
+    const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
+    if (
+      saveRules.size === 0 ||
+      !model ||
+      model.isDisposed() ||
+      model.getLanguageId() !== VBA_LANGUAGE_ID
+    ) {
+      return;
+    }
+    const text = model.getValue();
+    const result = formatVbaCodeStyle(text, cs, {
+      forceSpaces: true,
+      onlyRules: saveRules,
+      collectViolations: false,
+    });
+    if (result.safetyRefused) {
+      shell?.notify(
+        uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
+      );
+      return;
+    }
+    if (!result.changed) {
+      return;
+    }
+    const activeEd = workspace.activeEditor();
+    const isActiveModel = activeEd.getModel() === model;
+    const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+    const outLines = result.output.split(/\r?\n/);
+    const clampedSelections = beforeSelections.map((sel) => {
+      const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
+      const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
+      const sCol = Math.min(
+        Math.max(1, sel.selectionStartColumn),
+        (outLines[sLine - 1]?.length ?? 0) + 1,
+      );
+      const eCol = Math.min(
+        Math.max(1, sel.positionColumn),
+        (outLines[eLine - 1]?.length ?? 0) + 1,
+      );
+      return new monaco.Selection(sLine, sCol, eLine, eCol);
+    });
+    syncModelEolToOutput(model, result.output);
+    if (model.getValue() !== result.output) {
+      markNotTyped(model);
+      model.pushEditOperations(
+        beforeSelections,
+        [{ range: model.getFullModelRange(), text: result.output }],
+        () => clampedSelections,
+      );
+    }
+  };
+
+  /**
+   * Formats a VBA code module synchronously ahead of Confirm-Close "Save" or Vim `:wq` when
+   * `formatOnSave` is enabled (outside Break Mode, so closing never escalates into a Reset prompt).
+   * Running synchronously preserves strict WebView2 FIFO ordering for sibling tabs queued by
+   * Close All (#670, #673).
+   */
+  const closeCodeModule = (
+    name: string,
+    project?: string,
+    action?: string,
+    face?: string,
+  ): void => {
+    const cs = currentSettings().codeStyle;
+    if (
+      action === "save" &&
+      !face &&
+      activeSaveRulesOf(cs).size > 0 &&
+      !activeBridge.isInBreakMode()
+    ) {
+      applyFormatVbaModelForSave(name, project ?? null);
+    }
+    activeBridge.closeModule(name, project, action, face);
+  };
 
   activeBridge.formatBeforeSaveRequested = (moduleName, project) => {
     // Coalesce rapid double Ctrl+S presses so overlapping format-on-save tasks never race on
@@ -1078,46 +1208,7 @@ function boot(): void {
     const run = (async () => {
       try {
         await ensureCodeStyleNamesLoaded();
-        // Resolve strictly by requested module/project (never fall back to a different active tab).
-        const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
-        if (model && !model.isDisposed() && model.getLanguageId() === VBA_LANGUAGE_ID) {
-          const text = model.getValue();
-          const result = formatVbaCodeStyle(text, currentSettings().codeStyle, {
-            forceSpaces: true,
-          });
-          if (result.safetyRefused) {
-            shell?.notify(
-              uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
-            );
-          } else if (result.changed) {
-            const activeEd = workspace.activeEditor();
-            const isActiveModel = activeEd.getModel() === model;
-            const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
-            const outLines = result.output.split(/\r?\n/);
-            const clampedSelections = beforeSelections.map((sel) => {
-              const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
-              const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
-              const sCol = Math.min(
-                Math.max(1, sel.selectionStartColumn),
-                (outLines[sLine - 1]?.length ?? 0) + 1,
-              );
-              const eCol = Math.min(
-                Math.max(1, sel.positionColumn),
-                (outLines[eLine - 1]?.length ?? 0) + 1,
-              );
-              return new monaco.Selection(sLine, sCol, eLine, eCol);
-            });
-            syncModelEolToOutput(model, result.output);
-            if (model.getValue() !== result.output) {
-              markNotTyped(model);
-              model.pushEditOperations(
-                beforeSelections,
-                [{ range: model.getFullModelRange(), text: result.output }],
-                () => clampedSelections,
-              );
-            }
-          }
-        }
+        applyFormatVbaModelForSave(moduleName, project);
       } finally {
         formatBeforeSaveInFlight = null;
         activeBridge.runCommand({ id: "saveOnly", target: "host" });

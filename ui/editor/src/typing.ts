@@ -14,7 +14,7 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import {
-  commentContinuationText,
+  commentContinuationForLine,
   detectSmartBlockOpener,
   isSmartBlockClosedAhead,
   openSmartBlockClosersBefore,
@@ -27,8 +27,10 @@ import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import {
   filterCanonicalEditsAwayFromCarets,
+  filterCanonicalEditsByPolicy,
   identifierRangeTouchingColumn,
   isSameIdentifierSpan,
+  liveCanonicalCasePolicy,
   mergeDisjointCanonicalEdits,
   type OffsetSpan,
 } from "./canonicalcaseguard.js";
@@ -89,7 +91,9 @@ function settled(): Promise<void> {
  * agrees. Never a tab: VBA's code store will not hold one, and expands any it is handed.
  */
 function indentUnitOf(): string {
-  return " ".repeat(Math.max(1, currentSettings().formatIndentSize));
+  const s = currentSettings();
+  const width = s.codeStyle?.indentWidth ?? s.formatIndentSize;
+  return " ".repeat(Math.min(16, Math.max(1, Math.round(width || 4))));
 }
 
 /** The change a plain Enter makes: a newline plus whatever indent the editor added. */
@@ -427,16 +431,34 @@ class TypingAutomation {
     }
   }
 
+  /**
+   * True when this editor owns interactive typing automation for its model. When the same module
+   * is open in multiple split panes, every pane's Monaco editor receives `onDidChangeModelContent`
+   * on the shared model; only the active split pane may run Smart Enter, idle/paste recasing,
+   * loop sync, and indent guards so background split panes never race it or bump `versionId`
+   * behind an in-flight paste/idle recase.
+   */
+  private isOwnerEditor(): boolean {
+    const active = this.bridge.workspace?.activeEditor?.();
+    return !active || active === this.editor;
+  }
+
   private onContentChanged(event: monaco.editor.IModelContentChangedEvent): void {
     const model = this.editor.getModel();
     if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
       return;
     }
 
-    if (this.bridge.isApplyingHostEdit || event.isUndoing || event.isRedoing || event.isFlush) {
-      // The host rewrote text under us, or Monaco is replaying undo/redo/flush: do not fire
-      // Smart Enter, recase, or loop-sync on top of it (which would corrupt undone text and
-      // destroy the redo stack), and forget stale line touches.
+    if (
+      this.bridge.isApplyingHostEdit ||
+      event.isUndoing ||
+      event.isRedoing ||
+      event.isFlush ||
+      !this.isOwnerEditor()
+    ) {
+      // The host rewrote text under us, Monaco is replaying undo/redo/flush, or another split pane
+      // edited the shared model: do not fire Smart Enter, recase, or loop-sync on top of it, and
+      // forget stale line touches.
       this.clearLineIndentTracking(model);
       this.forgetModel(model);
       return;
@@ -675,6 +697,7 @@ class TypingAutomation {
       model.getLanguageId() !== VBA_LANGUAGE_ID ||
       this.applying ||
       this.bridge.isApplyingHostEdit ||
+      !this.isOwnerEditor() ||
       this.isComposing()
     ) {
       return;
@@ -702,8 +725,16 @@ class TypingAutomation {
     startLine: number,
     endLine: number,
   ): Promise<void> {
+    const prePolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    if (!prePolicy.keywordCase && !prePolicy.identifierCase) {
+      return;
+    }
+
     await settled();
+    const policy = liveCanonicalCasePolicy(currentSettings().codeStyle);
     if (
+      (!policy.keywordCase && !policy.identifierCase) ||
+      !this.isOwnerEditor() ||
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
       this.isComposing() ||
@@ -718,8 +749,16 @@ class TypingAutomation {
     const end = model.getOffsetAt({ lineNumber: endLine, column: model.getLineMaxColumn(endLine) });
     const version = model.getVersionId();
 
-    const edits = await this.bridge.requestCanonicalCase(start, end, model.getValueLength(), {});
-    if (edits.length === 0 || this.isComposing()) {
+    const rawEdits = await this.bridge.requestCanonicalCase(start, end, model.getValueLength(), {});
+    if (rawEdits.length === 0 || this.isComposing() || model.isDisposed?.()) {
+      return;
+    }
+
+    const applyPolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    const edits = filterCanonicalEditsByPolicy(model.getValue(), rawEdits, applyPolicy, {
+      allowHeaderCompletion: false,
+    });
+    if (edits.length === 0) {
       return;
     }
 
@@ -734,6 +773,11 @@ class TypingAutomation {
    * never capitalized mid-word while already-delimited tokens earlier on the line still recase.
    * Leaving a line or blurring (`completeHeader === true`) settles every token on the line and
    * completes bare procedure headers (`Sub Foo` -> `Sub Foo()`).
+   *
+   * Live keyword/identifier recasing honors Code Style (`enabled`, `autoStyle.onLineCommit`,
+   * `autoStyle.lineCommitRules`, and rule enablement for `keyword-case` / `identifier-case`).
+   * Bare procedure header paren completion (`Sub Foo` -> `Sub Foo()`) still runs on line leave
+   * or blur even when casing rules are turned off (#673).
    */
   private async recaseLines(
     model: monaco.editor.ITextModel,
@@ -744,6 +788,11 @@ class TypingAutomation {
     const uniqueLines = [...new Set(rawLines)].sort((a, b) => a - b);
     for (const ln of uniqueLines) {
       this.cancelRecase(ln);
+    }
+
+    const initialPolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    if (!initialPolicy.keywordCase && !initialPolicy.identifierCase && !completeHeader) {
+      return;
     }
 
     if (this.isComposing()) {
@@ -790,6 +839,11 @@ class TypingAutomation {
       return;
     }
 
+    const policy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    if (!policy.keywordCase && !policy.identifierCase && !completeHeader) {
+      return;
+    }
+
     const version = model.getVersionId();
     const lineCount = model.getLineCount();
     const lines = preEligible.filter((ln) => {
@@ -806,42 +860,67 @@ class TypingAutomation {
       return;
     }
 
-    const fullLength = model.getValueLength();
-    const reqOptions = completeHeader ? { completeHeader: true } : {};
-    const perLineEdits = await Promise.all(
-      lines.map((ln) => {
-        const start = model.getOffsetAt({ lineNumber: ln, column: 1 });
-        const end = model.getOffsetAt({ lineNumber: ln, column: model.getLineMaxColumn(ln) });
-        return this.bridge.requestCanonicalCase(start, end, fullLength, reqOptions);
-      }),
-    );
-
-    if (
-      this.editor.getModel() !== model ||
-      model !== this.bridge.hostActiveModel() ||
-      model.isDisposed?.() ||
-      (options.fromBlur && this.activityEpoch !== startActivityEpoch)
-    ) {
-      return;
-    }
-    if (this.isComposing()) {
-      if (!completeHeader) {
-        for (const ln of lines) {
-          if (ln <= model.getLineCount()) {
-            this.pendingIdleLines.add(ln);
-          }
+    let rawMerged: HostTextEdit[];
+    if (!policy.keywordCase && !policy.identifierCase) {
+      // Casing is off, so avoid unnecessary engine IPC and complete bare procedure headers locally.
+      const headerOnly: HostTextEdit[] = [];
+      for (const ln of lines) {
+        const headerEdit = procedureHeaderParensEdit(model.getLineContent(ln));
+        if (headerEdit) {
+          const lineStart = model.getOffsetAt({ lineNumber: ln, column: 1 });
+          headerOnly.push({
+            start: lineStart + headerEdit.startCol,
+            end: lineStart + headerEdit.endCol,
+            text: headerEdit.newText,
+          });
         }
       }
-      return;
+      rawMerged = mergeDisjointCanonicalEdits(headerOnly);
+    } else {
+      const fullLength = model.getValueLength();
+      const reqOptions = completeHeader ? { completeHeader: true } : {};
+      const perLineEdits = await Promise.all(
+        lines.map((ln) => {
+          const start = model.getOffsetAt({ lineNumber: ln, column: 1 });
+          const end = model.getOffsetAt({ lineNumber: ln, column: model.getLineMaxColumn(ln) });
+          return this.bridge.requestCanonicalCase(start, end, fullLength, reqOptions);
+        }),
+      );
+
+      if (
+        this.editor.getModel() !== model ||
+        model !== this.bridge.hostActiveModel() ||
+        model.isDisposed?.() ||
+        (options.fromBlur && this.activityEpoch !== startActivityEpoch)
+      ) {
+        return;
+      }
+      if (this.isComposing()) {
+        if (!completeHeader) {
+          for (const ln of lines) {
+            if (ln <= model.getLineCount()) {
+              this.pendingIdleLines.add(ln);
+            }
+          }
+        }
+        return;
+      }
+
+      const applyPolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+      rawMerged = filterCanonicalEditsByPolicy(
+        model.getValue(),
+        mergeDisjointCanonicalEdits(perLineEdits.flat()),
+        applyPolicy,
+        { allowHeaderCompletion: completeHeader },
+      );
     }
 
-    const merged = mergeDisjointCanonicalEdits(perLineEdits.flat());
     // Protect unfinished tokens under active carets on idle passes AND if the user jumped back
     // onto a departed line before a line-leave pass finished. Only a clean blur flush settles
     // directly under the resting caret.
     const edits = options.fromBlur
-      ? merged
-      : filterCanonicalEditsAwayFromCarets(merged, this.activeSelectionOffsets(model));
+      ? rawMerged
+      : filterCanonicalEditsAwayFromCarets(rawMerged, this.activeSelectionOffsets(model));
 
     if (edits.length === 0) {
       if (completeHeader && model.getVersionId() === version) {
@@ -883,9 +962,15 @@ class TypingAutomation {
     if (this.isComposing()) {
       return;
     }
+    const prePolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    if (!prePolicy.keywordCase && !prePolicy.identifierCase) {
+      return;
+    }
     // The host must already hold the edit this offset belongs to; see settled().
     await settled();
+    const policy = liveCanonicalCasePolicy(currentSettings().codeStyle);
     if (
+      (!policy.keywordCase && !policy.identifierCase) ||
       this.editor.getModel() !== model ||
       model !== this.bridge.hostActiveModel() ||
       model.isDisposed?.() ||
@@ -910,10 +995,17 @@ class TypingAutomation {
         single: true,
       },
     );
-    if (rawEdits.length === 0 || this.isComposing()) {
+    if (rawEdits.length === 0 || this.isComposing() || model.isDisposed?.()) {
       return;
     }
-    const edits = filterCanonicalEditsAwayFromCarets(rawEdits, this.activeSelectionOffsets(model));
+    const applyPolicy = liveCanonicalCasePolicy(currentSettings().codeStyle);
+    const policyEdits = filterCanonicalEditsByPolicy(model.getValue(), rawEdits, applyPolicy, {
+      allowHeaderCompletion: false,
+    });
+    const edits = filterCanonicalEditsAwayFromCarets(
+      policyEdits,
+      this.activeSelectionOffsets(model),
+    );
     if (edits.length === 0) {
       return;
     }
@@ -980,6 +1072,7 @@ class TypingAutomation {
     const settings = currentSettings();
     let activeOpenerLineNumber = openerLineNumber;
     let activeBodyLineNumber = bodyLineNumber;
+    const rawOpenerBeforeAutoStyle = model.getLineContent(openerLineNumber);
 
     // Selective line-commit auto-styling (#570): runs only rules that are both enabled in Code
     // Style and opted into on-Enter line-commit auto-styling. Strictly bounded to lines above
@@ -1046,6 +1139,14 @@ class TypingAutomation {
         }
         activeOpenerLineNumber += lineDelta;
         activeBodyLineNumber += lineDelta;
+        if (lineDelta > 0) {
+          for (let ln = patch.startLine; ln < patch.startLine + newLineCount; ln++) {
+            const key = this.lineKey(model, ln);
+            this.touched.add(key);
+            this.settledHeaderVersion.delete(key);
+            this.scheduleImmediateRecase(model, ln);
+          }
+        }
       }
     }
 
@@ -1198,13 +1299,25 @@ class TypingAutomation {
         return;
       }
 
-      const source = model.getValue();
+      // If `trailing-whitespace` trimmed an empty comment prefix (`'   ` or `Rem   ` -> `'`),
+      // read the pre-trim comment spacing so `mirrorCommentSpacing` preserves the developer's gap (#673).
+      const normalizedRawComment = /^([ \t]*)rem(?=[ \t]*$)/i.test(rawOpenerBeforeAutoStyle)
+        ? rawOpenerBeforeAutoStyle.replace(/^([ \t]*)rem/i, "$1'")
+        : rawOpenerBeforeAutoStyle;
+      const commentSourceLine =
+        activeOpenerLineNumber === openerLineNumber &&
+        normalizedRawComment.trimStart().startsWith("'") &&
+        openerLine === normalizedRawComment.trimEnd()
+          ? normalizedRawComment
+          : openerLine;
       const continuation = maybeComment
-        ? commentContinuationText(source, activeOpenerLineNumber - 1, settings.mirrorCommentSpacing)
+        ? commentContinuationForLine(commentSourceLine, settings.mirrorCommentSpacing)
         : undefined;
       const lineText =
         continuation ??
-        (maybeWith ? withMemberContinuationText(source, activeOpenerLineNumber - 1) : undefined);
+        (maybeWith
+          ? withMemberContinuationText(model.getValue(), activeOpenerLineNumber - 1)
+          : undefined);
       if (!lineText) {
         return;
       }

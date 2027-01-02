@@ -4,13 +4,17 @@
 
 export {
   activeCustomPresetOf,
+  activeProblemRulesOf,
+  activeSaveRulesOf,
   applyPresetToConfig,
   basePresetOf,
   cloneCodeStyleConfig,
   CODE_STYLE_PRESETS,
+  CURRENT_CODE_STYLE_SCHEMA_VERSION,
   CUSTOM_PRESET_PREFIX,
   customPresetSlug,
   DEFAULT_CODE_STYLE_CONFIG,
+  DEFAULT_LINE_COMMIT_RULES,
   deleteCustomPreset,
   deriveRuleSyncedSettings,
   disableAllRulesInConfig,
@@ -18,6 +22,8 @@ export {
   isCodeStylePreset,
   isCustomizedFromPreset,
   isCustomPresetId,
+  isLegacyAutoAlignActive,
+  MAX_CUSTOM_PRESETS,
   normalizeCodeStyleConfig,
   parseXlideCodeStyleJson,
   presetGlobalsFor,
@@ -81,8 +87,11 @@ export {
   type HostLibrary,
 } from "./names.js";
 export {
+  FIXABLE_RULE_CODES,
   KNOWN_RULE_CODES,
   LINE_COMMIT_SAFE_RULES,
+  PROBLEM_ELIGIBLE_RULE_CODES,
+  PROBLEM_ELIGIBLE_RULE_SET,
   RULES,
   RULES_BY_CODE,
   type OptionSpec,

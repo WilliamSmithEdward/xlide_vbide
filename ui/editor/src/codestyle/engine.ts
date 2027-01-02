@@ -519,21 +519,134 @@ const TYPE_HEADER_LINE_RE =
 const TYPE_END_LINE_RE = /^[ \t\u3000]*end[ \t\u3000]+type(?![\p{L}\p{M}\p{N}_])/iu;
 const AS_KEYWORD_LINE_RE = /(?<![\p{L}\p{M}\p{N}_])as(?![\p{L}\p{M}\p{N}_])/iu;
 const LINE_CONT_END_RE = /[ \t\u3000]_[ \t\u3000]*$/;
+const MODULE_DECL_HEADER_RE =
+  /^[ \t\u3000]*(?:public|private|friend|global|static|dim|const|declare|event|enum|type|#const)(?![\p{L}\p{M}\p{N}_])/iu;
+const ENUM_START_LINE_RE =
+  /^[ \t\u3000]*(?:(?:public|private)[ \t\u3000]+)?enum(?![\p{L}\p{M}\p{N}_])/iu;
+const ENUM_END_LINE_RE = /^[ \t\u3000]*end[ \t\u3000]+enum(?![\p{L}\p{M}\p{N}_])/iu;
+const PROC_SYNTHETIC_HEADER_RE =
+  /^[ \t\u3000]*((?:(?:public|private|friend|static)[ \t\u3000]+)*(?:sub|function|property[ \t\u3000]+(?:get|let|set))[ \t\u3000]+[\p{L}_][\p{L}\p{M}\p{N}_]*[%&^!#@$]?)/iu;
+const INLINE_PROC_END_RE =
+  /:[ \t\u3000]*end[ \t\u3000]+(?:sub|function|property)(?![\p{L}\p{M}\p{N}_])/iu;
+
+/**
+ * Extracts compact module-level declarations and sibling procedure/type/enum headers outside
+ * `[sliceStart0..sliceEnd0]` so procedure-scoped `identifier-case` on Enter sees module variables,
+ * constants, `#Const`, and sibling procedures with exact Format-on-Save parity while keeping
+ * Enter latency near ~1-2ms even on 10,000-line modules (#673).
+ */
+function buildAmbientDeclarationsPreamble(
+  lines: readonly string[],
+  sliceStart0: number,
+  sliceEnd0: number,
+): string[] {
+  const preamble: string[] = [];
+  let inProc = false;
+  let inTypeOrEnum = false;
+  let inContinuation = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const insideSlice = i >= sliceStart0 && i <= sliceEnd0;
+
+    if (inContinuation) {
+      if (!insideSlice && !inProc) {
+        preamble.push(line);
+      }
+      inContinuation = LINE_CONT_END_RE.test(line);
+      continue;
+    }
+
+    if (PROC_HEADER_LINE_RE.test(line)) {
+      const closedOnSameLine = INLINE_PROC_END_RE.test(line);
+      inProc = !closedOnSameLine;
+      if (!insideSlice) {
+        // Emit a minimal closed synthetic procedure signature (`Public Sub Name()` + `End Sub`)
+        // so collectDeclarations records the procedure's canonical spelling even when the real
+        // header spans multiple `_`-continued parameter lines or closes inline on the same line.
+        const endKw = /\bfunction\b/i.test(line)
+          ? "End Function"
+          : /\bproperty\b/i.test(line)
+            ? "End Property"
+            : "End Sub";
+        const sigMatch = PROC_SYNTHETIC_HEADER_RE.exec(line);
+        if (sigMatch) {
+          preamble.push(`${sigMatch[1]}()`, endKw);
+        }
+      }
+      inContinuation = !closedOnSameLine && LINE_CONT_END_RE.test(line);
+      continue;
+    }
+    if (PROC_END_LINE_RE.test(line)) {
+      inProc = false;
+      continue;
+    }
+    if (inProc) {
+      continue;
+    }
+
+    if (TYPE_HEADER_LINE_RE.test(line) || ENUM_START_LINE_RE.test(line)) {
+      inTypeOrEnum = true;
+      if (!insideSlice) preamble.push(line);
+      continue;
+    }
+    if (TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line)) {
+      if (!insideSlice && inTypeOrEnum) preamble.push(line);
+      inTypeOrEnum = false;
+      continue;
+    }
+
+    if (!insideSlice && (inTypeOrEnum || MODULE_DECL_HEADER_RE.test(line))) {
+      preamble.push(line);
+      inContinuation = LINE_CONT_END_RE.test(line);
+    }
+  }
+
+  return preamble;
+}
+
+/**
+ * Walks backward from `startIdx` across any stacked `'@xlide-style-ignore*` directives and
+ * intervening blank lines so `scanSuppressions`'s `nextTargetLine` semantics match whole-file
+ * formatting on Enter (#673).
+ */
+function expandLeadingSuppressions(lines: readonly string[], startIdx: number): number {
+  let cur = startIdx;
+  while (cur > 0) {
+    let probe = cur - 1;
+    while (probe > 0 && lines[probe]!.trim().length === 0) {
+      probe--;
+    }
+    if (lines[probe]!.toLowerCase().includes("@xlide-style-ignore")) {
+      cur = probe;
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
 
 /**
  * Finds the 0-based inclusive `[sliceStart, sliceEnd]` window for the enclosing procedure (or
- * module declarations block / Type block) containing `targetIdx`, keeping Enter-keystroke work
- * strictly proportional to a single procedure instead of the whole module.
+ * module declarations block / Type / Enum block) containing `targetIdx`, keeping Enter-keystroke
+ * work strictly proportional to a single procedure instead of the whole module.
  */
 function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [number, number] {
   let start = 0;
   for (let i = targetIdx; i >= 0; i--) {
     const line = lines[i]!;
-    if (PROC_HEADER_LINE_RE.test(line) || TYPE_HEADER_LINE_RE.test(line)) {
+    if (
+      PROC_HEADER_LINE_RE.test(line) ||
+      TYPE_HEADER_LINE_RE.test(line) ||
+      ENUM_START_LINE_RE.test(line)
+    ) {
       start = i;
       break;
     }
-    if (i < targetIdx && (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line))) {
+    if (
+      i < targetIdx &&
+      (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line))
+    ) {
       start = i + 1;
       break;
     }
@@ -541,19 +654,21 @@ function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [numb
   let end = lines.length - 1;
   for (let i = targetIdx; i < lines.length; i++) {
     const line = lines[i]!;
-    if (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line)) {
+    if (PROC_END_LINE_RE.test(line) || TYPE_END_LINE_RE.test(line) || ENUM_END_LINE_RE.test(line)) {
       end = i;
       break;
     }
-    if (i > targetIdx && (PROC_HEADER_LINE_RE.test(line) || TYPE_HEADER_LINE_RE.test(line))) {
+    if (
+      i > targetIdx &&
+      (PROC_HEADER_LINE_RE.test(line) ||
+        TYPE_HEADER_LINE_RE.test(line) ||
+        ENUM_START_LINE_RE.test(line))
+    ) {
       end = i - 1;
       break;
     }
   }
-  // Include any leading `'@xlide-style-ignore*` lines directly above `start` or `targetIdx`.
-  while (start > 0 && lines[start - 1]!.toLowerCase().includes("@xlide-style-ignore")) {
-    start--;
-  }
+  start = expandLeadingSuppressions(lines, start);
   return [start, end];
 }
 
@@ -623,10 +738,13 @@ export function autoStyleCommittedLine(
 
   // Decide minimal window: full module ONLY when identifier-case with scope="module" is active
   // or a file-level/block suppression directive exists outside the local window.
+  const lowerSource = source.toLowerCase();
+  const hasSuppressionDirective = lowerSource.includes("@xlide-style-ignore");
   const needsModuleScope =
     (lineRules.has("identifier-case") &&
       resolved.rules["identifier-case"]?.["scope"] === "module") ||
-    source.toLowerCase().includes("@xlide-style-ignore-start");
+    lowerSource.includes("@xlide-style-ignore-start") ||
+    lowerSource.includes("@xlide-style-ignore-file");
 
   let sliceStart0 = 0;
   let sliceEnd0 = lines.length - 1;
@@ -640,18 +758,13 @@ export function autoStyleCommittedLine(
     if (needsProcedureScope) {
       [sliceStart0, sliceEnd0] = findLocalScopeSlice(lines, committedLine - 1);
     } else {
-      // Pure single-line rules: expand only across immediate `_` continuations and ignore-next-line.
+      // Pure single-line rules: expand only across immediate `_` continuations and leading ignore directives.
       sliceStart0 = committedLine - 1;
       sliceEnd0 = committedLine - 1;
       while (sliceStart0 > 0 && LINE_CONT_END_RE.test(lines[sliceStart0 - 1]!)) {
         sliceStart0--;
       }
-      if (
-        sliceStart0 > 0 &&
-        lines[sliceStart0 - 1]!.toLowerCase().includes("@xlide-style-ignore")
-      ) {
-        sliceStart0--;
-      }
+      sliceStart0 = expandLeadingSuppressions(lines, sliceStart0);
       while (sliceEnd0 + 1 < lines.length && LINE_CONT_END_RE.test(lines[sliceEnd0]!)) {
         sliceEnd0++;
       }
@@ -666,13 +779,19 @@ export function autoStyleCommittedLine(
 
   // 1. Run non-alignment line-commit rules strictly on `localCommitted`.
   if (lineRules.size > 0) {
-    const formattedLine = formatVbaSelectionCodeStyle(
-      workLines.join(eol),
-      localCommitted,
-      localCommitted,
-      config,
-      { forceSpaces: true, onlyRules: lineRules },
-    );
+    const ambientPreamble =
+      !needsModuleScope && lineRules.has("identifier-case")
+        ? buildAmbientDeclarationsPreamble(lines, sliceStart0, sliceEnd0)
+        : [];
+    const evalText =
+      ambientPreamble.length > 0
+        ? [...ambientPreamble, ...workLines].join(eol)
+        : workLines.join(eol);
+    const evalLine = localCommitted + ambientPreamble.length;
+    const formattedLine = formatVbaSelectionCodeStyle(evalText, evalLine, evalLine, config, {
+      forceSpaces: true,
+      onlyRules: lineRules,
+    });
     if (formattedLine !== null) {
       const replacementLines = formattedLine.split(/\r?\n/);
       workLines.splice(localCommitted - 1, 1, ...replacementLines);
@@ -685,19 +804,67 @@ export function autoStyleCommittedLine(
     const alignOpts = resolved.rules["align-declarations"]!;
     const style = String(alignOpts["style"] ?? "compact");
     if (style === "column") {
-      const patch = alignAsBlockAtLine(workLines.join(eol), maxTouched);
+      let alignSuppressed = false;
+      let columnSuppressions: ReturnType<typeof scanSuppressions> | null = null;
+      let fullDocForAlign: Document | null = null;
+      let hdrLinesForAlign = 0;
+      if (hasSuppressionDirective) {
+        const [hdr, body] = splitHeader(source);
+        hdrLinesForAlign = hdr.length > 0 ? hdr.split(/\r\n|\r|\n/).length - 1 : 0;
+        fullDocForAlign = new Document(body);
+        columnSuppressions = scanSuppressions(fullDocForAlign, KNOWN_RULE_CODES);
+        const targetDocLine = fullDocForAlign.lines[committedLine - 1 - hdrLinesForAlign];
+        if (
+          targetDocLine &&
+          columnSuppressions.suppresses(
+            "align-declarations",
+            targetDocLine.start,
+            targetDocLine.end,
+          )
+        ) {
+          alignSuppressed = true;
+        }
+      }
+      const patch = alignSuppressed
+        ? null
+        : alignAsBlockAtLine(workLines.join(eol), maxTouched, {
+            style: "column",
+            maxEndLine: maxTouched,
+          });
       if (patch) {
-        workLines.splice(
-          patch.startLine - 1,
-          patch.endLine - patch.startLine + 1,
-          ...patch.text.split(/\r?\n/),
-        );
+        const patchLines = patch.text.split(/\r?\n/);
+        // Preserve any suppressed sibling Dim line above the committed line verbatim (#673).
+        if (columnSuppressions && !columnSuppressions.empty && fullDocForAlign) {
+          for (let idx = 0; idx < patchLines.length; idx++) {
+            const sliceLine1 = patch.startLine + idx;
+            const origDocLineIdx =
+              sliceLine1 < localCommitted
+                ? sliceStart0 + (sliceLine1 - 1) - hdrLinesForAlign
+                : committedLine - 1 - hdrLinesForAlign;
+            const docLine = fullDocForAlign.lines[origDocLineIdx];
+            if (
+              docLine &&
+              columnSuppressions.suppresses("align-declarations", docLine.start, docLine.end)
+            ) {
+              patchLines[idx] = workLines[sliceLine1 - 1]!;
+            }
+          }
+        }
+        workLines.splice(patch.startLine - 1, patch.endLine - patch.startLine + 1, ...patchLines);
         minTouched = Math.min(minTouched, patch.startLine);
         maxTouched = Math.max(maxTouched, patch.endLine);
       }
     } else {
+      // Bound compact alignment strictly to the contiguous declaration run ending at `maxTouched`
+      // so pressing Enter on a non-declaration line (e.g. a Sub header) never touches unrelated Dims.
+      const declTargetIndent = /^[ \t\u3000]*/.exec(workLines[maxTouched - 1] ?? "")?.[0] ?? "";
       let blockStart = maxTouched - 1;
-      while (blockStart > 0 && workLines[blockStart - 1]!.trim().length > 0) {
+      while (
+        blockStart > 0 &&
+        workLines[blockStart - 1]!.trim().length > 0 &&
+        (/^[ \t\u3000]*/.exec(workLines[blockStart - 1]!)?.[0] ?? "") === declTargetIndent &&
+        AS_KEYWORD_LINE_RE.test(workLines[blockStart - 1]!)
+      ) {
         blockStart--;
       }
       const scopedEnd = maxTouched;

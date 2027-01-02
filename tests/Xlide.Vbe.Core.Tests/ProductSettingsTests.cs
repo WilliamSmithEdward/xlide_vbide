@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Text;
 using System.Text.Json;
 using Xlide.Vbe.Core.Editor;
 using Xunit;
@@ -763,14 +766,148 @@ public class ProductSettingsTests
         Assert.Equal("column", migrated.Rules["align-declarations"].Options!["style"].GetString());
         Assert.NotNull(migrated.AutoStyle);
         Assert.True(migrated.AutoStyle!.OnQuickFix);
-        Assert.Equal(["align-declarations"], migrated.AutoStyle.LineCommitRules);
+        Assert.Equal(
+            ["align-declarations", "identifier-case", "keyword-case", "spacing", "trailing-whitespace"],
+            migrated.AutoStyle.LineCommitRules
+        );
         Assert.True(ProductSettings.IsLegacyAutoAlignActive(migrated));
 
         var disabled = ProductSettings.ApplyLegacyAutoAlign(migrated, 2, autoAlignAsKeywords: false);
         Assert.False(disabled.Rules!["align-declarations"].Enabled);
         Assert.False(disabled.AutoStyle!.OnQuickFix);
-        Assert.Empty(disabled.AutoStyle.LineCommitRules!);
+        Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, disabled.AutoStyle.LineCommitRules);
         Assert.False(ProductSettings.IsLegacyAutoAlignActive(disabled));
+
+        // Explicit v2 empty lineCommitRules stays empty (never silently repopulated with defaults).
+        var explicitEmpty = ProductSettings.Parse(
+            """{ "codeStyle": { "schemaVersion": 2, "preset": "default", "autoStyle": { "onLineCommit": false, "lineCommitRules": [] } } }"""
+        );
+        Assert.NotNull(explicitEmpty.CodeStyle?.AutoStyle);
+        Assert.Equal(2, explicitEmpty.CodeStyle!.SchemaVersion);
+        Assert.False(explicitEmpty.CodeStyle.AutoStyle!.OnLineCommit);
+        Assert.Empty(explicitEmpty.CodeStyle.AutoStyle.LineCommitRules!);
+
+        // Omitted autoStyle / omitted lineCommitRules defaults to the 4 vanilla VBE rules.
+        var omittedAuto = ProductSettings.Parse("""{ "codeStyle": { "preset": "default" } }""");
+        Assert.True(omittedAuto.CodeStyle!.AutoStyle!.OnLineCommit);
+        Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, omittedAuto.CodeStyle.AutoStyle.LineCommitRules);
+    }
+
+    [Fact]
+    public void CodeStyleV1ToV2MigrationUpgradesDefaultOnceAndPreservesLaterOptOutAcrossColdRestart()
+    {
+        // v1 Default preset persisted onLineCommit=true, lineCommitRules=[] (or false/[]) with no schemaVersion.
+        var v1DefaultJson = """
+        {
+          "appearance.theme": "light",
+          "codeStyle": {
+            "enabled": true,
+            "preset": "default",
+            "autoStyle": {
+              "formatOnSave": false,
+              "onLineCommit": true,
+              "onQuickFix": false,
+              "lineCommitRules": []
+            }
+          }
+        }
+        """;
+        var migrated = ProductSettings.Parse(v1DefaultJson);
+        Assert.NotNull(migrated.CodeStyle);
+        Assert.Equal(ProductSettings.CurrentCodeStyleSchemaVersion, migrated.CodeStyle!.SchemaVersion);
+        Assert.True(migrated.CodeStyle.AutoStyle!.OnLineCommit);
+        Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, migrated.CodeStyle.AutoStyle.LineCommitRules);
+
+        // v1 Default with legacy align-declarations unions cleanly with the 4 defaults.
+        var v1Align = ProductSettings.Parse(
+            """{ "codeStyle": { "preset": "default", "autoStyle": { "onLineCommit": true, "onQuickFix": true, "lineCommitRules": ["align-declarations"] } } }"""
+        );
+        Assert.Equal(
+            ["align-declarations", "identifier-case", "keyword-case", "spacing", "trailing-whitespace"],
+            v1Align.CodeStyle!.AutoStyle!.LineCommitRules
+        );
+
+        // v1 legacy formatOnSave=true without saveRules materializes all 25 fixable rules.
+        var v1Save = ProductSettings.Parse(
+            """{ "codeStyle": { "preset": "default", "autoStyle": { "formatOnSave": true, "onLineCommit": true, "lineCommitRules": [] } } }"""
+        );
+        Assert.True(v1Save.CodeStyle!.AutoStyle!.FormatOnSave);
+        Assert.Equal(ProductSettings.AllFixableCodeStyleRules, v1Save.CodeStyle.AutoStyle.SaveRules);
+
+        // v1 Full/Minimal/disabled presets keep their explicit empty Enter rules untouched.
+        var v1Minimal = ProductSettings.Parse(
+            """{ "codeStyle": { "preset": "minimal", "autoStyle": { "onLineCommit": false, "lineCommitRules": [] } } }"""
+        );
+        Assert.Equal(2, v1Minimal.CodeStyle!.SchemaVersion);
+        Assert.False(v1Minimal.CodeStyle.AutoStyle!.OnLineCommit);
+        Assert.Empty(v1Minimal.CodeStyle.AutoStyle.LineCommitRules!);
+
+        // End-to-end UserStateStore persistence: Process 1 loads v1 settings.json, persists schemaVersion=2,
+        // user opts out of Enter rules, Process 2 cold-restarts and preserves the explicit opt-out.
+        var tempRoot = Path.Combine(
+            Path.GetTempPath(),
+            "xlide-v1-v2-mig-"
+                + Guid
+                    .NewGuid()
+                    .ToString("N")
+        );
+
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var store = new UserStateStore(tempRoot);
+            var settingsPath = store.PathFor(UserStateStore.SettingsFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            File.WriteAllText(settingsPath, v1DefaultJson, new UTF8Encoding(false));
+
+            var raw1 = store.Read(UserStateStore.SettingsFile);
+            var loaded1 = ProductSettings.Parse(raw1);
+            Assert.True(ProductSettings.TryBuildPreMigrationBaseline(raw1, loaded1, out var baseline));
+            var merged1 = store.ApplyChanges(UserStateStore.SettingsFile, baseline, loaded1.ToJson());
+            var saved1 = ProductSettings.Parse(merged1);
+            Assert.Equal("light", saved1.Theme);
+            Assert.Equal(2, saved1.CodeStyle!.SchemaVersion);
+            Assert.Equal(ProductSettings.DefaultCodeStyleLineCommitRules, saved1.CodeStyle.AutoStyle!.LineCommitRules);
+
+            // Second load on already-migrated disk file requires no migration write.
+            var rawAfterMig = store.Read(UserStateStore.SettingsFile);
+            Assert.False(ProductSettings.TryBuildPreMigrationBaseline(rawAfterMig, saved1, out _));
+
+            // User explicitly opts out of all On Enter rules and enables per-rule Save + Problems.
+            var optedOut = saved1 with
+            {
+                CodeStyle = saved1.CodeStyle with
+                {
+                    AutoStyle = saved1.CodeStyle.AutoStyle with
+                    {
+                        FormatOnSave = true,
+                        SaveRules = ["spacing"],
+                        OnLineCommit = false,
+                        LineCommitRules = [],
+                        ProblemRules = ["max-line-length", "spacing"]
+                    }
+                }
+            };
+            store.ApplyChanges(UserStateStore.SettingsFile, saved1.ToJson(), optedOut.ToJson());
+
+            // Cold restart (Process 2): explicit opt-out and per-rule Save/Problems persist intact.
+            var coldRestart = ProductSettings.Parse(store.Read(UserStateStore.SettingsFile));
+            Assert.Equal("light", coldRestart.Theme);
+            Assert.Equal(2, coldRestart.CodeStyle!.SchemaVersion);
+            Assert.False(coldRestart.CodeStyle.AutoStyle!.OnLineCommit);
+            Assert.Empty(coldRestart.CodeStyle.AutoStyle.LineCommitRules!);
+            Assert.True(coldRestart.CodeStyle.AutoStyle.FormatOnSave);
+            Assert.Equal(["spacing"], coldRestart.CodeStyle.AutoStyle.SaveRules);
+            Assert.Equal(["max-line-length", "spacing"], coldRestart.CodeStyle.AutoStyle.ProblemRules);
+        }
+
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
     }
 
     [Fact]
@@ -810,6 +947,33 @@ public class ProductSettingsTests
         Assert.False(ovSynced.InsertOptionExplicit);
         Assert.Equal("aboveUsage", ovSynced.DeclareVariablePosition);
         Assert.False(ovSynced.SmartEnterOmitNextVariable);
+
+        // Disabled declaration-placement must not leak stale position="aboveUsage".
+        var disabledDecl =
+            ProductSettings.Parse(
+                """
+        {
+          "codeStyle": {
+            "preset": "default",
+            "rules": {
+              "declaration-placement": { "enabled": false, "options": { "position": "aboveUsage" } }
+            }
+          }
+        }
+        """
+            ).CodeStyle!;
+        Assert.Equal("top", ProductSettings.DeriveRuleSyncedSettings(disabledDecl).DeclareVariablePosition);
+
+        // Paused master switch (Enabled=false) stands down all rule-synced overrides.
+        var pausedFull = new CodeStyleSettings
+        {
+            Enabled = false,
+            Preset = "full"
+        };
+        var pausedSynced = ProductSettings.DeriveRuleSyncedSettings(pausedFull);
+        Assert.False(pausedSynced.InsertOptionExplicit);
+        Assert.Equal("top", pausedSynced.DeclareVariablePosition);
+        Assert.False(pausedSynced.SmartEnterOmitNextVariable);
 
         Assert.False(ProductSettings.Default.CodeStyleWelcomeDismissed);
         var dismissedJson = (ProductSettings.Default with { CodeStyleWelcomeDismissed = true }).ToJson();

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -1515,8 +1517,40 @@ public sealed record ProductSettings
         var rules = NormalizeCodeStyleRules(raw.Rules);
         var autoStyle = NormalizeCodeStyleAutoStyle(raw.AutoStyle);
 
+        // One-time v1 -> v2 upgrade migration for existing Default-preset users (#673):
+        // v1 persisted `onLineCommit: true, lineCommitRules: []` (or `onLineCommit: false` /
+        // `["align-declarations"]`) while live recasing ran unconditionally. Union any active v1
+        // rules with the four defaults once and stamp `SchemaVersion = 2` so any future explicit
+        // opt-out is always preserved.
+        if (raw.SchemaVersion < CurrentCodeStyleSchemaVersion && enabled && preset == "default")
+        {
+            var merged = new HashSet<string>(StringComparer.Ordinal);
+
+            if (autoStyle.OnLineCommit && autoStyle.LineCommitRules is not null)
+            {
+                foreach (var code in autoStyle.LineCommitRules)
+                {
+                    merged.Add(code);
+                }
+            }
+
+            foreach (var code in DefaultCodeStyleLineCommitRules)
+            {
+                merged.Add(code);
+            }
+
+            List<string> mergedList = [.. merged];
+            mergedList.Sort(StringComparer.Ordinal);
+            autoStyle = autoStyle with
+            {
+                OnLineCommit = true,
+                LineCommitRules = mergedList
+            };
+        }
+
         return new CodeStyleSettings
         {
+            SchemaVersion = CurrentCodeStyleSchemaVersion,
             Enabled = enabled,
             Preset = preset,
             IndentWidth = indentWidth,
@@ -1638,6 +1672,56 @@ public sealed record ProductSettings
         return rules.Count > 0 ? rules : null;
     }
 
+    /// <summary>Schema version for persisted Code Style config (v2 adds per-rule save/problem triggers and v1 Default Enter migration, #673).</summary>
+    public const int CurrentCodeStyleSchemaVersion = 2;
+
+    /// <summary>
+    /// Default on-Enter auto-style rules for the vanilla VBE editing experience (#673):
+    /// the four VBE-canonical, line-commit-safe rules enabled in the Default preset.
+    /// </summary>
+    public static readonly string[] DefaultCodeStyleLineCommitRules = [
+        "identifier-case", "keyword-case", "spacing", "trailing-whitespace"
+    ];
+
+    /// <summary>All 25 fixable Code Style rule codes, used when upgrading legacy global formatOnSave=true (#673).</summary>
+    public static readonly string[] AllFixableCodeStyleRules = [
+        "align-declarations", "blank-lines", "call-keyword", "collapse-if", "comment-space", "continuation-indent",
+        "date-literals", "declaration-placement", "end-of-file", "identifier-case", "indent", "keyword-case",
+        "let-keyword", "line-endings", "next-variable", "numeric-literals", "one-declaration-per-line",
+        "option-explicit", "rem-comments", "spacing", "split-statements", "statement-form", "trailing-comments",
+        "trailing-whitespace", "wrap-lines"
+    ];
+
+    private static List<string> NormalizeCodeStyleRuleList(List<string>? rawList)
+    {
+        List<string> result = [];
+
+        if (rawList is null || rawList.Count == 0)
+        {
+            return result;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in rawList)
+        {
+            var slug = NormalizeCodeStyleSlug(entry);
+
+            if (slug is not null && seen.Add(slug))
+            {
+                result.Add(slug);
+
+                if (result.Count >= 32)
+                {
+                    break;
+                }
+            }
+        }
+
+        result.Sort(StringComparer.Ordinal);
+        return result;
+    }
+
     private static CodeStyleAutoStyleSettings NormalizeCodeStyleAutoStyle(CodeStyleAutoStyleSettings? rawAuto)
     {
         if (rawAuto is null)
@@ -1647,40 +1731,55 @@ public sealed record ProductSettings
                 FormatOnSave = false,
                 OnLineCommit = true,
                 OnQuickFix = false,
-                LineCommitRules = []
+                LineCommitRules = [.. DefaultCodeStyleLineCommitRules],
+                SaveRules = [],
+                ProblemRules = []
             };
         }
 
-        var commitRules = new List<string>();
+        List<string> commitRules;
 
-        if (rawAuto.LineCommitRules is { Count: > 0 })
+        if (rawAuto.LineCommitRules is null)
         {
-            var seenRule = new HashSet<string>(StringComparer.Ordinal);
-
-            foreach (var entry in rawAuto.LineCommitRules)
-            {
-                var slug = NormalizeCodeStyleSlug(entry);
-
-                if (slug is not null && seenRule.Add(slug))
-                {
-                    commitRules.Add(slug);
-
-                    if (commitRules.Count >= 32)
-                    {
-                        break;
-                    }
-                }
-            }
-
-            commitRules.Sort(StringComparer.Ordinal);
+            commitRules = [.. DefaultCodeStyleLineCommitRules];
         }
+
+        else
+        {
+            commitRules = NormalizeCodeStyleRuleList(rawAuto.LineCommitRules);
+        }
+
+        List<string> saveRules;
+        bool formatOnSave;
+
+        if (rawAuto.SaveRules is not null)
+        {
+            saveRules = NormalizeCodeStyleRuleList(rawAuto.SaveRules);
+            formatOnSave = rawAuto.FormatOnSave && saveRules.Count > 0;
+        }
+
+        else if (rawAuto.FormatOnSave)
+        {
+            saveRules = [.. AllFixableCodeStyleRules];
+            formatOnSave = true;
+        }
+
+        else
+        {
+            saveRules = [];
+            formatOnSave = false;
+        }
+
+        var problemRules = NormalizeCodeStyleRuleList(rawAuto.ProblemRules);
 
         return new CodeStyleAutoStyleSettings
         {
-            FormatOnSave = rawAuto.FormatOnSave,
+            FormatOnSave = formatOnSave,
             OnLineCommit = rawAuto.OnLineCommit,
             OnQuickFix = rawAuto.OnQuickFix,
-            LineCommitRules = commitRules
+            LineCommitRules = commitRules,
+            SaveRules = saveRules,
+            ProblemRules = problemRules
         };
     }
 
@@ -1769,6 +1868,79 @@ public sealed record ProductSettings
     }
 
     /// <summary>
+    /// Detects a persisted v1 <c>codeStyle</c> object (missing or older <c>schemaVersion</c>) and
+    /// builds a JSON baseline identical to <paramref name="migrated"/> except with its raw
+    /// <c>codeStyle</c> element restored, so <see cref="UserStateStore.ApplyChanges"/> diffs and
+    /// persists only the one-time schema upgrade under the cross-process lock (#673).
+    /// </summary>
+    public static bool TryBuildPreMigrationBaseline(string? rawJson, ProductSettings migrated, out string baselineJson)
+    {
+        baselineJson = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(rawJson) || migrated.CodeStyle is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var rawDoc = JsonDocument.Parse(rawJson);
+
+            if (
+                rawDoc.RootElement.ValueKind != JsonValueKind.Object
+                || !rawDoc.RootElement.TryGetProperty("codeStyle", out var rawCodeStyle)
+                || rawCodeStyle.ValueKind != JsonValueKind.Object
+            )
+            {
+                return false;
+            }
+
+            if (
+                rawCodeStyle.TryGetProperty("schemaVersion", out var verEl)
+                && verEl.ValueKind == JsonValueKind.Number
+                && verEl.TryGetInt32(out var ver)
+                && ver >= CurrentCodeStyleSchemaVersion
+            )
+            {
+                return false;
+            }
+
+            using var migratedDoc = JsonDocument.Parse(migrated.ToJson());
+            using var stream = new MemoryStream();
+
+            using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartObject();
+
+                foreach (var prop in migratedDoc.RootElement.EnumerateObject())
+                {
+                    writer.WritePropertyName(prop.Name);
+
+                    if (string.Equals(prop.Name, "codeStyle", StringComparison.Ordinal))
+                    {
+                        rawCodeStyle.WriteTo(writer);
+                    }
+
+                    else
+                    {
+                        prop.Value.WriteTo(writer);
+                    }
+                }
+
+                writer.WriteEndObject();
+            }
+
+            baselineJson = Encoding.UTF8.GetString(stream.ToArray());
+            return true;
+        }
+
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Materializes a baseline <see cref="CodeStyleSettings"/> preserving legacy
     /// <see cref="FormatIndentSize"/> and <see cref="AutoAlignAsKeywords"/> values when a partial
     /// update initializes <see cref="CodeStyle"/> from null (#570).
@@ -1778,10 +1950,20 @@ public sealed record ProductSettings
         var width = Math.Clamp(formatIndentSize, 1, 16);
         var baseline = new CodeStyleSettings
         {
+            SchemaVersion = CurrentCodeStyleSchemaVersion,
             IndentWidth = width,
             TabWidth = width,
             LineEnding = "auto",
-            Hosts = ["excel"]
+            Hosts = ["excel"],
+            AutoStyle = new CodeStyleAutoStyleSettings
+            {
+                FormatOnSave = false,
+                OnLineCommit = true,
+                OnQuickFix = false,
+                LineCommitRules = [.. DefaultCodeStyleLineCommitRules],
+                SaveRules = [],
+                ProblemRules = []
+            }
         };
         return autoAlignAsKeywords ? ApplyLegacyAutoAlign(baseline, width, true) : baseline;
     }
@@ -1800,7 +1982,9 @@ public sealed record ProductSettings
             ? new Dictionary<string, CodeStyleRuleOverride>(current.Rules, StringComparer.Ordinal)
             : new Dictionary<string, CodeStyleRuleOverride>(StringComparer.Ordinal);
         var auto = current.AutoStyle ?? new CodeStyleAutoStyleSettings();
-        List<string> commitRules = auto.LineCommitRules is not null ? [.. auto.LineCommitRules] : [];
+        List<string> commitRules = auto.LineCommitRules is not null
+            ? [.. auto.LineCommitRules]
+            : [.. DefaultCodeStyleLineCommitRules];
 
         if (autoAlignAsKeywords)
         {
@@ -1908,6 +2092,11 @@ public sealed record ProductSettings
     {
         ArgumentNullException.ThrowIfNull(codeStyle);
 
+        if (!codeStyle.Enabled)
+        {
+            return (false, "top", false);
+        }
+
         var basePreset = codeStyle.Preset;
         CodeStyleCustomPreset? custom = null;
 
@@ -1947,7 +2136,8 @@ public sealed record ProductSettings
         var insertOptionExplicit = optExpOv is not null ? optExpOv.Enabled : !isMinimal;
 
         var declOv = EffectiveOverride("declaration-placement");
-        var rawPos = declOv?.Options is not null
+        var declEnabled = declOv is not null ? declOv.Enabled : !isMinimal;
+        var rawPos = declEnabled && declOv?.Options is not null
             && declOv.Options.TryGetValue("position", out var posEl)
             && posEl.ValueKind == JsonValueKind.String
             ? posEl.GetString()
@@ -2015,7 +2205,7 @@ public sealed record ProductSettings
     }
 }
 
-/// <summary>Selective auto-styling triggers persisted inside <see cref="CodeStyleSettings"/> (#570).</summary>
+/// <summary>Selective auto-styling triggers persisted inside <see cref="CodeStyleSettings"/> (#570, #673).</summary>
 public sealed record CodeStyleAutoStyleSettings
 {
     [JsonPropertyName("formatOnSave")]
@@ -2026,6 +2216,10 @@ public sealed record CodeStyleAutoStyleSettings
     public bool OnQuickFix { get; set; }
     [JsonPropertyName("lineCommitRules")]
     public List<string>? LineCommitRules { get; set; }
+    [JsonPropertyName("saveRules")]
+    public List<string>? SaveRules { get; set; }
+    [JsonPropertyName("problemRules")]
+    public List<string>? ProblemRules { get; set; }
 }
 
 /// <summary>Per-rule enablement and option overrides inside <see cref="CodeStyleSettings"/> (#570).</summary>
@@ -2063,9 +2257,11 @@ public sealed record CodeStyleCustomPreset
     public CodeStyleAutoStyleSettings? AutoStyle { get; set; }
 }
 
-/// <summary>VBA Code Style preset, global options, rule overrides, custom presets, and auto-style settings (#570).</summary>
+/// <summary>VBA Code Style preset, global options, rule overrides, custom presets, and auto-style settings (#570, #673).</summary>
 public sealed record CodeStyleSettings
 {
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion { get; set; }
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; } = true;
     [JsonPropertyName("preset")]

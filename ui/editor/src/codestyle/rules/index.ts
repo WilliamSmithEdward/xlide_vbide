@@ -82,6 +82,18 @@ export const RULES_BY_CODE: ReadonlyMap<string, RuleDescriptor> = new Map(
 
 export const KNOWN_RULE_CODES: ReadonlySet<string> = new Set(RULES.map((rule) => rule.code));
 
+export const FIXABLE_RULE_CODES: readonly string[] = RULES.filter((rule) => rule.fixable)
+  .map((rule) => rule.code)
+  .sort();
+
 export const LINE_COMMIT_SAFE_RULES: readonly RuleDescriptor[] = RULES.filter(
   (rule) => rule.lineCommitSafe,
 );
+
+export const PROBLEM_ELIGIBLE_RULE_CODES: readonly string[] = RULES.filter(
+  (rule) => rule.problemsEligible !== false,
+)
+  .map((rule) => rule.code)
+  .sort();
+
+export const PROBLEM_ELIGIBLE_RULE_SET: ReadonlySet<string> = new Set(PROBLEM_ELIGIBLE_RULE_CODES);

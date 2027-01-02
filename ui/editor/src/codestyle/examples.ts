@@ -5,7 +5,12 @@
  */
 
 import { alignAsInTextEdits, type AlignAsOptions, type OffsetTextEdit } from "../alignas.js";
-import { resolveCodeStyleSettings, scopeConfigToRules, type CodeStyleConfig } from "./config.js";
+import {
+  activeSaveRulesOf,
+  resolveCodeStyleSettings,
+  scopeConfigToRules,
+  type CodeStyleConfig,
+} from "./config.js";
 import { autoStyleCommittedLine, formatVbaCodeStyle, type Violation } from "./engine.js";
 
 export interface CodeStyleSlide {
@@ -597,7 +602,7 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     section: "autoStyle",
     titleKey: "ui.vbide.codestyle.auto.onLineCommit",
     descriptionKey: "ui.vbide.codestyle.auto.onLineCommitDesc",
-    focusRules: ["spacing", "keyword-case", "align-declarations"],
+    focusRules: ["keyword-case", "identifier-case", "spacing", "trailing-whitespace"],
     source: [
       "Option Explicit",
       "",
@@ -761,11 +766,12 @@ export function evaluateGlobalSlidePreview(
   typing: GlobalTypingPreviewState,
 ): GlobalSlidePreviewResult {
   const source = slide.source;
-  const unit = " ".repeat(Math.min(8, Math.max(1, config.indentWidth)));
+  const unit = " ".repeat(Math.min(16, Math.max(1, config.indentWidth)));
 
   switch (slide.id) {
     case "auto-format-on-save": {
-      if (!config.enabled || !config.autoStyle.formatOnSave) {
+      const saveRules = activeSaveRulesOf(config);
+      if (saveRules.size === 0) {
         return {
           before: source,
           after: source,
@@ -774,7 +780,10 @@ export function evaluateGlobalSlidePreview(
           violations: [],
         };
       }
-      const res = formatVbaCodeStyle(source, config, { forceSpaces: true });
+      const res = formatVbaCodeStyle(source, config, {
+        forceSpaces: true,
+        onlyRules: saveRules,
+      });
       return {
         before: source,
         after: res.output,

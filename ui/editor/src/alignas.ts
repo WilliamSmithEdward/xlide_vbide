@@ -388,7 +388,13 @@ export function alignAsBlockAtLine(
   options: Pick<
     AlignAsOptions,
     "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"
-  > = {},
+  > & {
+    /**
+     * Optional 1-based inclusive upper line bound: never rewrite lines past `maxEndLine`
+     * (used by Enter line-commit so edits stay strictly at or above the committed line).
+     */
+    maxEndLine?: number;
+  } = {},
 ): { startLine: number; endLine: number; text: string } | null {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const lines = source.split(/\r?\n/);
@@ -397,21 +403,74 @@ export function alignAsBlockAtLine(
     return null;
   }
 
-  // Only consider the contiguous non-blank paragraph around `targetIdx` so we never scan or
-  // rewrite unrelated lines elsewhere in the module.
-  let blockStart = targetIdx;
-  while (blockStart > 0 && lines[blockStart - 1]!.trim().length > 0) {
-    blockStart--;
+  // Locate the exact contiguous declaration block containing `targetIdx` (respecting
+  // `Type ... End Type` context). Never rewrite unrelated declarations above/below a non-
+  // declaration line such as a `Sub Foo(ByVal x As Long)` header or assignment statement.
+  let inTypeBlock = false;
+  let blockStart = -1;
+  let blockEnd = -1;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (!inTypeBlock && TYPE_START_RE.test(line)) {
+      inTypeBlock = true;
+      i++;
+      continue;
+    }
+    if (inTypeBlock && TYPE_END_RE.test(line)) {
+      inTypeBlock = false;
+      i++;
+      continue;
+    }
+
+    const firstEntry = parseDeclEntry(lines, i, inTypeBlock);
+    if (firstEntry) {
+      const blockIndent = leadingIndentOf(line);
+      let j = firstEntry.endLineIdx + 1;
+      let lastEndIdx = firstEntry.endLineIdx;
+      while (j < lines.length) {
+        const nextLine = lines[j]!;
+        if (inTypeBlock && TYPE_END_RE.test(nextLine)) {
+          break;
+        }
+        if (leadingIndentOf(nextLine) !== blockIndent) {
+          break;
+        }
+        const nextEntry = parseDeclEntry(lines, j, inTypeBlock);
+        if (!nextEntry) {
+          break;
+        }
+        lastEndIdx = nextEntry.endLineIdx;
+        j = nextEntry.endLineIdx + 1;
+      }
+      if (targetIdx >= i && targetIdx <= lastEndIdx) {
+        blockStart = i;
+        blockEnd = lastEndIdx;
+        break;
+      }
+      i = j;
+      continue;
+    }
+
+    if (i > targetIdx) {
+      break;
+    }
+    i = continuationEndIndex(lines, i) + 1;
   }
-  let blockEnd = targetIdx;
-  while (blockEnd + 1 < lines.length && lines[blockEnd + 1]!.trim().length > 0) {
-    blockEnd++;
+
+  if (blockStart === -1) {
+    return null;
   }
+
+  const maxIdx =
+    options.maxEndLine !== undefined
+      ? Math.min(blockEnd, Math.max(blockStart, options.maxEndLine - 1))
+      : blockEnd;
 
   const aligned = alignAsKeywords(source, {
     ...options,
     startLine: blockStart + 1,
-    endLine: blockEnd + 1,
+    endLine: maxIdx + 1,
   });
   if (aligned === source) {
     return null;
@@ -420,7 +479,7 @@ export function alignAsBlockAtLine(
   const alignedLines = aligned.split(/\r?\n/);
   let firstChanged = -1;
   let lastChanged = -1;
-  for (let idx = blockStart; idx <= blockEnd; idx++) {
+  for (let idx = blockStart; idx <= maxIdx; idx++) {
     if (alignedLines[idx] !== lines[idx]) {
       if (firstChanged === -1) {
         firstChanged = idx;

@@ -121,6 +121,8 @@ export interface RuleDescriptor {
   readonly vbeCanonical: boolean;
   /** True when the rule is safe to run selectively on Enter / line commit. */
   readonly lineCommitSafe: boolean;
+  /** False when the rule is already reported by the semantic linter and should not offer a duplicate Problems toggle. */
+  readonly problemsEligible?: boolean;
   readonly options: readonly OptionSpec[];
   create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule;
 }
