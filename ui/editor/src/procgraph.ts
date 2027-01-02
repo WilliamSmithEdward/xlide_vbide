@@ -665,26 +665,29 @@ export function filterProcedureGraph(
     candidateEdges = graph.edges.filter((e) => keep.has(e.from) && keep.has(e.to));
   }
 
-  // 3. Module filter (procedures in that module + optionally their direct cross-module callers/callees).
+  // 3. Module filter (procedures in that module + optionally their direct 1-hop callers/callees).
   if (opts.moduleFilter) {
     const modLow = opts.moduleFilter.toLowerCase();
-    const keep = new Set<string>();
+    const modMembers = new Set<string>();
     for (const id of candidateIds) {
       const n = graph.nodeById.get(id);
       if (n && n.module.toLowerCase() === modLow) {
-        keep.add(id);
+        modMembers.add(id);
       }
     }
+    const keep = new Set<string>(modMembers);
     if (opts.includeModuleNeighbors !== false) {
       for (const e of candidateEdges) {
-        const fromIn = keep.has(e.from);
-        const toIn = keep.has(e.to);
+        const fromIn = modMembers.has(e.from);
+        const toIn = modMembers.has(e.to);
         if (fromIn && candidateIds.has(e.to)) keep.add(e.to);
         if (toIn && candidateIds.has(e.from)) keep.add(e.from);
       }
     }
     candidateIds = keep;
-    candidateEdges = candidateEdges.filter((e) => keep.has(e.from) && keep.has(e.to));
+    candidateEdges = candidateEdges.filter(
+      (e) => keep.has(e.from) && keep.has(e.to) && (modMembers.has(e.from) || modMembers.has(e.to)),
+    );
   }
 
   // 4. Compact neighborhood / chain mode: show ONLY the focused procedure and its active flow.

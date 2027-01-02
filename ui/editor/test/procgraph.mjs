@@ -416,6 +416,32 @@ runTest(
     for (const cid of compact.flow.callees) {
       assert.ok(laidOut.pos.get(cid).x > focusPos.x, `callee ${cid} must sit right of focus`);
     }
+
+    // 4. Module filter with includeModuleNeighbors includes ONLY direct 1-hop neighbors
+    //    and edges touching the target module (never cascading transitively through sorted edges).
+    const modScoped = filterProcedureGraph(g, {
+      moduleFilter: "Calc",
+      includeModuleNeighbors: true,
+    });
+    const modScopedIds = new Set(modScoped.nodes.map((n) => n.id));
+    assert.ok(modScopedIds.has(procNodeId("Calc", "GetTotal")));
+    assert.ok(modScopedIds.has(procNodeId("Calc", "AddTax")));
+    assert.ok(modScopedIds.has(procNodeId("Report", "BuildSummary")), "direct caller included");
+    assert.ok(modScopedIds.has(procNodeId("Settings", "GetTaxRate")), "direct callee included");
+    assert.ok(
+      !modScopedIds.has(procNodeId("Main", "ProcessMonth")),
+      "2-hop caller must NOT cascade into single-module scope",
+    );
+    assert.ok(
+      !modScopedIds.has(procNodeId("Main", "RunMonthlyReport")),
+      "3-hop caller must NOT cascade into single-module scope",
+    );
+    for (const e of modScoped.edges) {
+      assert.ok(
+        e.fromModule === "Calc" || e.toModule === "Calc",
+        `unrelated external edge ${e.id} must not clutter single-module view`,
+      );
+    }
   },
 );
 

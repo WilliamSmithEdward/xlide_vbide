@@ -185,7 +185,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     graphBtn.type = "button";
     graphBtn.id = "refmap-open-depgraph";
     graphBtn.className = "modal-button";
-    graphBtn.textContent = uiT("ui.vbide.depgraph.title");
+    graphBtn.textContent = uiT("ui.vbide.depgraph.modalTitle");
     graphBtn.disabled = options.projects.length === 0;
     graphBtn.addEventListener("click", () => {
       const proj = selectedProject;

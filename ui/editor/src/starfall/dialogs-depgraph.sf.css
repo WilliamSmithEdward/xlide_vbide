@@ -375,6 +375,12 @@
     padding: 4px 8px;
   }
 
+  @rtl {
+    .depgraph-back-btn .codicon {
+      transform: scaleX(-1);
+    }
+  }
+
   .depgraph-back-btn[hidden],
   .depgraph-foot-action[hidden] {
     display: none;
