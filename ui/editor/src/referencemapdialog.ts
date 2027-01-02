@@ -25,7 +25,7 @@ export interface ReferenceMapDialogOptions {
   initialProject?: string | null;
   requestMap: (project: string) => Promise<{ map: ReferenceMapData | null; error?: string }>;
   saveFile: (project: string, ext: string, content: string) => void;
-  openDependencyGraph?: (project: string) => void;
+  openDependencyGraph?: (project: string, tab?: "modules" | "procedures") => void;
   closed?: () => void;
 }
 
@@ -189,8 +189,9 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     graphBtn.disabled = options.projects.length === 0;
     graphBtn.addEventListener("click", () => {
       const proj = selectedProject;
+      const targetTab = crossModuleOnly ? "modules" : "procedures";
       dismiss();
-      if (proj) options.openDependencyGraph?.(proj);
+      if (proj) options.openDependencyGraph?.(proj, targetTab);
     });
   }
 

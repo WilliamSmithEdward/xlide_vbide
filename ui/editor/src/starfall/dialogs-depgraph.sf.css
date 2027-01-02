@@ -1,0 +1,683 @@
+@layer sf.utilities {
+  /* ---- Module Dependency Graph modal ----------------------------------------------------------- */
+
+  #depgraph-card {
+    width: min(1280px, calc(100vw - 32px));
+    height: min(800px, calc(100vh - 32px));
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+  }
+
+  .depgraph-summary {
+    flex: 1 1 0;
+    color: $color.muted;
+    font-size: 12px;
+    unicode-bidi: isolate;
+    @include xl-truncate-rules();
+  }
+
+  .depgraph-tabbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    min-height: 30px;
+    border-bottom: 1px solid $color.border-subtle;
+    padding-bottom: 6px;
+  }
+
+  .depgraph-tabbar [hidden],
+  .depgraph-controls [hidden] {
+    display: none;
+  }
+
+  .depgraph-tabs,
+  .depgraph-zoom-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .depgraph-tab {
+    @include xl-truncate-rules();
+    @include xl-subtle-icon-rules();
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    cursor: pointer;
+    unicode-bidi: isolate;
+  }
+
+  .depgraph-tab:hover {
+    background: $color.hover;
+    color: $color.text;
+  }
+
+  .depgraph-tab.active {
+    background: $color.option-active-bg;
+    color: $color.option-active-fg;
+    border-color: $color.border-subtle;
+    box-shadow: inset 0 -2px 0 $color.option-active-border;
+  }
+
+  .depgraph-tab:focus-visible {
+    @include xl-focus-ring-inset-rules();
+  }
+
+  .depgraph-context-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 2px 6px 2px 8px;
+    border: 1px solid $color.option-active-border;
+    border-radius: $radius.pill;
+    background: $color.option-active-bg;
+    color: $color.option-active-fg;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .depgraph-context-chip-text {
+    @include xl-truncate-rules();
+  }
+
+  .depgraph-context-chip-clear {
+    @include xl-inline-icon-reset-rules();
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border-radius: $radius.pill;
+    color: inherit;
+  }
+
+  .depgraph-context-chip-clear:hover {
+    background: $color.tint | alpha(25%);
+  }
+
+  .depgraph-tabbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .depgraph-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 11px;
+    color: $color.muted;
+  }
+
+  .depgraph-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .depgraph-legend-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: $radius.pill;
+    flex: 0 0 auto;
+  }
+
+  .depgraph-legend-caller {
+    background: $color.chart-purple;
+  }
+
+  .depgraph-legend-selected {
+    background: $color.success;
+  }
+
+  .depgraph-legend-callee {
+    background: $color.chart-blue;
+  }
+
+  .depgraph-legend-cycle {
+    background: $color.warning;
+  }
+
+  .depgraph-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 4px 7px;
+  }
+
+  .depgraph-proc-module {
+    flex: 0 1 132px;
+    min-width: 92px;
+    max-width: 150px;
+  }
+
+  .depgraph-check.disabled {
+    @include xl-disabled-rules();
+  }
+
+  @media (max-width: 760px) {
+    .depgraph-legend {
+      display: none;
+    }
+  }
+
+  .depgraph-controls {
+    @include xl-flex-row(6px);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+  }
+
+  .depgraph-filter-wrap {
+    position: relative;
+    display: flex;
+    flex: 1 1 118px;
+    min-width: 92px;
+  }
+
+  .depgraph-filter {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .depgraph-search-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline: 0;
+    z-index: $z.dropdown;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid $color.menu-border;
+    border-radius: $radius.md;
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+    box-shadow: $shadow.menu;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .depgraph-search-menu[hidden] {
+    display: none;
+  }
+
+  .depgraph-search-item {
+    @include xl-row-btn-reset-rules();
+    @include xl-flex-center-rules();
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: $radius.sm;
+    font-size: 12px;
+  }
+
+  .depgraph-search-item:hover {
+    background: $color.hover;
+  }
+
+  .depgraph-search-item.active {
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
+  }
+
+  .depgraph-search-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .depgraph-search-meta {
+    @include xl-metric-rules();
+  }
+
+  .depgraph-search-meta-cycle {
+    color: $color.warning;
+  }
+
+  .depgraph-search-item.active .depgraph-search-meta {
+    color: $color.menu-selection-fg;
+  }
+
+  .depgraph-check {
+    @include xl-check-row-rules();
+  }
+
+  .depgraph-scope-group {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    overflow: hidden;
+    background: $color.secondary;
+  }
+
+  .depgraph-scope-btn {
+    @include xl-truncate-rules();
+    flex: 0 0 auto;
+    border: 0;
+    border-inline-end: 1px solid $color.button-border;
+    background: transparent;
+    color: $color.on-secondary;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 9px;
+    cursor: pointer;
+    unicode-bidi: isolate;
+  }
+
+  .depgraph-scope-btn:last-child {
+    border-inline-end: 0;
+  }
+
+  .depgraph-scope-btn:hover:not(:disabled) {
+    background: $color.secondary-hover;
+  }
+
+  .depgraph-scope-btn.active {
+    background: $color.option-active-bg;
+    color: $color.option-active-fg;
+    box-shadow: inset 0 -2px 0 $color.option-active-border;
+  }
+
+  .depgraph-scope-btn:disabled {
+    @include xl-disabled-rules();
+  }
+
+  .depgraph-scope-btn:focus-visible {
+    @include xl-focus-ring-inset-rules();
+  }
+
+  .depgraph-zoom-btn {
+    min-width: 26px;
+    padding: 4px 7px;
+  }
+
+  .depgraph-zoom-pct {
+    min-width: 50px;
+    padding: 4px 6px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .depgraph-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.editor-bg;
+    padding: 12px;
+    cursor: grab;
+  }
+
+  .depgraph-stage:active {
+    cursor: grabbing;
+  }
+
+  .depgraph-stage .health-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    text-align: center;
+  }
+
+  .depgraph-svg {
+    display: block;
+    margin: auto;
+  }
+
+  .depgraph-tier-band {
+    fill: $color.surface | alpha(55%);
+    stroke: $color.border-subtle;
+    stroke-width: 1;
+  }
+
+  .depgraph-tier-band-alt {
+    fill: $color.surface-2 | alpha(45%);
+  }
+
+  .depgraph-group-label,
+  .procgraph-iso-heading {
+    fill: $color.muted;
+    font-size: 11px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  .depgraph-foot {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-top: 2px;
+  }
+
+  .depgraph-focus-info {
+    flex: 1 1 0;
+    color: $color.muted;
+    font-size: 12px;
+    @include xl-truncate-rules();
+  }
+
+  .depgraph-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 4px 8px;
+  }
+
+  .depgraph-back-btn[hidden],
+  .depgraph-foot-action[hidden] {
+    display: none;
+  }
+
+  .depgraph-foot-action {
+    flex: 0 1 auto;
+    max-width: 190px;
+  }
+
+  .depgraph-edge {
+    stroke: $color.muted;
+    stroke-width: 1.4;
+    opacity: 0.7;
+  }
+
+  .depgraph-svg.depgraph-dense .depgraph-edge {
+    stroke-width: 1;
+    opacity: 0.22;
+  }
+
+  .depgraph-edge-cycle {
+    stroke: $color.warning;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+    opacity: 0.95;
+  }
+
+  .depgraph-svg.depgraph-dense .depgraph-edge-cycle {
+    stroke-width: 1.5;
+    opacity: 0.72;
+  }
+
+  .depgraph-edge.depgraph-edge-focused,
+  .depgraph-svg.depgraph-dense .depgraph-edge.depgraph-edge-focused {
+    stroke: $color.accent;
+    stroke-width: 2.1;
+    opacity: 0.96;
+  }
+
+  .depgraph-edge.depgraph-edge-cycle.depgraph-edge-focused,
+  .depgraph-svg.depgraph-dense .depgraph-edge.depgraph-edge-cycle.depgraph-edge-focused,
+  .depgraph-edge.procgraph-edge-both,
+  .depgraph-svg.depgraph-dense .depgraph-edge.procgraph-edge-both {
+    stroke: $color.warning;
+    stroke-width: 2.4;
+    opacity: 1;
+  }
+
+  .depgraph-edge-hit {
+    stroke: transparent;
+    stroke-width: 12;
+    cursor: pointer;
+  }
+
+  .depgraph-arrow {
+    fill: $color.muted;
+  }
+
+  .depgraph-arrow-cycle {
+    fill: $color.warning;
+  }
+
+  .depgraph-arrow-focused {
+    fill: $color.accent;
+  }
+
+  .procgraph-arrow-caller {
+    fill: $color.chart-purple;
+  }
+
+  .procgraph-arrow-callee {
+    fill: $color.chart-blue;
+  }
+
+  .procgraph-iso-divider {
+    stroke: $color.border-subtle;
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+
+  .procgraph-mod-tag {
+    fill: $color.muted;
+    font-size: 10px;
+    font-weight: 400;
+  }
+
+  /* Six theme-bridged per-module tint slots (safe across Dark, Light, 75 palettes, HC, Custom). */
+  .procgraph-mod-0 .procgraph-rect {
+    fill: $color.chart-blue | alpha(12%);
+    stroke: $color.chart-blue | alpha(48%);
+  }
+
+  .procgraph-mod-0 .procgraph-mod-bar {
+    fill: $color.chart-blue;
+  }
+
+  .procgraph-mod-1 .procgraph-rect {
+    fill: $color.chart-green | alpha(12%);
+    stroke: $color.chart-green | alpha(48%);
+  }
+
+  .procgraph-mod-1 .procgraph-mod-bar {
+    fill: $color.chart-green;
+  }
+
+  .procgraph-mod-2 .procgraph-rect {
+    fill: $color.chart-purple | alpha(12%);
+    stroke: $color.chart-purple | alpha(48%);
+  }
+
+  .procgraph-mod-2 .procgraph-mod-bar {
+    fill: $color.chart-purple;
+  }
+
+  .procgraph-mod-3 .procgraph-rect {
+    fill: $color.sym-enum | alpha(12%);
+    stroke: $color.sym-enum | alpha(48%);
+  }
+
+  .procgraph-mod-3 .procgraph-mod-bar {
+    fill: $color.sym-enum;
+  }
+
+  .procgraph-mod-4 .procgraph-rect {
+    fill: $color.sym-constant | alpha(12%);
+    stroke: $color.sym-constant | alpha(48%);
+  }
+
+  .procgraph-mod-4 .procgraph-mod-bar {
+    fill: $color.sym-constant;
+  }
+
+  .procgraph-mod-5 .procgraph-rect {
+    fill: $color.tag-fixme | alpha(12%);
+    stroke: $color.tag-fixme | alpha(48%);
+  }
+
+  .procgraph-mod-5 .procgraph-mod-bar {
+    fill: $color.tag-fixme;
+  }
+
+  /* When multi-color module tinting is off (auto >12 visible modules or user toggle) or while a
+  flow focus is active, use calm neutral surface cards so Caller / Selected / Callee / Cycle
+  highlights remain 100% unambiguous. */
+  .procgraph-svg.procgraph-mono .procgraph-node .procgraph-rect,
+  .procgraph-svg.procgraph-has-focus .procgraph-node .procgraph-rect {
+    fill: $color.surface-2;
+    stroke: $color.border;
+  }
+
+  .procgraph-svg.procgraph-mono .procgraph-node .procgraph-mod-bar {
+    fill: $color.border;
+  }
+
+  .procgraph-node.depgraph-node-cycle .procgraph-rect,
+  .procgraph-svg.procgraph-mono .procgraph-node.depgraph-node-cycle .procgraph-rect,
+  .procgraph-svg.procgraph-has-focus .procgraph-node.depgraph-node-cycle .procgraph-rect {
+    stroke: $color.warning;
+    stroke-width: 2;
+  }
+
+  .procgraph-node:hover .procgraph-rect,
+  .procgraph-node:focus-visible .procgraph-rect {
+    stroke: $color.accent;
+    stroke-width: 2;
+  }
+
+  /* Procedure upstream caller / downstream callee / selected / cycle flow highlights. */
+  .depgraph-edge.procgraph-edge-caller,
+  .depgraph-svg.depgraph-dense .depgraph-edge.procgraph-edge-caller {
+    stroke: $color.chart-purple;
+    stroke-width: 2.2;
+    opacity: 0.96;
+  }
+
+  .depgraph-edge.procgraph-edge-callee,
+  .depgraph-svg.depgraph-dense .depgraph-edge.procgraph-edge-callee {
+    stroke: $color.chart-blue;
+    stroke-width: 2.2;
+    opacity: 0.96;
+  }
+
+  .procgraph-svg.procgraph-has-focus .procgraph-node.procgraph-node-caller .procgraph-rect {
+    stroke: $color.chart-purple;
+    stroke-width: 2.2;
+    fill: $color.chart-purple | alpha(18%);
+  }
+
+  .procgraph-svg.procgraph-has-focus .procgraph-node.procgraph-node-callee .procgraph-rect {
+    stroke: $color.chart-blue;
+    stroke-width: 2.2;
+    fill: $color.chart-blue | alpha(18%);
+  }
+
+  .procgraph-svg.procgraph-has-focus .procgraph-node.procgraph-node-both .procgraph-rect {
+    stroke: $color.warning;
+    stroke-width: 2.3;
+    fill: $color.warning | alpha(18%);
+  }
+
+  .procgraph-svg.procgraph-has-focus .procgraph-node.procgraph-node-selected .procgraph-rect {
+    stroke: $color.success;
+    stroke-width: 2.6;
+    fill: $color.success | alpha(22%);
+  }
+
+  .procgraph-node.procgraph-node-selected .procgraph-name {
+    font-weight: 600;
+  }
+
+  .depgraph-node {
+    cursor: pointer;
+  }
+
+  .depgraph-node.procgraph-node {
+    cursor: grab;
+  }
+
+  .depgraph-node.procgraph-node.procgraph-node-dragging {
+    cursor: grabbing;
+  }
+
+  .depgraph-node:focus {
+    outline: none;
+  }
+
+  .depgraph-node rect {
+    fill: $color.surface-2;
+    stroke: $color.border;
+    stroke-width: 1.25;
+  }
+
+  .depgraph-node:hover rect,
+  .depgraph-node:focus-visible rect {
+    stroke: $color.accent;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-hub rect {
+    stroke: $color.muted;
+    stroke-width: 1.6;
+  }
+
+  .depgraph-node-hub text {
+    font-weight: 600;
+  }
+
+  .depgraph-node-cycle rect {
+    stroke: $color.warning;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-isolated rect {
+    stroke-dasharray: 4 2;
+    opacity: 0.75;
+  }
+
+  .depgraph-node-hop2 rect {
+    stroke-dasharray: 3 2;
+  }
+
+  .depgraph-node text {
+    fill: $color.text;
+    font-size: 11px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  /* Selected node rule must follow base/hub/cycle node rules so selection always wins. */
+  .depgraph-node.depgraph-node-focused rect {
+    fill: $color.selection;
+    stroke: $color.accent;
+    stroke-width: 2.5;
+  }
+
+  .depgraph-node.depgraph-node-focused text {
+    fill: $color.on-selection;
+    font-weight: 600;
+  }
+
+  /* Dimming must follow edge and node rules so non-relevant edges/nodes dim reliably.
+  Keep dimmed nodes at 0.24 so ghost context remains softly legible in Light+ and Solarized. */
+  .depgraph-dimmed {
+    opacity: 0.24;
+  }
+
+  .depgraph-edge.depgraph-dimmed,
+  .depgraph-edge-cycle.depgraph-dimmed,
+  .depgraph-svg.depgraph-dense .depgraph-edge.depgraph-dimmed,
+  .depgraph-svg.depgraph-dense .depgraph-edge-cycle.depgraph-dimmed {
+    opacity: 0.14;
+  }
+}

@@ -271,6 +271,8 @@ export function translateStaticShellDom(): void {
   setText("#callhierarchy-outgoing > span:last-child", "ui.vbide.callhierarchy.outgoing");
   setAttr("#callhierarchy-refresh", "title", "ui.vbide.callhierarchy.refresh");
   setAttr("#callhierarchy-refresh", "aria-label", "ui.vbide.callhierarchy.refresh");
+  setAttr("#callhierarchy-depgraph", "title", "ui.vbide.depgraph.showProcInGraph");
+  setAttr("#callhierarchy-depgraph", "aria-label", "ui.vbide.depgraph.showProcInGraph");
   setAttr("#callhierarchy-list", "aria-label", "ui.vbide.pane.callhierarchy");
   setAttr("#profiler-actions", "aria-label", "ui.vbide.pane.profiler");
   setAttr("#profiler-run", "title", "ui.vbide.profiler.runTitle");

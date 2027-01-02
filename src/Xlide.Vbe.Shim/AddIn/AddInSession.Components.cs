@@ -1336,7 +1336,11 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            File.WriteAllText(chosen, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            // Emit UTF-8 BOM for .csv so Excel on non-ASCII Windows locales (such as Japanese
+            // Shift-JIS / CP932) opens exported CSV files without garbled text; keep BOM-free
+            // UTF-8 for Markdown, Mermaid, JSON, and plain text tools.
+            var encoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: cleanExt == "csv");
+            File.WriteAllText(chosen, content, encoding);
             Log.Info($"referenceMap: saved to {chosen}");
             _editorSurface?.Notify($"Saved reference map to {Path.GetFileName(chosen)}.");
         }

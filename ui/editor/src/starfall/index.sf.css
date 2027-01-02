@@ -24,6 +24,7 @@
 @import "./designer-controls.sf.css";
 @import "./scm-changes.sf.css";
 @import "./dialogs-tools.sf.css";
+@import "./dialogs-depgraph.sf.css";
 @import "./dialogs-productivity.sf.css";
 @import "./scm.sf.css";
 @import "./workbench-controls.sf.css";

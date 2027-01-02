@@ -720,6 +720,23 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
       return;
     }
 
+    const procRow = (event.target as HTMLElement).closest(
+      ".tree-proc[data-proc-name]",
+    ) as HTMLElement | null;
+    if (procRow?.dataset.procModule && procRow.dataset.procName && handlers.procedureContext) {
+      event.preventDefault();
+      const line = Number(procRow.dataset.procLine ?? "1");
+      handlers.procedureContext(
+        procRow.dataset.procModule,
+        procRow.dataset.procName,
+        Number.isFinite(line) && line > 0 ? line : 1,
+        procRow.dataset.procProject ?? null,
+        event.clientX,
+        event.clientY,
+      );
+      return;
+    }
+
     const item = (event.target as HTMLElement).closest("[data-component]") as HTMLElement | null;
     if (item?.dataset.component) {
       event.preventDefault();

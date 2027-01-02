@@ -784,12 +784,32 @@ export function registerHostActions(
         const id = model ? bridge.documents.idOf(model) : null;
         if (id && !isPowerQueryFace(id) && !isHistoryFace(id)) {
           void bridge.productivity?.openDependencyGraph(id.project ?? undefined, {
+            tab: "modules",
             focusModule: id.module,
             initialScope: "1-hop",
           });
         } else {
           void bridge.productivity?.openDependencyGraph();
         }
+      },
+    });
+
+    addAction({
+      id: "xlide.showProcedureInDependencyGraph",
+      label: uiT("ui.vbide.depgraph.showProcInGraph"),
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.395,
+      precondition: "editorLangId == vba",
+      run: (ed) => {
+        const model = ed.getModel();
+        const id = model ? bridge.documents.idOf(model) : null;
+        void bridge.productivity?.openDependencyGraph(
+          id && !isPowerQueryFace(id) && !isHistoryFace(id) ? (id.project ?? undefined) : undefined,
+          {
+            tab: "procedures",
+            focusCaretProcedure: true,
+          },
+        );
       },
     });
 
@@ -885,7 +905,18 @@ export function registerHostActions(
       id: "xlide.moduleDependencyGraph",
       label: uiT("ui.vbide.depgraph.title"),
       run: () => {
-        bridge.productivity?.openDependencyGraph();
+        void bridge.productivity?.openDependencyGraph();
+      },
+    });
+
+    addAction({
+      id: "xlide.procedureDependencyGraph",
+      label: uiT("ui.vbide.depgraph.procGraphCommand"),
+      run: () => {
+        void bridge.productivity?.openDependencyGraph(undefined, {
+          tab: "procedures",
+          focusCaretProcedure: true,
+        });
       },
     });
 

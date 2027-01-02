@@ -1143,6 +1143,12 @@ export function wireToolPanes(deps: {
         productivityApi
           ? productivityApi.getProjectCallGraph()
           : Promise.resolve({ procedures: [], callSites: [] }),
+      openInDependencyGraph: (module, procedure, project) => {
+        void productivityApi?.openDependencyGraph(project ?? undefined, {
+          tab: "procedures",
+          focusProcedure: { module, procedure },
+        });
+      },
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );

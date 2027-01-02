@@ -20,6 +20,7 @@ export interface CallHierarchyPaneHost {
   navigate(module: string, line: number, project: string | null): void;
   getModules(): readonly CallGraphModuleInput[];
   getProjectCallGraph?: () => Promise<ProjectCallGraph>;
+  openInDependencyGraph?: (module: string, procedure: string, project: string | null) => void;
   focusEditor?: () => void;
 }
 
@@ -35,6 +36,7 @@ export class CallHierarchyPane {
   private readonly incomingBtn: HTMLButtonElement;
   private readonly outgoingBtn: HTMLButtonElement;
   private readonly refreshBtn: HTMLButtonElement;
+  private readonly depGraphBtn: HTMLButtonElement | null;
   private readonly summary: HTMLElement;
   private readonly focusRow: (index: number) => void;
 
@@ -53,6 +55,7 @@ export class CallHierarchyPane {
     this.incomingBtn = root.querySelector("#callhierarchy-incoming") as HTMLButtonElement;
     this.outgoingBtn = root.querySelector("#callhierarchy-outgoing") as HTMLButtonElement;
     this.refreshBtn = root.querySelector("#callhierarchy-refresh") as HTMLButtonElement;
+    this.depGraphBtn = root.querySelector("#callhierarchy-depgraph") as HTMLButtonElement | null;
     this.summary = root.querySelector("#callhierarchy-summary") as HTMLElement;
 
     this.incomingBtn.addEventListener("click", () => {
@@ -70,6 +73,14 @@ export class CallHierarchyPane {
       }
     });
     this.refreshBtn.addEventListener("click", () => this.rebuild());
+    this.depGraphBtn?.addEventListener("click", () => {
+      if (!this.targetModule || !this.targetProcedure) return;
+      this.host.openInDependencyGraph?.(
+        this.targetModule,
+        this.targetProcedure,
+        this.rootNode?.project ?? null,
+      );
+    });
 
     onDidChangeUiLanguage(() => this.render());
 
@@ -193,6 +204,9 @@ export class CallHierarchyPane {
     this.outgoingBtn.setAttribute("aria-pressed", String(this.direction === "outgoing"));
     this.incomingBtn.classList.toggle("active", this.direction === "incoming");
     this.outgoingBtn.classList.toggle("active", this.direction === "outgoing");
+    if (this.depGraphBtn) {
+      this.depGraphBtn.disabled = !this.targetModule || !this.targetProcedure;
+    }
 
     this.rows = [];
     if (this.rootNode) {

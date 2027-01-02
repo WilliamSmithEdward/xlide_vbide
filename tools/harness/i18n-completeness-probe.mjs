@@ -388,7 +388,7 @@ const DRIVE = String.raw`(async () => {
           if (parent.closest?.(".codicon")) continue;
           if (
             parent.closest?.(
-              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #menubar .menu-top, #sidebar-tree .tree-name, #sidebar-tree .tree-item-label, #sidebar-tree .tree-proc-name, #sidebar-tree .tree-folder:not([data-kind-folder='true']) .tree-folder-name, .tab-label, .prop-name, .prop-val, .prop-value.readonly, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name, #panel-list .message, .search-toggle, .template-item-ext, .sponsor-label, .sponsor-detail",
+              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #menubar .menu-top, #sidebar-tree .tree-name, #sidebar-tree .tree-item-label, #sidebar-tree .tree-proc-name, #sidebar-tree .tree-folder:not([data-kind-folder='true']) .tree-folder-name, .tab-label, .prop-name, .prop-val, .prop-value.readonly, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .depgraph-search-name, #depgraph-proc-module option:not([value='']), .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name, #panel-list .message, .search-toggle, .template-item-ext, .sponsor-label, .sponsor-detail",
             )
           ) {
             continue;

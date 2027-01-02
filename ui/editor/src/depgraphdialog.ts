@@ -18,23 +18,53 @@ import {
   type ModuleDependencyNode,
 } from "./callgraph.js";
 import { copyWithButtonFeedback, writeClipboardText } from "./clipboard.js";
-import { showContextMenu } from "./contextmenu.js";
+import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { compareLocaleStrings, uiT } from "./i18n.js";
 import { clampModalSize, createModalHeader, openModal } from "./modal.js";
+import {
+  computeProcedureFlow,
+  domProcKey,
+  filterProcedureGraph,
+  formatProcedureGraphMermaid,
+  isLargeProcedureGraph,
+  procNodeId,
+  rankProcedureSearchMatches,
+  type FilteredProcedureGraph,
+  type ProcedureDependencyGraph,
+  type ProcedureGraphNode,
+} from "./procgraph.js";
+import { buildProcedureGraphSvg, type BuiltProcedureSvg } from "./procgraphsvg.js";
 import { sf } from "./sf.js";
+
+export type DepGraphTab = "modules" | "procedures";
 
 export interface DepGraphDialogHost {
   navigate(module: string, line: number, project: string | null): void;
+  /** Optional refresh callback to re-fetch the project reference map for both tabs. */
+  refresh?: () => Promise<{
+    moduleGraph: ModuleDependencyGraph;
+    procGraph: ProcedureDependencyGraph;
+  } | null>;
 }
 
 export interface DepGraphDialogOptions {
+  /** Optional procedure-level dependency graph for the Procedures tab. */
+  procGraph?: ProcedureDependencyGraph | undefined;
+  /** Initial tab to display ("modules" by default, or "procedures"). */
+  initialTab?: DepGraphTab | undefined;
   /** Optional module to focus immediately on open (e.g. from Explorer / Tab / Editor context menu). */
   initialFocus?: string | undefined;
   /** Optional scope to open into when `initialFocus` is present (defaults to `"all"`). */
   initialScope?: NeighborhoodScope | undefined;
+  /** Optional procedure to focus immediately on open (switches to Procedures tab when initialTab omitted). */
+  initialProcFocus?: { module: string; procedure: string } | undefined;
+  /** Optional module filter to apply initially on the Procedures tab. */
+  initialModuleFilter?: string | undefined;
   /** Optional currently open editor module offered as a 1-click Focus shortcut in the footer. */
   activeModule?: string | undefined;
+  /** Optional currently focused editor procedure offered as a 1-click Focus shortcut on Procedures tab. */
+  activeProcedure?: { module: string; procedure: string } | undefined;
 }
 
 export const DEPGRAPH_MIN_WIDTH = 480;
@@ -1167,6 +1197,7 @@ function buildGraphSvg(
     onOpenModule: (node: ModuleDependencyNode) => void;
     onKeyboardFocus: (node: ModuleDependencyNode) => void;
     onContextMenu?: (node: ModuleDependencyNode, event: MouseEvent) => void;
+    onEdgeAction?: (edge: ModuleDependencyEdge, event: MouseEvent) => void;
   },
 ): {
   svg: SVGSVGElement;
@@ -1278,6 +1309,8 @@ function buildGraphSvg(
   // Draw curved Bezier edges inside a dedicated layer so focused edges can lift above dimmed ones.
   const edgeGroup = document.createElementNS(SVG_NS, "g");
   edgeGroup.setAttribute("data-layer", "edges");
+  const edgeHitGroup = handlers.onEdgeAction ? document.createElementNS(SVG_NS, "g") : null;
+  edgeHitGroup?.setAttribute("data-layer", "edge-hits");
   const focusedEdgeEls: SVGPathElement[] = [];
 
   for (const edge of visibleEdges) {
@@ -1326,11 +1359,34 @@ function buildGraphSvg(
     } else {
       edgeGroup.appendChild(path);
     }
+
+    if (edgeHitGroup && handlers.onEdgeAction) {
+      const hit = document.createElementNS(SVG_NS, "path");
+      hit.setAttribute("d", d);
+      hit.setAttribute("fill", "none");
+      hit.setAttribute("class", "depgraph-edge-hit");
+      hit.setAttribute("data-from", edge.from);
+      hit.setAttribute("data-to", edge.to);
+      const hitTitle = document.createElementNS(SVG_NS, "title");
+      hitTitle.textContent = `\u2066${edge.from}\u2069 -> \u2066${edge.to}\u2069 (${edge.callCount})`;
+      hit.appendChild(hitTitle);
+      const onEdgeEvt = (event: MouseEvent): void => {
+        event.preventDefault();
+        event.stopPropagation();
+        handlers.onEdgeAction?.(edge, event);
+      };
+      hit.addEventListener("click", onEdgeEvt);
+      hit.addEventListener("contextmenu", onEdgeEvt);
+      edgeHitGroup.appendChild(hit);
+    }
   }
   for (const path of focusedEdgeEls) {
     edgeGroup.appendChild(path);
   }
   svg.appendChild(edgeGroup);
+  if (edgeHitGroup) {
+    svg.appendChild(edgeHitGroup);
+  }
 
   // Subtle column headers in 1-hop focal mode ("Callers (N)" / "Callees (N)").
   if (groupLabels && groupLabels.length > 0) {
@@ -1429,16 +1485,34 @@ function buildGraphSvg(
   return { svg, width, height, visibleNodes, visibleEdges, effectiveScope };
 }
 
+function emptyProcedureGraph(project: string | null = null): ProcedureDependencyGraph {
+  return {
+    project,
+    modules: [],
+    nodes: [],
+    edges: [],
+    cycles: [],
+    nodeById: new Map(),
+    incomingById: new Map(),
+    outgoingById: new Map(),
+  };
+}
+
 export function openDepGraphDialog(
-  graph: ModuleDependencyGraph,
+  initialModuleGraph: ModuleDependencyGraph,
   host: DepGraphDialogHost,
   options?: DepGraphDialogOptions,
 ): void {
   closeDepGraphDialog();
 
+  let graph: ModuleDependencyGraph = initialModuleGraph;
+  let procGraph: ProcedureDependencyGraph =
+    options?.procGraph ?? emptyProcedureGraph(initialModuleGraph.nodes[0]?.project ?? null);
+
   let recenterTimer: number | null = null;
   let resizeTimer: number | null = null;
   let stageObserver: ResizeObserver | null = null;
+  let refreshing = false;
   const clearRecenterTimer = (): void => {
     if (recenterTimer !== null) {
       window.clearTimeout(recenterTimer);
@@ -1457,7 +1531,7 @@ export function openDepGraphDialog(
   const modal = openModal({
     backdropId: "depgraph-backdrop",
     cardId: "depgraph-card",
-    label: uiT("ui.vbide.depgraph.title"),
+    label: uiT("ui.vbide.depgraph.modalTitle"),
     variant: "tool",
     maximizable: {
       onChange: (isMax) => {
@@ -1486,21 +1560,94 @@ export function openDepGraphDialog(
   const summary = document.createElement("span");
   summary.id = "depgraph-summary";
   summary.className = "depgraph-summary";
-  const fullSummaryText = uiT("ui.vbide.depgraph.summary", {
-    modules: String(graph.nodes.length),
-    edges: String(graph.edges.length),
-    cycles: String(graph.cycles.length),
-  });
-  summary.textContent = fullSummaryText;
 
   const { head } = createModalHeader({
-    title: uiT("ui.vbide.depgraph.title"),
+    title: uiT("ui.vbide.depgraph.modalTitle"),
     closeId: "depgraph-close",
     onClose: () => dismiss(),
     subtitle: summary,
     maximize: { id: "depgraph-maximize", modal },
   });
 
+  // ---- Stationary Tab Bar (Modules | Procedures + Context Chip + Legend + Refresh) ----
+  const tabBar = document.createElement("div");
+  tabBar.id = "depgraph-tabbar";
+  tabBar.className = "depgraph-tabbar";
+
+  const tabList = document.createElement("div");
+  tabList.className = "depgraph-tabs";
+  tabList.setAttribute("role", "tablist");
+  tabList.setAttribute("aria-label", uiT("ui.vbide.depgraph.tabsAria"));
+
+  const makeTabBtn = (id: string, tab: DepGraphTab): HTMLButtonElement => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = id;
+    btn.className = "depgraph-tab";
+    btn.setAttribute("role", "tab");
+    btn.dataset.tab = tab;
+    return btn;
+  };
+  const modulesTabBtn = makeTabBtn("depgraph-tab-modules", "modules");
+  const proceduresTabBtn = makeTabBtn("depgraph-tab-procedures", "procedures");
+  tabList.append(modulesTabBtn, proceduresTabBtn);
+
+  const contextChip = document.createElement("div");
+  contextChip.id = "depgraph-context-chip";
+  contextChip.className = "depgraph-context-chip";
+  contextChip.hidden = true;
+  const contextChipText = document.createElement("span");
+  contextChipText.className = "depgraph-context-chip-text";
+  const contextChipClear = document.createElement("button");
+  contextChipClear.type = "button";
+  contextChipClear.id = "depgraph-context-chip-clear";
+  contextChipClear.className = "depgraph-context-chip-clear";
+  const clearIcon = document.createElement("span");
+  clearIcon.className = "codicon codicon-close";
+  clearIcon.setAttribute("aria-hidden", "true");
+  contextChipClear.appendChild(clearIcon);
+  contextChip.append(contextChipText, contextChipClear);
+
+  const tabBarRight = document.createElement("div");
+  tabBarRight.className = "depgraph-tabbar-right";
+
+  const legend = document.createElement("div");
+  legend.id = "depgraph-legend";
+  legend.className = "depgraph-legend";
+  legend.hidden = true;
+  const addLegendItem = (cls: string, labelKey: string): void => {
+    const item = document.createElement("span");
+    item.className = "depgraph-legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = `depgraph-legend-swatch ${cls}`;
+    swatch.setAttribute("aria-hidden", "true");
+    const txt = document.createElement("span");
+    txt.textContent = uiT(labelKey);
+    item.append(swatch, txt);
+    legend.appendChild(item);
+  };
+  addLegendItem("depgraph-legend-caller", "ui.vbide.depgraph.legendCaller");
+  addLegendItem("depgraph-legend-selected", "ui.vbide.depgraph.legendSelected");
+  addLegendItem("depgraph-legend-callee", "ui.vbide.depgraph.legendCallee");
+  addLegendItem("depgraph-legend-cycle", "ui.vbide.depgraph.legendCycle");
+
+  const refreshBtn = document.createElement("button");
+  refreshBtn.type = "button";
+  refreshBtn.id = "depgraph-refresh";
+  refreshBtn.className = "modal-button depgraph-refresh-btn";
+  const refreshLabel = uiT("ui.vbide.depgraph.refresh");
+  refreshBtn.title = refreshLabel;
+  refreshBtn.setAttribute("aria-label", refreshLabel);
+  const refreshIcon = document.createElement("span");
+  refreshIcon.className = "codicon codicon-refresh";
+  refreshIcon.setAttribute("aria-hidden", "true");
+  refreshBtn.appendChild(refreshIcon);
+  refreshBtn.hidden = !host.refresh;
+
+  tabBarRight.append(legend, refreshBtn);
+  tabBar.append(tabList, contextChip, tabBarRight);
+
+  // ---- Stationary Controls Row ----
   const controls = document.createElement("div");
   controls.className = "depgraph-controls";
 
@@ -1525,6 +1672,66 @@ export function openDepGraphDialog(
 
   filterWrap.append(filterInput, searchMenu);
 
+  // Procedures-only module selector.
+  const procModuleSelect = document.createElement("select");
+  procModuleSelect.id = "depgraph-proc-module";
+  procModuleSelect.className = "depgraph-proc-module";
+  procModuleSelect.dataset.sf = sf("xl-select");
+  procModuleSelect.setAttribute("aria-label", uiT("ui.vbide.depgraph.procModuleFilterAria"));
+  procModuleSelect.hidden = true;
+
+  const populateModuleSelect = (selectedMod: string | null): void => {
+    procModuleSelect.replaceChildren();
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = uiT("ui.vbide.depgraph.procAllModules");
+    procModuleSelect.appendChild(allOpt);
+    for (const mod of procGraph.modules) {
+      const opt = document.createElement("option");
+      opt.value = mod;
+      opt.textContent = mod;
+      procModuleSelect.appendChild(opt);
+    }
+    procModuleSelect.value =
+      selectedMod && procGraph.modules.some((m) => m.toLowerCase() === selectedMod.toLowerCase())
+        ? procGraph.modules.find((m) => m.toLowerCase() === selectedMod.toLowerCase())!
+        : "";
+  };
+
+  // Procedures-only direct-only (1-hop) and hide-unrelated checkboxes.
+  const procDirectLabel = document.createElement("label");
+  procDirectLabel.className = "depgraph-check";
+  procDirectLabel.id = "depgraph-proc-direct-label";
+  procDirectLabel.hidden = true;
+  const procDirectBox = document.createElement("input");
+  procDirectBox.type = "checkbox";
+  procDirectBox.id = "depgraph-proc-direct";
+  const procDirectText = document.createElement("span");
+  procDirectText.textContent = uiT("ui.vbide.depgraph.procDirectOnly");
+  procDirectLabel.append(procDirectBox, procDirectText);
+
+  const procHideUnrelLabel = document.createElement("label");
+  procHideUnrelLabel.className = "depgraph-check";
+  procHideUnrelLabel.id = "depgraph-proc-hide-unrelated-label";
+  procHideUnrelLabel.hidden = true;
+  const procHideUnrelBox = document.createElement("input");
+  procHideUnrelBox.type = "checkbox";
+  procHideUnrelBox.id = "depgraph-proc-hide-unrelated";
+  const procHideUnrelText = document.createElement("span");
+  procHideUnrelText.textContent = uiT("ui.vbide.depgraph.procHideUnrelated");
+  procHideUnrelLabel.append(procHideUnrelBox, procHideUnrelText);
+
+  const procColorLabel = document.createElement("label");
+  procColorLabel.className = "depgraph-check";
+  procColorLabel.id = "depgraph-proc-color-by-module-label";
+  procColorLabel.hidden = true;
+  const procColorBox = document.createElement("input");
+  procColorBox.type = "checkbox";
+  procColorBox.id = "depgraph-proc-color-by-module";
+  const procColorText = document.createElement("span");
+  procColorText.textContent = uiT("ui.vbide.depgraph.procColorByModule");
+  procColorLabel.append(procColorBox, procColorText);
+
   const cyclesLabel = document.createElement("label");
   cyclesLabel.className = "depgraph-check";
   const cyclesBox = document.createElement("input");
@@ -1539,8 +1746,6 @@ export function openDepGraphDialog(
   const isoBox = document.createElement("input");
   isoBox.type = "checkbox";
   isoBox.id = "depgraph-hide-isolated";
-  // Auto-hide isolated sheet/utility modules on large workbooks so connected architecture stands out.
-  isoBox.checked = graph.nodes.length > 10 && graph.edges.length > 0;
   const isoText = document.createElement("span");
   isoText.textContent = uiT("ui.vbide.depgraph.hideIsolated");
   isoLabel.append(isoBox, isoText);
@@ -1550,20 +1755,88 @@ export function openDepGraphDialog(
     const low = name.toLowerCase();
     return graph.nodes.find((n) => n.module.toLowerCase() === low) ?? null;
   };
-  const initialFocusedNode = findGraphNode(options?.initialFocus);
-  const activeEditorNode = findGraphNode(options?.activeModule);
+  const findProcNode = (
+    ref: { module: string; procedure: string } | undefined,
+  ): ProcedureGraphNode | null => {
+    if (!ref) return null;
+    return procGraph.nodeById.get(procNodeId(ref.module, ref.procedure)) ?? null;
+  };
 
+  let activeTab: DepGraphTab =
+    options?.initialTab ??
+    (options?.initialProcFocus || options?.initialModuleFilter ? "procedures" : "modules");
+
+  // ---- Per-tab State ----
+  let modCyclesOnly = false;
+  let modHideIsolated = graph.nodes.length > 10 && graph.edges.length > 0;
+  let modFilterText = "";
   let layoutMode: LayoutMode = graph.nodes.length >= 4 ? "layered" : "circular";
+  let focusedNode: ModuleDependencyNode | null = findGraphNode(options?.initialFocus);
   let scope: NeighborhoodScope =
-    initialFocusedNode && options?.initialScope && options.initialScope !== "all"
+    focusedNode && options?.initialScope && options.initialScope !== "all"
       ? options.initialScope
       : "all";
-  let focusedNode: ModuleDependencyNode | null = initialFocusedNode;
-  const focusHistory: { module: string; scope: NeighborhoodScope }[] = [];
+  let activeEditorNode: ModuleDependencyNode | null = findGraphNode(options?.activeModule);
+
+  let procCyclesOnly = false;
+  let procHideIsolated = isLargeProcedureGraph(procGraph) && procGraph.edges.length > 0;
+  let procFilterText = "";
+  let procDirectOnly = false;
+  let procColorByModule: boolean | null = null;
+  let procEffectiveColorByModule = true;
+  let procFocused: ProcedureGraphNode | null = findProcNode(options?.initialProcFocus);
+  let procActiveEditor: ProcedureGraphNode | null = findProcNode(options?.activeProcedure);
+  let procModuleFilter: string | null = options?.initialModuleFilter ?? null;
+  let procEdgePairFilter: { fromModule: string; toModule: string } | null = null;
+  let procCycleModulesFilter: readonly string[] | null = null;
+  let procHideUnrelated = Boolean(procFocused && isLargeProcedureGraph(procGraph));
+  let procAutoScoped = false;
+  const procCustomPositions = new Map<string, { x: number; y: number }>();
+
+  // If opening straight onto Procedures on a large/dense workbook with no focus/filter, auto-scope to activeModule.
+  const maybeApplyLargeProcAutoScope = (): void => {
+    if (
+      !isLargeProcedureGraph(procGraph) ||
+      procFocused ||
+      procModuleFilter ||
+      procEdgePairFilter ||
+      procCycleModulesFilter ||
+      procFilterText.trim().length > 0 ||
+      procCyclesOnly
+    ) {
+      return;
+    }
+    const candidateMod = focusedNode?.module ?? activeEditorNode?.module ?? procGraph.modules[0];
+    if (candidateMod) {
+      procModuleFilter = candidateMod;
+      procAutoScoped = true;
+    }
+  };
+  if (activeTab === "procedures") {
+    maybeApplyLargeProcAutoScope();
+  }
+
+  populateModuleSelect(procModuleFilter);
+
+  type HistoryEntry =
+    | { tab: "modules"; module: string | null; scope: NeighborhoodScope; label: string }
+    | {
+        tab: "procedures";
+        procId: string | null;
+        moduleFilter: string | null;
+        edgePairFilter: { fromModule: string; toModule: string } | null;
+        cycleModulesFilter: readonly string[] | null;
+        hideUnrelated: boolean;
+        directOnly: boolean;
+        label: string;
+      };
+  const focusHistory: HistoryEntry[] = [];
+
   let zoom = 1;
   let userManualZoom = false;
 
   const scopeGroup = document.createElement("div");
+  scopeGroup.id = "depgraph-scope-group";
   scopeGroup.className = "depgraph-scope-group";
   scopeGroup.setAttribute("role", "group");
   scopeGroup.setAttribute("aria-label", uiT("ui.vbide.depgraph.scopeAria"));
@@ -1581,12 +1854,13 @@ export function openDepGraphDialog(
     btn.textContent = uiT(labelKey);
     btn.setAttribute("aria-pressed", String(scope === mode));
     btn.addEventListener("click", () => {
+      if (activeTab !== "modules") return;
       if (mode !== "all" && !focusedNode) return;
       if (scope === mode) return;
       clearRecenterTimer();
-      // Clearing a search query used to find the focused node ensures all callers/callees appear.
       if (scope === "all" && mode !== "all" && filterInput.value.trim().length > 0) {
         filterInput.value = "";
+        modFilterText = "";
       }
       if (mode === "1-hop" && layoutMode === "circular") {
         layoutMode = "layered";
@@ -1638,6 +1912,22 @@ export function openDepGraphDialog(
   };
   updateLayoutBtn();
 
+  // Procedures-only Reset Layout button (always mounted when on Procedures tab, disabled when clean -> 0px shift).
+  const resetLayoutBtn = document.createElement("button");
+  resetLayoutBtn.type = "button";
+  resetLayoutBtn.id = "depgraph-proc-reset-layout";
+  resetLayoutBtn.className = "modal-button";
+  resetLayoutBtn.textContent = uiT("ui.vbide.depgraph.procResetLayout");
+  resetLayoutBtn.hidden = true;
+  resetLayoutBtn.disabled = true;
+  resetLayoutBtn.addEventListener("click", () => {
+    if (procCustomPositions.size === 0) return;
+    procCustomPositions.clear();
+    resetLayoutBtn.disabled = true;
+    userManualZoom = false;
+    rerender(true);
+  });
+
   const zoomGroup = document.createElement("div");
   zoomGroup.className = "depgraph-zoom-group";
 
@@ -1674,6 +1964,14 @@ export function openDepGraphDialog(
   zoomGroup.append(zoomOutBtn, zoomPctBtn, zoomFitBtn, zoomInBtn);
 
   let currentVisibleGraph: ModuleDependencyGraph = graph;
+  let currentVisibleProc: FilteredProcedureGraph = {
+    nodes: procGraph.nodes,
+    connectedNodes: procGraph.nodes.filter((n) => !n.isIsolated),
+    isolatedNodes: procGraph.nodes.filter((n) => n.isIsolated),
+    edges: procGraph.edges,
+    flow: null,
+  };
+  let currentBuiltProcSvg: BuiltProcedureSvg | null = null;
 
   const copyMermaidBtn = document.createElement("button");
   copyMermaidBtn.type = "button";
@@ -1681,7 +1979,16 @@ export function openDepGraphDialog(
   copyMermaidBtn.className = "modal-button";
   copyMermaidBtn.textContent = uiT("ui.vbide.depgraph.copyMermaid");
   copyMermaidBtn.addEventListener("click", () => {
-    copyWithButtonFeedback(copyMermaidBtn, formatDependencyGraphMermaid(currentVisibleGraph), {
+    const mmd =
+      activeTab === "modules"
+        ? formatDependencyGraphMermaid(currentVisibleGraph)
+        : formatProcedureGraphMermaid(
+            currentVisibleProc.connectedNodes,
+            currentVisibleProc.edges,
+            currentVisibleProc.isolatedNodes,
+            procGraph.project ?? "",
+          );
+    copyWithButtonFeedback(copyMermaidBtn, mmd, {
       copiedLabel: uiT("ui.vbide.depgraph.copied"),
       idleLabel: () => uiT("ui.vbide.depgraph.copyMermaid"),
       durationMs: 1400,
@@ -1691,10 +1998,15 @@ export function openDepGraphDialog(
 
   controls.append(
     filterWrap,
+    procModuleSelect,
+    procDirectLabel,
+    procHideUnrelLabel,
+    procColorLabel,
     cyclesLabel,
     isoLabel,
     scopeGroup,
     layoutBtn,
+    resetLayoutBtn,
     zoomGroup,
     copyMermaidBtn,
   );
@@ -1712,7 +2024,7 @@ export function openDepGraphDialog(
   let scrollStartY = 0;
   stage.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest(".depgraph-node")) return;
+    if ((e.target as HTMLElement).closest(".depgraph-node, .depgraph-edge-hit")) return;
     dragging = true;
     didDrag = false;
     dragStartX = e.clientX;
@@ -1745,15 +2057,28 @@ export function openDepGraphDialog(
       didDrag = false;
       return;
     }
-    if (focusedNode) {
-      clearRecenterTimer();
-      focusedNode = null;
-      if (scope !== "all") {
-        scope = "all";
+    if (activeTab === "modules") {
+      if (focusedNode) {
+        clearRecenterTimer();
+        focusedNode = null;
+        if (scope !== "all") {
+          scope = "all";
+          userManualZoom = false;
+          rerender(true);
+        } else {
+          applyModuleFocusState();
+        }
+      }
+    } else if (procFocused) {
+      procFocused = null;
+      if (procHideUnrelated) {
+        procHideUnrelated = false;
+        procHideUnrelBox.checked = false;
+        procCustomPositions.clear();
         userManualZoom = false;
         rerender(true);
       } else {
-        applyFocusState();
+        applyProcedureFocusState();
       }
     }
   });
@@ -1802,6 +2127,7 @@ export function openDepGraphDialog(
     { passive: false },
   );
 
+  // ---- Stationary Footer ----
   const foot = document.createElement("div");
   foot.className = "modal-buttons depgraph-foot";
 
@@ -1825,15 +2151,28 @@ export function openDepGraphDialog(
   focusActiveBtn.className = "modal-button depgraph-foot-action";
   focusActiveBtn.hidden = true;
 
+  // Cross-tab bridge footer button ("Procedures" on Modules tab / "Show <Module>" on Procedures tab).
+  const crossTabBtn = document.createElement("button");
+  crossTabBtn.type = "button";
+  crossTabBtn.id = "depgraph-cross-tab";
+  crossTabBtn.className = "modal-button depgraph-foot-action";
+  crossTabBtn.hidden = true;
+
   const openFocusedBtn = document.createElement("button");
   openFocusedBtn.type = "button";
   openFocusedBtn.id = "depgraph-open-focused";
   openFocusedBtn.className = "modal-button depgraph-foot-action";
   openFocusedBtn.hidden = true;
   openFocusedBtn.addEventListener("click", () => {
-    if (!focusedNode) return;
-    dismiss();
-    host.navigate(focusedNode.module, 1, focusedNode.project);
+    if (activeTab === "modules") {
+      if (!focusedNode) return;
+      dismiss();
+      host.navigate(focusedNode.module, 1, focusedNode.project);
+    } else {
+      if (!procFocused) return;
+      dismiss();
+      host.navigate(procFocused.module, procFocused.line, procFocused.project);
+    }
   });
 
   const doneBtn = document.createElement("button");
@@ -1841,12 +2180,12 @@ export function openDepGraphDialog(
   doneBtn.className = "modal-button primary";
   doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
   doneBtn.addEventListener("click", () => dismiss());
-  foot.append(focusInfo, backBtn, focusActiveBtn, openFocusedBtn, doneBtn);
+  foot.append(focusInfo, backBtn, focusActiveBtn, crossTabBtn, openFocusedBtn, doneBtn);
 
-  const scrollNodeIntoView = (moduleName: string): void => {
+  const scrollNodeIntoView = (selectorAttr: string, attrVal: string): void => {
     if (!currentSvgEl) return;
     const el = [...currentSvgEl.querySelectorAll<SVGGElement>("g.depgraph-node")].find(
-      (n) => n.getAttribute("data-module") === moduleName,
+      (n) => n.getAttribute(selectorAttr) === attrVal,
     );
     if (!el) return;
     const m = /translate\(([\d.-]+),\s*([\d.-]+)\)/.exec(el.getAttribute("transform") ?? "");
@@ -1861,14 +2200,242 @@ export function openDepGraphDialog(
     }
   };
 
-  const pushFocusHistory = (): void => {
-    if (!focusedNode) return;
-    const last = focusHistory[focusHistory.length - 1];
-    if (last && last.module === focusedNode.module && last.scope === scope) return;
-    focusHistory.push({ module: focusedNode.module, scope });
+  const pushCurrentHistory = (): void => {
+    if (activeTab === "modules") {
+      const label = focusedNode?.module ?? uiT("ui.vbide.depgraph.tabModulesShort");
+      const entry: HistoryEntry = {
+        tab: "modules",
+        module: focusedNode?.module ?? null,
+        scope,
+        label,
+      };
+      const last = focusHistory[focusHistory.length - 1];
+      if (
+        last &&
+        last.tab === "modules" &&
+        last.module === entry.module &&
+        last.scope === entry.scope
+      ) {
+        return;
+      }
+      focusHistory.push(entry);
+    } else {
+      const label = procFocused
+        ? `${procFocused.module}.${procFocused.name}`
+        : (procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort"));
+      const entry: HistoryEntry = {
+        tab: "procedures",
+        procId: procFocused?.id ?? null,
+        moduleFilter: procModuleFilter,
+        edgePairFilter: procEdgePairFilter ? { ...procEdgePairFilter } : null,
+        cycleModulesFilter: procCycleModulesFilter ? [...procCycleModulesFilter] : null,
+        hideUnrelated: procHideUnrelated,
+        directOnly: procDirectOnly,
+        label,
+      };
+      const last = focusHistory[focusHistory.length - 1];
+      if (
+        last &&
+        last.tab === "procedures" &&
+        last.procId === entry.procId &&
+        last.moduleFilter === entry.moduleFilter
+      ) {
+        return;
+      }
+      focusHistory.push(entry);
+    }
     if (focusHistory.length > 30) {
       focusHistory.shift();
     }
+  };
+
+  const syncTabChrome = (): void => {
+    const isMod = activeTab === "modules";
+    modulesTabBtn.textContent = uiT("ui.vbide.depgraph.tabModules", {
+      count: String(graph.nodes.length),
+    });
+    proceduresTabBtn.textContent = uiT("ui.vbide.depgraph.tabProcedures", {
+      count: String(procGraph.nodes.length),
+    });
+    modulesTabBtn.setAttribute("aria-selected", String(isMod));
+    modulesTabBtn.classList.toggle("active", isMod);
+    modulesTabBtn.tabIndex = isMod ? 0 : -1;
+    proceduresTabBtn.setAttribute("aria-selected", String(!isMod));
+    proceduresTabBtn.classList.toggle("active", !isMod);
+    proceduresTabBtn.tabIndex = !isMod ? 0 : -1;
+
+    legend.hidden = isMod;
+    scopeGroup.hidden = !isMod;
+    layoutBtn.hidden = !isMod;
+
+    procModuleSelect.hidden = isMod;
+    procDirectLabel.hidden = isMod;
+    procHideUnrelLabel.hidden = isMod;
+    procColorLabel.hidden = isMod;
+    resetLayoutBtn.hidden = isMod;
+
+    filterInput.placeholder = uiT(
+      isMod ? "ui.vbide.depgraph.filterPlaceholder" : "ui.vbide.depgraph.procFilterPlaceholder",
+    );
+    filterInput.value = isMod ? modFilterText : procFilterText;
+    cyclesBox.checked = isMod ? modCyclesOnly : procCyclesOnly;
+    isoBox.checked = isMod ? modHideIsolated : procHideIsolated;
+    procDirectBox.checked = procDirectOnly;
+    procHideUnrelBox.checked = procHideUnrelated;
+    procColorBox.checked = procColorByModule ?? procEffectiveColorByModule;
+    procHideUnrelBox.disabled = !procFocused;
+    procHideUnrelLabel.classList.toggle("disabled", !procFocused);
+    if (!procFocused) {
+      procHideUnrelLabel.title = uiT("ui.vbide.depgraph.procNeedFocus");
+    } else {
+      procHideUnrelLabel.removeAttribute("title");
+    }
+    resetLayoutBtn.disabled = procCustomPositions.size === 0;
+    populateModuleSelect(procModuleFilter);
+
+    // Context chip (only on Procedures tab when an interplay drill-down or large auto-scope is active).
+    if (!isMod && procEdgePairFilter) {
+      contextChipText.textContent = uiT("ui.vbide.depgraph.chipEdgeCalls", {
+        from: procEdgePairFilter.fromModule,
+        to: procEdgePairFilter.toModule,
+      });
+      contextChipClear.title = uiT("ui.vbide.depgraph.chipClear");
+      contextChipClear.setAttribute("aria-label", uiT("ui.vbide.depgraph.chipClear"));
+      contextChip.hidden = false;
+    } else if (!isMod && procCycleModulesFilter && procCycleModulesFilter.length > 0) {
+      contextChipText.textContent = uiT("ui.vbide.depgraph.chipCycleTrace", {
+        modules: procCycleModulesFilter.join(", "),
+      });
+      contextChipClear.title = uiT("ui.vbide.depgraph.chipClear");
+      contextChipClear.setAttribute("aria-label", uiT("ui.vbide.depgraph.chipClear"));
+      contextChip.hidden = false;
+    } else if (!isMod && procAutoScoped && procModuleFilter) {
+      contextChipText.textContent = uiT("ui.vbide.depgraph.chipAutoScoped", {
+        module: procModuleFilter,
+        total: String(procGraph.nodes.length),
+      });
+      contextChipClear.title = uiT("ui.vbide.depgraph.chipShowAll");
+      contextChipClear.setAttribute("aria-label", uiT("ui.vbide.depgraph.chipShowAll"));
+      contextChip.hidden = false;
+    } else {
+      contextChip.hidden = true;
+    }
+  };
+
+  contextChipClear.addEventListener("click", () => {
+    procEdgePairFilter = null;
+    procCycleModulesFilter = null;
+    if (procAutoScoped) {
+      procModuleFilter = null;
+      procAutoScoped = false;
+    }
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  });
+
+  const switchTab = (
+    nextTab: DepGraphTab,
+    opts?: { recordHistory?: boolean; preserveAutoScope?: boolean },
+  ): void => {
+    if (activeTab === nextTab) return;
+    clearRecenterTimer();
+    closeSearchMenu();
+    if (opts?.recordHistory !== false) {
+      pushCurrentHistory();
+    }
+    activeTab = nextTab;
+    if (nextTab === "procedures" && !opts?.preserveAutoScope) {
+      maybeApplyLargeProcAutoScope();
+    }
+    userManualZoom = false;
+    rerender(true);
+  };
+
+  modulesTabBtn.addEventListener("click", () => switchTab("modules"));
+  proceduresTabBtn.addEventListener("click", () => switchTab("procedures"));
+  tabList.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const targetTab: DepGraphTab = activeTab === "modules" ? "procedures" : "modules";
+      switchTab(targetTab);
+      (targetTab === "modules" ? modulesTabBtn : proceduresTabBtn).focus();
+    }
+  });
+
+  // ---- Interplay Helpers (Modules <-> Procedures) ----
+  const drillToModuleProcedures = (moduleName: string): void => {
+    clearRecenterTimer();
+    closeSearchMenu();
+    pushCurrentHistory();
+    activeTab = "procedures";
+    procModuleFilter = moduleName;
+    procEdgePairFilter = null;
+    procCycleModulesFilter = null;
+    procAutoScoped = false;
+    procCyclesOnly = false;
+    procHideUnrelated = false;
+    procFocused = null;
+    procFilterText = "";
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  };
+
+  const drillToEdgeCalls = (fromModule: string, toModule: string): void => {
+    clearRecenterTimer();
+    closeSearchMenu();
+    pushCurrentHistory();
+    activeTab = "procedures";
+    procModuleFilter = null;
+    procEdgePairFilter = { fromModule, toModule };
+    procCycleModulesFilter = null;
+    procAutoScoped = false;
+    procCyclesOnly = false;
+    procHideUnrelated = false;
+    procFocused = null;
+    procFilterText = "";
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  };
+
+  const drillToCycleProcedures = (sccModules: readonly string[]): void => {
+    clearRecenterTimer();
+    closeSearchMenu();
+    pushCurrentHistory();
+    activeTab = "procedures";
+    procModuleFilter = null;
+    procEdgePairFilter = null;
+    procCycleModulesFilter = [...sccModules];
+    procAutoScoped = false;
+    procCyclesOnly = false;
+    procHideUnrelated = false;
+    procFocused = null;
+    procFilterText = "";
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  };
+
+  const zoomOutToModule = (moduleName: string): void => {
+    const modNode = findGraphNode(moduleName);
+    if (!modNode) return;
+    clearRecenterTimer();
+    closeSearchMenu();
+    pushCurrentHistory();
+    activeTab = "modules";
+    modFilterText = "";
+    if (modCyclesOnly && !modNode.inCycle) modCyclesOnly = false;
+    focusedNode = modNode;
+    scope = "1-hop";
+    if (layoutMode === "circular") {
+      layoutMode = "layered";
+      updateLayoutBtn();
+    }
+    userManualZoom = false;
+    rerender(true);
+    requestAnimationFrame(() => scrollNodeIntoView("data-module", modNode.module));
   };
 
   const jumpToModule = (
@@ -1876,15 +2443,20 @@ export function openDepGraphDialog(
     opts?: { nextScope?: NeighborhoodScope; recordHistory?: boolean; autoFit?: boolean },
   ): void => {
     clearRecenterTimer();
-    if (opts?.recordHistory !== false && focusedNode && focusedNode.module !== target.module) {
-      pushFocusHistory();
+    if (
+      opts?.recordHistory !== false &&
+      (activeTab !== "modules" || focusedNode?.module !== target.module)
+    ) {
+      pushCurrentHistory();
     }
-    if (filterInput.value.trim().length > 0) {
+    activeTab = "modules";
+    if (modFilterText.trim().length > 0) {
+      modFilterText = "";
       filterInput.value = "";
     }
     closeSearchMenu();
-    if (cyclesBox.checked && !target.inCycle) {
-      cyclesBox.checked = false;
+    if (modCyclesOnly && !target.inCycle) {
+      modCyclesOnly = false;
     }
     focusedNode = target;
     if (opts?.nextScope !== undefined) {
@@ -1899,69 +2471,187 @@ export function openDepGraphDialog(
       userManualZoom = false;
     }
     rerender(shouldFit);
-    requestAnimationFrame(() => scrollNodeIntoView(target.module));
+    requestAnimationFrame(() => scrollNodeIntoView("data-module", target.module));
+  };
+
+  const jumpToProcedure = (
+    target: ProcedureGraphNode,
+    opts?: { hideUnrelated?: boolean; recordHistory?: boolean; autoFit?: boolean },
+  ): void => {
+    clearRecenterTimer();
+    if (
+      opts?.recordHistory !== false &&
+      (activeTab !== "procedures" || procFocused?.id !== target.id)
+    ) {
+      pushCurrentHistory();
+    }
+    activeTab = "procedures";
+    procFilterText = "";
+    filterInput.value = "";
+    closeSearchMenu();
+    procEdgePairFilter = null;
+    procCycleModulesFilter = null;
+    if (procCyclesOnly && !target.inCycle) {
+      procCyclesOnly = false;
+    }
+    if (procModuleFilter && target.module.toLowerCase() !== procModuleFilter.toLowerCase()) {
+      procModuleFilter = null;
+      procAutoScoped = false;
+    }
+    if (target.isIsolated && procHideIsolated) {
+      procHideIsolated = false;
+    }
+    procFocused = target;
+    if (opts?.hideUnrelated !== undefined) {
+      procHideUnrelated = opts.hideUnrelated;
+    } else if (isLargeProcedureGraph(procGraph) && !procModuleFilter) {
+      procHideUnrelated = true;
+    }
+    procCustomPositions.clear();
+    const shouldFit = opts?.autoFit ?? true;
+    if (shouldFit) userManualZoom = false;
+    rerender(shouldFit);
+    const targetDomKey = domProcKey(target.id);
+    requestAnimationFrame(() => scrollNodeIntoView("data-proc-id", targetDomKey));
   };
 
   const navigateBack = (): void => {
     const prev = focusHistory.pop();
     if (!prev) return;
-    const target = findGraphNode(prev.module);
-    if (!target) {
-      syncFooter();
-      return;
+    clearRecenterTimer();
+    closeSearchMenu();
+    if (prev.tab === "modules") {
+      activeTab = "modules";
+      focusedNode = prev.module ? findGraphNode(prev.module) : null;
+      scope = focusedNode ? prev.scope : "all";
+      userManualZoom = false;
+      rerender(true);
+      const scrollMod = focusedNode?.module ?? null;
+      if (scrollMod) {
+        requestAnimationFrame(() => scrollNodeIntoView("data-module", scrollMod));
+      }
+    } else {
+      activeTab = "procedures";
+      procFocused = prev.procId ? (procGraph.nodeById.get(prev.procId) ?? null) : null;
+      procModuleFilter = prev.moduleFilter;
+      procEdgePairFilter = prev.edgePairFilter;
+      procCycleModulesFilter = prev.cycleModulesFilter;
+      procAutoScoped = false;
+      procHideUnrelated = Boolean(procFocused && prev.hideUnrelated);
+      procDirectOnly = prev.directOnly;
+      procCustomPositions.clear();
+      userManualZoom = false;
+      rerender(true);
+      const scrollProcKey = procFocused ? domProcKey(procFocused.id) : null;
+      if (scrollProcKey) {
+        requestAnimationFrame(() => scrollNodeIntoView("data-proc-id", scrollProcKey));
+      }
     }
-    jumpToModule(target, { nextScope: prev.scope, recordHistory: false, autoFit: true });
   };
 
   backBtn.addEventListener("click", () => navigateBack());
   focusActiveBtn.addEventListener("click", () => {
-    if (!activeEditorNode) return;
-    jumpToModule(activeEditorNode, { recordHistory: false });
+    if (activeTab === "modules") {
+      if (!activeEditorNode) return;
+      jumpToModule(activeEditorNode, { recordHistory: false });
+    } else {
+      if (!procActiveEditor) return;
+      jumpToProcedure(procActiveEditor, { recordHistory: false });
+    }
+  });
+  crossTabBtn.addEventListener("click", () => {
+    if (activeTab === "modules") {
+      if (!focusedNode) return;
+      drillToModuleProcedures(focusedNode.module);
+    } else {
+      if (!procFocused) return;
+      zoomOutToModule(procFocused.module);
+    }
   });
 
   const syncFooter = (): void => {
+    syncTabChrome();
     syncScopeButtons();
     const prev = focusHistory[focusHistory.length - 1];
     if (prev) {
-      const tip = uiT("ui.vbide.depgraph.back", { module: prev.module });
+      const tip = uiT("ui.vbide.depgraph.back", { module: prev.label });
       backBtn.title = tip;
       backBtn.setAttribute("aria-label", tip);
       backBtn.hidden = false;
     } else {
       backBtn.hidden = true;
     }
-    if (focusedNode) {
-      focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
-        module: focusedNode.module,
-        procs: String(focusedNode.procedureCount),
-        incoming: String(focusedNode.inDegree),
-        outgoing: String(focusedNode.outDegree),
-      });
-      openFocusedBtn.textContent = uiT("ui.vbide.depgraph.openModule", {
-        module: focusedNode.module,
-      });
-      openFocusedBtn.hidden = false;
-      focusActiveBtn.hidden = true;
-    } else {
-      focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
-      openFocusedBtn.hidden = true;
-      if (activeEditorNode) {
-        focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
-          module: activeEditorNode.module,
+
+    if (activeTab === "modules") {
+      if (focusedNode) {
+        focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
+          module: focusedNode.module,
+          procs: String(focusedNode.procedureCount),
+          incoming: String(focusedNode.inDegree),
+          outgoing: String(focusedNode.outDegree),
         });
-        focusActiveBtn.hidden = false;
-      } else {
+        openFocusedBtn.textContent = uiT("ui.vbide.depgraph.openModule", {
+          module: focusedNode.module,
+        });
+        openFocusedBtn.hidden = false;
+        crossTabBtn.textContent = uiT("ui.vbide.depgraph.viewProceduresShort");
+        crossTabBtn.hidden = procGraph.nodes.length === 0;
         focusActiveBtn.hidden = true;
+      } else {
+        focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
+        openFocusedBtn.hidden = true;
+        crossTabBtn.hidden = true;
+        if (activeEditorNode) {
+          focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
+            module: activeEditorNode.module,
+          });
+          focusActiveBtn.hidden = false;
+        } else {
+          focusActiveBtn.hidden = true;
+        }
+      }
+    } else {
+      if (procFocused) {
+        const flow = computeProcedureFlow(procGraph, procFocused.id, procDirectOnly);
+        focusInfo.textContent = uiT("ui.vbide.depgraph.procFocusSummary", {
+          module: procFocused.module,
+          procedure: procFocused.name,
+          callers: String(flow.callers.size),
+          callees: String(flow.callees.size),
+        });
+        openFocusedBtn.textContent = uiT("ui.vbide.depgraph.openModule", {
+          module: procFocused.name,
+        });
+        openFocusedBtn.hidden = false;
+        crossTabBtn.textContent = uiT("ui.vbide.depgraph.showModuleShort", {
+          module: procFocused.module,
+        });
+        crossTabBtn.hidden = !findGraphNode(procFocused.module);
+        focusActiveBtn.hidden = true;
+      } else {
+        focusInfo.textContent = uiT("ui.vbide.depgraph.procIdleHint");
+        openFocusedBtn.hidden = true;
+        crossTabBtn.hidden = true;
+        if (procActiveEditor) {
+          focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
+            module: procActiveEditor.name,
+          });
+          focusActiveBtn.hidden = false;
+        } else {
+          focusActiveBtn.hidden = true;
+        }
       }
     }
   };
 
-  // Quick-jump module search dropdown anchored under #depgraph-filter.
-  let searchMatches: ModuleDependencyNode[] = [];
+  // ---- Quick-jump Search Dropdown (modules on Modules tab, procedures on Procedures tab) ----
+  let searchModMatches: ModuleDependencyNode[] = [];
+  let searchProcMatches: ProcedureGraphNode[] = [];
   let searchActiveIdx = 0;
 
   const closeSearchMenu = (): void => {
-    searchMatches = [];
+    searchModMatches = [];
+    searchProcMatches = [];
     searchActiveIdx = 0;
     searchMenu.hidden = true;
     searchMenu.replaceChildren();
@@ -1973,59 +2663,89 @@ export function openDepGraphDialog(
       closeSearchMenu();
       return;
     }
-    searchMatches = rankModuleSearchMatches(graph.nodes, q, 12);
-    if (searchMatches.length === 0) {
-      closeSearchMenu();
-      return;
+    if (activeTab === "modules") {
+      searchProcMatches = [];
+      searchModMatches = rankModuleSearchMatches(graph.nodes, q, 12);
+      if (searchModMatches.length === 0) {
+        closeSearchMenu();
+        return;
+      }
+      if (searchActiveIdx >= searchModMatches.length) searchActiveIdx = 0;
+      const frag = document.createDocumentFragment();
+      searchModMatches.forEach((node, idx) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className =
+          idx === searchActiveIdx ? "depgraph-search-item active" : "depgraph-search-item";
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(idx === searchActiveIdx));
+        row.dataset.module = node.module;
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "depgraph-search-name";
+        nameEl.textContent = node.module;
+
+        const metaEl = document.createElement("span");
+        metaEl.className = node.inCycle
+          ? "depgraph-search-meta depgraph-search-meta-cycle"
+          : "depgraph-search-meta";
+        metaEl.textContent = uiT("ui.vbide.depgraph.searchMeta", {
+          incoming: String(node.inDegree),
+          outgoing: String(node.outDegree),
+        });
+
+        row.append(nameEl, metaEl);
+        row.addEventListener("mousedown", (e) => e.preventDefault());
+        row.addEventListener("click", () => jumpToModule(node));
+        frag.appendChild(row);
+      });
+      searchMenu.replaceChildren(frag);
+      searchMenu.hidden = false;
+    } else {
+      searchModMatches = [];
+      searchProcMatches = rankProcedureSearchMatches(procGraph.nodes, q, 14);
+      if (searchProcMatches.length === 0) {
+        closeSearchMenu();
+        return;
+      }
+      if (searchActiveIdx >= searchProcMatches.length) searchActiveIdx = 0;
+      const frag = document.createDocumentFragment();
+      searchProcMatches.forEach((node, idx) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className =
+          idx === searchActiveIdx ? "depgraph-search-item active" : "depgraph-search-item";
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(idx === searchActiveIdx));
+        row.dataset.procId = domProcKey(node.id);
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "depgraph-search-name";
+        nameEl.textContent = `${node.name} [${node.module}]`;
+
+        const metaEl = document.createElement("span");
+        metaEl.className = node.inCycle
+          ? "depgraph-search-meta depgraph-search-meta-cycle"
+          : "depgraph-search-meta";
+        metaEl.textContent = uiT("ui.vbide.depgraph.searchMeta", {
+          incoming: String(node.inDegree),
+          outgoing: String(node.outDegree),
+        });
+
+        row.append(nameEl, metaEl);
+        row.addEventListener("mousedown", (e) => e.preventDefault());
+        row.addEventListener("click", () => jumpToProcedure(node));
+        frag.appendChild(row);
+      });
+      searchMenu.replaceChildren(frag);
+      searchMenu.hidden = false;
     }
-    if (searchActiveIdx >= searchMatches.length) {
-      searchActiveIdx = 0;
-    }
-    const frag = document.createDocumentFragment();
-    searchMatches.forEach((node, idx) => {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className =
-        idx === searchActiveIdx ? "depgraph-search-item active" : "depgraph-search-item";
-      row.setAttribute("role", "option");
-      row.setAttribute("aria-selected", String(idx === searchActiveIdx));
-      row.dataset.module = node.module;
-
-      const nameEl = document.createElement("span");
-      nameEl.className = "depgraph-search-name";
-      nameEl.textContent = node.module;
-
-      const metaEl = document.createElement("span");
-      metaEl.className = node.inCycle
-        ? "depgraph-search-meta depgraph-search-meta-cycle"
-        : "depgraph-search-meta";
-      metaEl.textContent = uiT("ui.vbide.depgraph.searchMeta", {
-        incoming: String(node.inDegree),
-        outgoing: String(node.outDegree),
-      });
-
-      row.append(nameEl, metaEl);
-      row.addEventListener("mousedown", (e) => {
-        // Prevent blur from hiding the menu before click picks the module.
-        e.preventDefault();
-      });
-      row.addEventListener("click", () => {
-        jumpToModule(node);
-      });
-      frag.appendChild(row);
-    });
-    searchMenu.replaceChildren(frag);
-    searchMenu.hidden = false;
   };
 
-  /**
-   * Updates focus & neighborhood dimming classes in-place on the existing SVG DOM.
-   * Preserving the node elements ensures native dblclick opens the module reliably and
-   * keeps keyboard focus on the selected node instead of resetting to document.body.
-   */
-  const applyFocusState = (): void => {
+  /** In-place module focus/dimming update so native dblclick always fires cleanly. */
+  const applyModuleFocusState = (): void => {
     syncFooter();
-    if (!currentSvgEl) return;
+    if (!currentSvgEl || activeTab !== "modules") return;
 
     const focusedMod = focusedNode?.module ?? null;
     const neighborSet = new Set<string>();
@@ -2062,14 +2782,10 @@ export function openDepGraphDialog(
             ? "url(#dg-arrow-focused)"
             : "url(#dg-arrow)",
       );
-      if (isFocusedEdge) {
-        liftFocused.push(edgeEl);
-      }
+      if (isFocusedEdge) liftFocused.push(edgeEl);
     }
     if (edgeGroup) {
-      for (const edgeEl of liftFocused) {
-        edgeGroup.appendChild(edgeEl);
-      }
+      for (const edgeEl of liftFocused) edgeGroup.appendChild(edgeEl);
     }
 
     for (const nodeEl of nodeEls) {
@@ -2081,20 +2797,30 @@ export function openDepGraphDialog(
     }
   };
 
+  /** In-place transitive/direct upstream+downstream highlighting on the Procedures SVG. */
+  const applyProcedureFocusState = (): void => {
+    syncFooter();
+    if (!currentBuiltProcSvg || activeTab !== "procedures") return;
+    const flow = procFocused
+      ? computeProcedureFlow(procGraph, procFocused.id, procDirectOnly)
+      : null;
+    currentBuiltProcSvg.applyFlowHighlight(flow);
+  };
+
   const stageAspect = (): number => {
     const w = stage.clientWidth;
     const h = stage.clientHeight;
     return w > 200 && h > 160 ? Math.max(1.2, Math.min(2.4, w / h)) : 1.85;
   };
 
-  const rerender = (autoFit = false): void => {
-    clearRecenterTimer();
+  const rerenderModules = (autoFit: boolean): void => {
+    currentBuiltProcSvg = null;
     const built = buildGraphSvg(
       graph,
       {
-        filter: filterInput.value,
-        cyclesOnly: cyclesBox.checked,
-        hideIsolated: isoBox.checked,
+        filter: modFilterText,
+        cyclesOnly: modCyclesOnly,
+        hideIsolated: modHideIsolated,
         scope,
         layout: layoutMode,
         focusedModule: focusedNode?.module ?? null,
@@ -2103,27 +2829,22 @@ export function openDepGraphDialog(
       {
         onFocusModule: (node, detail) => {
           if (detail >= 2) {
-            // Second click of a native double-click: cancel any pending neighborhood re-center.
             clearRecenterTimer();
             return;
           }
           if (scope === "all") {
             focusedNode = focusedNode?.module === node.module ? null : node;
-            applyFocusState();
+            applyModuleFocusState();
             return;
           }
-          // In 1-hop / 2-hop mode, clicking the center node is a no-op so dblclick can open it;
-          // clicking a neighbor highlights immediately and re-centers after the double-click window.
-          if (focusedNode?.module === node.module) {
-            return;
-          }
-          pushFocusHistory();
+          if (focusedNode?.module === node.module) return;
+          pushCurrentHistory();
           focusedNode = node;
-          applyFocusState();
+          applyModuleFocusState();
           clearRecenterTimer();
           recenterTimer = window.setTimeout(() => {
             recenterTimer = null;
-            if (focusedNode?.module === node.module && scope !== "all") {
+            if (activeTab === "modules" && focusedNode?.module === node.module && scope !== "all") {
               userManualZoom = false;
               rerender(true);
             }
@@ -2138,16 +2859,16 @@ export function openDepGraphDialog(
           clearRecenterTimer();
           if (scope === "all") {
             focusedNode = focusedNode?.module === node.module ? null : node;
-            applyFocusState();
+            applyModuleFocusState();
           } else if (focusedNode?.module !== node.module) {
-            pushFocusHistory();
+            pushCurrentHistory();
             focusedNode = node;
             userManualZoom = false;
             rerender(true);
           }
         },
         onContextMenu: (node, event) => {
-          showContextMenu(event.clientX, event.clientY, [
+          const items: ContextMenuItem[] = [
             {
               label: uiT("ui.vbide.depgraph.openModule", { module: node.module }),
               run: () => {
@@ -2169,6 +2890,26 @@ export function openDepGraphDialog(
               label: uiT("ui.vbide.depgraph.scopeAll"),
               run: () => jumpToModule(node, { nextScope: "all", autoFit: true }),
             },
+          ];
+          if (procGraph.nodes.length > 0) {
+            items.push(
+              {},
+              {
+                label: uiT("ui.vbide.depgraph.viewProceduresInModule", { module: node.module }),
+                run: () => drillToModuleProcedures(node.module),
+              },
+            );
+            if (node.inCycle) {
+              const scc = graph.cycles.find((c) => c.includes(node.module));
+              if (scc && scc.length > 1) {
+                items.push({
+                  label: uiT("ui.vbide.depgraph.traceCycleInProcedures"),
+                  run: () => drillToCycleProcedures(scc),
+                });
+              }
+            }
+          }
+          items.push(
             {},
             {
               label: uiT("ui.vbide.explorer.copyModuleName"),
@@ -2176,7 +2917,41 @@ export function openDepGraphDialog(
                 void writeClipboardText(node.module);
               },
             },
-          ]);
+          );
+          showContextMenu(event.clientX, event.clientY, items);
+        },
+        onEdgeAction: (edge, event) => {
+          const items: ContextMenuItem[] = [];
+          if (procGraph.nodes.length > 0) {
+            items.push({
+              label: uiT("ui.vbide.depgraph.inspectEdgeCalls", {
+                from: edge.from,
+                to: edge.to,
+                count: String(edge.callCount),
+              }),
+              run: () => drillToEdgeCalls(edge.from, edge.to),
+            });
+          }
+          const fromNode = findGraphNode(edge.from);
+          const toNode = findGraphNode(edge.to);
+          if (fromNode || toNode) {
+            if (items.length > 0) items.push({});
+            if (fromNode) {
+              items.push({
+                label: uiT("ui.vbide.depgraph.focusActive", { module: fromNode.module }),
+                run: () => jumpToModule(fromNode, { nextScope: "1-hop", autoFit: true }),
+              });
+            }
+            if (toNode) {
+              items.push({
+                label: uiT("ui.vbide.depgraph.focusActive", { module: toNode.module }),
+                run: () => jumpToModule(toNode, { nextScope: "1-hop", autoFit: true }),
+              });
+            }
+          }
+          if (items.length > 0) {
+            showContextMenu(event.clientX, event.clientY, items);
+          }
         },
       },
     );
@@ -2197,6 +2972,11 @@ export function openDepGraphDialog(
             ),
           };
 
+    const fullModSummary = uiT("ui.vbide.depgraph.summary", {
+      modules: String(graph.nodes.length),
+      edges: String(graph.edges.length),
+      cycles: String(graph.cycles.length),
+    });
     const isFiltered =
       built.visibleNodes.length !== graph.nodes.length ||
       built.visibleEdges.length !== graph.edges.length;
@@ -2206,7 +2986,7 @@ export function openDepGraphDialog(
           total: String(graph.nodes.length),
           edges: String(built.visibleEdges.length),
         })
-      : fullSummaryText;
+      : fullModSummary;
 
     const renderedNodes = built.svg.querySelectorAll<SVGGElement>("g.depgraph-node");
     if (
@@ -2214,9 +2994,7 @@ export function openDepGraphDialog(
       ![...renderedNodes].some((el) => el.getAttribute("data-module") === focusedNode?.module)
     ) {
       focusedNode = null;
-      if (scope !== "all") {
-        scope = "all";
-      }
+      if (scope !== "all") scope = "all";
     }
     if (renderedNodes.length === 0) {
       const empty = document.createElement("div");
@@ -2232,9 +3010,217 @@ export function openDepGraphDialog(
         applyZoom();
       }
     }
+  };
 
+  const rerenderProcedures = (autoFit: boolean): void => {
+    const filtered = filterProcedureGraph(procGraph, {
+      moduleFilter: procModuleFilter,
+      includeModuleNeighbors: true,
+      edgePairFilter: procEdgePairFilter,
+      cycleModulesFilter: procCycleModulesFilter,
+      query: procFilterText,
+      cyclesOnly: procCyclesOnly,
+      hideIsolated: procHideIsolated,
+      focusId: procFocused?.id ?? null,
+      hideUnrelated: procHideUnrelated,
+      directOnly: procDirectOnly,
+    });
+    currentVisibleProc = filtered;
+
+    if (procFocused && !filtered.nodes.some((n) => n.id === procFocused?.id)) {
+      procFocused = null;
+      procHideUnrelated = false;
+    }
+
+    const built = buildProcedureGraphSvg(
+      filtered,
+      {
+        focusId: procFocused?.id ?? null,
+        compactFocused: procHideUnrelated,
+        colorByModule: procColorByModule,
+        customPositions: procCustomPositions,
+        getZoom: () => zoom,
+      },
+      {
+        onSelectProc: (node, detail) => {
+          if (detail >= 2) return;
+          if (procHideUnrelated) {
+            // In compact Hide-Unrelated mode, clicking the selected center is a no-op (for dblclick);
+            // clicking a caller/callee re-centers the compact view onto that procedure!
+            if (procFocused?.id === node.id) return;
+            pushCurrentHistory();
+            procFocused = node;
+            procCustomPositions.clear();
+            userManualZoom = false;
+            rerender(true);
+            return;
+          }
+          if (procFocused?.id === node.id) {
+            procFocused = null;
+          } else {
+            if (procFocused) pushCurrentHistory();
+            procFocused = node;
+          }
+          applyProcedureFocusState();
+        },
+        onOpenProc: (node) => {
+          dismiss();
+          host.navigate(node.module, node.line, node.project);
+        },
+        onContextMenu: (node, event) => {
+          const isFocused = procFocused?.id === node.id;
+          const items: ContextMenuItem[] = [
+            {
+              label: uiT("ui.vbide.depgraph.openProcLine", {
+                procedure: `${node.module}.${node.name}`,
+                line: String(node.line),
+              }),
+              run: () => {
+                dismiss();
+                host.navigate(node.module, node.line, node.project);
+              },
+            },
+            {},
+            {
+              label: uiT(
+                isFocused && procHideUnrelated
+                  ? "ui.vbide.depgraph.procShowAll"
+                  : "ui.vbide.depgraph.procIsolateChain",
+              ),
+              run: () => {
+                if (isFocused && procHideUnrelated) {
+                  procHideUnrelated = false;
+                  procCustomPositions.clear();
+                  userManualZoom = false;
+                  rerender(true);
+                } else {
+                  jumpToProcedure(node, { hideUnrelated: true, autoFit: true });
+                }
+              },
+            },
+            {
+              label: uiT("ui.vbide.depgraph.procDirectOnly"),
+              run: () => {
+                procDirectOnly = !procDirectOnly;
+                if (!isFocused) procFocused = node;
+                if (procHideUnrelated) {
+                  procCustomPositions.clear();
+                  rerender(true);
+                } else {
+                  applyProcedureFocusState();
+                }
+              },
+            },
+          ];
+          if (findGraphNode(node.module)) {
+            items.push(
+              {},
+              {
+                label: uiT("ui.vbide.depgraph.showModuleInModules", { module: node.module }),
+                run: () => zoomOutToModule(node.module),
+              },
+            );
+          }
+          items.push(
+            {},
+            {
+              label: uiT("ui.vbide.depgraph.copyProcName"),
+              run: () => {
+                void writeClipboardText(`${node.module}.${node.name}`);
+              },
+            },
+          );
+          showContextMenu(event.clientX, event.clientY, items);
+        },
+        onNodeDragged: (nodeId, pos, newW, newH) => {
+          procCustomPositions.set(nodeId, pos);
+          currentSvgW = newW;
+          currentSvgH = newH;
+          resetLayoutBtn.disabled = false;
+        },
+      },
+    );
+
+    currentBuiltProcSvg = built;
+    procEffectiveColorByModule = built.effectiveColorByModule;
+    currentSvgEl = built.svg;
+    currentSvgW = built.width;
+    currentSvgH = built.height;
+
+    const fullProcSummary = uiT("ui.vbide.depgraph.procSummary", {
+      procedures: String(procGraph.nodes.length),
+      calls: String(procGraph.edges.length),
+      cycles: String(procGraph.cycles.length),
+    });
+    const isFiltered =
+      filtered.nodes.length !== procGraph.nodes.length ||
+      filtered.edges.length !== procGraph.edges.length;
+    summary.textContent = isFiltered
+      ? uiT("ui.vbide.depgraph.procSummaryFiltered", {
+          visible: String(filtered.nodes.length),
+          total: String(procGraph.nodes.length),
+          calls: String(filtered.edges.length),
+        })
+      : fullProcSummary;
+
+    if (filtered.nodes.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "health-empty";
+      empty.textContent = uiT("ui.vbide.depgraph.procEmptyFiltered");
+      stage.replaceChildren(empty);
+      currentSvgEl = null;
+      currentBuiltProcSvg = null;
+    } else {
+      stage.replaceChildren(built.svg);
+      if (autoFit) {
+        fitToStage(procHideUnrelated ? 1.15 : 1);
+      } else {
+        applyZoom();
+      }
+    }
+  };
+
+  const rerender = (autoFit = false): void => {
+    clearRecenterTimer();
+    if (activeTab === "modules") {
+      rerenderModules(autoFit);
+    } else {
+      rerenderProcedures(autoFit);
+    }
     syncFooter();
   };
+
+  // Manual Refresh: re-fetches reference map for both tabs without closing the modal.
+  refreshBtn.addEventListener("click", () => {
+    if (!host.refresh || refreshing) return;
+    refreshing = true;
+    refreshBtn.disabled = true;
+    refreshIcon.classList.add("codicon-modifier-spin");
+    void host
+      .refresh()
+      .then((next) => {
+        if (!next || activeDepGraph !== modal) return;
+        const prevModName = focusedNode?.module;
+        const prevProcId = procFocused?.id;
+        graph = next.moduleGraph;
+        procGraph = next.procGraph;
+        activeEditorNode = findGraphNode(options?.activeModule);
+        procActiveEditor = findProcNode(options?.activeProcedure);
+        focusedNode = prevModName ? findGraphNode(prevModName) : null;
+        if (!focusedNode && scope !== "all") scope = "all";
+        procFocused = prevProcId ? (procGraph.nodeById.get(prevProcId) ?? null) : null;
+        if (!procFocused && procHideUnrelated) procHideUnrelated = false;
+        for (const key of [...procCustomPositions.keys()]) {
+          if (!procGraph.nodeById.has(key)) procCustomPositions.delete(key);
+        }
+        rerender(false);
+      })
+      .finally(() => {
+        refreshing = false;
+        refreshBtn.disabled = false;
+        refreshIcon.classList.remove("codicon-modifier-spin");
+      });
+  });
 
   handleMaximizeChange = (): void => {
     clearResizeTimer();
@@ -2242,8 +3228,13 @@ export function openDepGraphDialog(
     requestAnimationFrame(() => {
       if (!currentSvgEl) return;
       rerender(true);
-      if (focusedNode) {
-        scrollNodeIntoView(focusedNode.module);
+      const scrollMod = activeTab === "modules" ? (focusedNode?.module ?? null) : null;
+      const scrollProc =
+        activeTab === "procedures" && procFocused ? domProcKey(procFocused.id) : null;
+      if (scrollMod) {
+        scrollNodeIntoView("data-module", scrollMod);
+      } else if (scrollProc) {
+        scrollNodeIntoView("data-proc-id", scrollProc);
       }
     });
   };
@@ -2275,7 +3266,7 @@ export function openDepGraphDialog(
     } else if (event.key === "0") {
       event.preventDefault();
       userManualZoom = false;
-      fitToStage(scope === "all" ? 1 : 1.15);
+      fitToStage(activeTab === "modules" && scope === "all" ? 1 : 1.15);
     }
   });
 
@@ -2302,10 +3293,10 @@ export function openDepGraphDialog(
       resizeTimer = window.setTimeout(() => {
         resizeTimer = null;
         if (!currentSvgEl || userManualZoom) return;
-        if (layoutMode === "layered" && scope !== "1-hop") {
+        if (activeTab === "modules" && layoutMode === "layered" && scope !== "1-hop") {
           rerender(true);
         } else {
-          fitToStage(scope === "all" ? 1 : 1.15);
+          fitToStage(activeTab === "modules" && scope === "all" ? 1 : 1.15);
         }
       }, 90);
     });
@@ -2338,49 +3329,121 @@ export function openDepGraphDialog(
     fitToStage(1.2);
   });
 
+  procModuleSelect.addEventListener("change", () => {
+    procModuleFilter = procModuleSelect.value || null;
+    procEdgePairFilter = null;
+    procCycleModulesFilter = null;
+    procAutoScoped = false;
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  });
+  procDirectBox.addEventListener("change", () => {
+    procDirectOnly = procDirectBox.checked;
+    if (procHideUnrelated) {
+      procCustomPositions.clear();
+      userManualZoom = false;
+      rerender(true);
+    } else {
+      applyProcedureFocusState();
+    }
+  });
+  procHideUnrelBox.addEventListener("change", () => {
+    if (!procFocused) {
+      procHideUnrelBox.checked = false;
+      return;
+    }
+    procHideUnrelated = procHideUnrelBox.checked;
+    procCustomPositions.clear();
+    userManualZoom = false;
+    rerender(true);
+  });
+  procColorBox.addEventListener("change", () => {
+    procColorByModule = procColorBox.checked;
+    procEffectiveColorByModule = procColorByModule;
+    if (currentBuiltProcSvg) {
+      currentBuiltProcSvg.svg.classList.toggle("procgraph-mono", !procColorByModule);
+    } else {
+      rerender(false);
+    }
+  });
+
   filterInput.addEventListener("input", () => {
     searchActiveIdx = 0;
+    if (activeTab === "modules") {
+      modFilterText = filterInput.value;
+    } else {
+      procFilterText = filterInput.value;
+      procCustomPositions.clear();
+    }
     rerender(false);
     renderSearchMenu();
   });
   filterInput.addEventListener("focus", () => renderSearchMenu());
   filterInput.addEventListener("blur", () => closeSearchMenu());
   filterInput.addEventListener("keydown", (event) => {
+    const activeCount =
+      activeTab === "modules" ? searchModMatches.length : searchProcMatches.length;
     if (event.key === "ArrowDown") {
-      if (searchMatches.length === 0 && filterInput.value.trim().length > 0) {
+      if (activeCount === 0 && filterInput.value.trim().length > 0) {
         renderSearchMenu();
       }
-      if (searchMatches.length > 0) {
+      const nextCount =
+        activeTab === "modules" ? searchModMatches.length : searchProcMatches.length;
+      if (nextCount > 0) {
         event.preventDefault();
-        searchActiveIdx = (searchActiveIdx + 1) % searchMatches.length;
+        searchActiveIdx = (searchActiveIdx + 1) % nextCount;
         renderSearchMenu();
       }
-    } else if (event.key === "ArrowUp" && searchMatches.length > 0) {
+    } else if (event.key === "ArrowUp" && activeCount > 0) {
       event.preventDefault();
-      searchActiveIdx = (searchActiveIdx - 1 + searchMatches.length) % searchMatches.length;
+      searchActiveIdx = (searchActiveIdx - 1 + activeCount) % activeCount;
       renderSearchMenu();
     } else if (event.key === "Enter") {
-      const pick =
-        searchMatches[searchActiveIdx] ??
-        rankModuleSearchMatches(graph.nodes, filterInput.value, 1)[0];
-      if (pick) {
-        event.preventDefault();
-        jumpToModule(pick);
+      if (activeTab === "modules") {
+        const pick =
+          searchModMatches[searchActiveIdx] ??
+          rankModuleSearchMatches(graph.nodes, filterInput.value, 1)[0];
+        if (pick) {
+          event.preventDefault();
+          jumpToModule(pick);
+        }
+      } else {
+        const pick =
+          searchProcMatches[searchActiveIdx] ??
+          rankProcedureSearchMatches(procGraph.nodes, filterInput.value, 1)[0];
+        if (pick) {
+          event.preventDefault();
+          jumpToProcedure(pick);
+        }
       }
     } else if (event.key === "Escape" && !searchMenu.hidden) {
       closeSearchMenu();
     }
   });
+
   cyclesBox.addEventListener("change", () => {
+    if (activeTab === "modules") {
+      modCyclesOnly = cyclesBox.checked;
+    } else {
+      procCyclesOnly = cyclesBox.checked;
+      procCustomPositions.clear();
+    }
     userManualZoom = false;
     rerender(true);
   });
   isoBox.addEventListener("change", () => {
+    if (activeTab === "modules") {
+      modHideIsolated = isoBox.checked;
+    } else {
+      procHideIsolated = isoBox.checked;
+      procCustomPositions.clear();
+    }
     userManualZoom = false;
     rerender(true);
   });
 
-  card.append(head, controls, stage, foot);
+  card.append(head, tabBar, controls, stage, foot);
 
   // Measure the real mounted stage geometry before initial layout + auto-fit so wide graphs
   // immediately fill the horizontal viewport cleanly on first paint.
@@ -2388,13 +3451,24 @@ export function openDepGraphDialog(
   requestAnimationFrame(() => {
     if (stage.clientWidth > 200 && stage.clientHeight > 160) {
       rerender(false);
-      if (scope !== "all") {
-        fitToStage(1.15);
-      } else if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
-        fitToStage(1);
-      }
-      if (focusedNode) {
-        scrollNodeIntoView(focusedNode.module);
+      if (activeTab === "modules") {
+        if (scope !== "all") {
+          fitToStage(1.15);
+        } else if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
+          fitToStage(1);
+        }
+        if (focusedNode) {
+          scrollNodeIntoView("data-module", focusedNode.module);
+        }
+      } else {
+        if (procHideUnrelated) {
+          fitToStage(1.15);
+        } else if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
+          fitToStage(1);
+        }
+        if (procFocused) {
+          scrollNodeIntoView("data-proc-id", domProcKey(procFocused.id));
+        }
       }
     }
   });

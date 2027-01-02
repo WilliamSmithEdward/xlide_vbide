@@ -134,12 +134,12 @@
     "timeoutMs": 30000
   },
   "budget": {
-    "maxKb": 372,
-    "maxGzipKb": 46,
-    "maxRules": 2300,
-    "maxSelectors": 2800,
+    "maxKb": 388,
+    "maxGzipKb": 48,
+    "maxRules": 2400,
+    "maxSelectors": 2950,
     "maxUtilityPct": 65,
-    "maxUtilityKb": 224
+    "maxUtilityKb": 238
   },
   "lint": {
     "forbidVarPrefixes": {
@@ -166,6 +166,7 @@
         ".lifting",
         ".disabled",
         ".depgraph-",
+        ".procgraph-",
         ".pq-qual-empty",
         "xl-resize-handle",
         ".changes-diff-divider-grip",
@@ -212,6 +213,7 @@
         ".member-tone-*",
         ".tests-*",
         ".depgraph-*",
+        ".procgraph-*",
         ".tags-help-title",
         ".warning",
         ".info",

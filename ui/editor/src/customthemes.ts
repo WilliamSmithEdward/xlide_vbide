@@ -711,6 +711,7 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
     "--vscode-charts-blue": draft.colors.info,
     "--vscode-testing-iconPassed": draft.colors.success,
     "--vscode-charts-green": draft.colors.success,
+    "--vscode-charts-purple": draft.colors.tagHack,
     "--vscode-gitDecoration-addedResourceForeground": draft.colors.gitAdded,
     "--vscode-gitDecoration-modifiedResourceForeground": draft.colors.gitModified,
     "--vscode-gitDecoration-deletedResourceForeground": draft.colors.gitDeleted,
