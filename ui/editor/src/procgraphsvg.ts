@@ -1,6 +1,6 @@
 /*
- * SVG renderer, in-place transitive upstream/downstream highlighter, and 60 FPS
- * O(deg) manual node drag controller for the Procedure Dependency Graph tab.
+ * SVG renderer, in-place transitive upstream/downstream highlighter, O(deg) hover wire
+ * tracer, and 60 FPS O(deg) manual node drag controller for the Procedure Dependency Graph tab.
  */
 
 import "./i18nCatalog.js";
@@ -15,49 +15,62 @@ import {
   type ProcedureFlowHighlight,
   type ProcedureGraphEdge,
   type ProcedureGraphNode,
+  type ProcedureScope,
 } from "./procgraph.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const ASCII_PRINTABLE_RE = /^[\x20-\x7E]*$/;
 const WIDE_CHAR_RE =
   /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\p{Extended_Pictographic}]/u;
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
 
 function visualUnits(text: string): number {
-  const seg =
-    typeof Intl !== "undefined" && "Segmenter" in Intl
-      ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map(
-          (s) => s.segment,
-        )
-      : Array.from(text);
+  if (ASCII_PRINTABLE_RE.test(text)) {
+    return text.length;
+  }
   let total = 0;
-  for (const g of seg) {
-    const cp = g.codePointAt(0) ?? 0;
-    total += cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+  if (GRAPHEME_SEGMENTER) {
+    for (const { segment: g } of GRAPHEME_SEGMENTER.segment(text)) {
+      const cp = g.codePointAt(0) ?? 0;
+      total += cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+    }
+  } else {
+    for (const g of text) {
+      const cp = g.codePointAt(0) ?? 0;
+      total += cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+    }
   }
   return total;
 }
 
 function truncateUnits(text: string, maxUnits: number): string {
-  const seg =
-    typeof Intl !== "undefined" && "Segmenter" in Intl
-      ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map(
-          (s) => s.segment,
-        )
-      : Array.from(text);
-  let total = 0;
-  for (const g of seg) {
-    const cp = g.codePointAt(0) ?? 0;
-    total += cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+  if (ASCII_PRINTABLE_RE.test(text)) {
+    if (text.length <= maxUnits) return text;
+    return `${text.slice(0, Math.max(1, Math.floor(maxUnits - 1.5)))}\u2026`;
   }
-  if (total <= maxUnits) return text;
+  if (visualUnits(text) <= maxUnits) return text;
   const budget = Math.max(1, maxUnits - 1.5);
   let used = 0;
   let out = "";
-  for (const g of seg) {
-    const cp = g.codePointAt(0) ?? 0;
-    const w = cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
-    if (used + w > budget) break;
-    out += g;
-    used += w;
+  if (GRAPHEME_SEGMENTER) {
+    for (const { segment: g } of GRAPHEME_SEGMENTER.segment(text)) {
+      const cp = g.codePointAt(0) ?? 0;
+      const w = cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+      if (used + w > budget) break;
+      out += g;
+      used += w;
+    }
+  } else {
+    for (const g of text) {
+      const cp = g.codePointAt(0) ?? 0;
+      const w = cp >= 0x20000 || WIDE_CHAR_RE.test(g) ? 1.85 : 1;
+      if (used + w > budget) break;
+      out += g;
+      used += w;
+    }
   }
   return `${out}\u2026`;
 }
@@ -84,6 +97,7 @@ function formatProcNodeLabels(
 export interface ProcedureSvgRenderOptions {
   focusId: string | null;
   compactFocused: boolean;
+  scope?: ProcedureScope;
   /** null = auto (ON <= 12 visible modules, OFF > 12); boolean = explicit user toggle override. */
   colorByModule?: boolean | null;
   customPositions: ReadonlyMap<string, { x: number; y: number }>;
@@ -107,6 +121,7 @@ export interface BuiltProcedureSvg {
 }
 
 const DENSE_PROC_EDGE_THRESHOLD = 90;
+const DENSE_FLOW_EDGE_THRESHOLD = 35;
 const MANY_MODULES_TINT_THRESHOLD = 12;
 
 export function buildProcedureGraphSvg(
@@ -217,14 +232,15 @@ export function buildProcedureGraphSvg(
     svg.appendChild(isoGroup);
   }
 
-  // Edges layer + O(deg) incident lookup for 60 FPS manual node dragging.
+  // Edges layer + O(deg) incident lookup for 60 FPS manual node dragging and hover wire tracing.
   const edgeGroup = document.createElementNS(SVG_NS, "g");
   edgeGroup.setAttribute("data-layer", "edges");
+  const edgeFrag = document.createDocumentFragment();
 
   interface EdgeBinding {
     edge: ProcedureGraphEdge;
     pathEl: SVGPathElement;
-    backArcIndex: number;
+    routeIndex: number;
   }
   const edgeBindings: EdgeBinding[] = [];
   const incidentByNode = new Map<string, EdgeBinding[]>();
@@ -238,17 +254,21 @@ export function buildProcedureGraphSvg(
   };
 
   let backArcCounter = 0;
+  let longForwardCounter = 0;
   for (const edge of filtered.edges) {
     const src = posMap.get(edge.from);
     const dst = posMap.get(edge.to);
     if (!src || !dst) continue;
-    const isBack = !edge.isSelfLoop && dst.x <= src.x + PROC_NODE_W * 0.55;
-    const backIdx = isBack ? backArcCounter++ : 0;
+    const dx = dst.x - src.x;
+    const dy = dst.y - src.y;
+    const isBack = !edge.isSelfLoop && dx <= PROC_NODE_W * 0.55;
+    const isLongFlatForward = !edge.isSelfLoop && dx > PROC_NODE_W * 2 + 100 && Math.abs(dy) < 22;
+    const routeIdx = isBack ? backArcCounter++ : isLongFlatForward ? longForwardCounter++ : 0;
 
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute(
       "d",
-      buildProcedureEdgePath(src, dst, PROC_NODE_W, PROC_NODE_H, edge.isSelfLoop, backIdx),
+      buildProcedureEdgePath(src, dst, PROC_NODE_W, PROC_NODE_H, edge.isSelfLoop, routeIdx),
     );
     path.setAttribute("fill", "none");
     path.setAttribute("data-edge-id", `${domProcKey(edge.from)}->${domProcKey(edge.to)}`);
@@ -265,25 +285,32 @@ export function buildProcedureGraphSvg(
     tip.textContent = `${edge.fromModule}.${edge.fromProcedure} \u2192 ${edge.toModule}.${edge.toProcedure} (${edge.callCount})`;
     path.appendChild(tip);
 
-    edgeGroup.appendChild(path);
-    const binding: EdgeBinding = { edge, pathEl: path, backArcIndex: backIdx };
+    edgeFrag.appendChild(path);
+    const binding: EdgeBinding = { edge, pathEl: path, routeIndex: routeIdx };
     edgeBindings.push(binding);
     registerIncident(edge.from, binding);
     if (edge.to !== edge.from) {
       registerIncident(edge.to, binding);
     }
   }
+  edgeGroup.appendChild(edgeFrag);
   svg.appendChild(edgeGroup);
 
-  // Nodes layer with 60 FPS O(deg) manual dragging.
+  // Nodes layer with batched construction and single-delegated interaction handlers
+  // (avoids allocating ~8 closures per node on 1,200+ procedure workbooks).
   const nodeGroup = document.createElementNS(SVG_NS, "g");
   nodeGroup.setAttribute("data-layer", "nodes");
+  const nodeFrag = document.createDocumentFragment();
   const nodeElById = new Map<string, SVGGElement>();
+  const nodeByDomKey = new Map<string, ProcedureGraphNode>();
   const connectedIdSet = new Set(filtered.connectedNodes.map((n) => n.id));
 
   for (const node of filtered.nodes) {
     const p = posMap.get(node.id);
     if (!p) continue;
+
+    const dKey = domProcKey(node.id);
+    nodeByDomKey.set(dKey, node);
 
     const g = document.createElementNS(SVG_NS, "g");
     const colorSlot = visibleColorSlot.get(node.module.toLowerCase()) ?? node.moduleColorIndex;
@@ -294,158 +321,35 @@ export function buildProcedureGraphSvg(
     }
     g.setAttribute("class", cls.join(" "));
     g.setAttribute("transform", `translate(${p.x}, ${p.y})`);
-    g.setAttribute("data-proc-id", domProcKey(node.id));
+    g.setAttribute("data-proc-id", dKey);
     g.setAttribute("data-module", node.module);
     g.setAttribute("data-proc", node.name);
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
     g.setAttribute("aria-label", `${node.name} [${node.module}]`);
 
-    // Manual drag gesture: >4px threshold prevents click/dblclick jitter.
-    let dragging = false;
-    let moved = false;
-    let startClientX = 0;
-    let startClientY = 0;
-    let startNodeX = p.x;
-    let startNodeY = p.y;
-    let suppressClickOnce = false;
-
-    g.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      e.stopPropagation();
-      const cur = posMap.get(node.id) ?? p;
-      dragging = true;
-      moved = false;
-      startClientX = e.clientX;
-      startClientY = e.clientY;
-      startNodeX = cur.x;
-      startNodeY = cur.y;
-      try {
-        g.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unavailable.
-      }
-    });
-
-    g.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const dxClient = e.clientX - startClientX;
-      const dyClient = e.clientY - startClientY;
-      if (!moved) {
-        if (Math.hypot(dxClient, dyClient) <= 4) return;
-        moved = true;
-        g.classList.add("procgraph-node-dragging");
-        nodeGroup.appendChild(g);
-      }
-      const z = Math.max(0.1, options.getZoom());
-      const nx = Math.round(Math.max(PROC_NODE_W / 2 + 12, startNodeX + dxClient / z));
-      const ny = Math.round(Math.max(PROC_NODE_H / 2 + 12, startNodeY + dyClient / z));
-      const nextPos = { x: nx, y: ny };
-      posMap.set(node.id, nextPos);
-      g.setAttribute("transform", `translate(${nx}, ${ny})`);
-
-      // Update only incident edges in O(deg).
-      for (const b of incidentByNode.get(node.id) ?? []) {
-        const src = posMap.get(b.edge.from);
-        const dst = posMap.get(b.edge.to);
-        if (!src || !dst) continue;
-        b.pathEl.setAttribute(
-          "d",
-          buildProcedureEdgePath(
-            src,
-            dst,
-            PROC_NODE_W,
-            PROC_NODE_H,
-            b.edge.isSelfLoop,
-            b.backArcIndex,
-          ),
-        );
-      }
-
-      // Expand SVG bounds dynamically if dragged past current right/bottom edge.
-      const neededW = Math.ceil(nx + PROC_NODE_W / 2 + 32);
-      const neededH = Math.ceil(ny + PROC_NODE_H / 2 + 32);
-      if (neededW > width || neededH > height) {
-        width = Math.max(width, neededW);
-        height = Math.max(height, neededH);
-        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-        svg.setAttribute("width", String(width));
-        svg.setAttribute("height", String(height));
-        svg.style.width = `${Math.round(width * z)}px`;
-        svg.style.height = `${Math.round(height * z)}px`;
-      }
-    });
-
-    const finishDrag = (e: PointerEvent): void => {
-      if (!dragging) return;
-      dragging = false;
-      g.classList.remove("procgraph-node-dragging");
-      try {
-        if (g.hasPointerCapture(e.pointerId)) {
-          g.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-        // Ignore.
-      }
-      if (moved) {
-        suppressClickOnce = true;
-        const finalPos = posMap.get(node.id);
-        if (finalPos) {
-          handlers.onNodeDragged(node.id, finalPos, width, height);
-        }
-      }
-    };
-    g.addEventListener("pointerup", finishDrag);
-    g.addEventListener("pointercancel", finishDrag);
-
-    g.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (suppressClickOnce) {
-        suppressClickOnce = false;
-        return;
-      }
-      handlers.onSelectProc(node, e.detail);
-    });
-    g.addEventListener("dblclick", (e) => {
-      e.stopPropagation();
-      handlers.onOpenProc(node);
-    });
-    g.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      handlers.onContextMenu(node, e);
-    });
-    g.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        handlers.onOpenProc(node);
-      } else if (e.key === " ") {
-        e.preventDefault();
-        handlers.onSelectProc(node, 1);
-      }
-    });
+    // Unified semi-opaque backing mask (+2px halo) matching Modules tab so passing wires
+    // stay subtly traceable without obscuring node labels across any theme.
+    const bgRect = document.createElementNS(SVG_NS, "rect");
+    bgRect.setAttribute("class", "depgraph-node-bg");
+    bgRect.setAttribute("x", String(-PROC_NODE_W / 2 - 2));
+    bgRect.setAttribute("y", String(-PROC_NODE_H / 2 - 2));
+    bgRect.setAttribute("width", String(PROC_NODE_W + 4));
+    bgRect.setAttribute("height", String(PROC_NODE_H + 4));
+    bgRect.setAttribute("rx", "7");
 
     const rect = document.createElementNS(SVG_NS, "rect");
-    rect.setAttribute("class", "procgraph-rect");
+    rect.setAttribute("class", "depgraph-node-card");
     rect.setAttribute("x", String(-PROC_NODE_W / 2));
     rect.setAttribute("y", String(-PROC_NODE_H / 2));
     rect.setAttribute("width", String(PROC_NODE_W));
     rect.setAttribute("height", String(PROC_NODE_H));
-    rect.setAttribute("rx", "7");
-
-    const modBar = document.createElementNS(SVG_NS, "rect");
-    modBar.setAttribute("class", "procgraph-mod-bar");
-    modBar.setAttribute("x", String(-PROC_NODE_W / 2 + 3));
-    modBar.setAttribute("y", String(-PROC_NODE_H / 2 + 5));
-    modBar.setAttribute("width", "3.5");
-    modBar.setAttribute("height", String(PROC_NODE_H - 10));
-    modBar.setAttribute("rx", "1.75");
+    rect.setAttribute("rx", "6");
 
     const { procText, modText } = formatProcNodeLabels(node.name, node.module);
     const label = document.createElementNS(SVG_NS, "text");
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("dominant-baseline", "central");
-    label.setAttribute("x", "2");
 
     const nameSpan = document.createElementNS(SVG_NS, "tspan");
     nameSpan.setAttribute("class", "procgraph-name");
@@ -467,16 +371,201 @@ export function buildProcedureGraphSvg(
       outgoing: String(node.outDegree),
     });
 
-    g.append(rect, modBar, label, tip);
-    nodeGroup.appendChild(g);
+    g.append(bgRect, rect, label, tip);
+    nodeFrag.appendChild(g);
     nodeElById.set(node.id, g);
   }
+  nodeGroup.appendChild(nodeFrag);
   svg.appendChild(nodeGroup);
+
+  // ---- Delegated Drag, Click, Context Menu, Keyboard, and O(deg) Hover Wire Tracing ----
+
+  const resolveNodeTarget = (
+    target: EventTarget | null,
+  ): { g: SVGGElement; node: ProcedureGraphNode; dKey: string } | null => {
+    const g =
+      target instanceof Element ? (target.closest("g.procgraph-node") as SVGGElement | null) : null;
+    if (!g) return null;
+    const dKey = g.getAttribute("data-proc-id");
+    if (!dKey) return null;
+    const node = nodeByDomKey.get(dKey);
+    return node ? { g, node, dKey } : null;
+  };
+
+  let activeDrag: {
+    node: ProcedureGraphNode;
+    g: SVGGElement;
+    dKey: string;
+    moved: boolean;
+    startClientX: number;
+    startClientY: number;
+    startNodeX: number;
+    startNodeY: number;
+  } | null = null;
+  let suppressClickDomKey: string | null = null;
+
+  let hoveredNodeId: string | null = null;
+  const setHoveredNode = (nextId: string | null): void => {
+    if (hoveredNodeId === nextId) return;
+    if (hoveredNodeId) {
+      for (const b of incidentByNode.get(hoveredNodeId) ?? []) {
+        b.pathEl.classList.remove("procgraph-edge-hover");
+      }
+    }
+    hoveredNodeId = nextId;
+    if (hoveredNodeId) {
+      for (const b of incidentByNode.get(hoveredNodeId) ?? []) {
+        b.pathEl.classList.add("procgraph-edge-hover");
+      }
+    }
+  };
+
+  nodeGroup.addEventListener("pointerover", (e) => {
+    const hit = resolveNodeTarget(e.target);
+    setHoveredNode(hit ? hit.node.id : null);
+  });
+  nodeGroup.addEventListener("pointerout", (e) => {
+    const nextHit = resolveNodeTarget(e.relatedTarget);
+    setHoveredNode(nextHit ? nextHit.node.id : null);
+  });
+  nodeGroup.addEventListener("pointerleave", () => setHoveredNode(null));
+
+  nodeGroup.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const hit = resolveNodeTarget(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const cur = posMap.get(hit.node.id);
+    if (!cur) return;
+    activeDrag = {
+      node: hit.node,
+      g: hit.g,
+      dKey: hit.dKey,
+      moved: false,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startNodeX: cur.x,
+      startNodeY: cur.y,
+    };
+    try {
+      hit.g.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable.
+    }
+  });
+
+  nodeGroup.addEventListener("pointermove", (e) => {
+    if (!activeDrag) return;
+    const dxClient = e.clientX - activeDrag.startClientX;
+    const dyClient = e.clientY - activeDrag.startClientY;
+    if (!activeDrag.moved) {
+      if (Math.hypot(dxClient, dyClient) <= 4) return;
+      activeDrag.moved = true;
+      activeDrag.g.classList.add("procgraph-node-dragging");
+      nodeGroup.appendChild(activeDrag.g);
+    }
+    const z = Math.max(0.1, options.getZoom());
+    const nx = Math.round(Math.max(PROC_NODE_W / 2 + 12, activeDrag.startNodeX + dxClient / z));
+    const ny = Math.round(Math.max(PROC_NODE_H / 2 + 12, activeDrag.startNodeY + dyClient / z));
+    const nextPos = { x: nx, y: ny };
+    posMap.set(activeDrag.node.id, nextPos);
+    activeDrag.g.setAttribute("transform", `translate(${nx}, ${ny})`);
+
+    // Update only incident edges in O(deg).
+    for (const b of incidentByNode.get(activeDrag.node.id) ?? []) {
+      const src = posMap.get(b.edge.from);
+      const dst = posMap.get(b.edge.to);
+      if (!src || !dst) continue;
+      b.pathEl.setAttribute(
+        "d",
+        buildProcedureEdgePath(src, dst, PROC_NODE_W, PROC_NODE_H, b.edge.isSelfLoop, b.routeIndex),
+      );
+    }
+
+    // Expand SVG bounds dynamically if dragged past current right/bottom edge.
+    const neededW = Math.ceil(nx + PROC_NODE_W / 2 + 32);
+    const neededH = Math.ceil(ny + PROC_NODE_H / 2 + 32);
+    if (neededW > width || neededH > height) {
+      width = Math.max(width, neededW);
+      height = Math.max(height, neededH);
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("width", String(width));
+      svg.setAttribute("height", String(height));
+      svg.style.width = `${Math.round(width * z)}px`;
+      svg.style.height = `${Math.round(height * z)}px`;
+    }
+  });
+
+  const finishDrag = (e: PointerEvent): void => {
+    if (!activeDrag) return;
+    const finished = activeDrag;
+    activeDrag = null;
+    finished.g.classList.remove("procgraph-node-dragging");
+    try {
+      if (finished.g.hasPointerCapture(e.pointerId)) {
+        finished.g.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore.
+    }
+    if (finished.moved) {
+      suppressClickDomKey = finished.dKey;
+      const finalPos = posMap.get(finished.node.id);
+      if (finalPos) {
+        handlers.onNodeDragged(finished.node.id, finalPos, width, height);
+      }
+    }
+  };
+  nodeGroup.addEventListener("pointerup", finishDrag);
+  nodeGroup.addEventListener("pointercancel", finishDrag);
+
+  nodeGroup.addEventListener("click", (e) => {
+    const hit = resolveNodeTarget(e.target);
+    if (!hit) return;
+    e.stopPropagation();
+    if (suppressClickDomKey === hit.dKey) {
+      suppressClickDomKey = null;
+      return;
+    }
+    suppressClickDomKey = null;
+    handlers.onSelectProc(hit.node, e.detail);
+  });
+
+  nodeGroup.addEventListener("dblclick", (e) => {
+    const hit = resolveNodeTarget(e.target);
+    if (!hit) return;
+    e.stopPropagation();
+    handlers.onOpenProc(hit.node);
+  });
+
+  nodeGroup.addEventListener("contextmenu", (e) => {
+    const hit = resolveNodeTarget(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handlers.onContextMenu(hit.node, e);
+  });
+
+  nodeGroup.addEventListener("keydown", (e) => {
+    const hit = resolveNodeTarget(e.target);
+    if (!hit) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handlers.onOpenProc(hit.node);
+    } else if (e.key === " ") {
+      e.preventDefault();
+      handlers.onSelectProc(hit.node, 1);
+    }
+  });
+
+  const showHop2Dash = options.scope === "2-hop";
 
   const applyFlowHighlight = (flow: ProcedureFlowHighlight | null): void => {
     const hasFocus = flow !== null;
     svg.classList.toggle("procgraph-has-focus", hasFocus);
     const liftEdges: SVGPathElement[] = [];
+    let highlightedCount = 0;
 
     for (const b of edgeBindings) {
       const el = b.pathEl;
@@ -485,13 +574,19 @@ export function buildProcedureGraphSvg(
       const isCallee = hasFocus && flow.calleeEdges.has(id);
       const isCycle = b.edge.inCycle;
       const isRelevant = !hasFocus || isCaller || isCallee;
+      const isDirect =
+        hasFocus &&
+        (isCaller || isCallee) &&
+        (b.edge.from === flow.focusId || b.edge.to === flow.focusId);
 
       el.classList.toggle("procgraph-edge-caller", isCaller && !isCallee);
       el.classList.toggle("procgraph-edge-callee", isCallee && !isCaller);
       el.classList.toggle("procgraph-edge-both", isCaller && isCallee);
+      el.classList.toggle("procgraph-edge-direct", isDirect);
       el.classList.toggle("depgraph-dimmed", hasFocus && !isRelevant);
 
       if (hasFocus && (isCaller || isCallee)) {
+        highlightedCount++;
         el.setAttribute(
           "marker-end",
           isCaller && isCallee
@@ -505,8 +600,19 @@ export function buildProcedureGraphSvg(
         el.setAttribute("marker-end", isCycle ? "url(#pg-arrow-cycle)" : "url(#pg-arrow)");
       }
     }
-    for (const el of liftEdges) {
-      edgeGroup.appendChild(el);
+
+    svg.classList.toggle(
+      "procgraph-flow-dense",
+      hasFocus && highlightedCount >= DENSE_FLOW_EDGE_THRESHOLD,
+    );
+
+    // Only reparent highlighted edges above dimmed edges when there is a mix of highlighted and dimmed edges.
+    if (liftEdges.length > 0 && liftEdges.length < edgeBindings.length) {
+      const liftFrag = document.createDocumentFragment();
+      for (const el of liftEdges) {
+        liftFrag.appendChild(el);
+      }
+      edgeGroup.appendChild(liftFrag);
     }
 
     for (const [id, el] of nodeElById) {
@@ -520,6 +626,10 @@ export function buildProcedureGraphSvg(
       el.classList.toggle("procgraph-node-caller", isCaller);
       el.classList.toggle("procgraph-node-callee", isCallee);
       el.classList.toggle("procgraph-node-both", isBoth);
+      el.classList.toggle(
+        "depgraph-node-hop2",
+        hasFocus && showHop2Dash && !isSelected && (flow.distances.get(id) ?? 0) >= 2,
+      );
       el.classList.toggle("depgraph-dimmed", hasFocus && !isRelevant);
     }
   };

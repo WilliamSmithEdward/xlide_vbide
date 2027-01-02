@@ -714,6 +714,7 @@ export class WorkspaceDragController {
                         openDependencyGraph(
                           project?: string,
                           options?: {
+                            tab?: "modules" | "procedures";
                             focusModule?: string;
                             initialScope?: "all" | "1-hop" | "2-hop";
                           },
@@ -722,6 +723,7 @@ export class WorkspaceDragController {
                     };
                   };
                   void win.xlideBridge?.productivity?.openDependencyGraph(id.project ?? undefined, {
+                    tab: "modules",
                     focusModule: id.module,
                     initialScope: "1-hop",
                   });

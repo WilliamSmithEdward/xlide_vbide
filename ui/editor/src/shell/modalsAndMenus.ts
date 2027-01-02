@@ -234,12 +234,17 @@ export class ShellModalsAndMenus {
               productivity?: {
                 openDependencyGraph(
                   project?: string,
-                  options?: { focusModule?: string; initialScope?: "all" | "1-hop" | "2-hop" },
+                  options?: {
+                    tab?: "modules" | "procedures";
+                    focusModule?: string;
+                    initialScope?: "all" | "1-hop" | "2-hop";
+                  },
                 ): Promise<void>;
               };
             };
           };
           void win.xlideBridge?.productivity?.openDependencyGraph(project, {
+            tab: "modules",
             focusModule: name,
             initialScope: "1-hop",
           });

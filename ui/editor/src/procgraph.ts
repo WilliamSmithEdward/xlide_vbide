@@ -10,8 +10,8 @@ import { escapeMermaidLabel, MERMAID_RESERVED_IDS, type ReferenceMapData } from 
 
 export const PROC_NODE_W = 218;
 export const PROC_NODE_H = 34;
-export const PROC_COL_GAP = 70;
-export const PROC_ROW_GAP = 14;
+export const PROC_COL_GAP = 72;
+export const PROC_ROW_GAP = 18;
 export const PROC_PAD = 28;
 export const PROC_MODULE_COLOR_SLOTS = 6;
 export const LARGE_PROC_GRAPH_THRESHOLD = 100;
@@ -76,11 +76,13 @@ export interface ProcedureDependencyGraph {
   outgoingById: ReadonlyMap<string, readonly ProcedureGraphEdge[]>;
 }
 
+export type ProcedureScope = "all" | "1-hop" | "2-hop" | "chain";
+
 export interface ProcedureFlowHighlight {
   focusId: string;
-  /** Upstream callers (direct + indirect, or direct-only), excluding focusId. */
+  /** Upstream callers (direct + indirect, or hop-capped), excluding focusId. */
   callers: Set<string>;
-  /** Downstream callees (direct + indirect, or direct-only), excluding focusId. */
+  /** Downstream callees (direct + indirect, or hop-capped), excluding focusId. */
   callees: Set<string>;
   /** Procedures reachable both upstream and downstream (in a cycle with focusId). */
   both: Set<string>;
@@ -88,6 +90,8 @@ export interface ProcedureFlowHighlight {
   callerEdges: Set<string>;
   /** Edge IDs along downstream callee paths. */
   calleeEdges: Set<string>;
+  /** Minimum directed hop distance from focusId (0 = focusId, 1 = 1-hop, 2 = 2-hop, ...). */
+  distances: Map<string, number>;
 }
 
 export interface ProcedureFilterOptions {
@@ -99,7 +103,11 @@ export interface ProcedureFilterOptions {
   cyclesOnly?: boolean;
   hideIsolated?: boolean;
   focusId?: string | null;
+  /** Neighborhood scope parity with Modules tab ("all" | "1-hop" | "2-hop" | "chain"). */
+  scope?: ProcedureScope;
+  /** Legacy shorthand when `scope` is omitted. */
   hideUnrelated?: boolean;
+  /** Legacy shorthand when `scope` is omitted. */
   directOnly?: boolean;
 }
 
@@ -492,57 +500,79 @@ export function buildProcedureDependencyGraph(
 
 /**
  * Computes the upstream callers and downstream callees of `focusId` in O(V + E).
- * When `directOnly` is false, traverses all transitive ancestors and descendants.
+ * `maxHopsOrDirect` accepts `false` (full transitive chain), `true` (direct 1-hop),
+ * or a numeric hop cap (`1` for 1-hop, `2` for 2-hop, `Infinity` for full chain).
  */
 export function computeProcedureFlow(
   graph: ProcedureDependencyGraph,
   focusId: string,
-  directOnly = false,
+  maxHopsOrDirect: boolean | number = false,
 ): ProcedureFlowHighlight {
   const callers = new Set<string>();
   const callees = new Set<string>();
   const callerEdges = new Set<string>();
   const calleeEdges = new Set<string>();
+  const distances = new Map<string, number>();
 
   if (!graph.nodeById.has(focusId)) {
-    return { focusId, callers, callees, both: new Set(), callerEdges, calleeEdges };
+    return { focusId, callers, callees, both: new Set(), callerEdges, calleeEdges, distances };
   }
 
-  if (directOnly) {
-    for (const e of graph.incomingById.get(focusId) ?? []) {
+  const maxHops =
+    typeof maxHopsOrDirect === "number"
+      ? Math.max(0, maxHopsOrDirect)
+      : maxHopsOrDirect
+        ? 1
+        : Number.POSITIVE_INFINITY;
+
+  distances.set(focusId, 0);
+
+  // Upstream BFS (reverse edges -> callers) up to `maxHops`.
+  const upDist = new Map<string, number>([[focusId, 0]]);
+  const upQueue: string[] = [focusId];
+  for (let qi = 0; qi < upQueue.length; qi++) {
+    const cur = upQueue[qi]!;
+    const dist = upDist.get(cur)!;
+    if (dist >= maxHops) continue;
+    for (const e of graph.incomingById.get(cur) ?? []) {
       callerEdges.add(e.id);
-      if (e.from !== focusId) callers.add(e.from);
-    }
-    for (const e of graph.outgoingById.get(focusId) ?? []) {
-      calleeEdges.add(e.id);
-      if (e.to !== focusId) callees.add(e.to);
-    }
-  } else {
-    // Upstream BFS (reverse edges -> callers).
-    const visitedUp = new Set<string>([focusId]);
-    const upQueue: string[] = [focusId];
-    for (let qi = 0; qi < upQueue.length; qi++) {
-      const cur = upQueue[qi]!;
-      for (const e of graph.incomingById.get(cur) ?? []) {
-        callerEdges.add(e.id);
-        if (!visitedUp.has(e.from)) {
-          visitedUp.add(e.from);
+      if (!upDist.has(e.from)) {
+        const nextDist = dist + 1;
+        upDist.set(e.from, nextDist);
+        if (e.from !== focusId) {
           callers.add(e.from);
+          const prevMin = distances.get(e.from);
+          if (prevMin === undefined || nextDist < prevMin) {
+            distances.set(e.from, nextDist);
+          }
+        }
+        if (nextDist < maxHops) {
           upQueue.push(e.from);
         }
       }
     }
+  }
 
-    // Downstream BFS (forward edges -> callees).
-    const visitedDown = new Set<string>([focusId]);
-    const downQueue: string[] = [focusId];
-    for (let qi = 0; qi < downQueue.length; qi++) {
-      const cur = downQueue[qi]!;
-      for (const e of graph.outgoingById.get(cur) ?? []) {
-        calleeEdges.add(e.id);
-        if (!visitedDown.has(e.to)) {
-          visitedDown.add(e.to);
+  // Downstream BFS (forward edges -> callees) up to `maxHops`.
+  const downDist = new Map<string, number>([[focusId, 0]]);
+  const downQueue: string[] = [focusId];
+  for (let qi = 0; qi < downQueue.length; qi++) {
+    const cur = downQueue[qi]!;
+    const dist = downDist.get(cur)!;
+    if (dist >= maxHops) continue;
+    for (const e of graph.outgoingById.get(cur) ?? []) {
+      calleeEdges.add(e.id);
+      if (!downDist.has(e.to)) {
+        const nextDist = dist + 1;
+        downDist.set(e.to, nextDist);
+        if (e.to !== focusId) {
           callees.add(e.to);
+          const prevMin = distances.get(e.to);
+          if (prevMin === undefined || nextDist < prevMin) {
+            distances.set(e.to, nextDist);
+          }
+        }
+        if (nextDist < maxHops) {
           downQueue.push(e.to);
         }
       }
@@ -554,16 +584,28 @@ export function computeProcedureFlow(
     if (callees.has(id)) both.add(id);
   }
 
-  return { focusId, callers, callees, both, callerEdges, calleeEdges };
+  return { focusId, callers, callees, both, callerEdges, calleeEdges, distances };
 }
 
-/** Filters a ProcedureDependencyGraph according to module, interplay, search, cycle, isolated, and focus toggles. */
+/** Filters a ProcedureDependencyGraph according to module, interplay, search, cycle, isolated, and scope controls. */
 export function filterProcedureGraph(
   graph: ProcedureDependencyGraph,
   opts: ProcedureFilterOptions,
 ): FilteredProcedureGraph {
   const focusId = opts.focusId && graph.nodeById.has(opts.focusId) ? opts.focusId : null;
-  const flow = focusId ? computeProcedureFlow(graph, focusId, Boolean(opts.directOnly)) : null;
+  const resolvedScope: ProcedureScope =
+    opts.scope ?? (opts.hideUnrelated ? (opts.directOnly ? "1-hop" : "chain") : "all");
+  const flowHopCap: boolean | number =
+    resolvedScope === "1-hop"
+      ? 1
+      : resolvedScope === "2-hop"
+        ? 2
+        : resolvedScope === "chain"
+          ? Number.POSITIVE_INFINITY
+          : Boolean(opts.directOnly);
+  const compactHideUnrelated =
+    focusId !== null && (resolvedScope !== "all" || Boolean(opts.hideUnrelated));
+  const flow = focusId ? computeProcedureFlow(graph, focusId, flowHopCap) : null;
 
   let candidateIds = new Set<string>(graph.nodes.map((n) => n.id));
   let candidateEdges = graph.edges;
@@ -645,8 +687,8 @@ export function filterProcedureGraph(
     candidateEdges = candidateEdges.filter((e) => keep.has(e.from) && keep.has(e.to));
   }
 
-  // 4. Hide unrelated (compact layout to only the selected procedure's upstream/downstream chain).
-  if (opts.hideUnrelated && flow && candidateIds.has(flow.focusId)) {
+  // 4. Compact neighborhood / chain mode: show ONLY the focused procedure and its active flow.
+  if (compactHideUnrelated && flow && candidateIds.has(flow.focusId)) {
     const keep = new Set<string>([flow.focusId, ...flow.callers, ...flow.callees]);
     candidateIds = new Set([...candidateIds].filter((id) => keep.has(id)));
     candidateEdges = candidateEdges.filter(
@@ -952,7 +994,7 @@ export function computeProcedureLayout(
       connectedNodes.length <= 45
         ? Number.POSITIVE_INFINITY
         : Math.max(12, Math.ceil(Math.sqrt(connectedNodes.length * 1.8)));
-    const laneGap = 24;
+    const laneGap = 34;
 
     const colLayouts: { list: ProcedureGraphNode[]; lanes: number; rows: number }[] = [];
     let maxRows = 1;
@@ -964,8 +1006,9 @@ export function computeProcedureLayout(
       colLayouts.push({ list, lanes, rows });
     }
 
-    // Add bottom/right breathing room for bottom-bowed cycle arcs and right-side self-loops
+    // Add top/bottom/right breathing room for cycle arcs and right-side self-loops
     // so curved edges never clip against the SVG bounds or isolated divider.
+    let topArcReserve = 0;
     let backArcReserve = 0;
     let rightLoopReserve = 0;
     for (const e of edges) {
@@ -980,6 +1023,7 @@ export function computeProcedureLayout(
         const spanCols = lf - lt;
         const estBow = Math.min(130, Math.max(36, spanCols * colStep * 0.14 + 28));
         backArcReserve = Math.max(backArcReserve, Math.ceil(estBow * 0.8 + 18));
+        topArcReserve = Math.max(topArcReserve, Math.ceil(estBow * 0.55 + 14));
       } else if (lf === lt) {
         rightLoopReserve = Math.max(rightLoopReserve, 48);
       }
@@ -991,7 +1035,7 @@ export function computeProcedureLayout(
       const cl = colLayouts[c]!;
       if (cl.list.length === 0) continue;
       const colH = cl.rows * PROC_NODE_H + Math.max(0, cl.rows - 1) * PROC_ROW_GAP;
-      const startY = PROC_PAD + (totalBodyH - colH) / 2 + PROC_NODE_H / 2;
+      const startY = PROC_PAD + topArcReserve + (totalBodyH - colH) / 2 + PROC_NODE_H / 2;
       cl.list.forEach((n, idx) => {
         const lane = Math.floor(idx / cl.rows);
         const row = idx % cl.rows;
@@ -1009,7 +1053,7 @@ export function computeProcedureLayout(
       PROC_PAD * 2 + PROC_NODE_W,
       cursorX - PROC_COL_GAP + PROC_PAD + rightLoopReserve,
     );
-    connectedHeight = PROC_PAD * 2 + totalBodyH + backArcReserve;
+    connectedHeight = PROC_PAD * 2 + topArcReserve + totalBodyH + backArcReserve;
   }
 
   let width = Math.max(360, connectedWidth);
@@ -1093,7 +1137,16 @@ export function buildProcedureEdgePath(
     const y1 = src.y;
     const x2 = dst.x - halfW - 3;
     const y2 = dst.y;
-    const span = Math.max(24, (x2 - x1) * 0.48);
+    const horiz = x2 - x1;
+    const span = Math.max(24, horiz * 0.46);
+    // Long multi-column / multi-lane nearly-flat edges: arc softly into the vertical row gutter
+    // so horizontal wires glide cleanly between cards rather than slicing dead-center across them.
+    if (horiz > nodeW + 100 && Math.abs(dy) < 22) {
+      const sign = backArcIndex % 2 === 0 ? -1 : 1;
+      const laneOffset = sign * (22 + ((backArcIndex >> 1) % 2) * 8);
+      const cy = Math.round((y1 + y2) / 2 + laneOffset);
+      return `M${x1},${y1} C${Math.round(x1 + span * 0.72)},${cy} ${Math.round(x2 - span * 0.72)},${cy} ${x2},${y2}`;
+    }
     return `M${x1},${y1} C${Math.round(x1 + span)},${y1} ${Math.round(x2 - span)},${y2} ${x2},${y2}`;
   }
 
@@ -1108,14 +1161,25 @@ export function buildProcedureEdgePath(
     return `M${x1},${y1} C${Math.round(cx)},${y1} ${Math.round(cx)},${y2} ${x2},${y2}`;
   }
 
-  // Back-edge (cycle return edge pointing right-to-left): smooth bottom-bowed arc
-  // curving cleanly underneath intervening nodes.
+  // Back-edge (cycle return edge pointing right-to-left): bow over the top when targeting
+  // a node higher on the canvas (avoiding cutting up across intervening rows), and bow cleanly
+  // underneath when targeting a node on the same row or below.
+  const spanX = Math.abs(src.x - dst.x);
+  const bowY = Math.min(130, Math.max(36, spanX * 0.14 + 28)) + (backArcIndex % 4) * 14;
+  if (dst.y < src.y - nodeH * 0.8) {
+    const x1 = src.x;
+    const y1 = src.y - halfH;
+    const x2 = dst.x;
+    const y2 = dst.y - halfH - 3;
+    const ctrlY = Math.round(Math.max(12, Math.min(y1, y2) - Math.min(bowY, 72)));
+    const cx1 = Math.round(x1 - spanX * 0.18);
+    const cx2 = Math.round(x2 + spanX * 0.18);
+    return `M${x1},${y1} C${cx1},${ctrlY} ${cx2},${ctrlY} ${x2},${y2}`;
+  }
   const x1 = src.x;
   const y1 = src.y + halfH;
   const x2 = dst.x;
   const y2 = dst.y + halfH + 3;
-  const spanX = Math.abs(x1 - x2);
-  const bowY = Math.min(130, Math.max(36, spanX * 0.14 + 28)) + (backArcIndex % 4) * 14;
   const ctrlY = Math.round(Math.max(y1, y2) + bowY);
   const cx1 = Math.round(x1 - spanX * 0.18);
   const cx2 = Math.round(x2 + spanX * 0.18);

@@ -758,3 +758,115 @@ runTest(
     );
   },
 );
+
+runTest(
+  "procedure scope parity: 1-hop, 2-hop, and Chain compute exact hop distances and compact subgraphs",
+  () => {
+    const g = buildProcedureDependencyGraphFromReferenceMap(makeSampleWorkbookMap());
+    const focusId = procNodeId("Report", "BuildSummary");
+
+    // 1-hop: BuildSummary + ProcessMonth (caller dist 1) + GetSheet & GetTotal (callees dist 1) = 4 nodes
+    const hop1 = filterProcedureGraph(g, { focusId, scope: "1-hop" });
+    assert.equal(hop1.nodes.length, 4);
+    assert.equal(hop1.flow.distances.get(focusId), 0);
+    assert.equal(hop1.flow.distances.get(procNodeId("Main", "ProcessMonth")), 1);
+    assert.equal(hop1.flow.distances.get(procNodeId("Calc", "GetTotal")), 1);
+    assert.equal(hop1.flow.distances.get(procNodeId("Main", "RunMonthlyReport")), undefined);
+
+    // 2-hop: adds RunMonthlyReport (caller dist 2) and AddTax (callee dist 2) = 6 nodes (excludes 3-hop GetTaxRate!)
+    const hop2 = filterProcedureGraph(g, { focusId, scope: "2-hop" });
+    assert.equal(hop2.nodes.length, 6);
+    assert.equal(hop2.flow.distances.get(procNodeId("Main", "RunMonthlyReport")), 2);
+    assert.equal(hop2.flow.distances.get(procNodeId("Calc", "AddTax")), 2);
+    assert.equal(hop2.flow.distances.get(procNodeId("Settings", "GetTaxRate")), undefined);
+
+    // Chain: adds 3-hop GetTaxRate = all 7 nodes in full upstream+downstream chain
+    const chain = filterProcedureGraph(g, { focusId, scope: "chain" });
+    assert.equal(chain.nodes.length, 7);
+    assert.equal(chain.flow.distances.get(procNodeId("Settings", "GetTaxRate")), 3);
+  },
+);
+
+runTest(
+  "long multi-lane forward edges route cleanly into alternating vertical gutters with 0 NaN",
+  () => {
+    const src = { x: 140, y: 200 };
+    const dst = { x: 960, y: 205 };
+    const d0 = buildProcedureEdgePath(src, dst, PROC_NODE_W, PROC_NODE_H, false, 0);
+    const d1 = buildProcedureEdgePath(src, dst, PROC_NODE_W, PROC_NODE_H, false, 1);
+    assert.ok(d0.startsWith("M") && !d0.includes("NaN"));
+    assert.ok(d1.startsWith("M") && !d1.includes("NaN"));
+    assert.notEqual(d0, d1, "adjacent long horizontal edges should alternate gutter channels");
+  },
+);
+
+runTest(
+  "mega-scale 2,500-procedure / 5,000-call graph builds, flows, and lays out cleanly under budget",
+  () => {
+    const modules = [];
+    const procedures = [];
+    const edges = [];
+    const modCount = 125;
+    const perMod = 20;
+    for (let m = 0; m < modCount; m++) {
+      const mod = `Mod${String(m).padStart(3, "0")}`;
+      modules.push({ name: mod, kind: "Standard" });
+      for (let p = 0; p < perMod; p++) {
+        procedures.push({
+          module: mod,
+          name: `Proc_${p}`,
+          kind: "Sub",
+          visibility: "Public",
+          line: p * 8 + 1,
+          isEventHandler: false,
+        });
+      }
+    }
+    for (let m = 0; m < modCount; m++) {
+      const mod = `Mod${String(m).padStart(3, "0")}`;
+      const nextMod = `Mod${String((m + 1) % modCount).padStart(3, "0")}`;
+      for (let p = 0; p < perMod; p++) {
+        if (p + 1 < perMod) {
+          edges.push({
+            fromModule: mod,
+            fromProcedure: `Proc_${p}`,
+            toModule: mod,
+            toProcedure: `Proc_${p + 1}`,
+            line: p * 8 + 3,
+            crossModule: false,
+          });
+        }
+        if (p < 18 && m + 1 < modCount) {
+          edges.push({
+            fromModule: mod,
+            fromProcedure: `Proc_${p}`,
+            toModule: nextMod,
+            toProcedure: `Proc_${(p + 1) % perMod}`,
+            line: p * 8 + 4,
+            crossModule: true,
+          });
+        }
+      }
+    }
+    const t0 = performance.now();
+    const g = buildProcedureDependencyGraphFromReferenceMap({
+      project: "Mega2500.xlsm",
+      modules,
+      procedures,
+      edges,
+    });
+    const filt = filterProcedureGraph(g, { hideIsolated: true });
+    const flow = computeProcedureFlow(g, g.nodes[0].id, false);
+    const layout = computeProcedureLayout(filt.connectedNodes, filt.isolatedNodes, filt.edges);
+    const elapsedMs = performance.now() - t0;
+
+    assert.equal(g.nodes.length, 2500);
+    assert.ok(g.edges.length >= 4500);
+    assert.equal(layout.pos.size, filt.nodes.length);
+    assert.ok(flow.callees.size > 10);
+    assert.ok(
+      elapsedMs < 1500,
+      `expected <1500ms for 2,500-proc pure pipeline, got ${elapsedMs.toFixed(1)}ms`,
+    );
+  },
+);
