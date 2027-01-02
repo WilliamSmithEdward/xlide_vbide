@@ -1865,7 +1865,6 @@ export function openDepGraphDialog(
   let procColorByModule: boolean | null = null;
   let procEffectiveColorByModule = true;
   let procFocused: ProcedureGraphNode | null = findProcNode(options?.initialProcFocus);
-  let procActiveEditor: ProcedureGraphNode | null = findProcNode(options?.activeProcedure);
   let procModuleFilter: string | null = options?.initialModuleFilter ?? null;
   let procEdgePairFilter: { fromModule: string; toModule: string } | null = null;
   let procCycleModulesFilter: readonly string[] | null = null;
@@ -1902,7 +1901,13 @@ export function openDepGraphDialog(
   populateModuleSelect(procModuleFilter);
 
   type HistoryEntry =
-    | { tab: "modules"; module: string | null; scope: NeighborhoodScope; label: string }
+    | {
+        tab: "modules";
+        module: string | null;
+        scope: NeighborhoodScope;
+        label: string;
+        fullLabel: string;
+      }
     | {
         tab: "procedures";
         procId: string | null;
@@ -1912,6 +1917,7 @@ export function openDepGraphDialog(
         cycleModulesFilter: readonly string[] | null;
         procScope: ProcedureScope;
         label: string;
+        fullLabel: string;
       };
   const backHistory: HistoryEntry[] = [];
   const forwardHistory: HistoryEntry[] = [];
@@ -2724,31 +2730,36 @@ export function openDepGraphDialog(
   focusInfo.id = "depgraph-focus-info";
   focusInfo.className = "depgraph-focus-info";
 
+  const navGroup = document.createElement("div");
+  navGroup.className = "depgraph-nav-group";
+
   const backBtn = document.createElement("button");
   backBtn.type = "button";
   backBtn.id = "depgraph-back";
   backBtn.className = "modal-button depgraph-back-btn";
-  backBtn.hidden = true;
+  backBtn.disabled = true;
   const backIcon = document.createElement("span");
   backIcon.className = "codicon codicon-arrow-left";
   backIcon.setAttribute("aria-hidden", "true");
-  backBtn.appendChild(backIcon);
+  const backLabel = document.createElement("span");
+  backLabel.className = "depgraph-nav-label";
+  backLabel.hidden = true;
+  backBtn.append(backIcon, backLabel);
 
   const forwardBtn = document.createElement("button");
   forwardBtn.type = "button";
   forwardBtn.id = "depgraph-forward";
   forwardBtn.className = "modal-button depgraph-back-btn";
-  forwardBtn.hidden = true;
+  forwardBtn.disabled = true;
+  const forwardLabel = document.createElement("span");
+  forwardLabel.className = "depgraph-nav-label";
+  forwardLabel.hidden = true;
   const forwardIcon = document.createElement("span");
   forwardIcon.className = "codicon codicon-arrow-right";
   forwardIcon.setAttribute("aria-hidden", "true");
-  forwardBtn.appendChild(forwardIcon);
+  forwardBtn.append(forwardLabel, forwardIcon);
 
-  const focusActiveBtn = document.createElement("button");
-  focusActiveBtn.type = "button";
-  focusActiveBtn.id = "depgraph-focus-active";
-  focusActiveBtn.className = "modal-button depgraph-foot-action";
-  focusActiveBtn.hidden = true;
+  navGroup.append(backBtn, forwardBtn);
 
   // Cross-tab bridge footer button ("Procedures" on Modules tab / "Show <Module>" on Procedures tab).
   const crossTabBtn = document.createElement("button");
@@ -2779,7 +2790,7 @@ export function openDepGraphDialog(
   doneBtn.className = "modal-button primary";
   doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
   doneBtn.addEventListener("click", () => dismiss());
-  foot.append(focusInfo, backBtn, forwardBtn, focusActiveBtn, crossTabBtn, openFocusedBtn, doneBtn);
+  foot.append(focusInfo, navGroup, crossTabBtn, openFocusedBtn, doneBtn);
 
   const scrollNodeIntoView = (selectorAttr: string, attrVal: string): void => {
     if (!currentSvgEl) return;
@@ -2801,13 +2812,16 @@ export function openDepGraphDialog(
 
   const captureCurrentHistoryEntry = (): HistoryEntry => {
     if (activeTab === "modules") {
+      const label = focusedNode?.module ?? uiT("ui.vbide.depgraph.tabModulesShort");
       return {
         tab: "modules",
         module: focusedNode?.module ?? null,
         scope,
-        label: focusedNode?.module ?? uiT("ui.vbide.depgraph.tabModulesShort"),
+        label,
+        fullLabel: label,
       };
     }
+    const fallbackLabel = procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort");
     return {
       tab: "procedures",
       procId: procFocused?.id ?? null,
@@ -2816,9 +2830,8 @@ export function openDepGraphDialog(
       edgePairFilter: procEdgePairFilter ? { ...procEdgePairFilter } : null,
       cycleModulesFilter: procCycleModulesFilter ? [...procCycleModulesFilter] : null,
       procScope,
-      label: procFocused
-        ? `${procFocused.module}.${procFocused.name}`
-        : (procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort")),
+      label: procFocused ? procFocused.name : fallbackLabel,
+      fullLabel: procFocused ? `${procFocused.module}.${procFocused.name}` : fallbackLabel,
     };
   };
 
@@ -3210,15 +3223,6 @@ export function openDepGraphDialog(
 
   backBtn.addEventListener("click", () => navigateBack());
   forwardBtn.addEventListener("click", () => navigateForward());
-  focusActiveBtn.addEventListener("click", () => {
-    if (activeTab === "modules") {
-      if (!activeEditorNode) return;
-      jumpToModule(activeEditorNode);
-    } else {
-      if (!procActiveEditor) return;
-      jumpToProcedure(procActiveEditor);
-    }
-  });
   crossTabBtn.addEventListener("click", () => {
     if (activeTab === "modules") {
       if (!focusedNode) return;
@@ -3234,21 +3238,36 @@ export function openDepGraphDialog(
     syncScopeButtons();
     const prev = backHistory[backHistory.length - 1];
     if (prev) {
-      const tip = uiT("ui.vbide.depgraph.back", { module: prev.label });
+      const tip = uiT("ui.vbide.depgraph.back", { module: prev.fullLabel });
+      backBtn.disabled = false;
       backBtn.title = tip;
       backBtn.setAttribute("aria-label", tip);
-      backBtn.hidden = false;
+      backLabel.textContent = prev.label;
+      backLabel.hidden = false;
     } else {
-      backBtn.hidden = true;
+      backBtn.disabled = true;
+      backBtn.removeAttribute("title");
+      backBtn.setAttribute("aria-label", uiT("ui.vbide.monaco.back"));
+      backLabel.textContent = "";
+      backLabel.hidden = true;
     }
     const next = forwardHistory[forwardHistory.length - 1];
     if (next) {
-      const tip = uiT("ui.vbide.depgraph.forward", { module: next.label });
+      const tip = uiT("ui.vbide.depgraph.forward", { module: next.fullLabel });
+      forwardBtn.disabled = false;
       forwardBtn.title = tip;
       forwardBtn.setAttribute("aria-label", tip);
-      forwardBtn.hidden = false;
+      forwardLabel.textContent = next.label;
+      forwardLabel.hidden = false;
     } else {
-      forwardBtn.hidden = true;
+      forwardBtn.disabled = true;
+      forwardBtn.removeAttribute("title");
+      forwardBtn.setAttribute(
+        "aria-label",
+        uiT("ui.vbide.depgraph.forward", { module: "" }).trim(),
+      );
+      forwardLabel.textContent = "";
+      forwardLabel.hidden = true;
     }
 
     if (activeTab === "modules") {
@@ -3265,19 +3284,10 @@ export function openDepGraphDialog(
         openFocusedBtn.hidden = false;
         crossTabBtn.textContent = uiT("ui.vbide.depgraph.viewProceduresShort");
         crossTabBtn.hidden = procGraph.nodes.length === 0;
-        focusActiveBtn.hidden = true;
       } else {
         focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
         openFocusedBtn.hidden = true;
         crossTabBtn.hidden = true;
-        if (activeEditorNode) {
-          focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
-            module: activeEditorNode.module,
-          });
-          focusActiveBtn.hidden = false;
-        } else {
-          focusActiveBtn.hidden = true;
-        }
       }
     } else {
       if (procFocused) {
@@ -3296,19 +3306,10 @@ export function openDepGraphDialog(
           module: procFocused.module,
         });
         crossTabBtn.hidden = !findGraphNode(procFocused.module);
-        focusActiveBtn.hidden = true;
       } else {
         focusInfo.textContent = uiT("ui.vbide.depgraph.procIdleHint");
         openFocusedBtn.hidden = true;
         crossTabBtn.hidden = true;
-        if (procActiveEditor) {
-          focusActiveBtn.textContent = uiT("ui.vbide.depgraph.focusActive", {
-            module: procActiveEditor.name,
-          });
-          focusActiveBtn.hidden = false;
-        } else {
-          focusActiveBtn.hidden = true;
-        }
       }
     }
   };
@@ -3934,7 +3935,6 @@ export function openDepGraphDialog(
         }
         populateModuleSelect(procModuleFilter);
         activeEditorNode = findGraphNode(options?.activeModule);
-        procActiveEditor = findProcNode(options?.activeProcedure);
         focusedNode = prevModName ? findGraphNode(prevModName) : null;
         procFocused = prevProcId ? (procGraph.nodeById.get(prevProcId) ?? null) : null;
         for (const key of [...procCustomPositions.keys()]) {

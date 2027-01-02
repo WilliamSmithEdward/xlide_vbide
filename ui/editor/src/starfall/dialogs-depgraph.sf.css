@@ -44,6 +44,9 @@
   .depgraph-tabbar [hidden],
   .depgraph-controls [hidden],
   .depgraph-scope-group [hidden],
+  .depgraph-search-menu[hidden],
+  .depgraph-nav-label[hidden],
+  .depgraph-foot-action[hidden],
   #depgraph-card .modal-head-actions [hidden] {
     display: none;
   }
@@ -65,11 +68,16 @@
     background: $color.editor-bg;
   }
 
-  .depgraph-zoom-group {
+  .depgraph-zoom-group,
+  .depgraph-nav-group {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     flex: 0 0 auto;
+  }
+
+  .depgraph-nav-group {
+    margin-inline-end: 10px;
   }
 
   .depgraph-tab {
@@ -85,10 +93,14 @@
     unicode-bidi: isolate;
   }
 
-  .depgraph-tab .codicon {
+  .depgraph-tab .codicon,
+  .depgraph-back-btn .codicon {
     font-size: 13px;
-    opacity: 0.85;
     flex: 0 0 auto;
+  }
+
+  .depgraph-tab:not(.active) .codicon {
+    opacity: 0.85;
   }
 
   .depgraph-tab:hover:not(.active) {
@@ -99,10 +111,6 @@
     @include xl-option-active-rules();
     border-color: $color.option-active-border | alpha(55%);
     box-shadow: inset 0 -2px 0 $color.accent;
-  }
-
-  .depgraph-tab.active .codicon {
-    opacity: 1;
   }
 
   .depgraph-tab:focus-visible {
@@ -194,12 +202,6 @@
     }
   }
 
-  @media (max-width: 720px) {
-    .depgraph-summary {
-      display: none;
-    }
-  }
-
   .depgraph-controls {
     @include xl-flex-row(6px);
     flex: 0 0 auto;
@@ -208,6 +210,7 @@
 
   .depgraph-controls > .modal-button,
   .depgraph-zoom-group > .modal-button,
+  .depgraph-nav-group > .modal-button,
   .depgraph-foot > .modal-button {
     display: inline-flex;
     align-items: center;
@@ -245,10 +248,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-
-  .depgraph-search-menu[hidden] {
-    display: none;
   }
 
   .depgraph-search-item {
@@ -366,7 +365,8 @@
     -webkit-user-drag: none;
   }
 
-  .depgraph-stage.depgraph-stage-panning {
+  .depgraph-stage.depgraph-stage-panning,
+  .depgraph-node.procgraph-node.procgraph-node-dragging {
     cursor: grabbing;
   }
 
@@ -429,7 +429,15 @@
 
   .depgraph-back-btn {
     flex: 0 0 auto;
+    gap: 5px;
+    width: 136px;
     padding-inline: 8px;
+  }
+
+  .depgraph-nav-label {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+    unicode-bidi: isolate;
   }
 
   @rtl {
@@ -438,9 +446,16 @@
     }
   }
 
-  .depgraph-back-btn[hidden],
-  .depgraph-foot-action[hidden] {
-    display: none;
+  @media (max-width: 720px) {
+    .depgraph-summary,
+    .depgraph-nav-label {
+      display: none;
+    }
+
+    .depgraph-back-btn {
+      width: 32px;
+      padding-inline: 0;
+    }
   }
 
   .depgraph-foot-action {
@@ -519,10 +534,6 @@
   /* Unified node card styling shared across Modules and Procedures tabs. */
   .depgraph-node {
     cursor: pointer;
-  }
-
-  .depgraph-node.procgraph-node.procgraph-node-dragging {
-    cursor: grabbing;
   }
 
   .depgraph-node:focus {
@@ -604,7 +615,8 @@
     stroke-width: 1.6;
   }
 
-  .depgraph-node-hub text {
+  .depgraph-node-hub text,
+  .procgraph-node.procgraph-node-selected .procgraph-name {
     font-weight: 600;
   }
 
@@ -698,10 +710,6 @@
     stroke: $color.success;
     stroke-width: 2.5;
     fill: $color.success | alpha(22%);
-  }
-
-  .procgraph-node.procgraph-node-selected .procgraph-name {
-    font-weight: 600;
   }
 
   /* Selected module node rule must follow base/hub/cycle node rules so selection always wins. */
