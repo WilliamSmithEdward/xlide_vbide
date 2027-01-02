@@ -322,6 +322,11 @@ internal sealed partial class AddInSession
             "xlide.panel.immediate" => ("xlide.pane.immediate", "Ctrl+G"),
             "xlide.panel.explorer" => ("xlide.pane.explorer", "Ctrl+R"),
             "xlide.panel.properties" => ("xlide.pane.properties", "F4"),
+            "xlide.search.open" => ("xlide.search.open", "Ctrl+F"),
+            "xlide.search.replace" => ("xlide.search.replace", "Ctrl+H"),
+            "xlide.search.project" => ("xlide.search.project", "Ctrl+Shift+F"),
+            "undo" => ("undo", "Ctrl+Z"),
+            "redo" => ("redo", "Ctrl+Y"),
             _ => (null, null)
         };
 

@@ -26,6 +26,7 @@ internal sealed partial class AddInSession
     private bool _focusReclaimScheduled;
     private long _lastFocusReclaimAtMs;
     private nint _lastFocusReclaimedFrom;
+    private int _consecutiveFocusReclaimRetries;
 
     /// <summary>
     /// Records that Win32 keyboard focus legitimately entered XLIDE's WebView2 overlay so any
@@ -36,6 +37,8 @@ internal sealed partial class AddInSession
     {
         _lastFocusReclaimAtMs = 0;
         _lastFocusReclaimedFrom = 0;
+        _consecutiveFocusReclaimRetries = 0;
+        _editorSurface?.CancelFocusReclaimRetry();
     }
 
     private long _holdGhostFocusReclaimUntilMs;
@@ -237,8 +240,31 @@ internal sealed partial class AddInSession
             ForegroundOnGhostPalette: foregroundOnGhostPalette
         );
 
-        if (!Core.Editor.FocusReclaimPolicy.ShouldReclaim(in snapshot))
+        var decision = Core.Editor.FocusReclaimPolicy.Evaluate(
+            in snapshot,
+            _consecutiveFocusReclaimRetries,
+            out var retryDelayMs
+        );
+
+        if (decision == Core.Editor.FocusReclaimDecision.RetryAfterCooldown)
         {
+            var delayMs = (uint)Math.Clamp(
+                retryDelayMs,
+                10,
+                Core.Editor.FocusReclaimPolicy.RepeatStolenWindowCooldownMs
+            );
+            surface.ArmFocusReclaimRetry(delayMs);
+            Log.Verbose(
+                $"focus: deferring repeat reclaim from {Win32.ReadClassName(trackedSource)} {trackedSource:X} "
+                    + $"for {delayMs}ms (retry {_consecutiveFocusReclaimRetries + 1}/{Core.Editor.FocusReclaimPolicy.MaxConsecutiveSameWindowRetries})"
+            );
+            return;
+        }
+
+        if (decision != Core.Editor.FocusReclaimDecision.ReclaimNow)
+        {
+            surface.CancelFocusReclaimRetry();
+
             if (
                 !_stopped
                 && !_nativeVbeMode
@@ -257,6 +283,10 @@ internal sealed partial class AddInSession
             return;
         }
 
+        surface.CancelFocusReclaimRetry();
+        _consecutiveFocusReclaimRetries = trackedSource == _lastFocusReclaimedFrom
+            ? _consecutiveFocusReclaimRetries + 1
+            : 0;
         _lastFocusReclaimAtMs = nowMs;
         _lastFocusReclaimedFrom = trackedSource;
         Log.Verbose(
@@ -270,6 +300,178 @@ internal sealed partial class AddInSession
         }
 
         surface.Focus();
+    }
+
+    /// <summary>
+    /// Evaluates a <c>WM_KEYDOWN</c> message dequeued on VBE7's UI thread before
+    /// <c>TranslateAccelerator</c> runs. Closes the sub-turn / cooldown race window where a fast
+    /// <c>Ctrl+F</c>, <c>Ctrl+H</c>, <c>Ctrl+Z</c>, <c>Ctrl+Y</c>, or VBE accelerator reaches a
+    /// covered native <c>VbaWindow</c> or frame instead of XLIDE's surface (#687).
+    /// </summary>
+    private unsafe bool OnCoveredNativeKeyDown(nint targetHwnd, uint virtualKey, nint lParam)
+    {
+        if (_stopped || _nativeVbeMode || !_surfaceShown)
+        {
+            return false;
+        }
+
+        var surface = _editorSurface;
+        var surfaceWindow = surface?.SurfaceWindow ?? 0;
+        var frame = _frame;
+
+        if (surface is not { IsReady: true } || surfaceWindow == 0 || frame == 0)
+        {
+            return false;
+        }
+
+        // Fast path: keystrokes inside XLIDE's WebView2 overlay are handled by WebView2/Monaco.
+        if (targetHwnd == surfaceWindow || Win32.IsChild(surfaceWindow, targetHwnd))
+        {
+            return false;
+        }
+
+        var targetTrappedInFrame = targetHwnd == frame || Win32.IsChild(frame, targetHwnd);
+        var targetOnGhostPalette = IsGhostPaletteWindow(targetHwnd);
+
+        if (!targetTrappedInFrame && !targetOnGhostPalette)
+        {
+            return false;
+        }
+
+        var alt = (Win32.GetKeyState(0x12 /* VK_MENU */) & Win32.KeyDownMask) != 0;
+
+        if (alt)
+        {
+            return false;
+        }
+
+        var shift = (Win32.GetKeyState(Win32.VkShift) & Win32.KeyDownMask) != 0;
+        var control = (Win32.GetKeyState(Win32.VkControl) & Win32.KeyDownMask) != 0;
+        var isRepeat = (lParam & (1L << 30)) != 0;
+
+        Win32.GuiThreadInfo gui = default;
+        gui.Size = (uint)sizeof(Win32.GuiThreadInfo);
+        var hasGui = Win32.GetGUIThreadInfo(0, &gui);
+        var inMenuOrMoveSize = hasGui
+            && ((gui.Flags
+                & (Win32.GuiInMoveSize | Win32.GuiInMenuMode | Win32.GuiSystemMenuMode | Win32.GuiPopupMenuMode))
+                != 0
+                || gui.HwndMenuOwner != 0
+                || gui.HwndMoveSize != 0);
+
+        var foreground = Win32.GetForegroundWindow();
+        var foregroundOnGhostPalette = IsGhostPaletteWindow(foreground);
+
+        var surfaceCommand = VbeCommands.SurfaceCommandForKey(virtualKey, shift, control);
+        var hostCommand = surfaceCommand is null ? VbeCommands.ForKey(virtualKey, shift, control) : 0;
+        var effectiveSurfaceCommand = surfaceCommand
+            ?? Core.Editor.CoveredNativeKeyPolicy.CoveredEditorCommandForKey(virtualKey, shift, control);
+        var pressedChord = KeybindingChord.Format(virtualKey, shift, control, alt: false);
+        var isRemappedOrClaimed = KeybindingChord.IsChordClaimed(pressedChord, _settings.EditorKeybindings)
+            || (effectiveSurfaceCommand is not null
+                && IsSurfaceCommandRemapped(effectiveSurfaceCommand, _settings.EditorKeybindings))
+            || (hostCommand != 0 && IsHostCommandRemapped(hostCommand, _settings.EditorKeybindings));
+
+        var snapshot = new Core.Editor.CoveredNativeKeySnapshot(
+            Stopped: _stopped,
+            NativeVbeMode: _nativeVbeMode,
+            SurfaceShown: _surfaceShown,
+            SurfaceReady: surface.IsReady,
+            FrameVisible: Win32.IsWindowVisible(frame),
+            FrameEnabled: Win32.IsWindowEnabled(frame),
+            NativeUnlockActive: _nativeExplorerUnlockProject is not null,
+            NativeImmediateOpen: _nativeImmediateOpen,
+            SelectingCallStackFrame: _selectingCallStackFrame,
+            ProbingCallStack: CallStackReader.IsProbing,
+            ImmediateEvaluating: _immediateReader is { IsEvaluating: true },
+            CodePanesHeld: _codePanes is { IsHeld: true },
+            DesignerRunStanding: _designerRunStanding is not null,
+            InBreak: _inBreak,
+            InMenuOrMoveSize: inMenuOrMoveSize,
+            TargetInsideOverlay: false,
+            TargetTrappedInFrame: targetTrappedInFrame,
+            TargetOnGhostPalette: targetOnGhostPalette,
+            HotkeyRecording: _hotkeyRecording,
+            VirtualKey: virtualKey,
+            Control: control,
+            Shift: shift,
+            Alt: false,
+            IsRepeat: isRepeat
+        );
+
+        var decision = Core.Editor.CoveredNativeKeyPolicy.Evaluate(
+            in snapshot,
+            surfaceCommand,
+            hostCommand,
+            isRemappedOrClaimed
+        );
+
+        if (decision.Action == Core.Editor.CoveredNativeKeyAction.PassThrough)
+        {
+            return false;
+        }
+
+        Log.Info(
+            $"key guard: intercepted {pressedChord} on covered {Win32.ReadClassName(targetHwnd)} {targetHwnd:X} "
+                + $"-> {decision.Action}"
+                + (decision.SurfaceCommand is not null ? $" ({decision.SurfaceCommand})" : string.Empty)
+                + (decision.HostCommand != 0 ? $" ({decision.HostCommand})" : string.Empty)
+        );
+
+        var restoreFrameForeground = foregroundOnGhostPalette;
+
+        switch (decision.Action)
+        {
+            case Core.Editor.CoveredNativeKeyAction.RedirectSurfaceCommand when decision.SurfaceCommand is { } cmd:
+                _ = surface.RunOnHostThread(() =>
+                {
+                    if (_stopped || _nativeVbeMode || !_surfaceShown)
+                    {
+                        return;
+                    }
+
+                    if (restoreFrameForeground && _frame != 0)
+                    {
+                        Win32.SetForegroundWindow(_frame);
+                    }
+
+                    surface.Focus();
+                    surface.RunEditorCommand(cmd);
+                });
+                break;
+
+            case Core.Editor.CoveredNativeKeyAction.RedirectHostCommand when decision.HostCommand != 0:
+                {
+                    var capturedCommand = decision.HostCommand;
+                    _ = surface.RunOnHostThread(() =>
+                    {
+                        if (_stopped || _nativeVbeMode || !_surfaceShown)
+                        {
+                            return;
+                        }
+
+                        if (restoreFrameForeground && _frame != 0)
+                        {
+                            Win32.SetForegroundWindow(_frame);
+                        }
+
+                        surface.Focus();
+                        var outcome = ExecuteEditorCommand(capturedCommand);
+
+                        if (!outcome.Ran && capturedCommand == VbeCommands.Command.Compile && RefusalWords("compile", capturedCommand, outcome.Detail) is { } words)
+                        {
+                            _editorSurface?.Notify(words);
+                        }
+                    });
+                    break;
+                }
+
+            default:
+                ScheduleReclaimStolenFocus();
+                break;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -477,6 +679,7 @@ internal sealed partial class AddInSession
         // it each time would reset a 1,000ms timer far more often than once a second and the tick
         // would never arrive at all.
         var frameVisible = Win32.IsWindowVisible(_frame);
+        var frameBecameVisible = frameVisible && !_frameVisible;
 
         if (frameVisible != _frameVisible)
         {
@@ -528,6 +731,13 @@ internal sealed partial class AddInSession
         if (covering)
         {
             PoliceNativeToolWindows();
+
+            if (frameBecameVisible)
+            {
+                // OverlayWindow reveals with SW_SHOWNOACTIVATE when VBE re-opens; reclaim keyboard
+                // focus once the covering overlay is actually shown (#687).
+                ScheduleReclaimStolenFocus();
+            }
         }
 
         // Only a pass that did the full object-model work counts; the early exits are free.

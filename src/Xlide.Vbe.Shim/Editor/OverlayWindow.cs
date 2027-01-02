@@ -28,6 +28,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private const nuint LoaderTimerId = 4;
     private const nuint AnalyseTimerId = 5;
     private const nuint SettleTimerId = 6;
+    private const nuint FocusRetryTimerId = 7;
 
     /// <summary>One pulse step of the loader; three steps make its cycle.</summary>
     private const uint LoaderTickMilliseconds = 240;
@@ -153,15 +154,34 @@ internal sealed unsafe class OverlayWindow : IDisposable
     /// <summary>Raised once, on the host thread, after <see cref="StartSettleTimer"/> elapses.</summary>
     public Action? SettleDue { get; set; }
 
-    /// <summary>
-    /// Starts or restarts the placement-settle debounce: each frame event pushes the deadline
-    /// out, and the full placement pass runs once per pause instead of once per event.
-    /// </summary>
+    /// <summary>Starts or restarts the placement-settle debounce: each frame event pushes the deadline
+    /// out, and the full placement pass runs once per pause instead of once per event.</summary>
     public void StartSettleTimer(uint milliseconds)
     {
         if (_handle != 0)
         {
             Win32.SetTimer(_handle, SettleTimerId, milliseconds, 0);
+        }
+    }
+
+    /// <summary>Raised once, on the host thread, after <see cref="StartFocusReclaimRetryTimer"/> elapses.</summary>
+    public Action? FocusReclaimRetryDue { get; set; }
+
+    /// <summary>Arms a one-shot focus reclamation retry after the repeat-window cooldown elapses.</summary>
+    public void StartFocusReclaimRetryTimer(uint milliseconds)
+    {
+        if (_handle != 0)
+        {
+            Win32.SetTimer(_handle, FocusRetryTimerId, milliseconds, 0);
+        }
+    }
+
+    /// <summary>Cancels any pending post-cooldown focus reclamation retry.</summary>
+    public void StopFocusReclaimRetryTimer()
+    {
+        if (_handle != 0)
+        {
+            Win32.KillTimer(_handle, FocusRetryTimerId);
         }
     }
 
@@ -664,6 +684,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
                             overlay.SettleDue?.Invoke();
                         }
 
+                        else if ((nuint)wParam == FocusRetryTimerId)
+                        {
+                            // One shot post-cooldown focus reclaim retry (#687).
+                            Win32.KillTimer(window, FocusRetryTimerId);
+                            overlay.FocusReclaimRetryDue?.Invoke();
+                        }
+
                         return 0;
                     }
 
@@ -899,6 +926,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
             Win32.KillTimer(handle, LoaderTimerId);
             Win32.KillTimer(handle, AnalyseTimerId);
             Win32.KillTimer(handle, SettleTimerId);
+            Win32.KillTimer(handle, FocusRetryTimerId);
         }
 
         System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
@@ -909,6 +937,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         Elapsed = null;
         Polled = null;
         LoaderTicked = null;
+        FocusReclaimRetryDue = null;
 
         if (handle != 0 && Win32.IsWindow(handle))
         {

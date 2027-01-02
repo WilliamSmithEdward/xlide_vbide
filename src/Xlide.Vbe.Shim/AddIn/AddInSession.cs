@@ -718,6 +718,9 @@ internal sealed partial class AddInSession : IDisposable
             _frameSubclass?.Dispose();
             _frameSubclass = null;
 
+            _nativeKeyGuardHook?.Dispose();
+            _nativeKeyGuardHook = null;
+
             _ghostReaders?.Dispose();
             _ghostReaders = null;
         }
@@ -744,6 +747,9 @@ internal sealed partial class AddInSession : IDisposable
             () => _framePreferences?.Capture(host),
             ScheduleReclaimStolenFocus
         );
+
+        _nativeKeyGuardHook ??= NativeKeyGuardHook.Install(OnCoveredNativeKeyDown);
+        _editorSurface.FocusReclaimRetryDue = ReclaimStolenFocusIfNeeded;
 
         _editorSurface.KeyPressed = OnSurfaceKey;
         // The page asked for a module that is gone: say so on the surface rather than leaving the
@@ -1381,6 +1387,9 @@ internal sealed partial class AddInSession : IDisposable
     /// <summary>In the frame's message chain while the surface lives. See EnsureSurfaceForFrame.</summary>
     private FrameSubclass? _frameSubclass;
 
+    /// <summary>Guards covered native windows against stolen keystrokes during focus-reclaim races (#687).</summary>
+    private NativeKeyGuardHook? _nativeKeyGuardHook;
+
     /// <summary>
     /// Leaves the empty workspace when the object model says modules are open after all.
     ///
@@ -1638,8 +1647,10 @@ internal sealed partial class AddInSession : IDisposable
 
             // Activating the native pane moved keyboard focus onto it, and the developer is not
             // looking at it. Without this, every key after a navigation went to the covered
-            // pane: Ctrl+W closed nothing, typing typed nowhere visible.
+            // pane: Ctrl+W closed nothing, typing typed nowhere visible. Also schedule a deferred
+            // reclaim turn so any queued VBE7 MDI focus settle cannot strand focus behind (#687).
             _editorSurface?.Focus();
+            ScheduleReclaimStolenFocus();
 
             Log.Info($"navigate: {component}({line},{column})");
             return null;
@@ -2036,6 +2047,12 @@ internal sealed partial class AddInSession : IDisposable
                 .AsTask()
                 .Wait(TimeSpan.FromSeconds(3)));
         }
+
+        RunCleanup("dispose native key guard", () =>
+        {
+            _nativeKeyGuardHook?.Dispose();
+            _nativeKeyGuardHook = null;
+        });
 
         RunCleanup("dispose frame subclass", () =>
         {

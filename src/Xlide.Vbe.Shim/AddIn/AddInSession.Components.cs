@@ -1745,11 +1745,12 @@ internal sealed partial class AddInSession
 
             // Activating the native pane moved keyboard focus onto it, and the developer is not
             // looking at it. Without this, the shortcut that switches module works exactly once.
-            // Nothing moved it when the native pane was left alone, and there is no window
-            // on screen to take it.
+            // Pair synchronous Focus() with ScheduleReclaimStolenFocus() so any deferred VBE7 MDI
+            // focus settle after pane.Invoke("Show") is reclaimed on the next message-loop turn (#687).
             if (native)
             {
                 _editorSurface?.Focus();
+                ScheduleReclaimStolenFocus();
             }
 
             return null;
