@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, ligne {line}, appelants : {incoming}, appelés : {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure} : {callers} appelants en amont, {callees} appelés en aval",
   "ui.vbide.depgraph.procIdleHint": "Cliquez pour filtrer 1 saut / 2 sauts / Chaîne ; double-cliquez pour ouvrir ; molette pour zoomer, glisser ou Ctrl+molette pour déplacer",
-  "ui.vbide.depgraph.procIsolateChain": "Masquer les procédures sans lien",
-  "ui.vbide.depgraph.procShowAll": "Afficher toutes les procédures",
   "ui.vbide.depgraph.procGraphCommand": "Graphe de dépendances des procédures",
   "ui.vbide.depgraph.showProcInGraph": "Afficher la procédure dans le graphe de dépendances",
   "ui.vbide.depgraph.openProcLine": "Ouvrir {procedure} (ligne {line})",

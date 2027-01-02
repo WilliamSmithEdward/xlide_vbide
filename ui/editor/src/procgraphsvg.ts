@@ -409,13 +409,13 @@ export function buildProcedureGraphSvg(
     if (hoveredNodeId === nextId) return;
     if (hoveredNodeId) {
       for (const b of incidentByNode.get(hoveredNodeId) ?? []) {
-        b.pathEl.classList.remove("procgraph-edge-hover");
+        b.pathEl.classList.remove("depgraph-edge-hover");
       }
     }
     hoveredNodeId = nextId;
     if (hoveredNodeId) {
       for (const b of incidentByNode.get(hoveredNodeId) ?? []) {
-        b.pathEl.classList.add("procgraph-edge-hover");
+        b.pathEl.classList.add("depgraph-edge-hover");
       }
     }
   };

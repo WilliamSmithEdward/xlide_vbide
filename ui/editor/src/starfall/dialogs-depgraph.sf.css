@@ -575,6 +575,12 @@
     stroke-width: 2;
   }
 
+  .depgraph-node:focus-visible .depgraph-node-bg {
+    stroke: $color.focus;
+    stroke-width: 1.75;
+    opacity: 1;
+  }
+
   /* Procedure upstream caller / downstream callee / selected / cycle flow highlights. */
   .depgraph-edge.procgraph-edge-caller,
   .depgraph-svg.depgraph-dense .depgraph-edge.procgraph-edge-caller {
@@ -609,7 +615,12 @@
     opacity: 0.96;
   }
 
-  .procgraph-svg .depgraph-edge.procgraph-edge-hover,
+  .depgraph-svg:not(.procgraph-svg) .depgraph-edge.depgraph-edge-hover:not(.depgraph-edge-cycle) {
+    stroke: $color.accent;
+  }
+
+  .depgraph-svg .depgraph-edge.depgraph-edge-hover,
+  .depgraph-svg.depgraph-dense .depgraph-edge.depgraph-edge-hover,
   .procgraph-svg .depgraph-edge:hover {
     stroke-width: 2.5;
     opacity: 1;

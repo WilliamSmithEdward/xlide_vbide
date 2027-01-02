@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, ओळ {line}, कॉलर: {incoming}, कॉल केलेले: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} वरचे कॉलर, {callees} खालचे लक्ष्य",
   "ui.vbide.depgraph.procIdleHint": "1-हॉप / 2-हॉप / साखळी फिल्टरसाठी प्रक्रियेवर क्लिक करा; उघडण्यासाठी डबल-क्लिक; झूमसाठी स्क्रोल, पॅनसाठी ड्रॅग किंवा Ctrl+स्क्रोल करा",
-  "ui.vbide.depgraph.procIsolateChain": "असंबंधित प्रक्रिया लपवा",
-  "ui.vbide.depgraph.procShowAll": "सर्व प्रक्रिया दाखवा",
   "ui.vbide.depgraph.procGraphCommand": "प्रक्रिया अवलंबित्व आलेख",
   "ui.vbide.depgraph.showProcInGraph": "अवलंबित्व आलेखात प्रक्रिया दाखवा",
   "ui.vbide.depgraph.openProcLine": "{procedure} उघडा (ओळ {line})",

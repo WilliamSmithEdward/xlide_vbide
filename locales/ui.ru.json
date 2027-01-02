@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, строка {line}, вызывающих: {incoming}, вызываемых: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} вызывающих выше, {callees} вызываемых ниже",
   "ui.vbide.depgraph.procIdleHint": "Клик по процедуре для 1-hop / 2-hop / Цепь; двойной клик: открыть; колесо: масштаб, перетаскивание или Ctrl+колесо: панорама",
-  "ui.vbide.depgraph.procIsolateChain": "Скрыть несвязанные процедуры",
-  "ui.vbide.depgraph.procShowAll": "Показать все процедуры",
   "ui.vbide.depgraph.procGraphCommand": "Граф зависимостей процедур",
   "ui.vbide.depgraph.showProcInGraph": "Показать процедуру в графе зависимостей",
   "ui.vbide.depgraph.openProcLine": "Открыть {procedure} (строка {line})",

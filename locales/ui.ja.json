@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}、行 {line}、呼び出し元: {incoming}、呼び出し先: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: 上流の呼び出し元 {callers} 件、下流の呼び出し先 {callees} 件",
   "ui.vbide.depgraph.procIdleHint": "クリックで 1ホップ / 2ホップ / 連鎖表示、ダブルクリックで開く、スクロールで拡大縮小、ドラッグまたは Ctrl+スクロールで移動",
-  "ui.vbide.depgraph.procIsolateChain": "無関係なプロシージャを非表示",
-  "ui.vbide.depgraph.procShowAll": "すべてのプロシージャを表示",
   "ui.vbide.depgraph.procGraphCommand": "プロシージャ依存関係グラフ",
   "ui.vbide.depgraph.showProcInGraph": "依存関係グラフでプロシージャを表示",
   "ui.vbide.depgraph.openProcLine": "{procedure} を開く (行 {line})",

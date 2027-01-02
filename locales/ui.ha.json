@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, layi {line}, masu kira: {incoming}, waɗanda aka kira: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: masu kira {callers} na sama, waɗanda aka kira {callees} na ƙasa",
   "ui.vbide.depgraph.procIdleHint": "Danna hanyar aiki don tace mataki 1 / 2 / Sarka; danna sau biyu don buɗewa; gungura don zuƙowa, ja ko Ctrl+gungura don motsawa",
-  "ui.vbide.depgraph.procIsolateChain": "Ɓoye hanyoyin aiki marasa alaƙa",
-  "ui.vbide.depgraph.procShowAll": "Nuna dukkan hanyoyin aiki",
   "ui.vbide.depgraph.procGraphCommand": "Zanen Dogaro na Hanyoyin Aiki",
   "ui.vbide.depgraph.showProcInGraph": "Nuna Hanyar Aiki a Zanen Dogaro",
   "ui.vbide.depgraph.openProcLine": "Buɗe {procedure} (layi {line})",

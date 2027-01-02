@@ -1319,6 +1319,15 @@ function buildGraphSvg(
   const edgeHitGroup = handlers.onEdgeAction ? document.createElementNS(SVG_NS, "g") : null;
   edgeHitGroup?.setAttribute("data-layer", "edge-hits");
   const focusedEdgeEls: SVGPathElement[] = [];
+  const incidentByModule = new Map<string, SVGPathElement[]>();
+  const registerModIncident = (modName: string, el: SVGPathElement): void => {
+    let list = incidentByModule.get(modName);
+    if (!list) {
+      list = [];
+      incidentByModule.set(modName, list);
+    }
+    list.push(el);
+  };
 
   for (const edge of visibleEdges) {
     const a = pos.get(edge.from);
@@ -1365,6 +1374,10 @@ function buildGraphSvg(
       focusedEdgeEls.push(path);
     } else {
       edgeGroup.appendChild(path);
+    }
+    registerModIncident(edge.from, path);
+    if (edge.to !== edge.from) {
+      registerModIncident(edge.to, path);
     }
 
     if (edgeHitGroup && handlers.onEdgeAction) {
@@ -1415,9 +1428,33 @@ function buildGraphSvg(
     svg.appendChild(labelGroup);
   }
 
-  // Draw module nodes on top of edges.
+  // Draw module nodes on top of edges with delegated O(deg) hover wire highlighting.
   const nodeGroup = document.createElementNS(SVG_NS, "g");
   nodeGroup.setAttribute("data-layer", "nodes");
+  let hoveredModName: string | null = null;
+  const setHoveredModule = (nextMod: string | null): void => {
+    if (hoveredModName === nextMod) return;
+    if (hoveredModName) {
+      for (const el of incidentByModule.get(hoveredModName) ?? []) {
+        el.classList.remove("depgraph-edge-hover");
+      }
+    }
+    hoveredModName = nextMod;
+    if (hoveredModName) {
+      for (const el of incidentByModule.get(hoveredModName) ?? []) {
+        el.classList.add("depgraph-edge-hover");
+      }
+    }
+  };
+  const modAtTarget = (target: EventTarget | null): string | null =>
+    target instanceof Element
+      ? (target.closest("g.depgraph-node")?.getAttribute("data-module") ?? null)
+      : null;
+  nodeGroup.addEventListener("pointerover", (event) => setHoveredModule(modAtTarget(event.target)));
+  nodeGroup.addEventListener("pointerout", (event) =>
+    setHoveredModule(modAtTarget(event.relatedTarget)),
+  );
+  nodeGroup.addEventListener("pointerleave", () => setHoveredModule(null));
   for (const node of visibleNodes) {
     const p = pos.get(node.module)!;
     const isFocused = opts.focusedModule === node.module;
@@ -3178,6 +3215,7 @@ export function openDepGraphDialog(
     ) {
       focusedNode = null;
     }
+    copyMermaidBtn.disabled = renderedNodes.length === 0;
     if (renderedNodes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "health-empty";
@@ -3297,11 +3335,11 @@ export function openDepGraphDialog(
               run: () => jumpToProcedure(node, { nextScope: "2-hop", autoFit: true }),
             },
             {
-              label: uiT("ui.vbide.depgraph.procIsolateChain"),
+              label: uiT("ui.vbide.depgraph.scopeChain"),
               run: () => jumpToProcedure(node, { nextScope: "chain", autoFit: true }),
             },
             {
-              label: uiT("ui.vbide.depgraph.procShowAll"),
+              label: uiT("ui.vbide.depgraph.scopeAll"),
               run: () => jumpToProcedure(node, { nextScope: "all", autoFit: true }),
             },
           ];
@@ -3356,6 +3394,7 @@ export function openDepGraphDialog(
         })
       : fullProcSummary;
 
+    copyMermaidBtn.disabled = filtered.nodes.length === 0;
     if (filtered.nodes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "health-empty";

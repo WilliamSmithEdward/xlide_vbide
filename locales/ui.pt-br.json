@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, linha {line}, chamadores: {incoming}, chamados: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} chamadores acima, {callees} chamados abaixo",
   "ui.vbide.depgraph.procIdleHint": "Clique em um procedimento para filtrar 1 salto / 2 saltos / Cadeia; clique duplo para abrir; role para zoom, arraste ou Ctrl+rolar para mover",
-  "ui.vbide.depgraph.procIsolateChain": "Ocultar procedimentos não relacionados",
-  "ui.vbide.depgraph.procShowAll": "Mostrar todos os procedimentos",
   "ui.vbide.depgraph.procGraphCommand": "Gráfico de dependências de procedimentos",
   "ui.vbide.depgraph.showProcInGraph": "Mostrar procedimento no gráfico de dependências",
   "ui.vbide.depgraph.openProcLine": "Abrir {procedure} (linha {line})",

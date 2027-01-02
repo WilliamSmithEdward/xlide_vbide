@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}، سطر {line}، کال کرنے والے: {incoming}، کال کیے گئے: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} بالائی کال کرنے والے، {callees} زیریں کال کیے گئے",
   "ui.vbide.depgraph.procIdleHint": "1-ہاپ / 2-ہاپ / سلسلہ فلٹر کے لیے طریقہ کار پر کلک کریں؛ کھولنے کے لیے ڈبل کلک؛ زوم کے لیے اسکرول، پین کے لیے گھسیٹیں یا Ctrl+اسکرول کریں",
-  "ui.vbide.depgraph.procIsolateChain": "غیر متعلقہ طریقہ کار چھپائیں",
-  "ui.vbide.depgraph.procShowAll": "تمام طریقہ کار دکھائیں",
   "ui.vbide.depgraph.procGraphCommand": "طریقہ کار انحصار گراف",
   "ui.vbide.depgraph.showProcInGraph": "انحصار گراف میں طریقہ کار دکھائیں",
   "ui.vbide.depgraph.openProcLine": "{procedure} کھولیں (سطر {line})",

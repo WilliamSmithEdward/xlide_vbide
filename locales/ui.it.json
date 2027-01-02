@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, riga {line}, chiamanti: {incoming}, chiamate: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} chiamanti a monte, {callees} chiamate a valle",
   "ui.vbide.depgraph.procIdleHint": "Fai clic su una procedura per filtrare 1-hop / 2-hop / Catena; doppio clic per aprire; rotella per zoom, trascina o Ctrl+rotella per spostare",
-  "ui.vbide.depgraph.procIsolateChain": "Nascondi procedure non correlate",
-  "ui.vbide.depgraph.procShowAll": "Mostra tutte le procedure",
   "ui.vbide.depgraph.procGraphCommand": "Grafico delle dipendenze delle procedure",
   "ui.vbide.depgraph.showProcInGraph": "Mostra procedura nel grafico delle dipendenze",
   "ui.vbide.depgraph.openProcLine": "Apri {procedure} (riga {line})",

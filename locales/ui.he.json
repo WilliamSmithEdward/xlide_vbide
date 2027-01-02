@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, שורה {line}, קוראים: {incoming}, נקראים: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} קוראים במעלה הזרם, {callees} נקראים במורד הזרם",
   "ui.vbide.depgraph.procIdleHint": "לחץ על פרוצדורה לסינון קפיצה 1 / 2 / שרשרת; לחיצה כפולה לפתיחה; גלילה לזום, גרירה או Ctrl+גלילה להזזה",
-  "ui.vbide.depgraph.procIsolateChain": "הסתר פרוצדורות לא קשורות",
-  "ui.vbide.depgraph.procShowAll": "הצג את כל הפרוצדורות",
   "ui.vbide.depgraph.procGraphCommand": "תרשים תלויות של פרוצדורות",
   "ui.vbide.depgraph.showProcInGraph": "הצג פרוצדורה בתרשים התלויות",
   "ui.vbide.depgraph.openProcLine": "פתח {procedure} (שורה {line})",

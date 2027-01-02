@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}，第 {line} 行，呼叫端: {incoming}，被呼叫端: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} 個上游呼叫端，{callees} 個下游被呼叫端",
   "ui.vbide.depgraph.procIdleHint": "按一下程序篩選 1 跳 / 2 跳 / 呼叫鏈；按兩下開啟；滾輪縮放，拖曳或 Ctrl+滾輪平移",
-  "ui.vbide.depgraph.procIsolateChain": "隱藏無關程序",
-  "ui.vbide.depgraph.procShowAll": "顯示所有程序",
   "ui.vbide.depgraph.procGraphCommand": "程序相依性圖表",
   "ui.vbide.depgraph.showProcInGraph": "在相依性圖表中顯示程序",
   "ui.vbide.depgraph.openProcLine": "開啟 {procedure} (第 {line} 行)",

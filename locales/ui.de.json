@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, Zeile {line}, Aufrufer: {incoming}, Aufgerufene: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} vorgelagerte Aufrufer, {callees} nachgelagerte Ziele",
   "ui.vbide.depgraph.procIdleHint": "Klicken für 1-Hop / 2-Hop / Kette; Doppelklick zum Öffnen; Scrollen zum Zoomen, Ziehen oder Strg+Scrollen zum Verschieben",
-  "ui.vbide.depgraph.procIsolateChain": "Unbeteiligte Prozeduren ausblenden",
-  "ui.vbide.depgraph.procShowAll": "Alle Prozeduren anzeigen",
   "ui.vbide.depgraph.procGraphCommand": "Prozedur-Abhängigkeitsgraph",
   "ui.vbide.depgraph.showProcInGraph": "Prozedur im Abhängigkeitsgraph anzeigen",
   "ui.vbide.depgraph.openProcLine": "{procedure} öffnen (Zeile {line})",

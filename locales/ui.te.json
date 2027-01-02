@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, లైన్ {line}, కాలర్లు: {incoming}, పిలిచినవి: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} ఎగువ కాలర్లు, {callees} దిగువ పిలిచినవి",
   "ui.vbide.depgraph.procIdleHint": "1-హాప్ / 2-హాప్ / గొలుసు ఫిల్టర్ కోసం ప్రొసీజర్పై క్లిక్ చేయండి; తెరవడానికి డబుల్-క్లిక్; జూమ్ కోసం స్క్రోల్, ప్యాన్ కోసం లాగండి లేదా Ctrl+స్క్రోల్ చేయండి",
-  "ui.vbide.depgraph.procIsolateChain": "సంబంధం లేని ప్రొసీజర్లు దాచు",
-  "ui.vbide.depgraph.procShowAll": "అన్ని ప్రొసీజర్లు చూపు",
   "ui.vbide.depgraph.procGraphCommand": "ప్రొసీజర్ ఆధారపడే గ్రాఫ్",
   "ui.vbide.depgraph.showProcInGraph": "ఆధారపడే గ్రాఫ్లో ప్రొసీజర్ చూపు",
   "ui.vbide.depgraph.openProcLine": "{procedure} తెరువు (లైన్ {line})",

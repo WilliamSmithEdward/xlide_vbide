@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, baris {line}, pemanggil: {incoming}, dipanggil: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} pemanggil hulu, {callees} tujuan hilir",
   "ui.vbide.depgraph.procIdleHint": "Klik prosedur untuk filter 1-hop / 2-hop / Rantai; klik ganda untuk membuka; gulir untuk zoom, seret atau Ctrl+gulir untuk geser",
-  "ui.vbide.depgraph.procIsolateChain": "Sembunyikan prosedur tidak terkait",
-  "ui.vbide.depgraph.procShowAll": "Tampilkan semua prosedur",
   "ui.vbide.depgraph.procGraphCommand": "Grafik Dependensi Prosedur",
   "ui.vbide.depgraph.showProcInGraph": "Tampilkan Prosedur di Grafik Dependensi",
   "ui.vbide.depgraph.openProcLine": "Buka {procedure} (baris {line})",

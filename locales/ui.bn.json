@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, লাইন {line}, কলার: {incoming}, কলকৃত: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} আপস্ট্রিম কলার, {callees} ডাউনস্ট্রিম কলকৃত",
   "ui.vbide.depgraph.procIdleHint": "1-hop / 2-hop / চেইন ফিল্টার করতে প্রসিডিউরে ক্লিক করুন; খুলতে ডাবল-ক্লিক করুন; জুম করতে স্ক্রোল করুন, প্যান করতে টানুন বা Ctrl+স্ক্রোল করুন",
-  "ui.vbide.depgraph.procIsolateChain": "অসম্পর্কিত প্রসিডিউর লুকান",
-  "ui.vbide.depgraph.procShowAll": "সব প্রসিডিউর দেখান",
   "ui.vbide.depgraph.procGraphCommand": "প্রসিডিউর নির্ভরতা গ্রাফ",
   "ui.vbide.depgraph.showProcInGraph": "নির্ভরতা গ্রাফে প্রসিডিউর দেখান",
   "ui.vbide.depgraph.openProcLine": "{procedure} খুলুন (লাইন {line})",

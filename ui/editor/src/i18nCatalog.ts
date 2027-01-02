@@ -1818,8 +1818,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "{module}.{procedure}: {callers} upstream callers, {callees} downstream callees",
   "ui.vbide.depgraph.procIdleHint":
     "Click a procedure to filter 1-hop / 2-hop / Chain; double-click to open; scroll to zoom, drag or Ctrl+Scroll to pan",
-  "ui.vbide.depgraph.procIsolateChain": "Hide unrelated procedures",
-  "ui.vbide.depgraph.procShowAll": "Show all procedures",
   "ui.vbide.depgraph.procGraphCommand": "Procedure Dependency Graph",
   "ui.vbide.depgraph.showProcInGraph": "Show Procedure in Dependency Graph",
   "ui.vbide.depgraph.openProcLine": "Open {procedure} (line {line})",

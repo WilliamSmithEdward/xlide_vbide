@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, {line}행, 호출자: {incoming}, 호출 대상: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: 상위 호출자 {callers}개, 하위 호출 대상 {callees}개",
   "ui.vbide.depgraph.procIdleHint": "프로시저를 클릭해 1홉 / 2홉 / 체인 필터링, 더블클릭으로 열기, 스크롤로 확대/축소, 드래그 또는 Ctrl+스크롤로 이동",
-  "ui.vbide.depgraph.procIsolateChain": "무관한 프로시저 숨기기",
-  "ui.vbide.depgraph.procShowAll": "모든 프로시저 표시",
   "ui.vbide.depgraph.procGraphCommand": "프로시저 종속성 그래프",
   "ui.vbide.depgraph.showProcInGraph": "종속성 그래프에서 프로시저 표시",
   "ui.vbide.depgraph.openProcLine": "{procedure} 열기 ({line}행)",

@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}，第 {line} 行，调用方: {incoming}，被调用方: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} 个上游调用方，{callees} 个下游被调用方",
   "ui.vbide.depgraph.procIdleHint": "单击过程筛选 1 跳 / 2 跳 / 调用链；双击打开；滚轮缩放，拖动或 Ctrl+滚轮平移",
-  "ui.vbide.depgraph.procIsolateChain": "隐藏无关过程",
-  "ui.vbide.depgraph.procShowAll": "显示全部过程",
   "ui.vbide.depgraph.procGraphCommand": "过程依赖关系图",
   "ui.vbide.depgraph.showProcInGraph": "在依赖关系图中显示过程",
   "ui.vbide.depgraph.openProcLine": "打开 {procedure} (第 {line} 行)",

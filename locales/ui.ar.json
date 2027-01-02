@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}، السطر {line}، المستدعون: {incoming}، المستدعاة: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} مستدعياً سابقاً، {callees} إجراءً لاحقاً",
   "ui.vbide.depgraph.procIdleHint": "انقر على إجراء لتصفية قفزة/قفزتين/سلسلة؛ انقر نقراً مزدوجاً للفتح؛ مرّر للتكبير واسحب أو Ctrl+تمرير للتحريك",
-  "ui.vbide.depgraph.procIsolateChain": "إخفاء الإجراءات غير المرتبطة",
-  "ui.vbide.depgraph.procShowAll": "إظهار كل الإجراءات",
   "ui.vbide.depgraph.procGraphCommand": "مخطط تبعيات الإجراءات",
   "ui.vbide.depgraph.showProcInGraph": "إظهار الإجراء في مخطط التبعيات",
   "ui.vbide.depgraph.openProcLine": "فتح {procedure} (السطر {line})",

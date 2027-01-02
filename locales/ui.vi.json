@@ -3751,8 +3751,6 @@
   "ui.vbide.depgraph.procTooltip": "{module}.{procedure} ({kind}, dòng {line}, bên gọi: {incoming}, được gọi: {outgoing})",
   "ui.vbide.depgraph.procFocusSummary": "{module}.{procedure}: {callers} bên gọi đầu nguồn, {callees} bên được gọi cuối nguồn",
   "ui.vbide.depgraph.procIdleHint": "Nhấp thủ tục để lọc 1 bước / 2 bước / Chuỗi; nhấp đúp để mở; cuộn để thu phóng, kéo hoặc Ctrl+cuộn để di chuyển",
-  "ui.vbide.depgraph.procIsolateChain": "Ẩn thủ tục không liên quan",
-  "ui.vbide.depgraph.procShowAll": "Hiển thị tất cả thủ tục",
   "ui.vbide.depgraph.procGraphCommand": "Sơ đồ phụ thuộc thủ tục",
   "ui.vbide.depgraph.showProcInGraph": "Hiện thủ tục trong sơ đồ phụ thuộc",
   "ui.vbide.depgraph.openProcLine": "Mở {procedure} (dòng {line})",
