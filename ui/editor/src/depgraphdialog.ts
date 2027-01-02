@@ -1395,6 +1395,8 @@ function buildGraphSvg(
         event.stopPropagation();
         handlers.onEdgeAction?.(edge, event);
       };
+      hit.addEventListener("pointerenter", () => path.classList.add("depgraph-edge-hover"));
+      hit.addEventListener("pointerleave", () => path.classList.remove("depgraph-edge-hover"));
       hit.addEventListener("click", onEdgeEvt);
       hit.addEventListener("contextmenu", onEdgeEvt);
       edgeHitGroup.appendChild(hit);
