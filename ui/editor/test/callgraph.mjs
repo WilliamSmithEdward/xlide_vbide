@@ -232,4 +232,22 @@ assert.ok(
   `Non-ASCII Mermaid node IDs must not collapse to __: ${jpMermaid}`,
 );
 
+// Mermaid reserved keywords (e.g. `end`, `subgraph`) and special chars must never break output.
+const reservedDep = buildModuleDependencyGraph(
+  [
+    { module: "end", source: "Public Sub A()\nEnd Sub\n" },
+    { module: "subgraph", source: "Public Sub B()\n    end.A\nEnd Sub\n" },
+  ],
+  buildProjectCallGraph([
+    { module: "end", source: "Public Sub A()\nEnd Sub\n" },
+    { module: "subgraph", source: "Public Sub B()\n    end.A\nEnd Sub\n" },
+  ]),
+);
+const reservedMermaid = formatDependencyGraphMermaid(reservedDep);
+assert.ok(
+  !/^\s*(?:end|subgraph)\[/m.test(reservedMermaid),
+  `Reserved Mermaid ID used: ${reservedMermaid}`,
+);
+assert.ok(reservedMermaid.includes('["end (1)"]') && reservedMermaid.includes('["subgraph (1)"]'));
+
 console.log("callgraph.mjs: all assertions passed");

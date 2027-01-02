@@ -81,8 +81,76 @@ function csvCell(value: string | number | boolean): string {
   return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 
-function mermaidId(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_]/g, "_");
+const ASCII_MERMAID_IDENT_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+/** Flowchart keywords that cannot safely be used as bare Mermaid node IDs. */
+export const MERMAID_RESERVED_IDS = new Set([
+  "end",
+  "subgraph",
+  "graph",
+  "flowchart",
+  "direction",
+  "click",
+  "style",
+  "class",
+  "classdef",
+  "linkstyle",
+  "default",
+  "call",
+  "href",
+  "interpolate",
+  "acctitle",
+  "accdescr",
+]);
+
+/**
+ * Escapes arbitrary module, procedure, or workbook text for safe placement inside a double-quoted
+ * Mermaid node label (`id["..."]`), preventing syntax breaks from quotes, brackets, or entities.
+ */
+export function escapeMermaidLabel(raw: string): string {
+  return raw
+    .replace(/[\r\n]+/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/#/g, "&#35;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\[/g, "&#91;")
+    .replace(/\]/g, "&#93;")
+    .replace(/`/g, "&#96;");
+}
+
+function sanitizeMermaidComment(raw: string): string {
+  return raw.replace(/[\r\n]+/g, " ");
+}
+
+function makeMermaidNodeIdAllocator(
+  prefix: string,
+): (canonicalKey: string, preferred: string | null) => string {
+  const idByKey = new Map<string, string>();
+  const usedIds = new Set<string>();
+  let nextFallback = 1;
+  return (canonicalKey: string, preferred: string | null): string => {
+    const existing = idByKey.get(canonicalKey);
+    if (existing) return existing;
+    let candidate =
+      preferred &&
+      ASCII_MERMAID_IDENT_RE.test(preferred) &&
+      !MERMAID_RESERVED_IDS.has(preferred.toLowerCase()) &&
+      !usedIds.has(preferred)
+        ? preferred
+        : "";
+    while (
+      !candidate ||
+      usedIds.has(candidate) ||
+      MERMAID_RESERVED_IDS.has(candidate.toLowerCase())
+    ) {
+      candidate = `${prefix}${nextFallback++}`;
+    }
+    usedIds.add(candidate);
+    idByKey.set(canonicalKey, candidate);
+    return candidate;
+  };
 }
 
 export function formatReferenceMap(
@@ -140,26 +208,51 @@ export function formatReferenceMap(
 
   if (options.format === "mermaid") {
     const lines = ["flowchart LR"];
+    const allocateId = makeMermaidNodeIdAllocator("N");
+    const declaredLabelByKey = new Map<string, string>();
+    for (const proc of map.procedures) {
+      const k = `${proc.module.toLowerCase()}\0${proc.name.toLowerCase()}`;
+      if (!declaredLabelByKey.has(k)) {
+        declaredLabelByKey.set(k, `${proc.module}.${proc.name}`);
+      }
+    }
+    const resolveEndpoint = (
+      modName: string,
+      procName: string,
+    ): { key: string; id: string; label: string } => {
+      const key = `${modName.toLowerCase()}\0${procName.toLowerCase()}`;
+      const preferred =
+        ASCII_MERMAID_IDENT_RE.test(modName) && ASCII_MERMAID_IDENT_RE.test(procName)
+          ? `${modName}__${procName}`
+          : null;
+      const id = allocateId(key, preferred);
+      const rawLabel = declaredLabelByKey.get(key) ?? `${modName}.${procName}`;
+      if (!declaredLabelByKey.has(key)) {
+        declaredLabelByKey.set(key, rawLabel);
+      }
+      return { key, id, label: escapeMermaidLabel(rawLabel) };
+    };
+
     const seenPairs = new Set<string>();
     for (const edge of edges) {
-      const fromKey = `${mermaidId(edge.fromModule)}__${mermaidId(edge.fromProcedure)}`;
-      const toKey = `${mermaidId(edge.toModule)}__${mermaidId(edge.toProcedure)}`;
-      const pairKey = `${fromKey}->${toKey}`;
+      const from = resolveEndpoint(edge.fromModule, edge.fromProcedure);
+      const to = resolveEndpoint(edge.toModule, edge.toProcedure);
+      const pairKey = `${from.key}\u0001${to.key}`;
       if (seenPairs.has(pairKey)) {
         continue;
       }
       seenPairs.add(pairKey);
-      lines.push(
-        `  ${fromKey}["${edge.fromModule}.${edge.fromProcedure}"] --> ${toKey}["${edge.toModule}.${edge.toProcedure}"]`,
-      );
+      lines.push(`  ${from.id}["${from.label}"] --> ${to.id}["${to.label}"]`);
     }
     if (seenPairs.size === 0) {
-      lines.push(`  empty["No matching calls in ${map.project}"]`);
+      lines.push(`  empty["No matching calls in ${escapeMermaidLabel(map.project)}"]`);
     }
     if (options.includeUnreferenced && unreferenced.length > 0) {
       lines.push("  %% Unreferenced procedures:");
       for (const proc of unreferenced) {
-        lines.push(`  %% ${proc.module}.${proc.name} (line ${proc.line})`);
+        lines.push(
+          `  %% ${sanitizeMermaidComment(proc.module)}.${sanitizeMermaidComment(proc.name)} (line ${proc.line})`,
+        );
       }
     }
     return lines.join("\n") + "\n";
