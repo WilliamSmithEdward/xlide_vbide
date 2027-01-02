@@ -1904,8 +1904,6 @@ export function openDepGraphDialog(
     | {
         tab: "modules";
         module: string | null;
-        label: string;
-        fullLabel: string;
       }
     | {
         tab: "procedures";
@@ -1914,8 +1912,6 @@ export function openDepGraphDialog(
         autoScoped: boolean;
         edgePairFilter: { fromModule: string; toModule: string } | null;
         cycleModulesFilter: readonly string[] | null;
-        label: string;
-        fullLabel: string;
       };
   const backHistory: HistoryEntry[] = [];
   const forwardHistory: HistoryEntry[] = [];
@@ -2784,19 +2780,11 @@ export function openDepGraphDialog(
 
   const captureCurrentHistoryEntry = (): HistoryEntry => {
     if (activeTab === "modules") {
-      const label = focusedNode?.module ?? uiT("ui.vbide.depgraph.tabModulesShort");
       return {
         tab: "modules",
         module: focusedNode?.module ?? null,
-        label,
-        fullLabel: label,
       };
     }
-    const fallbackLabel = procEdgePairFilter
-      ? `${procEdgePairFilter.fromModule} -> ${procEdgePairFilter.toModule}`
-      : procCycleModulesFilter && procCycleModulesFilter.length > 0
-        ? procCycleModulesFilter.join(", ")
-        : (procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort"));
     return {
       tab: "procedures",
       procId: procFocused?.id ?? null,
@@ -2804,8 +2792,6 @@ export function openDepGraphDialog(
       autoScoped: procAutoScoped,
       edgePairFilter: procEdgePairFilter ? { ...procEdgePairFilter } : null,
       cycleModulesFilter: procCycleModulesFilter ? [...procCycleModulesFilter] : null,
-      label: procFocused ? procFocused.name : fallbackLabel,
-      fullLabel: procFocused ? `${procFocused.module}.${procFocused.name}` : fallbackLabel,
     };
   };
 
@@ -3322,14 +3308,34 @@ export function openDepGraphDialog(
   backBtn.addEventListener("click", () => navigateBack());
   forwardBtn.addEventListener("click", () => navigateForward());
 
+  const historyEntryLabels = (entry: HistoryEntry): { label: string; fullLabel: string } => {
+    if (entry.tab === "modules") {
+      const label = entry.module ?? uiT("ui.vbide.depgraph.tabModulesShort");
+      return { label, fullLabel: label };
+    }
+    if (entry.procId) {
+      const node = procGraph.nodeById.get(entry.procId);
+      if (node) {
+        return { label: node.name, fullLabel: `${node.module}.${node.name}` };
+      }
+    }
+    const fallback = entry.edgePairFilter
+      ? `${entry.edgePairFilter.fromModule} -> ${entry.edgePairFilter.toModule}`
+      : entry.cycleModulesFilter && entry.cycleModulesFilter.length > 0
+        ? entry.cycleModulesFilter.join(", ")
+        : (entry.moduleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort"));
+    return { label: fallback, fullLabel: fallback };
+  };
+
   const formatHistoryTipTarget = (entry: HistoryEntry): string => {
-    if (entry.tab === activeTab) return entry.fullLabel;
+    const { fullLabel } = historyEntryLabels(entry);
+    if (entry.tab === activeTab) return fullLabel;
     const tabTag = uiT(
       entry.tab === "modules"
         ? "ui.vbide.depgraph.tabModulesShort"
         : "ui.vbide.depgraph.tabProceduresShort",
     );
-    return entry.fullLabel === tabTag ? entry.fullLabel : `${entry.fullLabel} (${tabTag})`;
+    return fullLabel === tabTag ? fullLabel : `${fullLabel} (${tabTag})`;
   };
 
   const syncFooter = (): void => {
@@ -3354,7 +3360,7 @@ export function openDepGraphDialog(
       backBtn.disabled = false;
       backBtn.title = tip;
       backBtn.setAttribute("aria-label", tip);
-      backLabel.textContent = prev.label;
+      backLabel.textContent = historyEntryLabels(prev).label;
       backLabel.hidden = false;
     } else {
       backBtn.disabled = true;
@@ -3369,7 +3375,7 @@ export function openDepGraphDialog(
       forwardBtn.disabled = false;
       forwardBtn.title = tip;
       forwardBtn.setAttribute("aria-label", tip);
-      forwardLabel.textContent = next.label;
+      forwardLabel.textContent = historyEntryLabels(next).label;
       forwardLabel.hidden = false;
     } else {
       forwardBtn.disabled = true;
