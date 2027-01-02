@@ -63,48 +63,7 @@ internal sealed partial class EditorSurface : IDisposable
             controls = spec is null ? null : [.. spec.Controls.Select(control =>
                     {
                         var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
-                        return new FormMarkupControl(
-                            control.Type,
-                            control.Name,
-                            control.Caption,
-                            control.Left,
-                            control.Top,
-                            control.Width,
-                            control.Height,
-                            control.Parent,
-                            row?.FontName,
-                            row?.FontSize,
-                            row?.FontBold,
-                            row?.FontItalic,
-                            row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null,
-                            row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null,
-                            row?.InsideWidth,
-                            row?.InsideHeight,
-                            row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null,
-                            row?.TabIndex,
-                            Painted(row?.Picture),
-                            row?.TabStop,
-                            row?.BackStyle,
-                            row?.BorderStyle,
-                            row?.BorderColor is { } bdr ? FormDesignService.OleColorToCss(bdr) : null,
-                            row?.SpecialEffect,
-                            row?.TextAlign,
-                            row?.Alignment,
-                            row?.Checked,
-                            row?.Enabled,
-                            row?.WordWrap,
-                            row?.Text,
-                            row?.PasswordChar,
-                            row?.MultiLine,
-                            row?.TabStyle,
-                            row?.TabOrientation,
-                            row?.FontUnderline,
-                            row?.FontStrikethrough,
-                            row?.Orientation,
-                            row?.ShowDropButtonWhen,
-                            row?.MultiRow,
-                            row?.Accelerator
-                        );
+                        return new FormMarkupControl(control.Type, control.Name, control.Caption, control.Left, control.Top, control.Width, control.Height, control.Parent, row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic, row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null, row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null, row?.InsideWidth, row?.InsideHeight, row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null, row?.TabIndex, Painted(row?.Picture), row?.TabStop, row?.BackStyle, row?.BorderStyle, row?.BorderColor is { } bdr ? FormDesignService.OleColorToCss(bdr) : null, row?.SpecialEffect, row?.TextAlign, row?.Alignment, row?.Checked, row?.Enabled, row?.WordWrap, row?.Text, row?.PasswordChar, row?.MultiLine, row?.TabStyle, row?.TabOrientation, row?.FontUnderline, row?.FontStrikethrough, row?.Orientation, row?.ShowDropButtonWhen, row?.MultiRow, row?.Accelerator);
                     })];
         }
 
@@ -216,7 +175,11 @@ internal sealed partial class EditorSurface : IDisposable
                     FontUnderline: DraftBool(control.Properties, "Font.Underline"),
                     FontStrikethrough: DraftBool(control.Properties, "Font.Strikethrough"),
                     Orientation: DraftEnumOrInt(control.Properties, "Orientation", DraftOrientationNames),
-                    ShowDropButtonWhen: DraftEnumOrInt(control.Properties, "ShowDropButtonWhen", DraftShowDropButtonNames),
+                    ShowDropButtonWhen: DraftEnumOrInt(
+                        control.Properties,
+                        "ShowDropButtonWhen",
+                        DraftShowDropButtonNames
+                    ),
                     MultiRow: DraftBool(control.Properties, "MultiRow"),
                     Accelerator: DraftText(control.Properties, "Accelerator")
                 )
@@ -283,64 +246,56 @@ internal sealed partial class EditorSurface : IDisposable
     private static readonly Dictionary<string, int> DraftBackStyleNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmBackStyleTransparent"] = 0,
-        ["fmBackStyleOpaque"] = 1,
+        ["fmBackStyleOpaque"] = 1
     };
-
     private static readonly Dictionary<string, int> DraftBorderStyleNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmBorderStyleNone"] = 0,
-        ["fmBorderStyleSingle"] = 1,
+        ["fmBorderStyleSingle"] = 1
     };
-
     private static readonly Dictionary<string, int> DraftSpecialEffectNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmSpecialEffectFlat"] = 0,
         ["fmSpecialEffectRaised"] = 1,
         ["fmSpecialEffectSunken"] = 2,
         ["fmSpecialEffectEtched"] = 3,
-        ["fmSpecialEffectBump"] = 6,
+        ["fmSpecialEffectBump"] = 6
     };
-
     private static readonly Dictionary<string, int> DraftTextAlignNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmTextAlignLeft"] = 1,
         ["fmTextAlignCenter"] = 2,
-        ["fmTextAlignRight"] = 3,
+        ["fmTextAlignRight"] = 3
     };
-
     private static readonly Dictionary<string, int> DraftAlignmentNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmAlignmentLeft"] = 0,
-        ["fmAlignmentRight"] = 1,
+        ["fmAlignmentRight"] = 1
     };
-
     private static readonly Dictionary<string, int> DraftTabStyleNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmTabStyleTabs"] = 0,
         ["fmTabStyleButtons"] = 1,
-        ["fmTabStyleNone"] = 2,
+        ["fmTabStyleNone"] = 2
     };
-
     private static readonly Dictionary<string, int> DraftTabOrientationNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmTabOrientationTop"] = 0,
         ["fmTabOrientationBottom"] = 1,
         ["fmTabOrientationLeft"] = 2,
-        ["fmTabOrientationRight"] = 3,
+        ["fmTabOrientationRight"] = 3
     };
-
     private static readonly Dictionary<string, int> DraftOrientationNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmOrientationAuto"] = -1,
         ["fmOrientationVertical"] = 0,
-        ["fmOrientationHorizontal"] = 1,
+        ["fmOrientationHorizontal"] = 1
     };
-
     private static readonly Dictionary<string, int> DraftShowDropButtonNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["fmShowDropButtonWhenNever"] = 0,
         ["fmShowDropButtonWhenFocus"] = 1,
-        ["fmShowDropButtonWhenAlways"] = 2,
+        ["fmShowDropButtonWhenAlways"] = 2
     };
 
     private static string? DraftText(IReadOnlyList<Core.Forms.PropertySpec> properties, string name) =>
@@ -367,9 +322,7 @@ internal sealed partial class EditorSurface : IDisposable
             ? null
             : raw.Equals("true", StringComparison.OrdinalIgnoreCase) || raw is "1" or "-1"
                 ? true
-                : raw.Equals("false", StringComparison.OrdinalIgnoreCase) || raw == "0"
-                    ? false
-                    : null;
+                : raw.Equals("false", StringComparison.OrdinalIgnoreCase) || raw == "0" ? false : null;
     }
 
     private static int? DraftEnumOrInt(

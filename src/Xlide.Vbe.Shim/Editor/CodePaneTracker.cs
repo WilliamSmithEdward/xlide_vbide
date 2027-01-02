@@ -439,7 +439,11 @@ internal sealed class CodePaneTracker : IDisposable
         // because VBE7 can fire EVENT_OBJECT_CREATE before registering a newly opened pane in
         // VBE.CodePanes (for example Access Build Event opening a Form module for the first time),
         // caching an empty or incomplete open-components list until the pane is shown (#686).
-        if (windowEvent.IsCreate || windowEvent.IsDestroy || ((windowEvent.IsShow || windowEvent.IsHide) && className == PaneClass))
+        if (
+            windowEvent.IsCreate
+            || windowEvent.IsDestroy
+            || ((windowEvent.IsShow || windowEvent.IsHide) && className == PaneClass)
+        )
         {
             _openComponents = null;
         }

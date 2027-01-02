@@ -138,7 +138,9 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Last projected control name -> friendly type map per designer tab, used in Break Mode when COM blocks OpenDesigner.</summary>
-    private readonly Dictionary<string, Dictionary<string, string>> _lastDesignerControlTypes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, string>> _lastDesignerControlTypes = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// The last cheap key each open designer tab's form answered, so an edit made OUTSIDE this
@@ -405,8 +407,8 @@ internal sealed partial class AddInSession
                         var cacheKey = DesignerFingerprintKey(resolvedId, moduleName);
                         var resolvedCachedType = _lastDesignerControlTypes.TryGetValue(cacheKey, out var cachedMap)
                             && cachedMap.TryGetValue(controlName, out var cachedType)
-                                ? cachedType
-                                : null;
+                            ? cachedType
+                            : null;
 
                         if (inBreakMode)
                         {

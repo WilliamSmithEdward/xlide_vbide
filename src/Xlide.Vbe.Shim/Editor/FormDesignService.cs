@@ -1356,9 +1356,7 @@ internal static partial class FormDesignService
         var specialEffect = CanHaveSpecialEffect(spec.Type) ? TryInt(control, "SpecialEffect") : null;
         var textAlign = CanHaveTextAlign(spec.Type) ? TryInt(control, "TextAlign") : null;
         var alignment = spec.Type is "CheckBox" or "OptionButton" ? TryInt(control, "Alignment") : null;
-        var isChecked = spec.Type is "CheckBox" or "OptionButton" or "ToggleButton"
-            ? TryFlag(control, "Value")
-            : null;
+        var isChecked = spec.Type is "CheckBox" or "OptionButton" or "ToggleButton" ? TryFlag(control, "Value") : null;
         var enabled = spec.Type is not "Tab" ? TryFlag(control, "Enabled") : null;
         var wordWrap = CanHaveWordWrap(spec.Type) ? TryFlag(control, "WordWrap") : null;
         var rawText = spec.Type is "TextBox" or "ComboBox" ? TryText(control, "Text") : null;
@@ -1412,13 +1410,27 @@ internal static partial class FormDesignService
     }
 
     private static bool CanHaveAccelerator(string type) =>
-        type is "Label" or "CommandButton" or "CheckBox" or "OptionButton" or "ToggleButton" or "Frame" or "Page" or "Tab";
+        type is "Label"
+            or "CommandButton"
+            or "CheckBox"
+            or "OptionButton"
+            or "ToggleButton"
+            or "Frame"
+            or "Page"
+            or "Tab";
 
     private static bool CanHaveWordWrap(string type) =>
         type is "Label" or "CommandButton" or "CheckBox" or "OptionButton" or "ToggleButton";
 
     private static bool CanHaveBackStyle(string type) =>
-        type is "Label" or "CheckBox" or "OptionButton" or "ToggleButton" or "CommandButton" or "TextBox" or "ComboBox" or "Image";
+        type is "Label"
+            or "CheckBox"
+            or "OptionButton"
+            or "ToggleButton"
+            or "CommandButton"
+            or "TextBox"
+            or "ComboBox"
+            or "Image";
 
     private static bool CanHaveBorder(string type) =>
         type is "Label" or "TextBox" or "ComboBox" or "ListBox" or "Frame" or "Image";

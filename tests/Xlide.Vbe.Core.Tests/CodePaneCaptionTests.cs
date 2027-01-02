@@ -115,10 +115,7 @@ public class CodePaneCaptionTests
             "Form_FormManyButtons",
             CodePaneCaption.MatchComponent("Repro686 - Form_FormManyButtons (Code)", open)
         );
-        Assert.Equal(
-            "Pricing",
-            CodePaneCaption.MatchComponent("Repro686 - Pricing (Code)", open)
-        );
+        Assert.Equal("Pricing", CodePaneCaption.MatchComponent("Repro686 - Pricing (Code)", open));
         Assert.Equal(
             "Form_FormManyButtons",
             CodePaneCaption.MatchComponent("My - Sales - DB - Form_FormManyButtons (Code)", open)
@@ -138,8 +135,14 @@ public class CodePaneCaptionTests
     [Fact]
     public void ExtractsProjectPrefixFromHostQualifiedCaptions()
     {
-        Assert.Equal("Repro686", CodePaneCaption.ProjectPrefix("Repro686 - Form_FormManyButtons (Code)", "Form_FormManyButtons"));
-        Assert.Equal("My - Sales - DB", CodePaneCaption.ProjectPrefix("My - Sales - DB - Pricing (Code-Fenster)", "Pricing"));
+        Assert.Equal(
+            "Repro686",
+            CodePaneCaption.ProjectPrefix("Repro686 - Form_FormManyButtons (Code)", "Form_FormManyButtons")
+        );
+        Assert.Equal(
+            "My - Sales - DB",
+            CodePaneCaption.ProjectPrefix("My - Sales - DB - Pricing (Code-Fenster)", "Pricing")
+        );
         Assert.Null(CodePaneCaption.ProjectPrefix("Pricing (Code)", "Pricing"));
         Assert.Null(CodePaneCaption.ProjectPrefix("Repro686 - Other (Code)", "Pricing"));
     }

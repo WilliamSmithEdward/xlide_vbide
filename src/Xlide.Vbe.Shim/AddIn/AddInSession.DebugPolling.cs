@@ -1405,7 +1405,10 @@ internal sealed partial class AddInSession
         {
             var initialActive = ToHostCaret(ActivePaneSelection());
 
-            if (_hostCaretFollow.PeekModuleSwitch(initialActive, surface.Module, _shownProject, nowTick) is { } switchTarget)
+            if (
+                _hostCaretFollow.PeekModuleSwitch(initialActive, surface.Module, _shownProject, nowTick) is {
+                } switchTarget
+            )
             {
                 surface.FlushEdits();
                 _activeDesignerTab = null;
@@ -1502,7 +1505,9 @@ internal sealed partial class AddInSession
                     switchedModule = true;
                 }
 
-                Log.Info($"resync: the host moved its caret to {target.StartLine},{target.StartColumn} in {shown}; following it");
+                Log.Info(
+                    $"resync: the host moved its caret to {target.StartLine},{target.StartColumn} in {shown}; following it"
+                );
                 _lastHostCaretSentTickMs = Environment.TickCount64;
                 _pendingIdleNativeCaretSyncAtMs = 0;
                 surface.Select(

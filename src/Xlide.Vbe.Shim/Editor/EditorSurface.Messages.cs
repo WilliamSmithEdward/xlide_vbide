@@ -79,12 +79,7 @@ internal sealed partial class EditorSurface : IDisposable
                 if (_pendingSelectBeforeLoad is { } pendingSelect)
                 {
                     _pendingSelectBeforeLoad = null;
-                    Post(
-                        JsonSerializer.Serialize(
-                            pendingSelect,
-                            EditorMessageContext.Default.SetCaretMessage
-                        )
-                    );
+                    Post(JsonSerializer.Serialize(pendingSelect, EditorMessageContext.Default.SetCaretMessage));
                 }
 
                 // Only now is the browser worth looking at: the page is styled and has its

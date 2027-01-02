@@ -154,10 +154,24 @@ public class HostCaretFollowTrackerTests
         tracker.RecordBaseline(before);
         tracker.OnEditorFrameCameForward(nowMs: 1000);
 
-        var blocked = tracker.Evaluate(moved, "Form_FormManyButtons", "proj:acc", false, hasUnwritten: true, nowMs: 1150);
+        var blocked = tracker.Evaluate(
+            moved,
+            "Form_FormManyButtons",
+            "proj:acc",
+            false,
+            hasUnwritten: true,
+            nowMs: 1150
+        );
         Assert.Equal(HostCaretFollowActionKind.None, blocked.Kind);
 
-        var unblocked = tracker.Evaluate(moved, "Form_FormManyButtons", "proj:acc", false, hasUnwritten: false, nowMs: 1300);
+        var unblocked = tracker.Evaluate(
+            moved,
+            "Form_FormManyButtons",
+            "proj:acc",
+            false,
+            hasUnwritten: false,
+            nowMs: 1300
+        );
         Assert.Equal(HostCaretFollowActionKind.MoveCaret, unblocked.Kind);
         Assert.Equal(59, unblocked.Target?.StartLine);
     }
@@ -205,8 +219,14 @@ public class HostCaretFollowTrackerTests
         // First click lands at 59.
         tracker.RecordBaseline(new HostCaretLocation("proj:acc", "Pricing", 1, 1, 1, 1));
         tracker.OnEditorFrameCameForward(1000);
-        Assert.Equal(HostCaretFollowActionKind.SwitchModule, tracker.Evaluate(cmd18, "Pricing", "proj:acc", false, false, 1100).Kind);
-        Assert.Equal(HostCaretFollowActionKind.MoveCaret, tracker.Evaluate(cmd18, "Form_FormManyButtons", "proj:acc", false, false, 1110).Kind);
+        Assert.Equal(
+            HostCaretFollowActionKind.SwitchModule,
+            tracker.Evaluate(cmd18, "Pricing", "proj:acc", false, false, 1100).Kind
+        );
+        Assert.Equal(
+            HostCaretFollowActionKind.MoveCaret,
+            tracker.Evaluate(cmd18, "Form_FormManyButtons", "proj:acc", false, false, 1110).Kind
+        );
 
         // User moves cursor to line 10 in Monaco -> idle sync updates VBE and baseline to line 10.
         tracker.CancelFollow();

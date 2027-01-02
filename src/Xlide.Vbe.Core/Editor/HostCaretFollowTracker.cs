@@ -14,10 +14,7 @@ public readonly record struct HostCaretLocation(
 {
     public bool MatchesModule(string? module, string? projectId)
     {
-        if (
-            string.IsNullOrEmpty(module)
-            || !string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
-        )
+        if (string.IsNullOrEmpty(module) || !string.Equals(Module, module, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -42,10 +39,7 @@ public enum HostCaretFollowActionKind
     MoveCaret
 }
 
-public readonly record struct HostCaretFollowDecision(
-    HostCaretFollowActionKind Kind,
-    HostCaretLocation? Target
-)
+public readonly record struct HostCaretFollowDecision(HostCaretFollowActionKind Kind, HostCaretLocation? Target)
 {
     public static HostCaretFollowDecision None => new(HostCaretFollowActionKind.None, null);
 }
@@ -77,7 +71,6 @@ public readonly record struct HostCaretFollowDecision(
 public sealed class HostCaretFollowTracker
 {
     public const long DefaultFollowWindowMs = 1500;
-
     private HostCaretLocation? _baseline;
     private bool _leftForHost;
     private bool _allowFirstOpenJump;
