@@ -1904,7 +1904,6 @@ export function openDepGraphDialog(
     | {
         tab: "modules";
         module: string | null;
-        scope: NeighborhoodScope;
         label: string;
         fullLabel: string;
       }
@@ -1915,7 +1914,6 @@ export function openDepGraphDialog(
         autoScoped: boolean;
         edgePairFilter: { fromModule: string; toModule: string } | null;
         cycleModulesFilter: readonly string[] | null;
-        procScope: ProcedureScope;
         label: string;
         fullLabel: string;
       };
@@ -1936,7 +1934,6 @@ export function openDepGraphDialog(
       if (mode === "chain") return;
       if (scope === mode) return;
       clearRecenterTimer();
-      pushCurrentHistory();
       scope = mode;
       if (!focusedNode) {
         if (mode === "1-hop" && layoutMode === "circular") {
@@ -1959,7 +1956,6 @@ export function openDepGraphDialog(
     } else {
       if (procScope === mode) return;
       clearRecenterTimer();
-      pushCurrentHistory();
       procScope = mode;
       if (!procFocused) {
         syncFooter();
@@ -2761,36 +2757,12 @@ export function openDepGraphDialog(
 
   navGroup.append(backBtn, forwardBtn);
 
-  // Cross-tab bridge footer button ("Procedures" on Modules tab / "Show <Module>" on Procedures tab).
-  const crossTabBtn = document.createElement("button");
-  crossTabBtn.type = "button";
-  crossTabBtn.id = "depgraph-cross-tab";
-  crossTabBtn.className = "modal-button depgraph-foot-action";
-  crossTabBtn.hidden = true;
-
-  const openFocusedBtn = document.createElement("button");
-  openFocusedBtn.type = "button";
-  openFocusedBtn.id = "depgraph-open-focused";
-  openFocusedBtn.className = "modal-button depgraph-foot-action";
-  openFocusedBtn.hidden = true;
-  openFocusedBtn.addEventListener("click", () => {
-    if (activeTab === "modules") {
-      if (!focusedNode) return;
-      dismiss();
-      host.navigate(focusedNode.module, 1, focusedNode.project);
-    } else {
-      if (!procFocused) return;
-      dismiss();
-      host.navigate(procFocused.module, procFocused.line, procFocused.project);
-    }
-  });
-
   const doneBtn = document.createElement("button");
   doneBtn.type = "button";
   doneBtn.className = "modal-button primary";
   doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
   doneBtn.addEventListener("click", () => dismiss());
-  foot.append(focusInfo, navGroup, crossTabBtn, openFocusedBtn, doneBtn);
+  foot.append(focusInfo, navGroup, doneBtn);
 
   const scrollNodeIntoView = (selectorAttr: string, attrVal: string): void => {
     if (!currentSvgEl) return;
@@ -2816,12 +2788,15 @@ export function openDepGraphDialog(
       return {
         tab: "modules",
         module: focusedNode?.module ?? null,
-        scope,
         label,
         fullLabel: label,
       };
     }
-    const fallbackLabel = procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort");
+    const fallbackLabel = procEdgePairFilter
+      ? `${procEdgePairFilter.fromModule} -> ${procEdgePairFilter.toModule}`
+      : procCycleModulesFilter && procCycleModulesFilter.length > 0
+        ? procCycleModulesFilter.join(", ")
+        : (procModuleFilter ?? uiT("ui.vbide.depgraph.tabProceduresShort"));
     return {
       tab: "procedures",
       procId: procFocused?.id ?? null,
@@ -2829,7 +2804,6 @@ export function openDepGraphDialog(
       autoScoped: procAutoScoped,
       edgePairFilter: procEdgePairFilter ? { ...procEdgePairFilter } : null,
       cycleModulesFilter: procCycleModulesFilter ? [...procCycleModulesFilter] : null,
-      procScope,
       label: procFocused ? procFocused.name : fallbackLabel,
       fullLabel: procFocused ? `${procFocused.module}.${procFocused.name}` : fallbackLabel,
     };
@@ -2838,13 +2812,12 @@ export function openDepGraphDialog(
   const sameHistoryEntry = (a: HistoryEntry | undefined, b: HistoryEntry): boolean => {
     if (!a || a.tab !== b.tab) return false;
     if (a.tab === "modules" && b.tab === "modules") {
-      return a.module === b.module && a.scope === b.scope;
+      return a.module === b.module;
     }
     if (a.tab === "procedures" && b.tab === "procedures") {
       return (
         a.procId === b.procId &&
         a.moduleFilter === b.moduleFilter &&
-        a.procScope === b.procScope &&
         a.edgePairFilter?.fromModule === b.edgePairFilter?.fromModule &&
         a.edgePairFilter?.toModule === b.edgePairFilter?.toModule &&
         (a.cycleModulesFilter?.join("\0") ?? "") === (b.cycleModulesFilter?.join("\0") ?? "")
@@ -2853,8 +2826,50 @@ export function openDepGraphDialog(
     return false;
   };
 
-  const pushCurrentHistory = (): void => {
+  const isHistoryEntryValid = (entry: HistoryEntry): boolean => {
+    if (entry.tab === "modules") {
+      return entry.module === null || findGraphNode(entry.module) !== null;
+    }
+    if (entry.procId !== null && !procGraph.nodeById.has(entry.procId)) {
+      return false;
+    }
+    if (
+      entry.moduleFilter !== null &&
+      !procGraph.modules.some((m) => m.toLowerCase() === entry.moduleFilter!.toLowerCase())
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const pruneHistoryStack = (stack: HistoryEntry[]): void => {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      if (!isHistoryEntryValid(stack[i]!)) {
+        stack.splice(i, 1);
+      }
+    }
+  };
+
+  const isBlankOverviewEntry = (entry: HistoryEntry): boolean =>
+    entry.tab === "modules"
+      ? entry.module === null
+      : entry.procId === null &&
+        entry.moduleFilter === null &&
+        entry.edgePairFilter === null &&
+        entry.cycleModulesFilter === null;
+
+  const pushCurrentHistory = (isTabSwitch = false): void => {
     const entry = captureCurrentHistoryEntry();
+    // Skip transient auto-scoped Procedures landings and mid-trail blank overviews so Back
+    // never creates duplicate same-name or empty steps between real visited targets.
+    if (!isTabSwitch && backHistory.length > 0) {
+      if (entry.tab === "procedures" && entry.procId === null && entry.autoScoped) {
+        return;
+      }
+      if (isBlankOverviewEntry(entry)) {
+        return;
+      }
+    }
     if (sameHistoryEntry(backHistory[backHistory.length - 1], entry)) {
       return;
     }
@@ -2955,7 +2970,7 @@ export function openDepGraphDialog(
     clearRecenterTimer();
     closeSearchMenu();
     if (opts?.recordHistory !== false) {
-      pushCurrentHistory();
+      pushCurrentHistory(true);
     }
     activeTab = nextTab;
     if (nextTab === "procedures" && !opts?.preserveAutoScope) {
@@ -2980,7 +2995,7 @@ export function openDepGraphDialog(
   const drillToModuleProcedures = (moduleName: string): void => {
     clearRecenterTimer();
     closeSearchMenu();
-    pushCurrentHistory();
+    pushCurrentHistory(true);
     activeTab = "procedures";
     procModuleFilter = moduleName;
     procEdgePairFilter = null;
@@ -2998,7 +3013,7 @@ export function openDepGraphDialog(
   const drillToEdgeCalls = (fromModule: string, toModule: string): void => {
     clearRecenterTimer();
     closeSearchMenu();
-    pushCurrentHistory();
+    pushCurrentHistory(true);
     activeTab = "procedures";
     procModuleFilter = null;
     procEdgePairFilter = { fromModule, toModule };
@@ -3016,7 +3031,7 @@ export function openDepGraphDialog(
   const drillToCycleProcedures = (sccModules: readonly string[]): void => {
     clearRecenterTimer();
     closeSearchMenu();
-    pushCurrentHistory();
+    pushCurrentHistory(true);
     activeTab = "procedures";
     procModuleFilter = null;
     procEdgePairFilter = null;
@@ -3036,7 +3051,7 @@ export function openDepGraphDialog(
     if (!modNode) return;
     clearRecenterTimer();
     closeSearchMenu();
-    pushCurrentHistory();
+    pushCurrentHistory(true);
     activeTab = "modules";
     modFilterText = "";
     if (modCyclesOnly && !modNode.inCycle) modCyclesOnly = false;
@@ -3060,7 +3075,7 @@ export function openDepGraphDialog(
       opts?.recordHistory !== false &&
       (activeTab !== "modules" || focusedNode?.module !== target.module)
     ) {
-      pushCurrentHistory();
+      pushCurrentHistory(activeTab !== "modules");
     }
     activeTab = "modules";
     if (modFilterText.trim().length > 0) {
@@ -3094,11 +3109,9 @@ export function openDepGraphDialog(
     clearRecenterTimer();
     if (
       opts?.recordHistory !== false &&
-      (activeTab !== "procedures" ||
-        procFocused?.id !== target.id ||
-        (opts?.nextScope !== undefined && procScope !== opts.nextScope))
+      (activeTab !== "procedures" || procFocused?.id !== target.id)
     ) {
-      pushCurrentHistory();
+      pushCurrentHistory(activeTab !== "procedures");
     }
     activeTab = "procedures";
     procFilterText = "";
@@ -3143,27 +3156,86 @@ export function openDepGraphDialog(
   const applyHistoryEntry = (entry: HistoryEntry): void => {
     clearRecenterTimer();
     closeSearchMenu();
+    closeContextMenu();
+    const prevTab = activeTab;
     if (entry.tab === "modules") {
+      const nextNode = entry.module ? findGraphNode(entry.module) : null;
+      const filterCleared = modFilterText.trim().length > 0;
+      const cyclesChanged = Boolean(nextNode && modCyclesOnly && !nextNode.inCycle);
+      const isoChanged = Boolean(nextNode?.isIsolated && modHideIsolated);
       activeTab = "modules";
-      focusedNode = entry.module ? findGraphNode(entry.module) : null;
-      scope = entry.scope;
-      userManualZoom = false;
-      rerender(true);
+      focusedNode = nextNode;
+      if (filterCleared) {
+        modFilterText = "";
+        filterInput.value = "";
+      }
+      if (cyclesChanged) modCyclesOnly = false;
+      if (isoChanged) modHideIsolated = false;
+
+      const canUpdateInPlace =
+        prevTab === "modules" &&
+        scope === "all" &&
+        !filterCleared &&
+        !cyclesChanged &&
+        !isoChanged &&
+        currentSvgEl !== null;
+      if (canUpdateInPlace) {
+        applyModuleFocusState();
+      } else {
+        userManualZoom = false;
+        rerender(true);
+      }
       const scrollMod = focusedNode?.module ?? null;
       if (scrollMod) {
         requestAnimationFrame(() => scrollNodeIntoView("data-module", scrollMod));
       }
     } else {
+      const nextProc = entry.procId ? (procGraph.nodeById.get(entry.procId) ?? null) : null;
+      const nextModFilter =
+        nextProc &&
+        (procScope === "2-hop" ||
+          procScope === "chain" ||
+          (procScope === "1-hop" && entry.autoScoped))
+          ? null
+          : entry.moduleFilter;
+      const nextAutoScoped = nextModFilter ? entry.autoScoped : false;
+      const sliceChanged =
+        procModuleFilter !== nextModFilter ||
+        procEdgePairFilter?.fromModule !== entry.edgePairFilter?.fromModule ||
+        procEdgePairFilter?.toModule !== entry.edgePairFilter?.toModule ||
+        (procCycleModulesFilter?.join("\0") ?? "") !== (entry.cycleModulesFilter?.join("\0") ?? "");
+      const filterCleared = procFilterText.trim().length > 0;
+      const cyclesChanged = Boolean(nextProc && procCyclesOnly && !nextProc.inCycle);
+      const isoChanged = Boolean(nextProc?.isIsolated && procHideIsolated);
+
       activeTab = "procedures";
-      procFocused = entry.procId ? (procGraph.nodeById.get(entry.procId) ?? null) : null;
-      procModuleFilter = entry.moduleFilter;
+      procFocused = nextProc;
+      procModuleFilter = nextModFilter;
       procEdgePairFilter = entry.edgePairFilter ? { ...entry.edgePairFilter } : null;
       procCycleModulesFilter = entry.cycleModulesFilter ? [...entry.cycleModulesFilter] : null;
-      procAutoScoped = entry.autoScoped;
-      procScope = entry.procScope;
-      procCustomPositions.clear();
-      userManualZoom = false;
-      rerender(true);
+      procAutoScoped = nextAutoScoped;
+      if (filterCleared) {
+        procFilterText = "";
+        filterInput.value = "";
+      }
+      if (cyclesChanged) procCyclesOnly = false;
+      if (isoChanged) procHideIsolated = false;
+
+      const canUpdateInPlace =
+        prevTab === "procedures" &&
+        procScope === "all" &&
+        !sliceChanged &&
+        !filterCleared &&
+        !cyclesChanged &&
+        !isoChanged &&
+        currentBuiltProcSvg !== null;
+      if (canUpdateInPlace) {
+        applyProcedureFocusState();
+      } else {
+        procCustomPositions.clear();
+        userManualZoom = false;
+        rerender(true);
+      }
       const scrollProcKey = procFocused ? domProcKey(procFocused.id) : null;
       if (scrollProcKey) {
         requestAnimationFrame(() => scrollNodeIntoView("data-proc-id", scrollProcKey));
@@ -3172,18 +3244,44 @@ export function openDepGraphDialog(
   };
 
   const navigateBack = (): void => {
-    const prev = backHistory.pop();
-    if (!prev) return;
-    forwardHistory.push(captureCurrentHistoryEntry());
-    if (forwardHistory.length > 40) forwardHistory.shift();
+    const cur = captureCurrentHistoryEntry();
+    let prev: HistoryEntry | undefined;
+    while (backHistory.length > 0) {
+      const candidate = backHistory.pop()!;
+      if (isHistoryEntryValid(candidate) && !sameHistoryEntry(candidate, cur)) {
+        prev = candidate;
+        break;
+      }
+    }
+    if (!prev) {
+      syncFooter();
+      return;
+    }
+    if (!sameHistoryEntry(forwardHistory[forwardHistory.length - 1], cur)) {
+      forwardHistory.push(cur);
+      if (forwardHistory.length > 40) forwardHistory.shift();
+    }
     applyHistoryEntry(prev);
   };
 
   const navigateForward = (): void => {
-    const next = forwardHistory.pop();
-    if (!next) return;
-    backHistory.push(captureCurrentHistoryEntry());
-    if (backHistory.length > 40) backHistory.shift();
+    const cur = captureCurrentHistoryEntry();
+    let next: HistoryEntry | undefined;
+    while (forwardHistory.length > 0) {
+      const candidate = forwardHistory.pop()!;
+      if (isHistoryEntryValid(candidate) && !sameHistoryEntry(candidate, cur)) {
+        next = candidate;
+        break;
+      }
+    }
+    if (!next) {
+      syncFooter();
+      return;
+    }
+    if (!sameHistoryEntry(backHistory[backHistory.length - 1], cur)) {
+      backHistory.push(cur);
+      if (backHistory.length > 40) backHistory.shift();
+    }
     applyHistoryEntry(next);
   };
 
@@ -3223,22 +3321,36 @@ export function openDepGraphDialog(
 
   backBtn.addEventListener("click", () => navigateBack());
   forwardBtn.addEventListener("click", () => navigateForward());
-  crossTabBtn.addEventListener("click", () => {
-    if (activeTab === "modules") {
-      if (!focusedNode) return;
-      drillToModuleProcedures(focusedNode.module);
-    } else {
-      if (!procFocused) return;
-      zoomOutToModule(procFocused.module);
-    }
-  });
+
+  const formatHistoryTipTarget = (entry: HistoryEntry): string => {
+    if (entry.tab === activeTab) return entry.fullLabel;
+    const tabTag = uiT(
+      entry.tab === "modules"
+        ? "ui.vbide.depgraph.tabModulesShort"
+        : "ui.vbide.depgraph.tabProceduresShort",
+    );
+    return entry.fullLabel === tabTag ? entry.fullLabel : `${entry.fullLabel} (${tabTag})`;
+  };
 
   const syncFooter = (): void => {
     syncTabChrome();
     syncScopeButtons();
+    const curEntry = captureCurrentHistoryEntry();
+    while (
+      backHistory.length > 0 &&
+      sameHistoryEntry(backHistory[backHistory.length - 1], curEntry)
+    ) {
+      backHistory.pop();
+    }
+    while (
+      forwardHistory.length > 0 &&
+      sameHistoryEntry(forwardHistory[forwardHistory.length - 1], curEntry)
+    ) {
+      forwardHistory.pop();
+    }
     const prev = backHistory[backHistory.length - 1];
     if (prev) {
-      const tip = uiT("ui.vbide.depgraph.back", { module: prev.fullLabel });
+      const tip = uiT("ui.vbide.depgraph.back", { module: formatHistoryTipTarget(prev) });
       backBtn.disabled = false;
       backBtn.title = tip;
       backBtn.setAttribute("aria-label", tip);
@@ -3253,7 +3365,7 @@ export function openDepGraphDialog(
     }
     const next = forwardHistory[forwardHistory.length - 1];
     if (next) {
-      const tip = uiT("ui.vbide.depgraph.forward", { module: next.fullLabel });
+      const tip = uiT("ui.vbide.depgraph.forward", { module: formatHistoryTipTarget(next) });
       forwardBtn.disabled = false;
       forwardBtn.title = tip;
       forwardBtn.setAttribute("aria-label", tip);
@@ -3278,16 +3390,8 @@ export function openDepGraphDialog(
           incoming: String(focusedNode.inDegree),
           outgoing: String(focusedNode.outDegree),
         });
-        openFocusedBtn.textContent = uiT("ui.vbide.depgraph.openModule", {
-          module: focusedNode.module,
-        });
-        openFocusedBtn.hidden = false;
-        crossTabBtn.textContent = uiT("ui.vbide.depgraph.viewProceduresShort");
-        crossTabBtn.hidden = procGraph.nodes.length === 0;
       } else {
         focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
-        openFocusedBtn.hidden = true;
-        crossTabBtn.hidden = true;
       }
     } else {
       if (procFocused) {
@@ -3298,18 +3402,8 @@ export function openDepGraphDialog(
           callers: String(flow.callers.size),
           callees: String(flow.callees.size),
         });
-        openFocusedBtn.textContent = uiT("ui.vbide.depgraph.openModule", {
-          module: procFocused.name,
-        });
-        openFocusedBtn.hidden = false;
-        crossTabBtn.textContent = uiT("ui.vbide.depgraph.showModuleShort", {
-          module: procFocused.module,
-        });
-        crossTabBtn.hidden = !findGraphNode(procFocused.module);
       } else {
         focusInfo.textContent = uiT("ui.vbide.depgraph.procIdleHint");
-        openFocusedBtn.hidden = true;
-        crossTabBtn.hidden = true;
       }
     }
   };
@@ -3545,6 +3639,7 @@ export function openDepGraphDialog(
         onKeyboardFocus: (node) => {
           clearRecenterTimer();
           if (scope === "all") {
+            pushCurrentHistory();
             focusedNode = focusedNode?.module === node.module ? null : node;
             applyModuleFocusState();
           } else if (focusedNode?.module !== node.module) {
@@ -3940,6 +4035,8 @@ export function openDepGraphDialog(
         for (const key of [...procCustomPositions.keys()]) {
           if (!procGraph.nodeById.has(key)) procCustomPositions.delete(key);
         }
+        pruneHistoryStack(backHistory);
+        pruneHistoryStack(forwardHistory);
         rerender(false);
       })
       .finally(() => {

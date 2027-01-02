@@ -1823,11 +1823,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.depgraph.openProcLine": "Open {procedure} (line {line})",
   "ui.vbide.depgraph.copyProcName": "Copy Procedure Name",
   "ui.vbide.depgraph.viewProceduresInModule": "View Procedures in {module}",
-  "ui.vbide.depgraph.viewProceduresShort": "Procedures",
   "ui.vbide.depgraph.traceCycleInProcedures": "Trace Cycle in Procedures",
   "ui.vbide.depgraph.inspectEdgeCalls": "Inspect {count} call(s) ({from} -> {to})",
   "ui.vbide.depgraph.showModuleInModules": "Show {module} in Modules",
-  "ui.vbide.depgraph.showModuleShort": "Module: {module}",
   "ui.vbide.health.fixOptionExplicit": "Fix Missing Option Explicit",
   "ui.vbide.refactor.errorHandlerExists": "This procedure already has an On Error GoTo handler.",
   "ui.vbide.refactor.caretProcedure":
