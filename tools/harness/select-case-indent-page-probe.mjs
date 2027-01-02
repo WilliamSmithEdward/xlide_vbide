@@ -210,11 +210,11 @@ await runPageProbe({
     check(
       "complete indented Select Case block has 8 / 12 / 16 / 12 / 16 / 12 / 16 / 8 indentation",
       fullBlock[3] === "        Select Case arr(dvIndex, 1)" &&
-        fullBlock[4] === "            case 1" &&
+        fullBlock[4] === "            Case 1" &&
         fullBlock[5] === "                DoOne" &&
-        fullBlock[6] === "            case 2" &&
+        fullBlock[6] === "            Case 2" &&
         fullBlock[7] === "                DoTwo" &&
-        fullBlock[8] === "            case Else" &&
+        fullBlock[8] === "            Case Else" &&
         fullBlock[9] === "                DoDefault" &&
         fullBlock[10] === "        End Select",
       JSON.stringify(fullBlock.slice(3, 11)),
@@ -298,7 +298,7 @@ await runPageProbe({
     const afterNested = await readLines();
     check(
       "nested Select Case aligns inner Case (16), inner End Select (12), and outer Case 2 (8)",
-      afterNested[5] === "                case 10" &&
+      afterNested[5] === "                Case 10" &&
         afterNested[6] === "                    DoInner" &&
         afterNested[7] === "            End Select" &&
         afterNested[8] === "        case 2",
@@ -357,7 +357,7 @@ await runPageProbe({
     const afterFlat = await readLines();
     check(
       "switching indent.case to false live aligns Case 1 and Case 2 flush (4) while restoring caseCount (8)",
-      afterFlat[3] === "    case 1" &&
+      afterFlat[3] === "    Case 1" &&
         afterFlat[4] === "        caseCount = 1" &&
         afterFlat[5] === "    case 2",
       JSON.stringify(afterFlat.slice(2, 7)),
