@@ -13,6 +13,7 @@
   }
 
   #depgraph-card .modal-head-main {
+    align-items: center;
     gap: 10px;
     min-width: 0;
   }
@@ -171,7 +172,11 @@
   }
 
   .depgraph-controls > .modal-button,
-  .depgraph-zoom-group > .modal-button {
+  .depgraph-zoom-group > .modal-button,
+  .depgraph-foot > .modal-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     height: 26px;
     box-sizing: border-box;
     padding-block: 0;
@@ -315,6 +320,8 @@
   }
 
   .depgraph-stage {
+    display: flex;
+    flex-direction: column;
     flex: 1 1 0;
     min-height: 0;
     overflow: auto;
@@ -333,15 +340,13 @@
   }
 
   .depgraph-stage .health-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100%;
+    margin: auto;
     text-align: center;
   }
 
   .depgraph-svg {
     display: block;
+    flex: 0 0 auto;
     margin: auto;
     user-select: none;
     -webkit-user-drag: none;
@@ -380,11 +385,8 @@
   }
 
   .depgraph-back-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     flex: 0 0 auto;
-    padding: 4px 8px;
+    padding-inline: 8px;
   }
 
   @rtl {

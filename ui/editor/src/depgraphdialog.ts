@@ -1480,6 +1480,7 @@ function buildGraphSvg(
     g.setAttribute("transform", `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
+    g.setAttribute("aria-label", node.module);
     g.addEventListener("click", (event) => {
       event.stopPropagation();
       handlers.onFocusModule(node, event.detail);
