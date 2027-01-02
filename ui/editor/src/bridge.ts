@@ -506,7 +506,10 @@ export class EditorBridge {
    * page's own choice in answer to the latest tab list, which the host drops once that list is
    * out of date. */
   activateModule(moduleName: string, project?: string, face?: string, fallback = false): void {
-    this.docSync.clearStubReveal(moduleName);
+    // Switching explicitly to a non-code face (for example back to [Design] right after a
+    // double-click stub gesture on the same UserForm) must cancel any pending stubReveal so a
+    // trailing setCaret cannot bounce navigate back to the code face and clear _activeDesignerTab.
+    this.docSync.clearStubReveal(face ? undefined : moduleName);
     this.transport.post({
       type: "activateModule",
       moduleName,

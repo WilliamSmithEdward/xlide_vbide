@@ -59,6 +59,8 @@ internal sealed partial class AddInSession
                 Log.Info($"designer tab: opened {cased}");
             }
 
+            _hostCaretFollow.CancelFollow();
+            _pendingIdleNativeCaretSyncAtMs = 0;
             _lastNativeActive = (_editorSurface?.Module, _shownProject);
             _activeDesignerTab = (cased, ownerId);
             _activeHistoryTab = null;
@@ -134,6 +136,11 @@ internal sealed partial class AddInSession
             }
         }
     }
+
+    /// <summary>Last projected control name -> friendly type map per designer tab, used in Break Mode when COM blocks OpenDesigner.</summary>
+    private readonly Dictionary<string, Dictionary<string, string>> _lastDesignerControlTypes = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// The last cheap key each open designer tab's form answered, so an edit made OUTSIDE this
@@ -364,7 +371,13 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
-                if (IsDesignerAccessBlocked())
+                var inBreakMode = !DialogWatch.HasAnyRunningForm()
+                    && (ProjectModeOf(projectId) == BreakMode || EffectiveProjectMode() == BreakMode);
+
+                // Allow Break Mode through: OnDesignerEventStub resolves control types from the
+                // cached projection and stages break-deferred code-behind stubs without touching
+                // the MSForms COM designer. Only block Run Mode / active runtime UserForms (#686).
+                if (IsDesignerAccessBlocked() && !inBreakMode)
                 {
                     surface.Notify("Cannot apply form changes while the project or a UserForm is running.");
                     return;
@@ -377,7 +390,7 @@ internal sealed partial class AddInSession
 
                 try
                 {
-                    using var component = FindComponent(moduleName, projectId, out _);
+                    using var component = FindComponent(moduleName, projectId, out var ownerProject);
 
                     if (component is null)
                     {
@@ -390,45 +403,83 @@ internal sealed partial class AddInSession
 
                     if (controlName is { Length: > 0 })
                     {
-                        DispatchObject? designer = null;
-                        var missingControl = false;
+                        var resolvedId = ownerProject ?? projectId ?? string.Empty;
+                        var cacheKey = DesignerFingerprintKey(resolvedId, moduleName);
+                        var resolvedCachedType = _lastDesignerControlTypes.TryGetValue(cacheKey, out var cachedMap)
+                            && cachedMap.TryGetValue(controlName, out var cachedType)
+                            ? cachedType
+                            : null;
 
-                        try
+                        if (inBreakMode)
                         {
-                            designer = FormDesignService.OpenDesigner(component);
-                            using var control = designer is null
-                                ? null
-                                : FormDesignService.FindControlNamed(designer, controlName, 0);
-
-                            if (control is null)
-                            {
-                                missingControl = true;
-                            }
-
-                            else
-                            {
-                                owner = controlName;
-                                defaultEvent = FormDesignService.DefaultEventFor(
-                                    FormDesignService.FriendlyTypeOf(control)
-                                );
-                            }
+                            // VBE7 refuses Designer COM opens while execution is paused in Break
+                            // Mode. Use the last projected control-type map so double-clicking a
+                            // control on the Designer canvas stages its break-deferred event stub
+                            // cleanly instead of failing with "no control named ..." (#686).
+                            owner = controlName;
+                            defaultEvent = resolvedCachedType is not null
+                                ? FormDesignService.DefaultEventFor(resolvedCachedType)
+                                : "Click";
                         }
 
-                        finally
+                        else
                         {
-                            var touched = designer is not null;
-                            designer?.Dispose();
+                            DispatchObject? designer = null;
+                            var missingControl = false;
 
-                            if (touched)
+                            try
                             {
-                                FormDesignService.KeepDesignerDown(component);
-                            }
-                        }
+                                designer = FormDesignService.OpenDesigner(component);
 
-                        if (missingControl)
-                        {
-                            surface.Notify($"no control named {controlName} on {moduleName}");
-                            return;
+                                if (designer is null)
+                                {
+                                    if (resolvedCachedType is not null)
+                                    {
+                                        owner = controlName;
+                                        defaultEvent = FormDesignService.DefaultEventFor(resolvedCachedType);
+                                    }
+
+                                    else
+                                    {
+                                        missingControl = true;
+                                    }
+                                }
+
+                                else
+                                {
+                                    using var control = FormDesignService.FindControlNamed(designer, controlName, 0);
+
+                                    if (control is null)
+                                    {
+                                        missingControl = true;
+                                    }
+
+                                    else
+                                    {
+                                        owner = controlName;
+                                        defaultEvent = FormDesignService.DefaultEventFor(
+                                            FormDesignService.FriendlyTypeOf(control)
+                                        );
+                                    }
+                                }
+                            }
+
+                            finally
+                            {
+                                var touched = designer is not null;
+                                designer?.Dispose();
+
+                                if (touched)
+                                {
+                                    FormDesignService.KeepDesignerDown(component);
+                                }
+                            }
+
+                            if (missingControl)
+                            {
+                                surface.Notify($"no control named {controlName} on {moduleName}");
+                                return;
+                            }
                         }
                     }
 
@@ -437,19 +488,15 @@ internal sealed partial class AddInSession
                     var source = surface.TryGetPendingDocText(moduleName, display, out var pendingStubSource)
                         ? pendingStubSource
                         : nativeSource;
-                    var header = $"Private Sub {owner}_{defaultEvent}(";
-                    var lines = source
-                        .Replace("\r\n", "\n")
-                        .Split('\n');
-                    var at = Array.FindIndex(lines, line => line
-                        .TrimStart()
-                        .StartsWith(header, StringComparison.OrdinalIgnoreCase));
+                    var at = EventHandlers.Find(source, owner, defaultEvent);
 
                     if (at >= 0)
                     {
                         // Standing already: the gesture navigates, never duplicates.
+                        _hostCaretFollow.CancelFollow();
+                        _lastHostCaretSentTickMs = Environment.TickCount64;
                         ShowModuleInSurface(moduleName, projectId);
-                        surface.SetCaret(at + 2, 1);
+                        surface.Select(moduleName, display, at + 2, 1, at + 2, 1);
                         return;
                     }
 
@@ -459,6 +506,8 @@ internal sealed partial class AddInSession
 
                     if (ProjectModeOf(projectId) == BreakMode)
                     {
+                        _hostCaretFollow.CancelFollow();
+                        _lastHostCaretSentTickMs = Environment.TickCount64;
                         ShowModuleInSurface(moduleName, projectId);
 
                         if (surface.ApplyDeferredHostEdit(moduleName, display, text))
@@ -467,14 +516,12 @@ internal sealed partial class AddInSession
                             Log.Info(
                                 $"designer: staged break-deferred event stub {owner}_{defaultEvent} on {moduleName}"
                             );
-                            surface.SetCaret(
-                                text
-                                    .Replace("\r\n", "\n")
-                                    .TrimEnd('\n')
-                                    .Split('\n').Length
-                                    - 1,
-                                1
-                            );
+                            var deferredLine = text
+                                .Replace("\r\n", "\n")
+                                .TrimEnd('\n')
+                                .Split('\n').Length
+                                - 1;
+                            surface.Select(moduleName, display, deferredLine, 1, deferredLine, 1);
                             return;
                         }
                     }
@@ -486,15 +533,15 @@ internal sealed partial class AddInSession
                     }
 
                     Log.Info($"designer: event stub {owner}_{defaultEvent} on {moduleName}");
+                    _hostCaretFollow.CancelFollow();
+                    _lastHostCaretSentTickMs = Environment.TickCount64;
                     ShowModuleInSurface(moduleName, projectId);
-                    surface.SetCaret(
-                        text
-                            .Replace("\r\n", "\n")
-                            .TrimEnd('\n')
-                            .Split('\n').Length
-                            - 1,
-                        1
-                    );
+                    var targetLine = text
+                        .Replace("\r\n", "\n")
+                        .TrimEnd('\n')
+                        .Split('\n').Length
+                        - 1;
+                    surface.Select(moduleName, display, targetLine, 1, targetLine, 1);
                 }
 
                 catch (Exception ex)
@@ -675,8 +722,10 @@ internal sealed partial class AddInSession
             if (at >= 0)
             {
                 Log.Info($"eventHandler: {handler} stands at line {at + 1} of {moduleName}; going there");
+                _hostCaretFollow.CancelFollow();
+                _lastHostCaretSentTickMs = Environment.TickCount64;
                 ShowModuleInSurface(moduleName, projectId);
-                surface.SetCaret(at + 2, 1);
+                surface.Select(moduleName, display, at + 2, 1, at + 2, 1);
                 return;
             }
 
@@ -684,13 +733,15 @@ internal sealed partial class AddInSession
 
             if (ProjectModeOf(projectId) == BreakMode)
             {
+                _hostCaretFollow.CancelFollow();
+                _lastHostCaretSentTickMs = Environment.TickCount64;
                 ShowModuleInSurface(moduleName, projectId);
 
                 if (surface.ApplyDeferredHostEdit(moduleName, display, text))
                 {
                     _analysis?.Reanalyse();
                     Log.Info($"eventHandler: staged break-deferred {handler} in {moduleName} at line {header}");
-                    surface.SetCaret(header + 1, 1);
+                    surface.Select(moduleName, display, header + 1, 1, header + 1, 1);
                     return;
                 }
             }
@@ -702,8 +753,10 @@ internal sealed partial class AddInSession
             }
 
             Log.Info($"eventHandler: wrote {handler} in {moduleName} at line {header}");
+            _hostCaretFollow.CancelFollow();
+            _lastHostCaretSentTickMs = Environment.TickCount64;
             ShowModuleInSurface(moduleName, projectId);
-            surface.SetCaret(header + 1, 1);
+            surface.Select(moduleName, display, header + 1, 1, header + 1, 1);
         }
 
         catch (Exception ex)
@@ -738,6 +791,7 @@ internal sealed partial class AddInSession
             _designerFingerprints.Remove(key);
             _deferredDesignerMarkup.Remove(key);
             _designerMarkupPublished.Remove(key);
+            _lastDesignerControlTypes.Remove(key);
             Log.Info($"designer tab: closed {moduleName}");
             PublishModules();
         }
@@ -1007,8 +1061,24 @@ internal sealed partial class AddInSession
                             + $"{spec?.Controls.Count ?? 0} control(s){(reason is null ? "" : $" ({reason})")}"
                     );
                     var resolvedProjectId = owner ?? projectId ?? string.Empty;
-                    _designerMarkupPublished.Add(DesignerFingerprintKey(resolvedProjectId, moduleName));
+                    var resolvedKey = DesignerFingerprintKey(resolvedProjectId, moduleName);
+                    _designerMarkupPublished.Add(resolvedKey);
                     _designerMarkupPublished.Add(deferredKey);
+
+                    if (spec is not null)
+                    {
+                        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                        foreach (var ctrl in spec.Controls)
+                        {
+                            if (!string.IsNullOrEmpty(ctrl.Name) && !string.IsNullOrEmpty(ctrl.Type))
+                            {
+                                map[ctrl.Name] = ctrl.Type;
+                            }
+                        }
+
+                        _lastDesignerControlTypes[resolvedKey] = map;
+                    }
 
                     surface.PublishFormMarkup(
                         moduleName,

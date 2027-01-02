@@ -1156,6 +1156,8 @@ internal sealed partial class AddInSession
         // frame VISIBLE, so an editor window that has gone away is not polled about a tree
         // nobody can see. The comparison is with what the tree last showed, not with the last
         // tick, so whatever changed while it was away is still a difference once it is back.
+        var nowTick = Environment.TickCount64;
+        var followingHostCaret = _hostCaretFollow.IsFollowing(nowTick);
         var interval = _resyncPanePolls > 0
             || _pendingBreakpointRestores.Count > 0
             || _pendingUserBreakpointToggles.Count > 0
@@ -1165,6 +1167,8 @@ internal sealed partial class AddInSession
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
             : _pollsRemaining > 0
+                || followingHostCaret
+                || _pendingIdleNativeCaretSyncAtMs > 0
                 || _designerRunStanding is not null
                 || _deferredDesignerMarkup.Count > 0
                 || _deferredPublishProperties
@@ -1216,18 +1220,167 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ResyncFromModule() => ResyncFromModule(followHostCaret: false);
 
-    /// <summary>Set when the editor's frame came forward, for the settle that follows it.</summary>
-    private bool _followHostCaretAtSettle;
+    private const long IdleNativeCaretSyncDelayMs = 180;
 
-    /// <summary>The editor's own caret as the developer last left for the host, if they did.</summary>
-    private PaneSelection? _hostCaretOnLeaving;
+    /// <summary>Tracks host-initiated native VBE caret jumps across Access/Excel foreground bounces (#686).</summary>
+    private readonly HostCaretFollowTracker _hostCaretFollow = new();
+
+    /// <summary>Tick when XLIDE last posted a host-driven caret move to the page (for echo suppression).</summary>
+    private long _lastHostCaretSentTickMs;
+
+    /// <summary>Deadline for debounced idle sync of Monaco's caret to the already-active native VBE pane.</summary>
+    private long _pendingIdleNativeCaretSyncAtMs;
+
+    /// <summary>True on the prior poll tick while a host-caret follow window was active, to drop back to idle on expiry.</summary>
+    private bool _hostCaretFollowWasActive;
+
+    private static HostCaretLocation? ToHostCaret(PaneSelection? selection) =>
+        selection is { } sel
+            ? new HostCaretLocation(
+                sel.ProjectId,
+                sel.Module,
+                sel.StartLine,
+                sel.StartColumn,
+                sel.EndLine,
+                sel.EndColumn
+            )
+            : null;
+
+    private void RecordHostCaretBaselineFromActivePane() =>
+        _hostCaretFollow.RecordBaseline(ToHostCaret(ActivePaneSelection()));
+
+    /// <summary>
+    /// Mirrors Monaco's settled caret to the ALREADY-ACTIVE native <c>CodePane</c> once the
+    /// developer pauses moving the cursor in Design Mode. Never activates or shows another pane
+    /// and never runs while edits are unwritten or a host-follow window is active. Keeping VBE7's
+    /// selection aligned with Monaco ensures that returning to Access and clicking Build Event on
+    /// the same button a second time still registers as a distinct caret move (#686).
+    /// </summary>
+    private void SyncIdleCaretToActivePane()
+    {
+        var surface = _editorSurface;
+
+        if (
+            _stopped
+            || _nativeVbeMode
+            || _inBreak
+            || surface is null
+            || _frame == 0
+            || Win32.GetForegroundWindow() != _frame
+            || _hostCaretFollow.IsFollowing(Environment.TickCount64)
+            || _activeDesignerTab is not null
+            || _activeHistoryTab is not null
+            || _activePqTab is not null
+            || surface.Module is not { } module
+            || surface.HasUnwritten(module, surface.Project)
+            || EffectiveProjectMode() != DesignMode
+        )
+        {
+            return;
+        }
+
+        try
+        {
+            using var pane = _editor.GetObject("ActiveCodePane");
+
+            if (pane is null)
+            {
+                return;
+            }
+
+            using var codeModule = pane.GetObject("CodeModule");
+            using var component = codeModule?.GetObject("Parent");
+            var activeName = component?.GetString("Name");
+
+            if (!string.Equals(activeName, module, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string? activeProjectId = null;
+
+            try
+            {
+                using var collection = component?.GetObject("Collection");
+                using var owner = collection?.GetObject("Parent");
+                activeProjectId = owner is null ? null : ProjectReader.Identity(owner).Id;
+            }
+
+            catch
+            {
+                // Unnamed project falls back to name comparison.
+            }
+
+            if (
+                _shownProject is not null
+                && activeProjectId is not null
+                && !string.Equals(activeProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return;
+            }
+
+            var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+
+            if (lineCount < 1)
+            {
+                return;
+            }
+
+            var startLine = Math.Clamp(
+                MapSurfaceLineToNativeIfDeferred(_shownProject, surface.Project, module, surface.CaretLine),
+                1,
+                lineCount
+            );
+            var endLine = Math.Clamp(
+                MapSurfaceLineToNativeIfDeferred(_shownProject, surface.Project, module, surface.CaretEndLine),
+                startLine,
+                lineCount
+            );
+            var (vbeStartCol, vbeEndCol) = ToVbeByteSelection(
+                pane,
+                startLine,
+                surface.CaretColumn,
+                endLine,
+                surface.CaretEndColumn
+            );
+
+            Span<int> existing = stackalloc int[4];
+            pane.InvokeInt32s("GetSelection", existing);
+
+            if (
+                existing[0] != startLine
+                || existing[1] != vbeStartCol
+                || existing[2] != endLine
+                || existing[3] != vbeEndCol
+            )
+            {
+                pane.Invoke("SetSelection", startLine, vbeStartCol, endLine, vbeEndCol);
+            }
+
+            _hostCaretFollow.RecordBaseline(
+                new HostCaretLocation(
+                    activeProjectId ?? _shownProject,
+                    module,
+                    startLine,
+                    Math.Max(1, surface.CaretColumn),
+                    endLine,
+                    Math.Max(1, surface.CaretEndColumn)
+                )
+            );
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"caret: idle sync skipped ({ex.GetType().Name})");
+        }
+    }
 
     /// <summary>
     /// The resync, and with <paramref name="followHostCaret"/> the caret as well: when the
-    /// editor's own caret moved in the module showing while the developer was in the host, the
-    /// surface's caret goes where the host put it. That is the host pointing at something -
-    /// Access leaves the caret inside the event handler it added, or on the one that was
-    /// already there (#254) - and without it the text arrives and the caret stays where it was.
+    /// editor's own caret moved while the developer was in the host, the surface follows both the
+    /// target module (if the host switched active panes) and the exact caret line/column. Access
+    /// leaves the caret inside the event handler it added or navigated to (#254, #686).
     /// </summary>
     private void ResyncFromModule(bool followHostCaret)
     {
@@ -1238,11 +1391,34 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var left = _hostCaretOnLeaving;
+        var nowTick = Environment.TickCount64;
+        var switchedModule = false;
+        var showingNonCodeTab = _activeDesignerTab is not null
+            || _activeHistoryTab is not null
+            || _activePqTab is not null;
 
-        if (followHostCaret)
+        // If the host switched ActiveCodePane to a different module (for example Access Build
+        // Event opening a Form module for the first time before or without a pane WinEvent),
+        // switch the surface to that module before adopting text and placing the caret (#686).
+        // Uses read-only PeekModuleSwitch so Evaluate() below still sees the caret move.
+        if (followHostCaret && !_inBreak && !_nativeVbeMode)
         {
-            _hostCaretOnLeaving = null;
+            var initialActive = ToHostCaret(ActivePaneSelection());
+
+            if (
+                _hostCaretFollow.PeekModuleSwitch(initialActive, surface.Module, _shownProject, nowTick) is {
+                } switchTarget
+            )
+            {
+                surface.FlushEdits();
+                _activeDesignerTab = null;
+                _activeHistoryTab = null;
+                _activePqTab = null;
+                showingNonCodeTab = false;
+                _lastHostCaretSentTickMs = nowTick;
+                ShowModuleInSurface(switchTarget.Module, switchTarget.ProjectId);
+                switchedModule = true;
+            }
         }
 
         // Every live document is compared, not just the active one: a macro can rewrite a
@@ -1304,35 +1480,56 @@ internal sealed partial class AddInSession
 
         // After the text, so the caret lands in the text it was put in. Whether or not anything
         // was adopted: the host also points at a handler that already exists, and writes
-        // nothing to do it.
-        if (
-            followHostCaret
-            && left is not null
-                && surface.Module is { } shown
-                && !surface.HasUnwritten(shown, surface.Project)
-                && ActivePaneSelection() is { } now
-                && string.Equals(now.Module, shown, StringComparison.OrdinalIgnoreCase)
-                && (now.ProjectId is null
-                    || surface.Project is null
-                    || string.Equals(
-                        DisplayFromProjectId(now.ProjectId),
-                        surface.Project,
-                        StringComparison.OrdinalIgnoreCase
-                    ))
-                && (!string.Equals(left.Module, now.Module, StringComparison.OrdinalIgnoreCase)
-                    || left.StartLine != now.StartLine
-                    || left.StartColumn != now.StartColumn)
-        )
+        // nothing to do it. Uses module-scoped Select() so pendingCaret guarantees the landing
+        // hits the right document even across async tab activation or initial page load (#686).
+        if (followHostCaret && !_inBreak && !_nativeVbeMode && surface.Module is { } shown)
         {
-            Log.Info($"resync: the host moved its caret to {now.StartLine},{now.StartColumn} in {shown}; following it");
-            surface.SetCaret(now.StartLine, now.StartColumn);
+            var current = ToHostCaret(ActivePaneSelection());
+            var decision = _hostCaretFollow.Evaluate(
+                current,
+                shown,
+                _shownProject,
+                showingNonCodeTab,
+                surface.HasUnwritten(shown, surface.Project),
+                nowTick
+            );
+
+            if (decision.Kind == HostCaretFollowActionKind.MoveCaret && decision.Target is { } target)
+            {
+                if (showingNonCodeTab)
+                {
+                    _activeDesignerTab = null;
+                    _activeHistoryTab = null;
+                    _activePqTab = null;
+                    ShowModuleInSurface(shown, _shownProject);
+                    switchedModule = true;
+                }
+
+                Log.Info(
+                    $"resync: the host moved its caret to {target.StartLine},{target.StartColumn} in {shown}; following it"
+                );
+                _lastHostCaretSentTickMs = Environment.TickCount64;
+                _pendingIdleNativeCaretSyncAtMs = 0;
+                surface.Select(
+                    shown,
+                    surface.Project,
+                    target.StartLine,
+                    target.StartColumn,
+                    target.EndLine,
+                    target.EndColumn
+                );
+            }
         }
 
-        if (adopted)
+        if (adopted || switchedModule)
         {
             InvalidateWorkbookSavedCache();
             PublishModules();
-            _analysis?.Reanalyse();
+
+            if (adopted)
+            {
+                _analysis?.Reanalyse();
+            }
         }
     }
 
@@ -1506,9 +1703,40 @@ internal sealed partial class AddInSession
          * So the idle tier asks its one question and leaves. The heartbeat is stamped first,
          * because the doctor reads it to mean "the host thread ran our periodic work".
          */
+        var pollNowMs = Environment.TickCount64;
+        var followingHostCaretNow = _hostCaretFollow.IsFollowing(pollNowMs);
+
+        if (!_nativeVbeMode && !_inBreak)
+        {
+            if (followingHostCaretNow)
+            {
+                _hostCaretFollowWasActive = true;
+                ResyncFromModule(followHostCaret: true);
+            }
+
+            else if (_hostCaretFollowWasActive)
+            {
+                _hostCaretFollowWasActive = false;
+                UpdatePolling();
+            }
+
+            if (
+                !followingHostCaretNow
+                && _pendingIdleNativeCaretSyncAtMs > 0
+                && pollNowMs >= _pendingIdleNativeCaretSyncAtMs
+            )
+            {
+                _pendingIdleNativeCaretSyncAtMs = 0;
+                SyncIdleCaretToActivePane();
+                UpdatePolling();
+            }
+        }
+
         if (
             _resyncPanePolls == 0
             && _pollsRemaining == 0
+            && !followingHostCaretNow
+            && _pendingIdleNativeCaretSyncAtMs == 0
             && !_watchingEmpty
             && _designerRunStanding is null && _deferredDesignerMarkup.Count == 0 && !_deferredPublishProperties
         )

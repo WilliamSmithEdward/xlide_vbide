@@ -731,6 +731,7 @@ internal sealed partial class AddInSession
                 endColumn
             );
             pane.Invoke("SetSelection", startLine, vbeStartColumn, endLine, vbeEndColumn);
+            RecordHostCaretBaselineFromActivePane();
         }
 
         catch (Exception ex)

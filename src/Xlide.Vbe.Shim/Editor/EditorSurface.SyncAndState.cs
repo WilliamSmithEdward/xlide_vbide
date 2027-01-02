@@ -46,6 +46,7 @@ internal sealed partial class EditorSurface : IDisposable
         try
         {
             var rows = FormDesignService.lastWalkRows;
+            var buttonFace = FormDesignService.OleColorToCss(FormDesignService.DefaultFormBackColor);
             form = spec is null
                 ? null
                 : new FormMarkupBox(
@@ -56,12 +57,13 @@ internal sealed partial class EditorSurface : IDisposable
                     FormDesignService.lastWalkFormFore is { } ff ? FormDesignService.OleColorToCss(ff) : null,
                     FormDesignService.lastWalkFormInsideWidth,
                     FormDesignService.lastWalkFormInsideHeight,
-                    Painted(FormDesignService.lastWalkFormPicture)
+                    Painted(FormDesignService.lastWalkFormPicture),
+                    buttonFace
                 );
             controls = spec is null ? null : [.. spec.Controls.Select(control =>
                     {
                         var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
-                        return new FormMarkupControl(control.Type, control.Name, control.Caption, control.Left, control.Top, control.Width, control.Height, control.Parent, row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic, row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null, row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null, row?.InsideWidth, row?.InsideHeight, row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null, row?.TabIndex, Painted(row?.Picture), row?.TabStop);
+                        return new FormMarkupControl(control.Type, control.Name, control.Caption, control.Left, control.Top, control.Width, control.Height, control.Parent, row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic, row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null, row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null, row?.InsideWidth, row?.InsideHeight, row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null, row?.TabIndex, Painted(row?.Picture), row?.TabStop, row?.BackStyle, row?.BorderStyle, row?.BorderColor is { } bdr ? FormDesignService.OleColorToCss(bdr) : null, row?.SpecialEffect, row?.TextAlign, row?.Alignment, row?.Checked, row?.Enabled, row?.WordWrap, row?.Text, row?.PasswordChar, row?.MultiLine, row?.TabStyle, row?.TabOrientation, row?.FontUnderline, row?.FontStrikethrough, row?.Orientation, row?.ShowDropButtonWhen, row?.MultiRow, row?.Accelerator);
                     })];
         }
 
@@ -136,7 +138,8 @@ internal sealed partial class EditorSurface : IDisposable
                 draft.Width,
                 draft.Height,
                 DraftColour(draft.Properties, "BackColor"),
-                DraftColour(draft.Properties, "ForeColor")
+                DraftColour(draft.Properties, "ForeColor"),
+                ButtonFace: FormDesignService.OleColorToCss(FormDesignService.DefaultFormBackColor)
             );
         var draftControls = draft?.Controls
             .Select(
@@ -149,8 +152,36 @@ internal sealed partial class EditorSurface : IDisposable
                     control.Width,
                     control.Height,
                     control.Parent,
+                    FontName: DraftText(control.Properties, "Font.Name"),
+                    FontSize: DraftDouble(control.Properties, "Font.Size"),
+                    FontBold: DraftBool(control.Properties, "Font.Bold"),
+                    FontItalic: DraftBool(control.Properties, "Font.Italic"),
                     BackColor: DraftColour(control.Properties, "BackColor"),
-                    ForeColor: DraftColour(control.Properties, "ForeColor")
+                    ForeColor: DraftColour(control.Properties, "ForeColor"),
+                    BackStyle: DraftEnumOrInt(control.Properties, "BackStyle", DraftBackStyleNames),
+                    BorderStyle: DraftEnumOrInt(control.Properties, "BorderStyle", DraftBorderStyleNames),
+                    BorderColor: DraftColour(control.Properties, "BorderColor"),
+                    SpecialEffect: DraftEnumOrInt(control.Properties, "SpecialEffect", DraftSpecialEffectNames),
+                    TextAlign: DraftEnumOrInt(control.Properties, "TextAlign", DraftTextAlignNames),
+                    Alignment: DraftEnumOrInt(control.Properties, "Alignment", DraftAlignmentNames),
+                    Checked: DraftBool(control.Properties, "Value"),
+                    Enabled: DraftBool(control.Properties, "Enabled"),
+                    WordWrap: DraftBool(control.Properties, "WordWrap"),
+                    Text: DraftText(control.Properties, "Text"),
+                    PasswordChar: DraftText(control.Properties, "PasswordChar"),
+                    MultiLine: DraftBool(control.Properties, "MultiLine"),
+                    TabStyle: DraftEnumOrInt(control.Properties, "Style", DraftTabStyleNames),
+                    TabOrientation: DraftEnumOrInt(control.Properties, "TabOrientation", DraftTabOrientationNames),
+                    FontUnderline: DraftBool(control.Properties, "Font.Underline"),
+                    FontStrikethrough: DraftBool(control.Properties, "Font.Strikethrough"),
+                    Orientation: DraftEnumOrInt(control.Properties, "Orientation", DraftOrientationNames),
+                    ShowDropButtonWhen: DraftEnumOrInt(
+                        control.Properties,
+                        "ShowDropButtonWhen",
+                        DraftShowDropButtonNames
+                    ),
+                    MultiRow: DraftBool(control.Properties, "MultiRow"),
+                    Accelerator: DraftText(control.Properties, "Accelerator")
                 )
             )
             .ToArray();
@@ -209,6 +240,116 @@ internal sealed partial class EditorSurface : IDisposable
                 out var ole
             )
             ? FormDesignService.OleColorToCss(ole)
+            : null;
+    }
+
+    private static readonly Dictionary<string, int> DraftBackStyleNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmBackStyleTransparent"] = 0,
+        ["fmBackStyleOpaque"] = 1
+    };
+    private static readonly Dictionary<string, int> DraftBorderStyleNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmBorderStyleNone"] = 0,
+        ["fmBorderStyleSingle"] = 1
+    };
+    private static readonly Dictionary<string, int> DraftSpecialEffectNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmSpecialEffectFlat"] = 0,
+        ["fmSpecialEffectRaised"] = 1,
+        ["fmSpecialEffectSunken"] = 2,
+        ["fmSpecialEffectEtched"] = 3,
+        ["fmSpecialEffectBump"] = 6
+    };
+    private static readonly Dictionary<string, int> DraftTextAlignNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmTextAlignLeft"] = 1,
+        ["fmTextAlignCenter"] = 2,
+        ["fmTextAlignRight"] = 3
+    };
+    private static readonly Dictionary<string, int> DraftAlignmentNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmAlignmentLeft"] = 0,
+        ["fmAlignmentRight"] = 1
+    };
+    private static readonly Dictionary<string, int> DraftTabStyleNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmTabStyleTabs"] = 0,
+        ["fmTabStyleButtons"] = 1,
+        ["fmTabStyleNone"] = 2
+    };
+    private static readonly Dictionary<string, int> DraftTabOrientationNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmTabOrientationTop"] = 0,
+        ["fmTabOrientationBottom"] = 1,
+        ["fmTabOrientationLeft"] = 2,
+        ["fmTabOrientationRight"] = 3
+    };
+    private static readonly Dictionary<string, int> DraftOrientationNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmOrientationAuto"] = -1,
+        ["fmOrientationVertical"] = 0,
+        ["fmOrientationHorizontal"] = 1
+    };
+    private static readonly Dictionary<string, int> DraftShowDropButtonNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmShowDropButtonWhenNever"] = 0,
+        ["fmShowDropButtonWhenFocus"] = 1,
+        ["fmShowDropButtonWhenAlways"] = 2
+    };
+
+    private static string? DraftText(IReadOnlyList<Core.Forms.PropertySpec> properties, string name) =>
+        properties.FirstOrDefault(p => string.Equals(p.Path, name, StringComparison.OrdinalIgnoreCase))?.Value;
+
+    private static double? DraftDouble(IReadOnlyList<Core.Forms.PropertySpec> properties, string name)
+    {
+        var raw = DraftText(properties, name);
+        return raw is not null
+            && double.TryParse(
+                raw.Trim(),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed
+            )
+            ? parsed
+            : null;
+    }
+
+    private static bool? DraftBool(IReadOnlyList<Core.Forms.PropertySpec> properties, string name)
+    {
+        var raw = DraftText(properties, name)?.Trim();
+        return raw is null
+            ? null
+            : raw.Equals("true", StringComparison.OrdinalIgnoreCase) || raw is "1" or "-1"
+                ? true
+                : raw.Equals("false", StringComparison.OrdinalIgnoreCase) || raw == "0" ? false : null;
+    }
+
+    private static int? DraftEnumOrInt(
+        IReadOnlyList<Core.Forms.PropertySpec> properties,
+        string name,
+        Dictionary<string, int> enumNames
+    )
+    {
+        var raw = DraftText(properties, name)?.Trim();
+
+        if (raw is null)
+        {
+            return null;
+        }
+
+        if (enumNames.TryGetValue(raw, out var named))
+        {
+            return named;
+        }
+
+        return int.TryParse(
+            raw,
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var numeric
+        )
+            ? numeric
             : null;
     }
 
@@ -1591,8 +1732,10 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>
     /// Selects a span in a module, caret at its end, once that module is the one showing: what a
-    /// compile error points at. The page activates documents on its own time, so the landing is
-    /// named with its module and waits for it rather than hitting whichever editor is active.
+    /// compile error or host-initiated navigation points at. The page activates documents on its
+    /// own time, so the landing is named with its module and waits for it rather than hitting
+    /// whichever editor is active. If called before the page has finished loading, the last
+    /// module-scoped landing is queued and posted immediately on ready (#686).
     /// </summary>
     public void Select(
         string module,
@@ -1604,26 +1747,29 @@ internal sealed partial class EditorSurface : IDisposable
         bool preserveFocus = false
     )
     {
-        if (!_loaded || line < 1 || endLine < line)
+        if (line < 1 || endLine < line)
         {
             return;
         }
 
-        Post(
-            JsonSerializer.Serialize(
-                new SetCaretMessage(
-                    "setCaret",
-                    line,
-                    Math.Max(1, column),
-                    endLine,
-                    Math.Max(1, endColumn),
-                    module,
-                    project,
-                    preserveFocus ? true : null
-                ),
-                EditorMessageContext.Default.SetCaretMessage
-            )
+        var message = new SetCaretMessage(
+            "setCaret",
+            line,
+            Math.Max(1, column),
+            endLine,
+            Math.Max(1, endColumn),
+            module,
+            project,
+            preserveFocus ? true : null
         );
+
+        if (!_loaded)
+        {
+            _pendingSelectBeforeLoad = message;
+            return;
+        }
+
+        Post(JsonSerializer.Serialize(message, EditorMessageContext.Default.SetCaretMessage));
     }
 
     /// <summary>

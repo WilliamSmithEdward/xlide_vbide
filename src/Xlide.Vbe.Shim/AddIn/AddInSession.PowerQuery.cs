@@ -73,6 +73,8 @@ internal sealed partial class AddInSession
 
         // Sync _lastNativeActive before publishing so PublishModulesCore does not mistake a
         // previously shown native module for a fresh native switch and wipe _activePqTab.
+        _hostCaretFollow.CancelFollow();
+        _pendingIdleNativeCaretSyncAtMs = 0;
         _lastNativeActive = (_editorSurface?.Module, _shownProject);
         _activeDesignerTab = null;
         _activeHistoryTab = null;

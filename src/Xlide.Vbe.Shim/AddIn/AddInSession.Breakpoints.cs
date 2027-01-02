@@ -342,8 +342,8 @@ internal sealed partial class AddInSession
                 _selectionToPutBack = (component, was[0], was[1], was[2], was[3]);
             }
 
-            _hostCaretOnLeaving = null;
             pane.Invoke("SetSelection", line, 1, line, 1);
+            RecordHostCaretBaselineFromActivePane();
             var ran = VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran;
 
             if (ran)
@@ -379,6 +379,7 @@ internal sealed partial class AddInSession
         {
             using var pane = FindCodePane(moved.Component, _shownProject);
             pane?.Invoke("SetSelection", moved.StartLine, moved.StartColumn, moved.EndLine, moved.EndColumn);
+            RecordHostCaretBaselineFromActivePane();
         }
 
         catch (Exception)
@@ -562,8 +563,8 @@ internal sealed partial class AddInSession
                 }
             }
 
-            _hostCaretOnLeaving = null;
             pane.Invoke("SetSelection", line, 1, line, 1);
+            RecordHostCaretBaselineFromActivePane();
 
             if (!VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran)
             {

@@ -1365,6 +1365,8 @@ internal sealed partial class AddInSession
             Log.Info($"history tab: opened {module} @ {shortHash}");
         }
 
+        _hostCaretFollow.CancelFollow();
+        _pendingIdleNativeCaretSyncAtMs = 0;
         _lastNativeActive = (_editorSurface?.Module, _shownProject);
         _activeHistoryTab = _historyTabs[index];
         _activeDesignerTab = null;
@@ -1390,6 +1392,8 @@ internal sealed partial class AddInSession
             return;
         }
 
+        _hostCaretFollow.CancelFollow();
+        _pendingIdleNativeCaretSyncAtMs = 0;
         _lastNativeActive = (_editorSurface?.Module, _shownProject);
         _activeHistoryTab = _historyTabs[index];
         _activeDesignerTab = null;

@@ -233,7 +233,7 @@ internal static partial class FormDesignService
     private static partial int GetSysColor(int index);
 
     /// <summary>COLOR_BTNFACE and COLOR_BTNTEXT as OLE colours: what a fresh form carries.</summary>
-    private const int DefaultFormBackColor = unchecked((int)0x8000000F);
+    internal const int DefaultFormBackColor = unchecked((int)0x8000000F);
     private const int DefaultFormForeColor = unchecked((int)0x80000012);
 
     /// <summary>
@@ -865,7 +865,32 @@ internal static partial class FormDesignService
         /// purest kind: the dialect cannot speak a picture at all - it is binary in the form's
         /// .frx and MSForms does not remember where it came from - so it rides here or the
         /// canvas draws a box where the developer put an image.</summary>
-        PictureFace? Picture = null
+        PictureFace? Picture = null,
+        /// <summary>MSForms visual-parity surface attributes: BackStyle (0 transparent, 1 opaque),
+        /// BorderStyle (0 none, 1 single), BorderColor (OLE_COLOR when BorderStyle=1),
+        /// SpecialEffect (0 flat, 1 raised, 2 sunken, 3 etched, 6 bump), TextAlign (1 left, 2 center,
+        /// 3 right), Alignment (0 left, 1 right for CheckBox/OptionButton), and design-time Value
+        /// (checked/selected state for CheckBox/OptionButton/ToggleButton).</summary>
+        int? BackStyle = null,
+        int? BorderStyle = null,
+        int? BorderColor = null,
+        int? SpecialEffect = null,
+        int? TextAlign = null,
+        int? Alignment = null,
+        bool? Checked = null,
+        bool? Enabled = null,
+        bool? WordWrap = null,
+        string? Text = null,
+        string? PasswordChar = null,
+        bool? MultiLine = null,
+        int? TabStyle = null,
+        int? TabOrientation = null,
+        bool? FontUnderline = null,
+        bool? FontStrikethrough = null,
+        int? Orientation = null,
+        int? ShowDropButtonWhen = null,
+        bool? MultiRow = null,
+        string? Accelerator = null
     );
 
     /// <summary>
@@ -1273,6 +1298,8 @@ internal static partial class FormDesignService
         double? fontSize = null;
         bool? fontBold = null;
         bool? fontItalic = null;
+        bool? fontUnderline = null;
+        bool? fontStrikethrough = null;
 
         try
         {
@@ -1284,6 +1311,8 @@ internal static partial class FormDesignService
                 fontSize = TryNumber(font, "Size");
                 fontBold = TryFlag(font, "Bold");
                 fontItalic = TryFlag(font, "Italic");
+                fontUnderline = TryFlag(font, "Underline");
+                fontStrikethrough = TryFlag(font, "Strikethrough");
             }
         }
 
@@ -1321,6 +1350,28 @@ internal static partial class FormDesignService
             }
         }
 
+        var backStyle = CanHaveBackStyle(spec.Type) ? TryInt(control, "BackStyle") : null;
+        var borderStyle = CanHaveBorder(spec.Type) ? TryInt(control, "BorderStyle") : null;
+        var borderColor = borderStyle == 1 ? TryInt(control, "BorderColor") : null;
+        var specialEffect = CanHaveSpecialEffect(spec.Type) ? TryInt(control, "SpecialEffect") : null;
+        var textAlign = CanHaveTextAlign(spec.Type) ? TryInt(control, "TextAlign") : null;
+        var alignment = spec.Type is "CheckBox" or "OptionButton" ? TryInt(control, "Alignment") : null;
+        var isChecked = spec.Type is "CheckBox" or "OptionButton" or "ToggleButton" ? TryFlag(control, "Value") : null;
+        var enabled = spec.Type is not "Tab" ? TryFlag(control, "Enabled") : null;
+        var wordWrap = CanHaveWordWrap(spec.Type) ? TryFlag(control, "WordWrap") : null;
+        var rawText = spec.Type is "TextBox" or "ComboBox" ? TryText(control, "Text") : null;
+        var text = rawText is { Length: > 0 } ? rawText : null;
+        var rawPass = spec.Type == "TextBox" ? TryText(control, "PasswordChar") : null;
+        var passwordChar = rawPass is { Length: > 0 } ? rawPass : null;
+        var multiLine = spec.Type == "TextBox" ? TryFlag(control, "MultiLine") : null;
+        var tabStyle = spec.Type is "MultiPage" or "TabStrip" ? TryInt(control, "Style") : null;
+        var tabOrientation = spec.Type is "MultiPage" or "TabStrip" ? TryInt(control, "TabOrientation") : null;
+        var orientation = spec.Type is "ScrollBar" or "SpinButton" ? TryInt(control, "Orientation") : null;
+        var showDropButtonWhen = spec.Type == "ComboBox" ? TryInt(control, "ShowDropButtonWhen") : null;
+        var multiRow = spec.Type is "MultiPage" or "TabStrip" ? TryFlag(control, "MultiRow") : null;
+        var rawAccel = CanHaveAccelerator(spec.Type) ? TryText(control, "Accelerator") : null;
+        var accelerator = rawAccel is { Length: > 0 } ? rawAccel : null;
+
         return new DesignRow(
             spec,
             TryNumber(control, "InsideWidth"),
@@ -1334,9 +1385,61 @@ internal static partial class FormDesignService
             tabs,
             TryInt(control, "TabIndex"),
             TryFlag(control, "TabStop"),
-            CanCarryPicture(spec.Type) ? PictureFaceOf(control) : null
+            CanCarryPicture(spec.Type) ? PictureFaceOf(control) : null,
+            backStyle,
+            borderStyle,
+            borderColor,
+            specialEffect,
+            textAlign,
+            alignment,
+            isChecked,
+            enabled == false ? false : null,
+            wordWrap,
+            text,
+            passwordChar,
+            multiLine == true ? true : null,
+            tabStyle,
+            tabOrientation,
+            fontUnderline == true ? true : null,
+            fontStrikethrough == true ? true : null,
+            orientation,
+            showDropButtonWhen,
+            multiRow == true ? true : null,
+            accelerator
         );
     }
+
+    private static bool CanHaveAccelerator(string type) =>
+        type is "Label"
+            or "CommandButton"
+            or "CheckBox"
+            or "OptionButton"
+            or "ToggleButton"
+            or "Frame"
+            or "Page"
+            or "Tab";
+
+    private static bool CanHaveWordWrap(string type) =>
+        type is "Label" or "CommandButton" or "CheckBox" or "OptionButton" or "ToggleButton";
+
+    private static bool CanHaveBackStyle(string type) =>
+        type is "Label"
+            or "CheckBox"
+            or "OptionButton"
+            or "ToggleButton"
+            or "CommandButton"
+            or "TextBox"
+            or "ComboBox"
+            or "Image";
+
+    private static bool CanHaveBorder(string type) =>
+        type is "Label" or "TextBox" or "ComboBox" or "ListBox" or "Frame" or "Image";
+
+    private static bool CanHaveSpecialEffect(string type) =>
+        type is "Label" or "TextBox" or "ComboBox" or "ListBox" or "Frame" or "Image";
+
+    private static bool CanHaveTextAlign(string type) =>
+        type is "Label" or "TextBox" or "ComboBox" or "CheckBox" or "OptionButton" or "ToggleButton" or "CommandButton";
 
     /// <summary>
     /// Which KINDS can hold a picture, asked before the control is - because asking the control
@@ -1429,6 +1532,7 @@ internal static partial class FormDesignService
                 continue;
             }
 
+            var rawTabAccel = TryText(tab, "Accelerator");
             rows.Add(
                 context.IdentityOnly
                     ? IdentityRow("Tab", name, stripName)
@@ -1444,7 +1548,8 @@ internal static partial class FormDesignService
                         null,
                         null,
                         null,
-                        null
+                        null,
+                        Accelerator: rawTabAccel is { Length: > 0 } ? rawTabAccel : null
                     )
             );
         }

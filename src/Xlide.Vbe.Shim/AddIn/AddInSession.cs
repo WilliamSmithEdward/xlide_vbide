@@ -832,6 +832,8 @@ internal sealed partial class AddInSession : IDisposable
         // stopped being the truth.
         _editorSurface.TextChanged = (component, project, text) =>
         {
+            _hostCaretFollow.CancelFollow();
+            _pendingIdleNativeCaretSyncAtMs = 0;
             CancelPendingSaveAsCloseIfUnsaved();
             var refused = WriteModule(component, text, ProjectIdFromDisplay(project));
             var key = WrittenKey(component, project);
@@ -899,13 +901,11 @@ internal sealed partial class AddInSession : IDisposable
             // AND THE TEXT, once the events have paused. The host can write into the module
             // already showing and then point at it, which changes nothing about which pane is
             // active, so the pane follow never reads a module. Access does it for every event
-            // chosen in a form's property sheet: it adds the handler to the form's module and
-            // brings the editor forward. With the module already open here the tab kept the
-            // text from before, and the handler appeared to have not been made (#254). The
-            // editor coming forward arms this settle (CameForward), as a frame event does. One
-            // compare a burst, never one an event.
-            var followHostCaret = _followHostCaretAtSettle;
-            _followHostCaretAtSettle = false;
+            // chosen in a form's property sheet or right-click Build Event: it adds the handler
+            // to the form's module and brings the editor forward (#254, #686). The bounded follow
+            // window armed by CameForward covers both this settle pass and slower multi-button
+            // forms that finish moving VBE7's caret after 150ms.
+            var followHostCaret = _hostCaretFollow.IsFollowing(Environment.TickCount64);
             ResyncFromModule(followHostCaret);
 
             if (followHostCaret)
@@ -1198,6 +1198,24 @@ internal sealed partial class AddInSession : IDisposable
             {
                 PublishMarkersToSurface(previouslyHeld);
                 PublishFindingsToSurface();
+            }
+
+            var nowTick = Environment.TickCount64;
+
+            // Ignore the selection echo immediately following a host-initiated Select() so we do
+            // not prematurely cancel the follow window or bounce the caret back to VBE7.
+            if (nowTick - _lastHostCaretSentTickMs > 300)
+            {
+                if (_hostCaretFollow.IsFollowing(nowTick))
+                {
+                    _hostCaretFollow.CancelFollow();
+                }
+
+                if (!_inBreak && !_nativeVbeMode && _frame != 0 && Win32.GetForegroundWindow() == _frame)
+                {
+                    _pendingIdleNativeCaretSyncAtMs = nowTick + IdleNativeCaretSyncDelayMs;
+                    UpdatePolling();
+                }
             }
         };
 
@@ -1540,6 +1558,8 @@ internal sealed partial class AddInSession : IDisposable
             var targetEndColumn = endColumn is { } ec && ec > column ? ec : column;
             var (vbeColumn, vbeEndColumn) = ToVbeByteSelection(pane, nativeLine, column, nativeLine, targetEndColumn);
             pane.Invoke("SetSelection", nativeLine, vbeColumn, nativeLine, vbeEndColumn);
+            _hostCaretFollow.CancelFollow();
+            RecordHostCaretBaselineFromActivePane();
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
             // across workbooks: two open workbooks can each hold a Helpers. Comparing the name
@@ -1854,8 +1874,10 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (window == _frame)
                 {
-                    _followHostCaretAtSettle = true;
+                    _pendingIdleNativeCaretSyncAtMs = 0;
+                    _hostCaretFollow.OnEditorFrameCameForward(Environment.TickCount64);
                     _editorSurface?.ArmPlacementSettle(PlacementSettleMilliseconds);
+                    UpdatePolling();
                     ScheduleReclaimStolenFocus();
                 }
 
@@ -1869,9 +1891,12 @@ internal sealed partial class AddInSession : IDisposable
 
                 else
                 {
-                    // The developer went to the host. Where the editor's own caret stood as
-                    // they left is what tells a caret the host moved from one it only kept.
-                    _hostCaretOnLeaving = ActivePaneSelection();
+                    // The developer went to the host. Only seeds the baseline if none exists yet
+                    // so intermediate host foreground transitions (such as Access re-activating
+                    // OMain 1-2ms before wndclass_desked_gsk, after VBE7 already moved the caret)
+                    // cannot poison the comparison (#686).
+                    _pendingIdleNativeCaretSyncAtMs = 0;
+                    _hostCaretFollow.OnHostWindowCameForward(ToHostCaret(ActivePaneSelection()));
                 }
             };
 

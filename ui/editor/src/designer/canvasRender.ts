@@ -24,15 +24,23 @@ import { uiT } from "../i18n.js";
 import { currentSettings, interfaceScale } from "../settings.js";
 import { inPoints } from "./geometry.js";
 
+/** Scopes Page/Tab children by their owning container so sibling MultiPages never collide. */
+function scopedControlKey(row: FormMarkupControl): string {
+  const lower = row.name.toLowerCase();
+  return row.type === "Page" || row.type === "Tab"
+    ? `${(row.parent ?? "").toLowerCase()}\0${lower}`
+    : lower;
+}
+
 /** Dresses a parsed draft with the last applied projection's display extras, matched by name. */
 export function dressDraftPayload(
   draft: FormMarkupDraft,
   applied: FormMarkupPayload | null,
 ): FormMarkupPayload {
-  const wardrobe = new Map((applied?.controls ?? []).map((row) => [row.name.toLowerCase(), row]));
+  const wardrobe = new Map((applied?.controls ?? []).map((row) => [scopedControlKey(row), row]));
 
   const controls = draft.controls.map((row) => {
-    const worn = wardrobe.get(row.name.toLowerCase());
+    const worn = wardrobe.get(scopedControlKey(row));
     return worn
       ? {
           ...row,
@@ -48,6 +56,26 @@ export function dressDraftPayload(
           tabIndex: row.tabIndex ?? worn.tabIndex ?? null,
           tabStop: row.tabStop ?? worn.tabStop ?? null,
           picture: row.picture ?? worn.picture ?? null,
+          backStyle: row.backStyle ?? worn.backStyle ?? null,
+          borderStyle: row.borderStyle ?? worn.borderStyle ?? null,
+          borderColor: row.borderColor ?? worn.borderColor ?? null,
+          specialEffect: row.specialEffect ?? worn.specialEffect ?? null,
+          textAlign: row.textAlign ?? worn.textAlign ?? null,
+          alignment: row.alignment ?? worn.alignment ?? null,
+          checked: row.checked ?? worn.checked ?? null,
+          enabled: row.enabled ?? worn.enabled ?? null,
+          wordWrap: row.wordWrap ?? worn.wordWrap ?? null,
+          text: row.text ?? worn.text ?? null,
+          passwordChar: row.passwordChar ?? worn.passwordChar ?? null,
+          multiLine: row.multiLine ?? worn.multiLine ?? null,
+          tabStyle: row.tabStyle ?? worn.tabStyle ?? null,
+          tabOrientation: row.tabOrientation ?? worn.tabOrientation ?? null,
+          fontUnderline: row.fontUnderline ?? worn.fontUnderline ?? null,
+          fontStrikethrough: row.fontStrikethrough ?? worn.fontStrikethrough ?? null,
+          orientation: row.orientation ?? worn.orientation ?? null,
+          showDropButtonWhen: row.showDropButtonWhen ?? worn.showDropButtonWhen ?? null,
+          multiRow: row.multiRow ?? worn.multiRow ?? null,
+          accelerator: row.accelerator ?? worn.accelerator ?? null,
         }
       : row;
   });
@@ -66,6 +94,7 @@ export function dressDraftPayload(
         insideWidth: sameSize ? (appliedForm?.insideWidth ?? null) : null,
         insideHeight: sameSize ? (appliedForm?.insideHeight ?? null) : null,
         picture: appliedForm?.picture ?? null,
+        buttonFace: draft.form.buttonFace ?? appliedForm?.buttonFace ?? null,
       }
     : appliedForm;
 
@@ -89,6 +118,9 @@ export function renderFormCanvas(opts: {
   form.className = "dc-form";
   form.style.width = `${Math.max(60, payload.form?.width ?? 240) * PT}px`;
   form.style.height = `${Math.max(40, payload.form?.height ?? 180) * PT}px`;
+  const buttonFace = payload.form?.buttonFace ?? "#f0f0f0";
+  form.style.setProperty("--dc-btnface", buttonFace);
+  form.style.setProperty("--dc-form-bg", payload.form?.backColor ?? buttonFace);
   if (payload.form?.backColor) {
     form.style.background = payload.form.backColor;
   }
@@ -135,12 +167,22 @@ export function renderFormCanvas(opts: {
   const rows = payload.controls ?? [];
   const byParent = new Map<string, FormMarkupControl[]>();
   const names = new Set(rows.map((row) => row.name.toLowerCase()));
+  const activeScopedByName = new Map<string, string>();
   for (const row of rows) {
-    const parent =
-      row.parent && names.has(row.parent.toLowerCase()) ? row.parent.toLowerCase() : "";
-    const kin = byParent.get(parent) ?? [];
+    const lowerParent = row.parent?.toLowerCase() ?? "";
+    let parentKey = "";
+    if (lowerParent && names.has(lowerParent)) {
+      parentKey =
+        row.type !== "Page" && row.type !== "Tab" && activeScopedByName.has(lowerParent)
+          ? activeScopedByName.get(lowerParent)!
+          : lowerParent;
+    }
+    const kin = byParent.get(parentKey) ?? [];
     kin.push(row);
-    byParent.set(parent, kin);
+    byParent.set(parentKey, kin);
+    if (row.type === "Page" || row.type === "Tab") {
+      activeScopedByName.set(row.name.toLowerCase(), scopedControlKey(row));
+    }
   }
 
   const renderInto = (host: HTMLElement, parentKey: string): void => {
@@ -187,11 +229,57 @@ export function renderFormControl(
   if (row.fontItalic) {
     box.classList.add("dc-font-italic");
   }
-  if (row.backColor && row.type !== "Label") {
-    box.style.background = row.backColor;
+  if (row.fontUnderline) {
+    box.classList.add("dc-font-underline");
   }
-  if (row.foreColor) {
+  if (row.fontStrikethrough) {
+    box.classList.add("dc-font-strike");
+  }
+  const transparentBack = row.backStyle === 0;
+  if (transparentBack) {
+    box.classList.add("dc-transparent");
+  } else if (row.backColor) {
+    if (row.type === "Image" && !row.picture) {
+      // Clear the default empty-Image diagonal X placeholder when a custom BackColor is set.
+      box.style.background = row.backColor;
+    } else {
+      // Use backgroundColor rather than background shorthand so .dc-picture-tile's no-repeat
+      // and center positioning are never overridden by inline shorthand resets.
+      box.style.backgroundColor = row.backColor;
+    }
+    if (row.type === "Frame") {
+      box.style.setProperty("--dc-frame-bg", row.backColor);
+    }
+  }
+  if (row.enabled === false) {
+    box.classList.add("dc-disabled");
+  } else if (row.foreColor) {
     box.style.color = row.foreColor;
+  }
+
+  if (row.type !== "Frame") {
+    applyBorderAndEffect(box, row);
+  }
+  if (row.wordWrap === true) {
+    box.classList.add("dc-wrap");
+  } else if (row.wordWrap === false) {
+    box.classList.add("dc-clip");
+  }
+  if (row.textAlign === 1) {
+    box.classList.add("dc-text-left");
+  } else if (row.textAlign === 2) {
+    box.classList.add("dc-text-center");
+  } else if (row.textAlign === 3) {
+    box.classList.add("dc-text-right");
+  }
+  if ((row.type === "CheckBox" || row.type === "OptionButton") && row.alignment === 0) {
+    box.classList.add("dc-align-left");
+  }
+  if (
+    (row.type === "CheckBox" || row.type === "OptionButton" || row.type === "ToggleButton") &&
+    row.checked === true
+  ) {
+    box.classList.add("dc-checked");
   }
 
   const caption = row.caption ?? "";
@@ -207,17 +295,24 @@ export function renderFormControl(
         inner.style.bottom = `${side}px`;
       }
 
-      inner.style.top = `${FRAME_CLIENT_TOP}px`;
-
       const rule = document.createElement("div");
       rule.className = "dc-frame-rule";
-      rule.style.top = `${FRAME_RULE_TOP}px`;
-      box.appendChild(rule);
+      applyBorderAndEffect(rule, row);
 
-      const legend = document.createElement("div");
-      legend.className = "dc-frame-caption";
-      legend.textContent = caption;
-      box.appendChild(legend);
+      if (caption.length === 0) {
+        box.classList.add("dc-frame-notitle");
+        box.appendChild(rule);
+      } else {
+        const fontScale = row.fontSize && row.fontSize > 8.5 ? row.fontSize / 8 : 1;
+        inner.style.top = `${+(FRAME_CLIENT_TOP * fontScale).toFixed(2)}px`;
+        rule.style.top = `${+(FRAME_RULE_TOP * fontScale).toFixed(2)}px`;
+        box.appendChild(rule);
+
+        const legend = document.createElement("div");
+        legend.className = "dc-frame-caption";
+        appendCaptionWithAccelerator(legend, caption, row.accelerator);
+        box.appendChild(legend);
+      }
 
       if (row.picture) {
         paintPictureSurface(inner, row.picture);
@@ -244,11 +339,14 @@ export function renderFormControl(
 
       const open = openTabOf(row, pages, headers.length);
       for (const [index, header] of headers.entries()) {
-        const tab = document.createElement("span");
-        tab.className = "dc-page-tab" + (index === open ? " current" : "");
-        tab.textContent = header;
-        tab.dataset.tab = String(index);
         const own = kin[index];
+        const tab = document.createElement("span");
+        tab.className =
+          "dc-page-tab" +
+          (index === open ? " current" : "") +
+          (own?.enabled === false ? " dc-disabled" : "");
+        appendCaptionWithAccelerator(tab, header, own?.accelerator);
+        tab.dataset.tab = String(index);
         if (own) {
           tab.dataset.name = own.name;
           if (row.type !== "TabStrip") {
@@ -260,6 +358,8 @@ export function renderFormControl(
       box.appendChild(strip);
 
       const first = row.type === "TabStrip" ? undefined : pages[open];
+      const tabStyle = row.tabStyle ?? 0;
+      const tabOrient = row.tabOrientation ?? 0;
 
       let strung = PAGE_STRIP_HEIGHT;
       let flank = 0;
@@ -268,7 +368,40 @@ export function renderFormControl(
         strung = Math.max(PAGE_STRIP_HEIGHT, (row.height - row.insideHeight) * PT - flank);
       }
 
-      edge.style.top = `${Math.max(0, strung)}px`;
+      if (tabStyle === 2) {
+        box.classList.add("dc-tabs-none");
+      } else {
+        if (tabStyle === 1) {
+          box.classList.add("dc-tabs-buttons");
+        }
+        if (row.multiRow) {
+          box.classList.add("dc-tabs-multirow");
+        }
+        if (tabOrient === 1) {
+          box.classList.add("dc-tabs-bottom");
+          if (!row.multiRow) {
+            strip.style.height = `${Math.max(18, strung)}px`;
+          }
+          edge.style.bottom = `${Math.max(0, strung)}px`;
+        } else if (tabOrient === 2 || tabOrient === 3) {
+          box.classList.add(tabOrient === 2 ? "dc-tabs-left" : "dc-tabs-right");
+          const sideW =
+            row.insideWidth && row.width
+              ? Math.max(40, Math.round((row.width - row.insideWidth) * PT))
+              : 50;
+          strip.style.width = `${sideW}px`;
+          if (tabOrient === 2) {
+            edge.style.left = `${sideW}px`;
+          } else {
+            edge.style.right = `${sideW}px`;
+          }
+        } else {
+          if (!row.multiRow) {
+            strip.style.height = `${Math.max(18, strung)}px`;
+          }
+          edge.style.top = `${Math.max(0, strung)}px`;
+        }
+      }
 
       if (first) {
         const body = document.createElement("div");
@@ -276,12 +409,32 @@ export function renderFormControl(
         body.dataset.control = first.name;
         body.dataset.kind = "Page";
         body.title = uiT("ui.vbide.designer.pageTitle", { name: first.name });
-        body.style.top = `${strung}px`;
-        body.style.borderTop = `${PAGE_CLIENT_INSET}px solid transparent`;
-        if (flank > 0) {
-          body.style.left = `${flank}px`;
-          body.style.right = `${flank}px`;
-          body.style.bottom = `${flank}px`;
+        if (tabStyle !== 2) {
+          if (tabOrient === 1) {
+            body.style.bottom = `${strung}px`;
+            if (flank > 0) {
+              body.style.left = `${flank}px`;
+              body.style.right = `${flank}px`;
+            }
+          } else if (tabOrient === 2 || tabOrient === 3) {
+            const sideW =
+              row.insideWidth && row.width
+                ? Math.max(40, Math.round((row.width - row.insideWidth) * PT))
+                : 50;
+            if (tabOrient === 2) {
+              body.style.left = `${sideW}px`;
+            } else {
+              body.style.right = `${sideW}px`;
+            }
+          } else {
+            body.style.top = `${strung}px`;
+            body.style.borderTop = `${PAGE_CLIENT_INSET}px solid transparent`;
+            if (flank > 0) {
+              body.style.left = `${flank}px`;
+              body.style.right = `${flank}px`;
+              body.style.bottom = `${flank}px`;
+            }
+          }
         }
 
         if (first.picture) {
@@ -289,7 +442,21 @@ export function renderFormControl(
         }
 
         box.appendChild(body);
-        renderInto(body, first.name.toLowerCase());
+        renderInto(body, scopedControlKey(first));
+      }
+      break;
+    }
+
+    case "TextBox": {
+      if (row.multiLine) {
+        box.classList.add("dc-wrap");
+      }
+      const shown =
+        row.passwordChar && row.text
+          ? row.passwordChar.charAt(0).repeat(row.text.length)
+          : (row.text ?? "");
+      if (shown) {
+        box.appendChild(document.createTextNode(shown));
       }
       break;
     }
@@ -299,20 +466,33 @@ export function renderFormControl(
       const glyph = document.createElement("span");
       glyph.className = row.type === "CheckBox" ? "dc-glyph-box" : "dc-glyph-dot";
       box.appendChild(glyph);
-      box.appendChild(document.createTextNode(caption));
+      appendCaptionWithAccelerator(box, caption, row.accelerator, true);
       break;
     }
 
     case "ComboBox": {
-      const arrow = document.createElement("span");
-      arrow.className = "dc-drop-arrow";
-      box.appendChild(arrow);
+      if (row.text) {
+        box.appendChild(document.createTextNode(row.text));
+      }
+      if (row.showDropButtonWhen === 0) {
+        box.classList.add("dc-combo-nodrop");
+      } else {
+        const arrow = document.createElement("span");
+        arrow.className = "dc-drop-arrow";
+        box.appendChild(arrow);
+      }
       break;
     }
 
     case "ScrollBar":
     case "SpinButton": {
-      const vertical = (row.height ?? 0) >= (row.width ?? 0);
+      // MSForms Orientation: 0 = Vertical, 1 = Horizontal, -1/unspecified = Auto (height >= width).
+      const vertical =
+        row.orientation === 0
+          ? true
+          : row.orientation === 1
+            ? false
+            : (row.height ?? 0) >= (row.width ?? 0);
       box.classList.add(vertical ? "dc-axis-v" : "dc-axis-h");
       const startCap = document.createElement("span");
       startCap.className = "dc-arrow dc-arrow-start";
@@ -332,7 +512,8 @@ export function renderFormControl(
 
     default:
       if (caption) {
-        box.appendChild(document.createTextNode(caption));
+        const isFlexButton = row.type === "CommandButton" || row.type === "ToggleButton";
+        appendCaptionWithAccelerator(box, caption, row.accelerator, isFlexButton);
       }
       break;
   }
@@ -349,6 +530,74 @@ export function renderFormControl(
   }
 
   return box;
+}
+
+/**
+ * Appends `caption` into `host`, underlining the first case-insensitive match of MSForms'
+ * `Accelerator` key with a `<u>` element. When `wrapInSpan` is true (flex containers with gap
+ * or direction), wraps the accelerated run in a single `<span>` so the word never splits into
+ * multiple flex items.
+ */
+function appendCaptionWithAccelerator(
+  host: HTMLElement,
+  caption: string,
+  accelerator?: string | null,
+  wrapInSpan = false,
+): void {
+  const key = accelerator?.charAt(0) ?? "";
+  if (!key || !caption) {
+    host.appendChild(document.createTextNode(caption));
+    return;
+  }
+  const idx = caption.toLowerCase().indexOf(key.toLowerCase());
+  if (idx < 0) {
+    host.appendChild(document.createTextNode(caption));
+    return;
+  }
+  const target = wrapInSpan ? document.createElement("span") : host;
+  if (idx > 0) {
+    target.appendChild(document.createTextNode(caption.slice(0, idx)));
+  }
+  const u = document.createElement("u");
+  u.textContent = caption.charAt(idx);
+  target.appendChild(u);
+  if (idx + 1 < caption.length) {
+    target.appendChild(document.createTextNode(caption.slice(idx + 1)));
+  }
+  if (wrapInSpan) {
+    host.appendChild(target);
+  }
+}
+
+/** Applies MSForms BorderStyle / BorderColor / SpecialEffect surface parity classes. */
+function applyBorderAndEffect(target: HTMLElement, row: FormMarkupControl): void {
+  const fx = row.specialEffect;
+  if (fx === 1) {
+    target.classList.add("dc-fx-raised");
+    return;
+  }
+  if (fx === 2) {
+    target.classList.add("dc-fx-sunken");
+    return;
+  }
+  if (fx === 3) {
+    target.classList.add("dc-fx-etched");
+    return;
+  }
+  if (fx === 6) {
+    target.classList.add("dc-fx-bump");
+    return;
+  }
+  if (row.borderStyle === 1) {
+    target.classList.add("dc-border-single");
+    if (row.borderColor) {
+      target.style.borderColor = row.borderColor;
+    }
+    return;
+  }
+  if (fx === 0 && row.borderStyle === 0) {
+    target.classList.add("dc-fx-none");
+  }
 }
 
 /** Paints the current zoom onto the form and its stage wrapper, and updates the zoom button. */
@@ -557,12 +806,29 @@ export function openPagesForControl(
   name: string,
 ): boolean {
   const rows = payload?.controls ?? [];
-  const byName = new Map(rows.map((row) => [row.name.toLowerCase(), row]));
+  const parentIndex = new Map<number, number>();
+  const lastByName = new Map<string, number>();
+  let targetIdx = -1;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    if (targetIdx < 0 && row.name.toLowerCase() === name.toLowerCase()) {
+      targetIdx = i;
+    }
+    if (row.parent) {
+      const pIdx = lastByName.get(row.parent.toLowerCase());
+      if (pIdx !== undefined) {
+        parentIndex.set(i, pIdx);
+      }
+    }
+    lastByName.set(row.name.toLowerCase(), i);
+  }
 
   let changed = false;
-  let row = byName.get(name.toLowerCase());
-  for (let guard = 0; row && guard < 32; guard++) {
-    const parent = row.parent ? byName.get(row.parent.toLowerCase()) : undefined;
+  let idx: number | undefined = targetIdx >= 0 ? targetIdx : undefined;
+  for (let guard = 0; idx !== undefined && guard < 32; guard++) {
+    const row = rows[idx]!;
+    const pIdx = parentIndex.get(idx);
+    const parent = pIdx !== undefined ? rows[pIdx] : undefined;
     if (row.type === "Page" && parent) {
       const key = parent.name.toLowerCase();
       if ((shownPage.get(key) ?? "").toLowerCase() !== row.name.toLowerCase()) {
@@ -570,8 +836,7 @@ export function openPagesForControl(
         changed = true;
       }
     }
-
-    row = parent;
+    idx = pIdx;
   }
 
   return changed;

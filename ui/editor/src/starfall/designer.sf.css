@@ -103,7 +103,7 @@
   }
 
   .dc-form.chromed.ringed .dc-form-client {
-    background: #ece9d8;
+    background: var(--dc-btnface, #f0f0f0);
   }
 
   /* The canvas previewing the DOCUMENT's draft rather than the form: the note names it, and

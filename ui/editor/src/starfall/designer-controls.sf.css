@@ -10,6 +10,19 @@
   .dc-ComboBox {
     background: #fff;
     border: 1px solid #7f9db9;
+    box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.22), inset -1px -1px 0 rgba(255, 255, 255, 0.78);
+  }
+
+  .dc-TextBox {
+    padding: 2px 3px;
+  }
+
+  .dc-ComboBox {
+    padding: 2px 17px 2px 3px;
+  }
+
+  .dc-ComboBox.dc-combo-nodrop {
+    padding: 2px 3px;
   }
 
   .dc-ComboBox .dc-drop-arrow {
@@ -18,7 +31,7 @@
     top: 0;
     bottom: 0;
     width: 15px;
-    background: #dddad0;
+    background: var(--dc-btnface, #f0f0f0);
     border-left: 1px solid #7f9db9;
   }
 
@@ -37,9 +50,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #e3e1d8;
+    background: var(--dc-btnface, #f0f0f0);
     border: 1px solid #716f64;
     border-radius: $radius.xs;
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.85), inset -1px -1px 0 rgba(0, 0, 0, 0.24);
+  }
+
+  .dc-ToggleButton.dc-checked {
+    box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.35), inset -1px -1px 0 rgba(255, 255, 255, 0.85);
+    filter: brightness(0.95);
   }
 
   .dc-CheckBox,
@@ -50,8 +69,14 @@
     background: transparent;
   }
 
+  .dc-align-left {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+  }
+
   .dc-glyph-box,
   .dc-glyph-dot {
+    position: relative;
     flex: 0 0 auto;
     width: 10px;
     height: 10px;
@@ -61,6 +86,30 @@
 
   .dc-glyph-dot {
     border-radius: 50%;
+  }
+
+  .dc-CheckBox.dc-checked .dc-glyph-box::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 3px;
+    border-left: 1.8px solid #000;
+    border-bottom: 1.8px solid #000;
+    transform: translate(-50%, -65%) rotate(-45deg);
+  }
+
+  .dc-OptionButton.dc-checked .dc-glyph-dot::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #000;
+    transform: translate(-50%, -50%);
   }
 
   /* No border of its own: the rule below is the frame's visible rectangle, and it starts at the
@@ -76,19 +125,34 @@
     left: 0;
     right: 0;
     bottom: 0;
-    border: 1px solid #a0a0a0;
     border-radius: $radius.xs;
   }
 
+  .dc-frame-rule,
+  .dc-fx-etched {
+    border: 1px solid #a0a0a0;
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.72), 1px 1px 0 rgba(255, 255, 255, 0.72);
+  }
+
+  /* Empty-caption Frame sits its border flush at Top=0 and begins its client right inside the
+  etched border, matching real MSForms rather than reserving an unused caption band. */
+  .dc-frame-notitle > .dc-frame-rule {
+    top: 0;
+  }
+
+  .dc-frame-notitle > .dc-frame-client {
+    top: 2px;
+  }
+
   /* Straddling the rule, its own ground cutting the line the way a group box's caption does.
-  `top` is set per frame, from the band the model describes. */
+  Falls back to the form ground when no frame BackColor is set so drafts mask the rule too. */
   .dc-frame-caption {
     position: absolute;
     top: 0;
     left: 6px;
     padding: 0 3px;
-    background: inherit;
-    line-height: 12px;
+    background: var(--dc-frame-bg, var(--dc-form-bg, #f0f0f0));
+    line-height: 1.25;
   }
 
   .dc-frame-client {
@@ -99,65 +163,53 @@
     overflow: hidden;
   }
 
-  /* Like the Frame: no border of its own. The runtime draws nothing above or beside the tabs,
-  and the rule below starts at the body. */
+  /* Like the Frame: no border of its own. The control's BackColor paints only the strip beside
+  the tabs; MSForms paints the tabs themselves and the page body in opaque ButtonFace. */
   .dc-MultiPage,
   .dc-TabStrip {
     border: 0;
     background: transparent;
   }
 
-  /* Transparent: the control's own BackColor is on the box, where MSForms puts it - painting a
-  ground here as well turned every page body beige over the top of its tabs. */
   .dc-page-rule {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
+    background: var(--dc-btnface, #f0f0f0);
     border: 1px solid #a0a0a0;
+    box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.85), inset -1px -1px 0 rgba(0, 0, 0, 0.22);
   }
 
   .dc-page-strip {
+    position: relative;
     display: flex;
+    align-items: flex-end;
     gap: 1px;
-    padding: 2px 2px 0;
-    height: 18px;
+    padding: 0 2px;
+    height: 20px;
     box-sizing: border-box;
   }
 
-  /* The control's OWN ground, a touch darker for the tabs that are not showing - as an image
-  layer, so whatever BackColor the model gives shows through underneath. The two classic
-  beiges that used to be here were an XP palette against a form the runtime paints in modern
-  grey, which is a difference the eye reads before any of the geometry (the owner, 2026-08-16:
-  "colors look off from what they were"). */
+  /* Tabs are always opaque ButtonFace in MSForms, with inactive tabs sitting slightly lower and
+  a touch darker so Tab 1 and Tab 2 read clearly apart on both light and dark forms. */
   .dc-page-tab {
-    padding: 1px 8px;
+    padding: 1px 8px 2px;
     border: 1px solid #a0a0a0;
     border-bottom: none;
     border-radius: 2px 2px 0 0;
-    /* The tabs that are NOT showing sit lower and darker - the runtime's own difference, and a
-    stronger one than the 5% wash this used to carry alone. */
-    margin-top: 2px;
-    background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.06));
-    /* A tab OPENS its page rather than picking the container up, and the hand says so: a
-    selected container wears the move cursor, and a tab must not read as one more inch of
-    the thing to drag. */
+    line-height: 14px;
+    background-color: var(--dc-btnface, #f0f0f0);
+    background-image: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.04));
     cursor: pointer;
   }
 
-  /* The one that is showing, drawn the way the runtime draws it: raised into the body, its ground
-  undarkened, and the rule beneath it broken so the tab and the page read as one shape. Bold and
-  a touch lighter was all it had until 2026-08-16, and on a TabStrip - where the content does not
-  change with the tab, because MSForms swaps it in code - that was the ONLY difference between
-  one tab and another (the owner: "in the tab strip, there is no differentiation between tab 1
-  and tab 2"). */
   .dc-page-tab.current {
     background-image: none;
     font-weight: bold;
-    /* Half a pixel taller and pulled down over the rule: the join a tab control paints between the
-    open tab and its page. */
-    margin-top: -1px;
-    padding-bottom: 2px;
+    padding-top: 2px;
+    padding-bottom: 3px;
+    margin-bottom: -1px;
     position: relative;
     z-index: $z.sticky;
   }
@@ -179,9 +231,121 @@
     overflow: hidden;
   }
 
+  /* fmTabStyleNone (2): borderless wizard page surface filling the full control box. */
+  .dc-tabs-none > .dc-page-strip {
+    display: none;
+  }
+
+  .dc-tabs-none > .dc-page-rule,
+  .dc-tabs-none > .dc-page-body {
+    inset: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* fmTabOrientationBottom (1): tabs along the bottom edge, body anchored to top. */
+  .dc-tabs-bottom > .dc-page-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    align-items: flex-start;
+  }
+
+  .dc-tabs-bottom > .dc-page-rule,
+  .dc-tabs-bottom > .dc-page-body {
+    top: 0;
+  }
+
+  .dc-tabs-bottom .dc-page-tab {
+    border-top: none;
+    border-bottom: 1px solid #a0a0a0;
+    border-radius: 0 0 2px 2px;
+  }
+
+  .dc-tabs-bottom .dc-page-tab.current {
+    margin-top: -1px;
+    margin-bottom: 0;
+  }
+
+  /* fmTabOrientationLeft (2) and Right (3): vertical tab column beside the page body. */
+  .dc-tabs-left > .dc-page-strip,
+  .dc-tabs-right > .dc-page-strip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 2px 0;
+  }
+
+  .dc-tabs-left > .dc-page-strip {
+    left: 0;
+  }
+
+  .dc-tabs-right > .dc-page-strip {
+    right: 0;
+  }
+
+  .dc-tabs-left > .dc-page-rule,
+  .dc-tabs-left > .dc-page-body,
+  .dc-tabs-right > .dc-page-rule,
+  .dc-tabs-right > .dc-page-body {
+    top: 0;
+    bottom: 0;
+  }
+
+  .dc-tabs-left .dc-page-tab {
+    border-bottom: 1px solid #a0a0a0;
+    border-right: none;
+    border-radius: 2px 0 0 2px;
+  }
+
+  .dc-tabs-left .dc-page-tab.current {
+    margin-right: -1px;
+    margin-bottom: 0;
+  }
+
+  .dc-tabs-right .dc-page-tab {
+    border-bottom: 1px solid #a0a0a0;
+    border-left: none;
+    border-radius: 0 2px 2px 0;
+  }
+
+  .dc-tabs-right .dc-page-tab.current {
+    margin-left: -1px;
+    margin-bottom: 0;
+  }
+
+  /* fmTabStyleButtons (1): flat 4-sided button tabs over a borderless page body. Declared after
+  orientation rules so Bottom/Left/Right orientations keep full rectangular button borders. */
+  .dc-tabs-buttons > .dc-page-rule {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .dc-tabs-buttons .dc-page-tab {
+    border: 1px solid #696969;
+    border-radius: 0;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #808080;
+  }
+
+  .dc-tabs-buttons .dc-page-tab.current {
+    background-color: #808080;
+    margin: 0;
+    box-shadow: inset 1px 1px 0 #404040, inset -1px -1px 0 #fff;
+  }
+
+  .dc-tabs-multirow > .dc-page-strip {
+    flex-wrap: wrap;
+    height: auto;
+    align-content: flex-end;
+  }
+
   .dc-ScrollBar,
   .dc-SpinButton {
-    background: #f0f0f0;
+    background: var(--dc-btnface, #f0f0f0);
     border: 1px solid #a0a0a0;
   }
 
@@ -651,6 +815,94 @@
 
   .dc-font-italic {
     font-style: italic;
+  }
+
+  .dc-font-underline {
+    text-decoration: underline;
+  }
+
+  .dc-font-strike {
+    text-decoration: line-through;
+  }
+
+  .dc-font-underline.dc-font-strike {
+    text-decoration: underline line-through;
+  }
+
+  .dc-transparent {
+    background: transparent;
+  }
+
+  .dc-border-single {
+    border: 1px solid #646464;
+    box-shadow: none;
+  }
+
+  .dc-fx-none {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .dc-fx-raised {
+    border: 1px solid #696969;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #a0a0a0;
+  }
+
+  .dc-fx-sunken {
+    border: 1px solid #696969;
+    box-shadow: inset 1px 1px 0 #a0a0a0, inset -1px -1px 0 #fff;
+  }
+
+  .dc-fx-bump {
+    border: 1px solid #fff;
+    box-shadow: inset 1px 1px 0 #a0a0a0, 1px 1px 0 #a0a0a0;
+  }
+
+  .dc-text-left {
+    text-align: left;
+    justify-content: flex-start;
+  }
+
+  .dc-text-center {
+    text-align: center;
+    justify-content: center;
+  }
+
+  .dc-text-right {
+    text-align: right;
+    justify-content: flex-end;
+  }
+
+  /* MSForms WordWrap=True / MultiLine=True text wraps cleanly within the control box. */
+  .dc-wrap {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+  }
+
+  /* MSForms WordWrap=False clips at the control edge without inserting a web ellipsis. */
+  .dc-clip {
+    white-space: nowrap;
+    text-overflow: clip;
+  }
+
+  /* MSForms Enabled=False renders in Windows GrayText without fading container borders. */
+  .dc-disabled {
+    color: #6d6d6d;
+  }
+
+  .dc-disabled .dc-glyph-box,
+  .dc-disabled .dc-glyph-dot {
+    background: #e8e8e8;
+    border-color: #999;
+  }
+
+  .dc-disabled.dc-checked .dc-glyph-box::after {
+    border-color: #6d6d6d;
+  }
+
+  .dc-disabled.dc-checked .dc-glyph-dot::after {
+    background: #6d6d6d;
   }
 
   .dc-picture-tile {

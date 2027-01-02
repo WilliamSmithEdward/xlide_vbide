@@ -163,6 +163,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>True when the text changed since the last live pass, the line-leave trigger's gate.</summary>
     private bool _changedSinceLiveAnalysis;
     private bool _loaded;
+    private SetCaretMessage? _pendingSelectBeforeLoad;
 
     private EditorSurface(nint host) => _host = host;
 

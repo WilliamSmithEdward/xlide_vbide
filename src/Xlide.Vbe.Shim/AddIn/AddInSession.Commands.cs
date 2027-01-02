@@ -143,6 +143,8 @@ internal sealed partial class AddInSession
             // a caption) keeps the name-only behaviour.
             var followedDisplay = DisplayFromProjectId(pane.Project);
 
+            var switchedModule = false;
+
             if (
                 pane.Component is not null
                     && (pane.Component != _editorSurface.Module
@@ -158,9 +160,16 @@ internal sealed partial class AddInSession
                 // Before the active document changes: activating a pane is the moment the host
                 // may read the module - F5 is one keystroke away - so the text is made true.
                 _editorSurface.FlushEdits();
+                _activeDesignerTab = null;
+                _activeHistoryTab = null;
+                _activePqTab = null;
 
                 // The object model's active pane resolves the owner a caption could not.
+                _lastHostCaretSentTickMs = Environment.TickCount64;
                 ShowModuleInSurface(pane.Component, pane.Project ?? ActivePaneOwner(pane.Component));
+                switchedModule = true;
+                _hostCaretFollow.OnHostActivatedDifferentModule(Environment.TickCount64);
+                UpdatePolling();
             }
 
             PublishModules();
@@ -168,9 +177,10 @@ internal sealed partial class AddInSession
 
             // The editor moves and activates panes as it steps, so this is also a signal that
             // execution may have moved on, and that the module may have been changed by something
-            // other than the developer.
+            // other than the developer. Follow the host caret when the host switched modules (for
+            // example Access Build Event opening a Form module for the first time, #686).
             UpdateDebugState();
-            ResyncFromModule();
+            ResyncFromModule(followHostCaret: switchedModule || _hostCaretFollow.IsFollowing(Environment.TickCount64));
         }
 
         catch (Exception ex)
