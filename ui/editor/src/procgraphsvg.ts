@@ -158,6 +158,9 @@ export function buildProcedureGraphSvg(
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("class", "depgraph-svg procgraph-svg");
+  svg.setAttribute("dir", "ltr");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", uiT("ui.vbide.depgraph.tabProceduresShort"));
   if (filtered.edges.length >= DENSE_PROC_EDGE_THRESHOLD) {
     svg.classList.add("depgraph-dense");
   }
@@ -401,7 +404,10 @@ export function buildProcedureGraphSvg(
     startClientY: number;
     startNodeX: number;
     startNodeY: number;
+    latestClientX: number;
+    latestClientY: number;
   } | null = null;
+  let dragRaf: number | null = null;
   let suppressClickDomKey: string | null = null;
 
   let hoveredNodeId: string | null = null;
@@ -447,6 +453,8 @@ export function buildProcedureGraphSvg(
       startClientY: e.clientY,
       startNodeX: cur.x,
       startNodeY: cur.y,
+      latestClientX: e.clientX,
+      latestClientY: e.clientY,
     };
     try {
       hit.g.setPointerCapture(e.pointerId);
@@ -455,16 +463,11 @@ export function buildProcedureGraphSvg(
     }
   });
 
-  nodeGroup.addEventListener("pointermove", (e) => {
-    if (!activeDrag) return;
-    const dxClient = e.clientX - activeDrag.startClientX;
-    const dyClient = e.clientY - activeDrag.startClientY;
-    if (!activeDrag.moved) {
-      if (Math.hypot(dxClient, dyClient) <= 4) return;
-      activeDrag.moved = true;
-      activeDrag.g.classList.add("procgraph-node-dragging");
-      nodeGroup.appendChild(activeDrag.g);
-    }
+  const applyPendingNodeDrag = (): void => {
+    dragRaf = null;
+    if (!activeDrag || !activeDrag.moved) return;
+    const dxClient = activeDrag.latestClientX - activeDrag.startClientX;
+    const dyClient = activeDrag.latestClientY - activeDrag.startClientY;
     const z = Math.max(0.1, options.getZoom());
     const nx = Math.round(Math.max(PROC_NODE_W / 2 + 12, activeDrag.startNodeX + dxClient / z));
     const ny = Math.round(Math.max(PROC_NODE_H / 2 + 12, activeDrag.startNodeY + dyClient / z));
@@ -495,10 +498,34 @@ export function buildProcedureGraphSvg(
       svg.style.width = `${Math.round(width * z)}px`;
       svg.style.height = `${Math.round(height * z)}px`;
     }
+  };
+
+  nodeGroup.addEventListener("pointermove", (e) => {
+    if (!activeDrag) return;
+    activeDrag.latestClientX = e.clientX;
+    activeDrag.latestClientY = e.clientY;
+    if (!activeDrag.moved) {
+      const dxClient = e.clientX - activeDrag.startClientX;
+      const dyClient = e.clientY - activeDrag.startClientY;
+      if (Math.hypot(dxClient, dyClient) <= 4) return;
+      activeDrag.moved = true;
+      activeDrag.g.classList.add("procgraph-node-dragging");
+      nodeGroup.appendChild(activeDrag.g);
+    }
+    if (dragRaf === null) {
+      dragRaf = requestAnimationFrame(applyPendingNodeDrag);
+    }
   });
 
   const finishDrag = (e: PointerEvent): void => {
     if (!activeDrag) return;
+    if (dragRaf !== null) {
+      cancelAnimationFrame(dragRaf);
+      dragRaf = null;
+    }
+    if (activeDrag.moved) {
+      applyPendingNodeDrag();
+    }
     const finished = activeDrag;
     activeDrag = null;
     finished.g.classList.remove("procgraph-node-dragging");
@@ -510,7 +537,13 @@ export function buildProcedureGraphSvg(
       // Ignore.
     }
     if (finished.moved) {
-      suppressClickDomKey = finished.dKey;
+      const draggedKey = finished.dKey;
+      suppressClickDomKey = draggedKey;
+      window.setTimeout(() => {
+        if (suppressClickDomKey === draggedKey) {
+          suppressClickDomKey = null;
+        }
+      }, 0);
       const finalPos = posMap.get(finished.node.id);
       if (finalPos) {
         handlers.onNodeDragged(finished.node.id, finalPos, width, height);

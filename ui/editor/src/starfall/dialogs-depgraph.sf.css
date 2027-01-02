@@ -326,6 +326,7 @@
     min-height: 0;
     overflow: auto;
     scrollbar-gutter: stable;
+    contain: layout style paint;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
     background: $color.editor-bg;
@@ -339,17 +340,29 @@
     cursor: grabbing;
   }
 
+  .depgraph-stage:has(> .health-empty) {
+    cursor: default;
+  }
+
   .depgraph-stage .health-empty {
     margin: auto;
     text-align: center;
   }
 
+  /* Keep the live graph SVG GPU-promoted while the modal is open so frame 1 of every
+  wheel-zoom and drag-to-pan gesture has zero layer-promotion hitch. */
   .depgraph-svg {
     display: block;
     flex: 0 0 auto;
     margin: auto;
+    transform-origin: 0 0;
+    will-change: transform;
     user-select: none;
     -webkit-user-drag: none;
+  }
+
+  .depgraph-stage.depgraph-stage-panning .depgraph-svg {
+    pointer-events: none;
   }
 
   .depgraph-tier-band {

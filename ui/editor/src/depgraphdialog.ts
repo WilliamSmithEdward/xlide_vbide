@@ -18,7 +18,7 @@ import {
   type ModuleDependencyNode,
 } from "./callgraph.js";
 import { copyWithButtonFeedback, writeClipboardText } from "./clipboard.js";
-import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { closeContextMenu, showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { compareLocaleStrings, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { clampModalSize, createModalHeader, openModal } from "./modal.js";
@@ -1329,6 +1329,13 @@ function buildGraphSvg(
     list.push(el);
   };
 
+  const setEdgeHover = (el: SVGPathElement, hovered: boolean): void => {
+    el.classList.toggle("depgraph-edge-hover", hovered);
+    if (el.getAttribute("data-cycle") === "1") return;
+    const useAccent = hovered || el.classList.contains("depgraph-edge-focused");
+    el.setAttribute("marker-end", useAccent ? "url(#dg-arrow-focused)" : "url(#dg-arrow)");
+  };
+
   for (const edge of visibleEdges) {
     const a = pos.get(edge.from);
     const b = pos.get(edge.to);
@@ -1395,8 +1402,8 @@ function buildGraphSvg(
         event.stopPropagation();
         handlers.onEdgeAction?.(edge, event);
       };
-      hit.addEventListener("pointerenter", () => path.classList.add("depgraph-edge-hover"));
-      hit.addEventListener("pointerleave", () => path.classList.remove("depgraph-edge-hover"));
+      hit.addEventListener("pointerenter", () => setEdgeHover(path, true));
+      hit.addEventListener("pointerleave", () => setEdgeHover(path, false));
       hit.addEventListener("click", onEdgeEvt);
       hit.addEventListener("contextmenu", onEdgeEvt);
       edgeHitGroup.appendChild(hit);
@@ -1438,13 +1445,13 @@ function buildGraphSvg(
     if (hoveredModName === nextMod) return;
     if (hoveredModName) {
       for (const el of incidentByModule.get(hoveredModName) ?? []) {
-        el.classList.remove("depgraph-edge-hover");
+        setEdgeHover(el, false);
       }
     }
     hoveredModName = nextMod;
     if (hoveredModName) {
       for (const el of incidentByModule.get(hoveredModName) ?? []) {
-        el.classList.add("depgraph-edge-hover");
+        setEdgeHover(el, true);
       }
     }
   };
@@ -1570,10 +1577,10 @@ export function openDepGraphDialog(
   let recenterTimer: number | null = null;
   let resizeTimer: number | null = null;
   let filterTimer: number | null = null;
-  let wheelRaf: number | null = null;
-  let pendingWheelFactor = 1;
-  let pendingWheelClientX = 0;
-  let pendingWheelClientY = 0;
+  let zoomAnimRaf: number | null = null;
+  let zoomCommitTimer: number | null = null;
+  let panRaf: number | null = null;
+  let wheelPanRaf: number | null = null;
   let stageObserver: ResizeObserver | null = null;
   let refreshing = false;
   const clearRecenterTimer = (): void => {
@@ -1594,13 +1601,7 @@ export function openDepGraphDialog(
       filterTimer = null;
     }
   };
-  const clearWheelRaf = (): void => {
-    if (wheelRaf !== null) {
-      cancelAnimationFrame(wheelRaf);
-      wheelRaf = null;
-      pendingWheelFactor = 1;
-    }
-  };
+  let resetZoomPanControllers: (() => void) | null = null;
 
   let handleMaximizeChange: ((isMax: boolean) => void) | null = null;
   let detachMouseNav: (() => void) | null = null;
@@ -1626,7 +1627,7 @@ export function openDepGraphDialog(
       clearRecenterTimer();
       clearResizeTimer();
       clearFilterTimer();
-      clearWheelRaf();
+      resetZoomPanControllers?.();
       detachMouseNav?.();
       detachMouseNav = null;
       detachLanguageListener?.();
@@ -2126,8 +2127,9 @@ export function openDepGraphDialog(
   stage.id = "depgraph-stage";
   stage.className = "depgraph-stage";
 
-  // Drag-to-pan inside the scrollable stage (empty canvas, middle-mouse anywhere, or left-drag
-  // anywhere on Modules tab). Drag-to-select and native drag ghosts are disabled on both views.
+  // Drag-to-pan and Ctrl/Shift+Wheel pan use GPU-composited `translate3d` clamped to exact
+  // scroll bounds (zero per-frame scroll-raster hitches or SVG hit-testing), committing to
+  // native scrollLeft/scrollTop on release/settle with 0.0px jump.
   let dragging = false;
   let didDrag = false;
   let suppressNextModuleClick = false;
@@ -2135,6 +2137,275 @@ export function openDepGraphDialog(
   let dragStartY = 0;
   let scrollStartX = 0;
   let scrollStartY = 0;
+  let panMaxScrollX = 0;
+  let panMaxScrollY = 0;
+  let pendingDragClientX = 0;
+  let pendingDragClientY = 0;
+  let wheelPanCommitTimer: number | null = null;
+
+  interface GpuWheelPanSession {
+    startScrollX: number;
+    startScrollY: number;
+    maxScrollX: number;
+    maxScrollY: number;
+    curScrollX: number;
+    curScrollY: number;
+    targetScrollX: number;
+    targetScrollY: number;
+    lastFrameTime: number;
+  }
+  let wheelPanSession: GpuWheelPanSession | null = null;
+
+  let currentSvgW = 680;
+  let currentSvgH = 340;
+  let currentSvgEl: SVGSVGElement | null = null;
+  let lastDisplayedZoomPct = -1;
+
+  interface ZoomStageGeom {
+    originX: number;
+    originY: number;
+    innerW: number;
+    innerH: number;
+  }
+
+  const measureStageGeom = (): ZoomStageGeom => {
+    const sRect = stage.getBoundingClientRect();
+    const cs = getComputedStyle(stage);
+    const padL = parseFloat(cs.paddingLeft) || 12;
+    const padR = parseFloat(cs.paddingRight) || 12;
+    const padT = parseFloat(cs.paddingTop) || 12;
+    const padB = parseFloat(cs.paddingBottom) || 12;
+    return {
+      originX: sRect.left + stage.clientLeft + padL,
+      originY: sRect.top + stage.clientTop + padT,
+      innerW: Math.max(0, stage.clientWidth - padL - padR),
+      innerH: Math.max(0, stage.clientHeight - padT - padB),
+    };
+  };
+
+  const clampAxisPos = (
+    rawPos: number,
+    contentSize: number,
+    innerSize: number,
+    origin: number,
+  ): number => {
+    if (contentSize <= innerSize) {
+      return origin + (innerSize - contentSize) / 2;
+    }
+    return Math.max(origin - (contentSize - innerSize), Math.min(origin, rawPos));
+  };
+
+  const updateZoomPctLabel = (z: number): void => {
+    const pct = Math.round(z * 100);
+    if (pct !== lastDisplayedZoomPct) {
+      lastDisplayedZoomPct = pct;
+      zoomPctBtn.textContent = `${pct}%`;
+    }
+  };
+
+  // GPU-composited wheel-zoom session: applies pure `translate3d + scale` on the SVG layer
+  // during active wheel gestures (zero layout/SVG re-rasterization per frame) and commits
+  // exact vector width/height + scrollLeft/scrollTop once settled with 0.0px jump.
+  interface GpuZoomSession {
+    geom: ZoomStageGeom;
+    baseZoom: number;
+    baseSvgX: number;
+    baseSvgY: number;
+    curZoom: number;
+    curSvgX: number;
+    curSvgY: number;
+    targetZoom: number;
+    anchorX: number;
+    anchorY: number;
+    lastFrameTime: number;
+  }
+  let zoomSession: GpuZoomSession | null = null;
+
+  const prefersReducedMotion = (): boolean =>
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const clearZoomCommitTimer = (): void => {
+    if (zoomCommitTimer !== null) {
+      window.clearTimeout(zoomCommitTimer);
+      zoomCommitTimer = null;
+    }
+  };
+
+  const clearZoomAnimRaf = (): void => {
+    if (zoomAnimRaf !== null) {
+      cancelAnimationFrame(zoomAnimRaf);
+      zoomAnimRaf = null;
+    }
+  };
+
+  const clearWheelPanCommitTimer = (): void => {
+    if (wheelPanCommitTimer !== null) {
+      window.clearTimeout(wheelPanCommitTimer);
+      wheelPanCommitTimer = null;
+    }
+  };
+
+  const cancelPendingPanRafs = (): void => {
+    if (panRaf !== null) {
+      cancelAnimationFrame(panRaf);
+      panRaf = null;
+    }
+    if (wheelPanRaf !== null) {
+      cancelAnimationFrame(wheelPanRaf);
+      wheelPanRaf = null;
+    }
+    clearWheelPanCommitTimer();
+    wheelPanSession = null;
+  };
+
+  const commitWheelPanNow = (snapToTarget = true): void => {
+    if (wheelPanRaf !== null) {
+      cancelAnimationFrame(wheelPanRaf);
+      wheelPanRaf = null;
+    }
+    clearWheelPanCommitTimer();
+    const p = wheelPanSession;
+    wheelPanSession = null;
+    if (!p || !currentSvgEl) {
+      return;
+    }
+    const finalX = snapToTarget ? p.targetScrollX : p.curScrollX;
+    const finalY = snapToTarget ? p.targetScrollY : p.curScrollY;
+    currentSvgEl.style.transform = "";
+    stage.scrollLeft = Math.round(finalX);
+    stage.scrollTop = Math.round(finalY);
+  };
+
+  const applyZoom = (): void => {
+    updateZoomPctLabel(zoom);
+    if (!currentSvgEl) return;
+    currentSvgEl.style.width = `${Math.round(currentSvgW * zoom)}px`;
+    currentSvgEl.style.height = `${Math.round(currentSvgH * zoom)}px`;
+  };
+
+  /** Commits any active GPU zoom transform into crisp native vector size and scroll offsets. */
+  const commitZoomTransformNow = (snapToTarget = true): void => {
+    clearZoomAnimRaf();
+    clearZoomCommitTimer();
+    const s = zoomSession;
+    zoomSession = null;
+    if (!s || !currentSvgEl) return;
+
+    let finalZoom = s.curZoom;
+    let finalSvgX = s.curSvgX;
+    let finalSvgY = s.curSvgY;
+    if (snapToTarget && Math.abs(s.targetZoom - s.curZoom) > 1e-5) {
+      const u = (s.anchorX - s.curSvgX) / s.curZoom;
+      const v = (s.anchorY - s.curSvgY) / s.curZoom;
+      finalZoom = s.targetZoom;
+      finalSvgX = clampAxisPos(
+        s.anchorX - u * finalZoom,
+        currentSvgW * finalZoom,
+        s.geom.innerW,
+        s.geom.originX,
+      );
+      finalSvgY = clampAxisPos(
+        s.anchorY - v * finalZoom,
+        currentSvgH * finalZoom,
+        s.geom.innerH,
+        s.geom.originY,
+      );
+    }
+
+    currentSvgEl.style.transform = "";
+    zoom = finalZoom;
+    applyZoom();
+    stage.scrollLeft = Math.max(0, Math.round(s.geom.originX - finalSvgX));
+    stage.scrollTop = Math.max(0, Math.round(s.geom.originY - finalSvgY));
+  };
+
+  const cancelActiveZoomPan = (): void => {
+    clearZoomAnimRaf();
+    clearZoomCommitTimer();
+    cancelPendingPanRafs();
+    zoomSession = null;
+    dragging = false;
+    didDrag = false;
+    stage.classList.remove("depgraph-stage-panning");
+    if (currentSvgEl) {
+      currentSvgEl.style.transform = "";
+    }
+  };
+  resetZoomPanControllers = cancelActiveZoomPan;
+
+  const scheduleZoomCommit = (): void => {
+    clearZoomCommitTimer();
+    zoomCommitTimer = window.setTimeout(() => {
+      zoomCommitTimer = null;
+      commitZoomTransformNow(true);
+    }, 95);
+  };
+
+  const stepGpuZoom = (now: number): void => {
+    zoomAnimRaf = null;
+    const s = zoomSession;
+    if (!s || !currentSvgEl) {
+      return;
+    }
+
+    const dt = Math.max(1, Math.min(48, now - s.lastFrameTime));
+    s.lastFrameTime = now;
+
+    // Tight critically-damped interpolation (24ms time constant -> 94% in 67ms, zero mushy lag).
+    const relDiff = Math.abs(s.targetZoom - s.curZoom) / Math.max(0.01, s.targetZoom);
+    const nextZoom =
+      prefersReducedMotion() || relDiff < 0.0015
+        ? s.targetZoom
+        : s.curZoom + (s.targetZoom - s.curZoom) * (1 - Math.exp(-dt / 24));
+
+    const u = (s.anchorX - s.curSvgX) / s.curZoom;
+    const v = (s.anchorY - s.curSvgY) / s.curZoom;
+    const nextSvgX = clampAxisPos(
+      s.anchorX - u * nextZoom,
+      currentSvgW * nextZoom,
+      s.geom.innerW,
+      s.geom.originX,
+    );
+    const nextSvgY = clampAxisPos(
+      s.anchorY - v * nextZoom,
+      currentSvgH * nextZoom,
+      s.geom.innerH,
+      s.geom.originY,
+    );
+
+    s.curZoom = nextZoom;
+    s.curSvgX = nextSvgX;
+    s.curSvgY = nextSvgY;
+    zoom = nextZoom;
+
+    const relScale = s.curZoom / s.baseZoom;
+    // Keep continuous wheel sweeps pure GPU (zero mid-sweep SVG raster hitches); rebase only
+    // across extreme >3.2x single-gesture sweeps before the idle crisp-vector settle commit.
+    if (relScale > 3.2 || relScale < 0.31) {
+      currentSvgEl.style.transform = "";
+      applyZoom();
+      stage.scrollLeft = Math.max(0, Math.round(s.geom.originX - s.curSvgX));
+      stage.scrollTop = Math.max(0, Math.round(s.geom.originY - s.curSvgY));
+      const freshRect = currentSvgEl.getBoundingClientRect();
+      s.baseZoom = s.curZoom;
+      s.baseSvgX = freshRect.left;
+      s.baseSvgY = freshRect.top;
+      s.curSvgX = freshRect.left;
+      s.curSvgY = freshRect.top;
+    } else {
+      const tx = s.curSvgX - s.baseSvgX;
+      const ty = s.curSvgY - s.baseSvgY;
+      currentSvgEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${relScale.toFixed(5)})`;
+    }
+
+    if (Math.abs(s.targetZoom - s.curZoom) / Math.max(0.01, s.targetZoom) >= 0.0015) {
+      zoomAnimRaf = requestAnimationFrame(stepGpuZoom);
+    } else {
+      scheduleZoomCommit();
+    }
+  };
+
   stage.addEventListener("selectstart", (e) => e.preventDefault());
   stage.addEventListener("dragstart", (e) => e.preventDefault());
   stage.addEventListener("mousedown", (e) => {
@@ -2142,39 +2413,82 @@ export function openDepGraphDialog(
       e.preventDefault();
     }
   });
+  // Commit any in-flight GPU wheel zoom/pan before clicks, node drags, or canvas pans read geometry.
+  stage.addEventListener(
+    "pointerdown",
+    () => {
+      if (zoomSession) {
+        commitZoomTransformNow(true);
+      }
+      if (wheelPanSession) {
+        commitWheelPanNow(true);
+      }
+    },
+    true,
+  );
   stage.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 && e.button !== 1) return;
+    if (!currentSvgEl) return;
     const hitNodeOrEdge = (e.target as HTMLElement).closest(".depgraph-node, .depgraph-edge-hit");
     // Middle-mouse always pans; left-mouse pans on empty canvas or anywhere on Modules tab.
     if (e.button === 0 && hitNodeOrEdge && activeTab === "procedures") return;
+    closeContextMenu();
     e.preventDefault();
     dragging = true;
     didDrag = false;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
+    pendingDragClientX = e.clientX;
+    pendingDragClientY = e.clientY;
     scrollStartX = stage.scrollLeft;
     scrollStartY = stage.scrollTop;
+    panMaxScrollX = Math.max(0, stage.scrollWidth - stage.clientWidth);
+    panMaxScrollY = Math.max(0, stage.scrollHeight - stage.clientHeight);
     try {
       stage.setPointerCapture(e.pointerId);
     } catch {
       // Ignore if pointer capture is unavailable.
     }
   });
+  const computeClampedDragScroll = (): { x: number; y: number } => ({
+    x: Math.max(0, Math.min(panMaxScrollX, scrollStartX - (pendingDragClientX - dragStartX))),
+    y: Math.max(0, Math.min(panMaxScrollY, scrollStartY - (pendingDragClientY - dragStartY))),
+  });
+  const flushDragPan = (): void => {
+    panRaf = null;
+    if (!dragging || !didDrag || !currentSvgEl) return;
+    const target = computeClampedDragScroll();
+    const tx = scrollStartX - target.x;
+    const ty = scrollStartY - target.y;
+    currentSvgEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+  };
   stage.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const dx = e.clientX - dragStartX;
-    const dy = e.clientY - dragStartY;
-    if (!didDrag && Math.hypot(dx, dy) > 4) {
+    pendingDragClientX = e.clientX;
+    pendingDragClientY = e.clientY;
+    if (!didDrag) {
+      const dx = pendingDragClientX - dragStartX;
+      const dy = pendingDragClientY - dragStartY;
+      if (Math.hypot(dx, dy) <= 4) return;
       didDrag = true;
       stage.classList.add("depgraph-stage-panning");
     }
-    if (didDrag) {
-      stage.scrollLeft = scrollStartX - dx;
-      stage.scrollTop = scrollStartY - dy;
+    if (panRaf === null) {
+      panRaf = requestAnimationFrame(flushDragPan);
     }
   });
   const endDrag = (): void => {
-    if (didDrag) {
+    if (panRaf !== null) {
+      cancelAnimationFrame(panRaf);
+      panRaf = null;
+    }
+    if (dragging && didDrag) {
+      const target = computeClampedDragScroll();
+      if (currentSvgEl) {
+        currentSvgEl.style.transform = "";
+      }
+      stage.scrollLeft = Math.round(target.x);
+      stage.scrollTop = Math.round(target.y);
       suppressNextModuleClick = true;
       window.setTimeout(() => {
         suppressNextModuleClick = false;
@@ -2192,40 +2506,48 @@ export function openDepGraphDialog(
     fitToStage(1.15);
   });
 
-  let currentSvgW = 680;
-  let currentSvgH = 340;
-  let currentSvgEl: SVGSVGElement | null = null;
-
-  const applyZoom = (): void => {
-    zoomPctBtn.textContent = `${Math.round(zoom * 100)}%`;
-    if (!currentSvgEl) return;
-    currentSvgEl.style.width = `${Math.round(currentSvgW * zoom)}px`;
-    currentSvgEl.style.height = `${Math.round(currentSvgH * zoom)}px`;
+  const syncZoomControlsDisabled = (empty: boolean): void => {
+    zoomOutBtn.disabled = empty;
+    zoomPctBtn.disabled = empty;
+    zoomFitBtn.disabled = empty;
+    zoomInBtn.disabled = empty;
   };
 
   /** Zooms smoothly anchored at the current stage viewport center (used by +/-/100%/Ctrl+=/Ctrl+-). */
   const zoomAroundCenter = (nextZoom: number): void => {
+    if (!currentSvgEl) return;
+    commitZoomTransformNow(true);
+    commitWheelPanNow(true);
     const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
     if (clamped === zoom) return;
-    if (!currentSvgEl) {
-      zoom = clamped;
-      userManualZoom = true;
-      applyZoom();
-      return;
-    }
-    const cx = stage.clientWidth / 2;
-    const cy = stage.clientHeight / 2;
-    const docX = (stage.scrollLeft + cx) / zoom;
-    const docY = (stage.scrollTop + cy) / zoom;
+    const geom = measureStageGeom();
+    const svgRect = currentSvgEl.getBoundingClientRect();
+    const centerX = geom.originX + geom.innerW / 2;
+    const centerY = geom.originY + geom.innerH / 2;
+    const u = (centerX - svgRect.left) / zoom;
+    const v = (centerY - svgRect.top) / zoom;
+    const nextSvgX = clampAxisPos(
+      centerX - u * clamped,
+      currentSvgW * clamped,
+      geom.innerW,
+      geom.originX,
+    );
+    const nextSvgY = clampAxisPos(
+      centerY - v * clamped,
+      currentSvgH * clamped,
+      geom.innerH,
+      geom.originY,
+    );
     zoom = clamped;
     userManualZoom = true;
     applyZoom();
-    stage.scrollLeft = Math.max(0, docX * zoom - cx);
-    stage.scrollTop = Math.max(0, docY * zoom - cy);
+    stage.scrollLeft = Math.max(0, Math.round(geom.originX - nextSvgX));
+    stage.scrollTop = Math.max(0, Math.round(geom.originY - nextSvgY));
   };
 
   const fitToStage = (maxZoom = 1.15): void => {
     if (!currentSvgEl) return;
+    cancelActiveZoomPan();
     const availW = Math.max(240, stage.clientWidth - 24);
     const availH = Math.max(180, stage.clientHeight - 24);
     zoom = Math.max(
@@ -2233,50 +2555,127 @@ export function openDepGraphDialog(
       Math.min(maxZoom, Math.min(availW / currentSvgW, availH / currentSvgH)),
     );
     applyZoom();
-    stage.scrollLeft = Math.max(0, (stage.scrollWidth - stage.clientWidth) / 2);
-    stage.scrollTop = Math.max(0, (stage.scrollHeight - stage.clientHeight) / 2);
+    stage.scrollLeft = Math.max(0, Math.round((stage.scrollWidth - stage.clientWidth) / 2));
+    stage.scrollTop = Math.max(0, Math.round((stage.scrollHeight - stage.clientHeight) / 2));
   };
 
-  // Default mouse wheel smoothly zooms anchored under the cursor (coalesced per animation
-  // frame so rapid trackpad/wheel bursts stay 60 FPS even on 2,500-node graphs); Ctrl+Wheel
-  // (vertical or horizontal) and Shift+Wheel smoothly pan the canvas.
-  const flushWheelZoom = (): void => {
-    wheelRaf = null;
-    const factor = pendingWheelFactor;
-    pendingWheelFactor = 1;
-    if (factor === 1 || !currentSvgEl) return;
-    const prevZoom = zoom;
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prevZoom * factor));
-    if (nextZoom === prevZoom) return;
-    const rect = stage.getBoundingClientRect();
-    const offsetX = pendingWheelClientX - rect.left;
-    const offsetY = pendingWheelClientY - rect.top;
-    const docX = (stage.scrollLeft + offsetX) / prevZoom;
-    const docY = (stage.scrollTop + offsetY) / prevZoom;
-    zoom = nextZoom;
-    userManualZoom = true;
-    applyZoom();
-    stage.scrollLeft = Math.max(0, docX * zoom - offsetX);
-    stage.scrollTop = Math.max(0, docY * zoom - offsetY);
+  const scheduleWheelPanCommit = (): void => {
+    clearWheelPanCommitTimer();
+    wheelPanCommitTimer = window.setTimeout(() => {
+      wheelPanCommitTimer = null;
+      commitWheelPanNow(true);
+    }, 95);
   };
 
+  const stepGpuWheelPan = (now: number): void => {
+    wheelPanRaf = null;
+    const p = wheelPanSession;
+    if (!p || !currentSvgEl) return;
+    const dt = Math.max(1, Math.min(48, now - p.lastFrameTime));
+    p.lastFrameTime = now;
+    const dx = p.targetScrollX - p.curScrollX;
+    const dy = p.targetScrollY - p.curScrollY;
+    if (prefersReducedMotion() || Math.hypot(dx, dy) < 0.5) {
+      p.curScrollX = p.targetScrollX;
+      p.curScrollY = p.targetScrollY;
+    } else {
+      const alpha = 1 - Math.exp(-dt / 24);
+      p.curScrollX += dx * alpha;
+      p.curScrollY += dy * alpha;
+    }
+    const tx = p.startScrollX - p.curScrollX;
+    const ty = p.startScrollY - p.curScrollY;
+    currentSvgEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+    if (Math.hypot(p.targetScrollX - p.curScrollX, p.targetScrollY - p.curScrollY) >= 0.5) {
+      wheelPanRaf = requestAnimationFrame(stepGpuWheelPan);
+    } else {
+      scheduleWheelPanCommit();
+    }
+  };
+
+  // Default mouse wheel smoothly zooms anchored under the cursor using GPU-composited
+  // transforms (zero SVG layout/re-rasterization per frame); Ctrl+Wheel and Shift+Wheel
+  // pan smoothly on the GPU compositor too.
   stage.addEventListener(
     "wheel",
     (e) => {
       e.preventDefault();
+      closeContextMenu();
+      if (!currentSvgEl) return;
       if (e.ctrlKey || e.shiftKey) {
+        if (zoomSession) {
+          commitZoomTransformNow(true);
+        }
         const panX = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
         const panY = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
-        stage.scrollLeft += panX;
-        stage.scrollTop += panY;
+        if (!wheelPanSession) {
+          const sx = stage.scrollLeft;
+          const sy = stage.scrollTop;
+          wheelPanSession = {
+            startScrollX: sx,
+            startScrollY: sy,
+            maxScrollX: Math.max(0, stage.scrollWidth - stage.clientWidth),
+            maxScrollY: Math.max(0, stage.scrollHeight - stage.clientHeight),
+            curScrollX: sx,
+            curScrollY: sy,
+            targetScrollX: sx,
+            targetScrollY: sy,
+            lastFrameTime: performance.now(),
+          };
+        }
+        const nextX = Math.max(
+          0,
+          Math.min(wheelPanSession.maxScrollX, wheelPanSession.targetScrollX + panX),
+        );
+        const nextY = Math.max(
+          0,
+          Math.min(wheelPanSession.maxScrollY, wheelPanSession.targetScrollY + panY),
+        );
+        wheelPanSession.targetScrollX = nextX;
+        wheelPanSession.targetScrollY = nextY;
+        clearWheelPanCommitTimer();
+        if (wheelPanRaf === null) {
+          wheelPanSession.lastFrameTime = performance.now();
+          wheelPanRaf = requestAnimationFrame(stepGpuWheelPan);
+        }
         return;
       }
+      if (wheelPanSession) {
+        commitWheelPanNow(true);
+      }
       const clampedDelta = Math.max(-180, Math.min(180, e.deltaY));
-      pendingWheelFactor *= Math.exp(-clampedDelta * 0.0014);
-      pendingWheelClientX = e.clientX;
-      pendingWheelClientY = e.clientY;
-      if (wheelRaf === null) {
-        wheelRaf = requestAnimationFrame(flushWheelZoom);
+      const factor = Math.exp(-clampedDelta * 0.00145);
+      if (!zoomSession) {
+        const geom = measureStageGeom();
+        const svgRect = currentSvgEl.getBoundingClientRect();
+        zoomSession = {
+          geom,
+          baseZoom: zoom,
+          baseSvgX: svgRect.left,
+          baseSvgY: svgRect.top,
+          curZoom: zoom,
+          curSvgX: svgRect.left,
+          curSvgY: svgRect.top,
+          targetZoom: zoom,
+          anchorX: e.clientX,
+          anchorY: e.clientY,
+          lastFrameTime: performance.now(),
+        };
+      }
+      const nextTarget = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomSession.targetZoom * factor));
+      zoomSession.anchorX = e.clientX;
+      zoomSession.anchorY = e.clientY;
+      if (nextTarget === zoomSession.targetZoom) {
+        scheduleZoomCommit();
+        return;
+      }
+      zoomSession.targetZoom = nextTarget;
+      userManualZoom = true;
+      updateZoomPctLabel(nextTarget);
+      clearZoomCommitTimer();
+      if (zoomAnimRaf === null) {
+        zoomSession.lastFrameTime = performance.now();
+        zoomAnimRaf = requestAnimationFrame(stepGpuZoom);
       }
     },
     { passive: false },
@@ -2399,7 +2798,8 @@ export function openDepGraphDialog(
         a.moduleFilter === b.moduleFilter &&
         a.procScope === b.procScope &&
         a.edgePairFilter?.fromModule === b.edgePairFilter?.fromModule &&
-        a.edgePairFilter?.toModule === b.edgePairFilter?.toModule
+        a.edgePairFilter?.toModule === b.edgePairFilter?.toModule &&
+        (a.cycleModulesFilter?.join("\0") ?? "") === (b.cycleModulesFilter?.join("\0") ?? "")
       );
     }
     return false;
@@ -2417,6 +2817,13 @@ export function openDepGraphDialog(
     }
   };
 
+  const syncHeaderDensity = (): void => {
+    const cardW = card.clientWidth;
+    const isMod = activeTab === "modules";
+    legend.hidden = isMod || (cardW > 0 && cardW < 1040);
+    summary.hidden = cardW > 0 && cardW < 640;
+  };
+
   const syncTabChrome = (): void => {
     const isMod = activeTab === "modules";
     modulesTabBtn.textContent = uiT("ui.vbide.depgraph.tabModules", {
@@ -2432,7 +2839,7 @@ export function openDepGraphDialog(
     proceduresTabBtn.classList.toggle("active", !isMod);
     proceduresTabBtn.tabIndex = !isMod ? 0 : -1;
 
-    legend.hidden = isMod;
+    syncHeaderDensity();
     scopeGroup.hidden = false;
     layoutBtn.hidden = !isMod;
 
@@ -3011,7 +3418,7 @@ export function openDepGraphDialog(
         "marker-end",
         inCycle
           ? "url(#dg-arrow-cycle)"
-          : isFocusedEdge
+          : isFocusedEdge || edgeEl.classList.contains("depgraph-edge-hover")
             ? "url(#dg-arrow-focused)"
             : "url(#dg-arrow)",
       );
@@ -3241,6 +3648,7 @@ export function openDepGraphDialog(
       focusedNode = null;
     }
     copyMermaidBtn.disabled = renderedNodes.length === 0;
+    syncZoomControlsDisabled(renderedNodes.length === 0);
     if (renderedNodes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "health-empty";
@@ -3420,6 +3828,7 @@ export function openDepGraphDialog(
       : fullProcSummary;
 
     copyMermaidBtn.disabled = filtered.nodes.length === 0;
+    syncZoomControlsDisabled(filtered.nodes.length === 0);
     if (filtered.nodes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "health-empty";
@@ -3440,6 +3849,8 @@ export function openDepGraphDialog(
   const rerender = (autoFit = false): void => {
     clearRecenterTimer();
     clearFilterTimer();
+    cancelActiveZoomPan();
+    closeContextMenu();
     if (activeTab === "modules") {
       rerenderModules(autoFit);
     } else {
@@ -3467,6 +3878,24 @@ export function openDepGraphDialog(
           !procGraph.modules.some((m) => m.toLowerCase() === procModuleFilter!.toLowerCase())
         ) {
           procModuleFilter = null;
+          procAutoScoped = false;
+        }
+        if (
+          procEdgePairFilter &&
+          (!procGraph.modules.some(
+            (m) => m.toLowerCase() === procEdgePairFilter!.fromModule.toLowerCase(),
+          ) ||
+            !procGraph.modules.some(
+              (m) => m.toLowerCase() === procEdgePairFilter!.toModule.toLowerCase(),
+            ))
+        ) {
+          procEdgePairFilter = null;
+        }
+        if (procCycleModulesFilter) {
+          const valid = procCycleModulesFilter.filter((cm) =>
+            procGraph.modules.some((m) => m.toLowerCase() === cm.toLowerCase()),
+          );
+          procCycleModulesFilter = valid.length > 0 ? valid : null;
         }
         populateModuleSelect(procModuleFilter);
         activeEditorNode = findGraphNode(options?.activeModule);
@@ -3520,7 +3949,10 @@ export function openDepGraphDialog(
       return;
     }
     const inTextControl =
-      event.target instanceof HTMLInputElement ||
+      (event.target instanceof HTMLInputElement &&
+        event.target.type !== "checkbox" &&
+        event.target.type !== "radio" &&
+        event.target.type !== "button") ||
       event.target instanceof HTMLSelectElement ||
       event.target instanceof HTMLTextAreaElement;
     if (!event.ctrlKey && !event.altKey && !event.metaKey && !inTextControl) {
@@ -3579,6 +4011,7 @@ export function openDepGraphDialog(
   let lastObservedH = 0;
   if (typeof ResizeObserver === "function") {
     stageObserver = new ResizeObserver(() => {
+      syncHeaderDensity();
       const w = stage.clientWidth;
       const h = stage.clientHeight;
       if (w < 200 || h < 120) return;
