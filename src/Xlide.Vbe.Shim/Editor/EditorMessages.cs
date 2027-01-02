@@ -157,7 +157,8 @@ public sealed record FormMarkupBox(
     [property: JsonPropertyName("foreColor")] string? ForeColor = null,
     [property: JsonPropertyName("insideWidth")] double? InsideWidth = null,
     [property: JsonPropertyName("insideHeight")] double? InsideHeight = null,
-    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null
+    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null,
+    [property: JsonPropertyName("buttonFace")] string? ButtonFace = null
 );
 
 /// <summary>
@@ -207,7 +208,21 @@ public sealed record FormMarkupControl(
     /// tab-order dialog reads it from the projection rather than walking the form again.</summary>
     [property: JsonPropertyName("tabIndex")] int? TabIndex = null,
     [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null,
-    [property: JsonPropertyName("tabStop")] bool? TabStop = null
+    [property: JsonPropertyName("tabStop")] bool? TabStop = null,
+    [property: JsonPropertyName("backStyle")] int? BackStyle = null,
+    [property: JsonPropertyName("borderStyle")] int? BorderStyle = null,
+    [property: JsonPropertyName("borderColor")] string? BorderColor = null,
+    [property: JsonPropertyName("specialEffect")] int? SpecialEffect = null,
+    [property: JsonPropertyName("textAlign")] int? TextAlign = null,
+    [property: JsonPropertyName("alignment")] int? Alignment = null,
+    [property: JsonPropertyName("checked")] bool? Checked = null,
+    [property: JsonPropertyName("enabled")] bool? Enabled = null,
+    [property: JsonPropertyName("wordWrap")] bool? WordWrap = null,
+    [property: JsonPropertyName("text")] string? Text = null,
+    [property: JsonPropertyName("passwordChar")] string? PasswordChar = null,
+    [property: JsonPropertyName("multiLine")] bool? MultiLine = null,
+    [property: JsonPropertyName("tabStyle")] int? TabStyle = null,
+    [property: JsonPropertyName("tabOrientation")] int? TabOrientation = null
 );
 
 /// <summary>

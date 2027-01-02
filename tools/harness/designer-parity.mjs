@@ -253,13 +253,48 @@ try {
     { budgetMs: 25000 });
   await running;
 
-  const image = decodeBmp(await api.capture("form", CAPTION));
+  // Wait for the newly shown ThunderDFrame to complete its initial WM_PAINT before capturing.
+  let image = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = decodeBmp(await api.capture("form", CAPTION));
+    const sample = candidate.rgb(Math.floor(candidate.width / 2), Math.floor(candidate.height / 2));
+    if (sample.r + sample.g + sample.b > 12 || attempt === 9) {
+      image = candidate;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
 
-  // The capture is the whole window: the client's width sets the scale, and the topmost
-  // control sets the vertical origin. Both are found from the image rather than assumed,
-  // because a window border is a theme's business and the scale is the monitor's.
-  scale = (image.width - 2) / form.form.width;
-  originX = 1;
+  // The capture is the whole window: detect the real client left/right edges when Windows 11 DWM
+  // includes a black invisible-border strip in PrintWindow, falling back to 1px when absent.
+  const midY = Math.floor(image.height / 2);
+  const isBlackBorder = (px, py) => {
+    const c = image.rgb(px, py);
+    return c.r <= 2 && c.g <= 2 && c.b <= 2;
+  };
+  let leftEdge = 0;
+  while (leftEdge < 30 && isBlackBorder(leftEdge, midY)) {
+    leftEdge++;
+  }
+  let rightEdge = image.width - 1;
+  while (rightEdge > image.width - 30 && isBlackBorder(rightEdge, midY)) {
+    rightEdge--;
+  }
+  if (
+    leftEdge > 1
+    && leftEdge < 30
+    && rightEdge < image.width - 2
+    && rightEdge > image.width - 30
+    && !isBlackBorder(leftEdge, midY)
+    && !isBlackBorder(rightEdge, midY)
+    && form.form.insideWidth > 0
+  ) {
+    originX = leftEdge;
+    scale = (rightEdge - leftEdge + 1) / form.form.insideWidth;
+  } else {
+    scale = (image.width - 2) / form.form.width;
+    originX = 1;
+  }
 
   // Only a control the FORM owns can calibrate: a container's child carries coordinates
   // relative to its parent's client, and the first cut of this took a checkbox inside a

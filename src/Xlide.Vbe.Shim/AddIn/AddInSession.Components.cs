@@ -1677,6 +1677,9 @@ internal sealed partial class AddInSession
                 {
                     Log.Info($"modules: {component} could not be made the active pane ({ex.GetType().Name})");
                 }
+
+                _hostCaretFollow.CancelFollow();
+                RecordHostCaretBaselineFromActivePane();
             }
 
             if (_editorSurface?.Module != component || projectId is not null && _shownProject != projectId)

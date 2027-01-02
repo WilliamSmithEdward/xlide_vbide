@@ -76,6 +76,17 @@ internal sealed partial class EditorSurface : IDisposable
 
                 Flush();
 
+                if (_pendingSelectBeforeLoad is { } pendingSelect)
+                {
+                    _pendingSelectBeforeLoad = null;
+                    Post(
+                        JsonSerializer.Serialize(
+                            pendingSelect,
+                            EditorMessageContext.Default.SetCaretMessage
+                        )
+                    );
+                }
+
                 // Only now is the browser worth looking at: the page is styled and has its
                 // flushed state. Retire and scrub the loader BEFORE revealing the browser
                 // child so WS_CLIPCHILDREN does not leave stale "xlide" pixels in the

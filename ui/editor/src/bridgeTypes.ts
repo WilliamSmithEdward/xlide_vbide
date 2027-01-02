@@ -441,6 +441,7 @@ export interface FormMarkupBox {
   insideWidth?: number | null;
   insideHeight?: number | null;
   picture?: FormMarkupPicture | null;
+  buttonFace?: string | null;
 }
 
 /**
@@ -492,6 +493,20 @@ export interface FormMarkupControl {
    * which has no TabIndex either. */
   tabStop?: boolean | null;
   picture?: FormMarkupPicture | null;
+  backStyle?: number | null;
+  borderStyle?: number | null;
+  borderColor?: string | null;
+  specialEffect?: number | null;
+  textAlign?: number | null;
+  alignment?: number | null;
+  checked?: boolean | null;
+  enabled?: boolean | null;
+  wordWrap?: boolean | null;
+  text?: string | null;
+  passwordChar?: string | null;
+  multiLine?: boolean | null;
+  tabStyle?: number | null;
+  tabOrientation?: number | null;
 }
 
 /** A form's projection as one answer: the markup text and the spec it prints. */

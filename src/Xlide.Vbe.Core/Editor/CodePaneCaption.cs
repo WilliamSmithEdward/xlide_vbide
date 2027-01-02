@@ -59,10 +59,75 @@ public static class CodePaneCaption
     }
 
     /// <summary>
+    /// Extracts the prefix before the trailing parenthesized code-pane suffix (such as
+    /// <c>(Code)</c>, <c>(Code-Fenster)</c>, or a localized equivalent), or null when the caption
+    /// does not end with a parenthesized suffix.
+    /// </summary>
+    private static string? StripParenthesizedSuffix(string trimmed)
+    {
+        var fromEnglish = ComponentName(trimmed);
+
+        if (fromEnglish is not null)
+        {
+            return fromEnglish;
+        }
+
+        if (!trimmed.EndsWith(')'))
+        {
+            return null;
+        }
+
+        var open = trimmed.LastIndexOf('(');
+
+        if (open <= 0 || trimmed.Length - open < 3)
+        {
+            return null;
+        }
+
+        var head = trimmed[..open].TrimEnd();
+        return head.Length == 0 ? null : head;
+    }
+
+    /// <summary>
+    /// Extracts the optional project prefix from a host-qualified code-pane caption such as
+    /// Access's <c>MyDatabase - Form_Main (Code)</c> when matched to <paramref name="component"/>,
+    /// or null when the caption names only the component.
+    /// </summary>
+    public static string? ProjectPrefix(string? caption, string component)
+    {
+        if (string.IsNullOrWhiteSpace(caption) || string.IsNullOrWhiteSpace(component))
+        {
+            return null;
+        }
+
+        var head = StripParenthesizedSuffix(caption.Trim());
+
+        if (head is null || string.Equals(head, component, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        const string separator = " - ";
+        var suffix = separator + component;
+
+        if (head.Length <= suffix.Length || !head.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var prefix = head[..^suffix.Length].Trim();
+        return prefix.Length == 0 ? null : prefix;
+    }
+
+    /// <summary>
     /// Chooses which of the components known to have a pane open corresponds to a caption.
     ///
     /// Matching on the name the caption carries is what makes this work in a localised editor: the
     /// suffix may be unrecognisable while the component name, which the user chose, is not.
+    /// Microsoft Access (and multi-project hosts) qualify code-pane captions with the project name
+    /// separated by <c>" - "</c> (for example <c>SalesDb - Form_Orders (Code)</c>), so when no
+    /// open component matches the full head, the segment after the last <c>" - "</c> is checked
+    /// as an exact component match.
     /// </summary>
     public static string? MatchComponent(string? caption, IReadOnlyCollection<string> openComponents)
     {
@@ -73,60 +138,44 @@ public static class CodePaneCaption
             return null;
         }
 
-        var fromSuffix = ComponentName(caption);
-
-        if (fromSuffix is not null)
-        {
-            foreach (var component in openComponents)
-            {
-                if (string.Equals(component, fromSuffix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return component;
-                }
-            }
-
-            // An unambiguous code-pane caption naming a component that is not in openComponents
-            // (for example, a closing pane or another project's Sheet10 when only Sheet1 is open)
-            // must not fall through and match a prefix component.
-            return null;
-        }
-
-        // The suffix was not recognised, so fall back to the component name appearing at the start
-        // of the caption followed by a parenthesized suffix like "(Code-Fenster)". Requiring the
-        // parenthesized suffix prevents modules named Locals, Watches, Object, or Project from
-        // matching docked VBE tool panes whose captions have no "(...)" code-pane suffix. Longest
-        // first, so a component named "Sheet1" cannot claim a caption belonging to "Sheet10".
         var trimmed = caption.Trim();
+        var head = StripParenthesizedSuffix(trimmed);
 
-        if (!trimmed.EndsWith(')'))
+        if (head is null)
         {
             return null;
         }
-
-        string? best = null;
 
         foreach (var component in openComponents)
         {
-            if (component.Length == 0 || !trimmed.StartsWith(component, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(component, head, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
-            }
-
-            var suffix = trimmed
-                .AsSpan(component.Length)
-                .TrimStart();
-
-            if (suffix.Length < 3 || suffix[0] != '(' || suffix[^1] != ')')
-            {
-                continue;
-            }
-
-            if (best is null || component.Length > best.Length)
-            {
-                best = component;
+                return component;
             }
         }
 
-        return best;
+        // Host-qualified code-pane caption: "<Project> - <Component> (Code)" or localised
+        // "<Project> - <Component> (<Suffix>)". VBA component names cannot contain spaces or
+        // hyphens, so the segment after the last " - " is unambiguous even when the database or
+        // project name itself contains " - ".
+        var separatorIndex = head.LastIndexOf(" - ", StringComparison.Ordinal);
+
+        if (separatorIndex > 0)
+        {
+            var qualifiedName = head[(separatorIndex + 3)..].Trim();
+
+            if (qualifiedName.Length > 0)
+            {
+                foreach (var component in openComponents)
+                {
+                    if (string.Equals(component, qualifiedName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return component;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 }

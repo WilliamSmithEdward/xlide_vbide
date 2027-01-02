@@ -27,7 +27,7 @@ internal readonly record struct CodePane(
 );
 
 /// <summary>A component that has a pane open, with the identity of the project that owns it.</summary>
-internal readonly record struct OpenComponent(string Name, string? Project);
+internal readonly record struct OpenComponent(string Name, string? Project, string? ProjectName = null);
 
 /// <summary>
 /// Keeps an up to date picture of which code panes exist, where they are, and what they show.
@@ -435,9 +435,11 @@ internal sealed class CodePaneTracker : IDisposable
         }
 
         // A pane appearing or disappearing changes which components have panes open. So does a
-        // rename, which is handled above where the name change arrives. Moves and resizes need
-        // nothing but window rectangles.
-        if (windowEvent.IsCreate || windowEvent.IsDestroy)
+        // rename, which is handled above where the name change arrives. Include pane show/hide
+        // because VBE7 can fire EVENT_OBJECT_CREATE before registering a newly opened pane in
+        // VBE.CodePanes (for example Access Build Event opening a Form module for the first time),
+        // caching an empty or incomplete open-components list until the pane is shown (#686).
+        if (windowEvent.IsCreate || windowEvent.IsDestroy || ((windowEvent.IsShow || windowEvent.IsHide) && className == PaneClass))
         {
             _openComponents = null;
         }
@@ -746,6 +748,7 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
+            var usedCachedComponents = _openComponents is not null;
             var (open, openNames) = _openComponents ??= CacheOpenComponents(ReadOpenComponents());
             var found = FindPaneWindows();
 
@@ -758,34 +761,57 @@ internal sealed class CodePaneTracker : IDisposable
             }
 
             var updated = new List<CodePane>(found.Count);
+            var hadUnmatchedVisiblePane = false;
 
-            foreach (var window in found)
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                var caption = Win32.ReadWindowText(window);
+                updated.Clear();
+                hadUnmatchedVisiblePane = false;
 
-                if (CodePaneCaption.IsKnownNonCodePane(caption))
+                foreach (var window in found)
                 {
+                    var caption = Win32.ReadWindowText(window);
+
+                    if (CodePaneCaption.IsKnownNonCodePane(caption))
+                    {
+                        continue;
+                    }
+
+                    var component = CodePaneCaption.MatchComponent(caption, openNames);
+
+                    if (component is null)
+                    {
+                        // Unmatched windows are dropped rather than guessed at. Placing a surface over
+                        // the wrong window is worse than placing none. Track visible named misses so a
+                        // stale cached _openComponents list gets refreshed once before dropping.
+                        if (!string.IsNullOrWhiteSpace(caption) && Win32.IsWindowVisible(window))
+                        {
+                            hadUnmatchedVisiblePane = true;
+                        }
+
+                        continue;
+                    }
+
+                    updated.Add(
+                        new CodePane(
+                            window,
+                            component,
+                            ReadBounds(window),
+                            Win32.IsWindowVisible(window),
+                            ProjectOf(open, component, caption)
+                        )
+                    );
+                }
+
+                if (hadUnmatchedVisiblePane && usedCachedComponents)
+                {
+                    _openComponents = null;
+                    usedCachedComponents = false;
+                    (open, openNames) = _openComponents ??= CacheOpenComponents(ReadOpenComponents());
                     continue;
                 }
 
-                var component = CodePaneCaption.MatchComponent(caption, openNames);
-
-                if (component is null)
-                {
-                    // Unmatched windows are dropped rather than guessed at. Placing a surface over
-                    // the wrong window is worse than placing none.
-                    continue;
-                }
-
-                updated.Add(
-                    new CodePane(
-                        window,
-                        component,
-                        ReadBounds(window),
-                        Win32.IsWindowVisible(window),
-                        ProjectOf(open, component)
-                    )
-                );
+                break;
             }
 
             var changed = !SameAs(updated);
@@ -890,7 +916,7 @@ internal sealed class CodePaneTracker : IDisposable
     /// name. Two projects sharing the name means the caption alone cannot say, and null is the
     /// honest answer rather than a guess.
     /// </summary>
-    private static string? ProjectOf(List<OpenComponent> open, string component)
+    private static string? ProjectOf(List<OpenComponent> open, string component, string? caption)
     {
         string? project = null;
         var matches = 0;
@@ -904,7 +930,38 @@ internal sealed class CodePaneTracker : IDisposable
             }
         }
 
-        return matches == 1 ? project : null;
+        if (matches == 1)
+        {
+            return project;
+        }
+
+        // When multiple open projects hold a component of the same name and the window caption
+        // carries a host project prefix (such as Access "MyDb - Form_Main (Code)"), match that
+        // prefix against the open components' project names.
+        if (matches > 1 && CodePaneCaption.ProjectPrefix(caption, component) is { Length: > 0 } prefix)
+        {
+            string? prefixProject = null;
+            var prefixMatches = 0;
+
+            foreach (var candidate in open)
+            {
+                if (
+                    string.Equals(candidate.Name, component, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(candidate.ProjectName, prefix, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    prefixMatches++;
+                    prefixProject = candidate.Project;
+                }
+            }
+
+            if (prefixMatches == 1)
+            {
+                return prefixProject;
+            }
+        }
+
+        return null;
     }
 
     private List<OpenComponent> ReadOpenComponents()
@@ -965,7 +1022,8 @@ internal sealed class CodePaneTracker : IDisposable
 
                 if (!string.IsNullOrEmpty(name))
                 {
-                    names.Add(new OpenComponent(name, ProjectIdentityOf(component!)));
+                    var (projectId, projectName) = ProjectInfoOf(component!);
+                    names.Add(new OpenComponent(name, projectId, projectName));
                 }
             }
 
@@ -980,22 +1038,31 @@ internal sealed class CodePaneTracker : IDisposable
     }
 
     /// <summary>
-    /// Identity of the project that owns a component, or null when it will not say. One more
-    /// hop than the component read itself - the component's collection's parent is the project
-    /// - and deliberately forgiving: a pane whose project cannot be named is still a pane.
+    /// Identity and VBA project name of the project that owns a component, or nulls when it will
+    /// not say. One more hop than the component read itself (the component's collection's parent
+    /// is the project) and deliberately forgiving: a pane whose project cannot be named is still a
+    /// pane.
     /// </summary>
-    private static string? ProjectIdentityOf(DispatchObject component)
+    private static (string? Id, string? Name) ProjectInfoOf(DispatchObject component)
     {
         try
         {
             using var collection = component.GetObject("Collection");
             using var project = collection?.GetObject("Parent");
-            return project is null ? null : ProjectReader.Identity(project).Id;
+
+            if (project is null)
+            {
+                return (null, null);
+            }
+
+            var identity = ProjectReader.Identity(project);
+            var projectName = project.GetString("Name");
+            return (identity.Id, projectName);
         }
 
         catch (Exception)
         {
-            return null;
+            return (null, null);
         }
     }
 
@@ -1019,6 +1086,7 @@ internal sealed class CodePaneTracker : IDisposable
                 }
 
                 var identity = ProjectReader.Identity(project).Id;
+                var projectName = project.GetString("Name");
                 using var components = project.GetObject("VBComponents");
                 var componentCount = components?.GetInt32("Count") ?? 0;
 
@@ -1029,7 +1097,7 @@ internal sealed class CodePaneTracker : IDisposable
 
                     if (!string.IsNullOrEmpty(name))
                     {
-                        names.Add(new OpenComponent(name, identity));
+                        names.Add(new OpenComponent(name, identity, projectName));
                     }
                 }
             }
