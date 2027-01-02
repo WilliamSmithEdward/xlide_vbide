@@ -108,6 +108,11 @@
       max-width: 190px;
       font-weight: 500;
 
+      & > span:first-child {
+        @include xl-truncate-rules();
+        flex: 0 1 auto;
+      }
+
       &.custom {
         border-style: dashed;
       }

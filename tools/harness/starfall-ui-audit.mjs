@@ -130,7 +130,7 @@ const DRIVE = `(async () => {
     const closeCs = getComputedStyle(document.getElementById('sf-p-close'));
     check(
       'Core xl-btn primary resolves live theme brand background and nowrap',
-      btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 122, 204)' && btnCs.color === 'rgb(255, 255, 255)',
+      btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 102, 173)' && btnCs.color === 'rgb(255, 255, 255)',
       JSON.stringify({ bg: btnCs.backgroundColor, fg: btnCs.color, ws: btnCs.whiteSpace }),
     );
     check(
@@ -1388,7 +1388,7 @@ await runPageProbe({
       check(
         "Primary blue modal button hover shifts decisively with accent border",
         hoverInfo.hover &&
-          closeBtnInfo.restBg === "rgb(0, 122, 204)" &&
+          closeBtnInfo.restBg === "rgb(0, 102, 173)" &&
           hoverInfo.hoverBg === "rgb(0, 84, 148)" &&
           hoverInfo.hoverBorder === "rgb(55, 148, 255)" &&
           hoverInfo.hoverColor === "rgb(255, 255, 255)",

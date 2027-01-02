@@ -4125,7 +4125,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.auto.onLineCommitDesc":
     "Apply selected rules to the line you leave when pressing Enter.",
   "ui.vbide.codestyle.auto.lineCommitInfoTooltip":
-    "Enabled rules always run on manual Format Document (Shift+Alt+F). Check On Save, On Enter (available on 17 line-safe rules), or Problems on any rule to run it automatically or report violations live as info messages. Turning a rule off keeps its trigger choices saved.",
+    "Checked line-safe rules (available on 17 line-safe rules) automatically style the line when you press Enter. Enabled rules always run on manual Format Document (Shift+Alt+F), and turning a rule off keeps its On Enter choice saved.",
   "ui.vbide.codestyle.trigger.onSave": "On Save",
   "ui.vbide.codestyle.trigger.onSaveHint": "Apply this rule automatically before saving the file",
   "ui.vbide.codestyle.trigger.onSaveDisabledHint": "Enable this rule first to run it on Save",
@@ -4148,7 +4148,13 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.trigger.saveNoneHint": "Clear On Save for all enabled rules",
   "ui.vbide.codestyle.trigger.problemAllHint": "Show all enabled rules in Problems",
   "ui.vbide.codestyle.trigger.problemNoneHint": "Clear Problems for all enabled rules",
-  "ui.vbide.codestyle.trigger.infoAria": "About per-rule auto-style and Problems triggers",
+  "ui.vbide.codestyle.trigger.saveInfoAria": "About On Save triggers",
+  "ui.vbide.codestyle.trigger.saveInfoTooltip":
+    "Checked fixable rules (available on 25 fixable rules) automatically format the active module before saving. Enabled rules always run on manual Format Document (Shift+Alt+F), and turning a rule off keeps its On Save choice saved.",
+  "ui.vbide.codestyle.trigger.infoAria": "About On Enter triggers",
+  "ui.vbide.codestyle.trigger.problemInfoAria": "About Problems triggers",
+  "ui.vbide.codestyle.trigger.problemInfoTooltip":
+    "Checked style rules (26 rules; Option Explicit is already reported by linting) report violations live as info messages in the Problems pane and editor without changing code until you fix or suppress them. Turning a rule off keeps its Problems choice saved.",
   "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
   "ui.vbide.codestyle.auto.selectAllHint": "Select all enabled Enter-safe rules",
   "ui.vbide.codestyle.auto.clearAllHint":

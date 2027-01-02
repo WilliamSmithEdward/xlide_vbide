@@ -23,7 +23,7 @@
   $color.xl-border: var(--xl-border, var(--vscode-panel-border, #6e6e73));
   $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   $color.edge: var(--vscode-input-border, #3c3c3c);
-  $color.brand: var(--vscode-button-background, #007acc);
+  $color.brand: var(--vscode-button-background, #0066ad);
   $color.on-brand: var(--vscode-button-foreground, #ffffff);
   $color.brand-hover: var(--vscode-button-hoverBackground, #005494);
   $color.primary: var(--vscode-textLink-foreground, #3794ff);
@@ -78,7 +78,7 @@
   $color.badge-error-fg: var(--xl-badge-error-fg, #ffffff);
   $color.badge-warn-bg: var(--xl-badge-warn-bg, #e5c028);
   $color.badge-warn-fg: var(--xl-badge-warn-fg, #1b1b1f);
-  $color.badge-info-bg: var(--xl-badge-info-bg, var(--vscode-badge-background, #007acc));
+  $color.badge-info-bg: var(--xl-badge-info-bg, var(--vscode-badge-background, #0066ad));
   $color.badge-info-fg: var(--xl-badge-info-fg, var(--vscode-badge-foreground, #ffffff));
   $color.badge-debug-bg: var(--xl-badge-debug-bg, var(--vscode-statusBar-debuggingBackground, #a84718));
   $color.badge-debug-fg: var(--xl-badge-debug-fg, var(--vscode-statusBar-debuggingForeground, #ffffff));

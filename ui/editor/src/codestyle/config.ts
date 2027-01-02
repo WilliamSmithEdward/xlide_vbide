@@ -6,7 +6,7 @@
 import { HOSTS, type HostLibrary } from "./names.js";
 import {
   FIXABLE_RULE_CODES,
-  KNOWN_RULE_CODES,
+  PROBLEM_ELIGIBLE_RULE_SET,
   RULES,
   RULES_BY_CODE,
   validateOptionValue,
@@ -28,7 +28,7 @@ export type LineEndingStyle = "auto" | "crlf" | "lf";
 /** Prefix for user-saved custom Code Style preset IDs (`custom:<slug>`). */
 export const CUSTOM_PRESET_PREFIX = "custom:";
 
-const MAX_CUSTOM_PRESETS = 32;
+export const MAX_CUSTOM_PRESETS = 32;
 const MAX_CUSTOM_PRESET_NAME_LENGTH = 60;
 
 export interface CodeStyleRuleOverride {
@@ -379,7 +379,7 @@ function normalizeProblemRules(raw: unknown): string[] {
   for (const item of raw) {
     if (typeof item !== "string") continue;
     const code = item.trim().toLowerCase();
-    if (KNOWN_RULE_CODES.has(code) && !out.includes(code)) {
+    if (PROBLEM_ELIGIBLE_RULE_SET.has(code) && !out.includes(code)) {
       out.push(code);
     }
   }
@@ -682,7 +682,7 @@ export function activeSaveRulesOf(config: CodeStyleConfig): Set<string> {
   return out;
 }
 
-/** Returns the set of enabled rules that should emit info findings in the Problems pane (#673). */
+/** Returns the set of enabled problem-eligible rules that should emit info findings in the Problems pane (#673). */
 export function activeProblemRulesOf(config: CodeStyleConfig): Set<string> {
   const out = new Set<string>();
   if (config.enabled === false) {
@@ -690,7 +690,7 @@ export function activeProblemRulesOf(config: CodeStyleConfig): Set<string> {
   }
   const resolved = resolveCodeStyleSettings(config);
   for (const code of config.autoStyle.problemRules ?? []) {
-    if (KNOWN_RULE_CODES.has(code) && resolved.rules[code] !== undefined) {
+    if (PROBLEM_ELIGIBLE_RULE_SET.has(code) && resolved.rules[code] !== undefined) {
       out.add(code);
     }
   }

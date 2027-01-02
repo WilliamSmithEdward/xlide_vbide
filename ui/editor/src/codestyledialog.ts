@@ -15,6 +15,7 @@ import {
   FIXABLE_RULE_CODES,
   HOSTS,
   LINE_COMMIT_SAFE_RULES,
+  MAX_CUSTOM_PRESETS,
   RULES,
   RULES_BY_CODE,
   activeCustomPresetOf,
@@ -1301,8 +1302,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     }
     if (namePromptMode === "saveAs") {
       const saved = saveAsCustomPreset(config, raw);
+      closeNamePrompt();
       if (saved) {
-        closeNamePrompt();
         commitCodeStyle(saved.config, true);
         const created = saved.config.customPresets[saved.slug];
         setTransientStatus(
@@ -1391,6 +1392,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     savePresetBtn.disabled = activeCustom === null || !customized;
 
     saveAsPresetBtn.textContent = uiT("ui.vbide.codestyle.preset.saveAs");
+    saveAsPresetBtn.disabled = Object.keys(config.customPresets).length >= MAX_CUSTOM_PRESETS;
 
     renamePresetBtn.textContent = uiT("ui.vbide.codestyle.preset.rename");
     renamePresetBtn.hidden = activeCustom === null;
@@ -1675,11 +1677,11 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       ? enabledLineCommitCodes.filter((code) => commitSet.has(code))
       : [];
 
-    const enabledAllCodes = RULES.filter((r) => configuredRules[r.code] !== undefined).map(
-      (r) => r.code,
-    );
+    const enabledProblemCodes = RULES.filter(
+      (r) => r.problemsEligible !== false && configuredRules[r.code] !== undefined,
+    ).map((r) => r.code);
     const problemSet = new Set(config.autoStyle.problemRules);
-    const activeProblemCodes = enabledAllCodes.filter((code) => problemSet.has(code));
+    const activeProblemCodes = enabledProblemCodes.filter((code) => problemSet.has(code));
 
     triggersBar.replaceChildren();
 
@@ -1753,111 +1755,153 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       return cardEl;
     };
 
-    // Info glyph + viewport-clamped tooltip explaining manual vs On Save / On Enter / Problems.
-    const infoTipId = "codestyle-commit-info-detail";
-    const infoBtn = document.createElement("button");
-    infoBtn.type = "button";
-    infoBtn.id = "codestyle-commit-info";
-    infoBtn.className = "cs-info-btn";
-    infoBtn.dataset.sf = sf("xl-info-btn");
-    infoBtn.setAttribute("aria-label", uiT("ui.vbide.codestyle.trigger.infoAria"));
-    infoBtn.setAttribute("aria-expanded", "false");
-    infoBtn.setAttribute("aria-controls", infoTipId);
-    infoBtn.dataset.escapeFirst = "true";
+    // Info glyph + viewport-clamped tooltip factory shared by On Save, On Enter, and Problems.
+    const tooltipControllers: Array<{ isOpen: () => boolean; close: () => void }> = [];
+    const makeTriggerInfo = (opts: {
+      btnId: string;
+      tipId: string;
+      ariaLabel: string;
+      tooltipText: string;
+    }): [HTMLButtonElement, HTMLDivElement] => {
+      const infoBtn = document.createElement("button");
+      infoBtn.type = "button";
+      infoBtn.id = opts.btnId;
+      infoBtn.className = "cs-info-btn";
+      infoBtn.dataset.sf = sf("xl-info-btn");
+      infoBtn.setAttribute("aria-label", opts.ariaLabel);
+      infoBtn.setAttribute("aria-expanded", "false");
+      infoBtn.setAttribute("aria-controls", opts.tipId);
+      infoBtn.dataset.escapeFirst = "true";
 
-    const infoGlyph = document.createElement("span");
-    infoGlyph.setAttribute("aria-hidden", "true");
-    infoGlyph.textContent = "i";
-    infoBtn.appendChild(infoGlyph);
+      const infoGlyph = document.createElement("span");
+      infoGlyph.setAttribute("aria-hidden", "true");
+      infoGlyph.textContent = "i";
+      infoBtn.appendChild(infoGlyph);
 
-    const infoTip = document.createElement("div");
-    infoTip.id = infoTipId;
-    infoTip.className = "cs-info-tooltip";
-    infoTip.dataset.sf = sf("xl-info-tooltip", "fixed");
-    infoTip.setAttribute("role", "tooltip");
-    infoTip.hidden = true;
-    infoTip.textContent = uiT("ui.vbide.codestyle.auto.lineCommitInfoTooltip");
+      const infoTip = document.createElement("div");
+      infoTip.id = opts.tipId;
+      infoTip.className = "cs-info-tooltip";
+      infoTip.dataset.sf = sf("xl-info-tooltip", "fixed");
+      infoTip.setAttribute("role", "tooltip");
+      infoTip.hidden = true;
+      infoTip.textContent = opts.tooltipText;
 
-    let infoHideTimer = 0;
-    const cancelInfoHide = (): void => {
-      if (infoHideTimer !== 0) {
-        window.clearTimeout(infoHideTimer);
-        infoHideTimer = 0;
-      }
-    };
-
-    const showInfoTip = (open: boolean): void => {
-      cancelInfoHide();
-      infoBtn.setAttribute("aria-expanded", String(open));
-      infoTip.hidden = !open;
-      if (!open) {
-        return;
-      }
-      const btnRect = infoBtn.getBoundingClientRect();
-      const cardRect = modal.card.getBoundingClientRect();
-      const tipRect = infoTip.getBoundingClientRect();
-      const minLeft = Math.max(8, cardRect.left + 8);
-      const maxRight = Math.min(window.innerWidth - 8, cardRect.right - 8);
-      const maxLeft = Math.max(minLeft, maxRight - tipRect.width);
-      const isRtl = document.documentElement.dir === "rtl";
-      const preferredLeft = isRtl ? btnRect.right - tipRect.width : btnRect.left;
-      const clampedLeft = Math.min(maxLeft, Math.max(minLeft, preferredLeft));
-
-      const limitBottom = Math.min(window.innerHeight - 8, cardRect.bottom - 8);
-      const limitTop = Math.max(8, cardRect.top + 8);
-      let top = btnRect.bottom + 6;
-      if (top + tipRect.height > limitBottom) {
-        const aboveTop = btnRect.top - tipRect.height - 6;
-        if (aboveTop >= limitTop) {
-          top = aboveTop;
-        } else {
-          top = Math.max(limitTop, limitBottom - tipRect.height);
+      let infoHideTimer = 0;
+      const cancelInfoHide = (): void => {
+        if (infoHideTimer !== 0) {
+          window.clearTimeout(infoHideTimer);
+          infoHideTimer = 0;
         }
-      }
-      const inlineOffset = isRtl ? window.innerWidth - clampedLeft - tipRect.width : clampedLeft;
-      infoTip.style.insetInlineStart = `${Math.round(inlineOffset)}px`;
-      infoTip.style.insetBlockStart = `${Math.round(top)}px`;
-    };
+      };
 
-    dismissInfoTooltip = () => showInfoTip(false);
-    isInfoTooltipOpen = () => infoBtn.getAttribute("aria-expanded") === "true";
-
-    infoBtn.addEventListener("pointerenter", () => showInfoTip(true));
-    infoTip.addEventListener("pointerenter", cancelInfoHide);
-    infoBtn.addEventListener("focus", () => showInfoTip(true));
-    infoBtn.addEventListener("blur", () => showInfoTip(false));
-    infoBtn.addEventListener("click", () =>
-      showInfoTip(infoBtn.getAttribute("aria-expanded") !== "true"),
-    );
-
-    const onInfoLeave = (event: PointerEvent): void => {
-      const to = event.relatedTarget;
-      if (!(to instanceof Node) || (!infoBtn.contains(to) && !infoTip.contains(to))) {
-        if (document.activeElement !== infoBtn) {
+      const controller = {
+        isOpen: () => infoBtn.getAttribute("aria-expanded") === "true",
+        close: () => {
           cancelInfoHide();
-          infoHideTimer = window.setTimeout(() => {
-            infoHideTimer = 0;
-            if (
-              document.activeElement !== infoBtn &&
-              !infoBtn.matches(":hover") &&
-              !infoTip.matches(":hover")
-            ) {
-              showInfoTip(false);
-            }
-          }, 120);
+          infoBtn.setAttribute("aria-expanded", "false");
+          infoTip.hidden = true;
+        },
+      };
+      tooltipControllers.push(controller);
+
+      const showInfoTip = (open: boolean): void => {
+        cancelInfoHide();
+        if (!open) {
+          controller.close();
+          return;
         }
-      }
+        for (const other of tooltipControllers) {
+          if (other !== controller) other.close();
+        }
+        infoBtn.setAttribute("aria-expanded", "true");
+        infoTip.hidden = false;
+        const btnRect = infoBtn.getBoundingClientRect();
+        const cardRect = modal.card.getBoundingClientRect();
+        const tipRect = infoTip.getBoundingClientRect();
+        const minLeft = Math.max(8, cardRect.left + 8);
+        const maxRight = Math.min(window.innerWidth - 8, cardRect.right - 8);
+        const maxLeft = Math.max(minLeft, maxRight - tipRect.width);
+        const isRtl = document.documentElement.dir === "rtl";
+        const preferredLeft = isRtl ? btnRect.right - tipRect.width : btnRect.left;
+        const clampedLeft = Math.min(maxLeft, Math.max(minLeft, preferredLeft));
+
+        const limitBottom = Math.min(window.innerHeight - 8, cardRect.bottom - 8);
+        const limitTop = Math.max(8, cardRect.top + 8);
+        let top = btnRect.bottom + 6;
+        if (top + tipRect.height > limitBottom) {
+          const aboveTop = btnRect.top - tipRect.height - 6;
+          if (aboveTop >= limitTop) {
+            top = aboveTop;
+          } else {
+            top = Math.max(limitTop, limitBottom - tipRect.height);
+          }
+        }
+        const inlineOffset = isRtl ? window.innerWidth - clampedLeft - tipRect.width : clampedLeft;
+        infoTip.style.insetInlineStart = `${Math.round(inlineOffset)}px`;
+        infoTip.style.insetBlockStart = `${Math.round(top)}px`;
+      };
+
+      infoBtn.addEventListener("pointerenter", () => showInfoTip(true));
+      infoTip.addEventListener("pointerenter", cancelInfoHide);
+      infoBtn.addEventListener("focus", () => showInfoTip(true));
+      infoBtn.addEventListener("blur", () => showInfoTip(false));
+      infoBtn.addEventListener("click", () => showInfoTip(!controller.isOpen()));
+
+      const onInfoLeave = (event: PointerEvent): void => {
+        const to = event.relatedTarget;
+        if (!(to instanceof Node) || (!infoBtn.contains(to) && !infoTip.contains(to))) {
+          if (document.activeElement !== infoBtn) {
+            cancelInfoHide();
+            infoHideTimer = window.setTimeout(() => {
+              infoHideTimer = 0;
+              if (
+                document.activeElement !== infoBtn &&
+                !infoBtn.matches(":hover") &&
+                !infoTip.matches(":hover")
+              ) {
+                showInfoTip(false);
+              }
+            }, 120);
+          }
+        }
+      };
+
+      infoBtn.addEventListener("pointerleave", onInfoLeave);
+      infoTip.addEventListener("pointerleave", onInfoLeave);
+      infoBtn.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && controller.isOpen()) {
+          event.preventDefault();
+          event.stopPropagation();
+          showInfoTip(false);
+        }
+      });
+
+      return [infoBtn, infoTip];
     };
 
-    infoBtn.addEventListener("pointerleave", onInfoLeave);
-    infoTip.addEventListener("pointerleave", onInfoLeave);
-    infoBtn.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && infoBtn.getAttribute("aria-expanded") === "true") {
-        event.preventDefault();
-        event.stopPropagation();
-        showInfoTip(false);
-      }
+    const saveInfoNodes = makeTriggerInfo({
+      btnId: "codestyle-save-info",
+      tipId: "codestyle-save-info-detail",
+      ariaLabel: uiT("ui.vbide.codestyle.trigger.saveInfoAria"),
+      tooltipText: uiT("ui.vbide.codestyle.trigger.saveInfoTooltip"),
     });
+    const commitInfoNodes = makeTriggerInfo({
+      btnId: "codestyle-commit-info",
+      tipId: "codestyle-commit-info-detail",
+      ariaLabel: uiT("ui.vbide.codestyle.trigger.infoAria"),
+      tooltipText: uiT("ui.vbide.codestyle.auto.lineCommitInfoTooltip"),
+    });
+    const problemInfoNodes = makeTriggerInfo({
+      btnId: "codestyle-problem-info",
+      tipId: "codestyle-problem-info-detail",
+      ariaLabel: uiT("ui.vbide.codestyle.trigger.problemInfoAria"),
+      tooltipText: uiT("ui.vbide.codestyle.trigger.problemInfoTooltip"),
+    });
+
+    dismissInfoTooltip = () => {
+      for (const ctrl of tooltipControllers) ctrl.close();
+    };
+    isInfoTooltipOpen = () => tooltipControllers.some((ctrl) => ctrl.isOpen());
 
     triggersBar.append(
       makeBulkCard({
@@ -1893,6 +1937,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.autoStyle.formatOnSave = false;
           commitCodeStyle(next);
         },
+        extraHeadNodes: saveInfoNodes,
       }),
       makeBulkCard({
         titleText: uiT("ui.vbide.codestyle.trigger.onEnter"),
@@ -1928,23 +1973,23 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
           next.autoStyle.onLineCommit = false;
           commitCodeStyle(next);
         },
-        extraHeadNodes: [infoBtn, infoTip],
+        extraHeadNodes: commitInfoNodes,
       }),
       makeBulkCard({
         titleText: uiT("ui.vbide.codestyle.trigger.problems"),
         countId: "codestyle-problem-count",
         activeCount: activeProblemCodes.length,
-        enabledCount: enabledAllCodes.length,
+        enabledCount: enabledProblemCodes.length,
         allId: "codestyle-problem-all",
         allHint: uiT("ui.vbide.codestyle.trigger.problemAllHint"),
         allDisabled:
           !masterEnabled ||
-          enabledAllCodes.length === 0 ||
-          activeProblemCodes.length === enabledAllCodes.length,
+          enabledProblemCodes.length === 0 ||
+          activeProblemCodes.length === enabledProblemCodes.length,
         onAll: () => {
           const next = cloneCodeStyleConfig(config);
           const merged = new Set(next.autoStyle.problemRules);
-          for (const code of enabledAllCodes) merged.add(code);
+          for (const code of enabledProblemCodes) merged.add(code);
           next.autoStyle.problemRules = [...merged].sort();
           commitCodeStyle(next);
         },
@@ -1953,12 +1998,13 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         noneDisabled: !masterEnabled || activeProblemCodes.length === 0,
         onNone: () => {
           const next = cloneCodeStyleConfig(config);
-          const enabledSet = new Set(enabledAllCodes);
+          const enabledSet = new Set(enabledProblemCodes);
           next.autoStyle.problemRules = next.autoStyle.problemRules.filter(
             (code) => !enabledSet.has(code),
           );
           commitCodeStyle(next);
         },
+        extraHeadNodes: problemInfoNodes,
       }),
     );
   };
@@ -2141,7 +2187,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         });
       }
 
-      {
+      if (rule.problemsEligible !== false) {
         const problemSaved = problemSet.has(rule.code);
         const problemHint = !masterEnabled
           ? uiT("ui.vbide.codestyle.autoOnEnterPausedHint")
@@ -3384,6 +3430,11 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   stopLang = onDidChangeUiLanguage(() => {
     if (!alive) return;
+    if (statusTimer !== null) {
+      window.clearTimeout(statusTimer);
+      statusTimer = null;
+    }
+    statusOverride = null;
     renderAll();
   });
 

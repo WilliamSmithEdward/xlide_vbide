@@ -633,9 +633,12 @@ console.log(
     autoStyle: {
       formatOnSave: true,
       saveRules: ["spacing", "rem-comments"],
-      problemRules: ["spacing", "max-line-length", "rem-comments"],
+      problemRules: ["spacing", "max-line-length", "rem-comments", "option-explicit"],
     },
   });
+  assert.equal(cs.PROBLEM_ELIGIBLE_RULE_CODES.length, 26);
+  assert.equal(cs.PROBLEM_ELIGIBLE_RULE_SET.has("option-explicit"), false);
+  assert.equal(selectiveSaveAndProblems.autoStyle.problemRules.includes("option-explicit"), false);
   assert.deepEqual([...cs.activeSaveRulesOf(selectiveSaveAndProblems)], ["spacing"]);
   assert.deepEqual([...cs.activeProblemRulesOf(selectiveSaveAndProblems)].sort(), [
     "max-line-length",
@@ -741,6 +744,16 @@ console.log(
     options: { "column-zero": ["application-assignments", "on-error-goto"] },
   };
   assert.equal(cs.isCustomizedFromPreset(reorderedFull), false);
+
+  // Custom preset cap (MAX_CUSTOM_PRESETS = 32) refuses a 33rd preset cleanly without mutating existing entries.
+  let capped = cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG);
+  for (let i = 1; i <= cs.MAX_CUSTOM_PRESETS; i++) {
+    const res = cs.saveAsCustomPreset(capped, `Cap ${i}`);
+    assert.ok(res !== null, `expected custom preset #${i} to succeed`);
+    capped = res.config;
+  }
+  assert.equal(Object.keys(capped.customPresets).length, cs.MAX_CUSTOM_PRESETS);
+  assert.equal(cs.saveAsCustomPreset(capped, "Cap 33"), null);
 
   const customSource = cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG);
   customSource.indentWidth = 2;

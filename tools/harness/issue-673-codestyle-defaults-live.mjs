@@ -246,10 +246,22 @@ try {
     const saveCountText = document.getElementById('codestyle-save-count')?.textContent?.trim();
     const probCountText = document.getElementById('codestyle-problem-count')?.textContent?.trim();
     const globalTabText = document.getElementById('codestyle-tab-global')?.textContent?.trim();
+    const optExpHasProblem = !!document.getElementById('codestyle-rule-problem-option-explicit');
+    const saveInfoBtn = document.getElementById('codestyle-save-info');
+    const saveInfoTip = document.getElementById('codestyle-save-info-detail');
+    const probInfoBtn = document.getElementById('codestyle-problem-info');
+    const probInfoTip = document.getElementById('codestyle-problem-info-detail');
     const infoBtn = document.getElementById('codestyle-commit-info');
     const infoTip = document.getElementById('codestyle-commit-info-detail');
+    saveInfoBtn?.click();
+    await sleep(40);
+    const saveTipOpened = !!saveInfoTip && !saveInfoTip.hidden;
+    probInfoBtn?.click();
+    await sleep(40);
+    const probTipExcl = !!probInfoTip && !probInfoTip.hidden && !!saveInfoTip?.hidden;
     infoBtn?.click();
     await sleep(60);
+    const commitTipExcl = !!infoTip && !infoTip.hidden && !!probInfoTip?.hidden && !!saveInfoTip?.hidden;
     const st = infoTip ? getComputedStyle(infoTip) : null;
     const bgMatch = /rgb\\((\\d+),\\s*(\\d+),\\s*(\\d+)\\)/.exec(st?.backgroundColor ?? '');
     const bgAvg = bgMatch ? (Number(bgMatch[1]) + Number(bgMatch[2]) + Number(bgMatch[3])) / 3 : 0;
@@ -258,6 +270,8 @@ try {
       saveCountText,
       probCountText,
       globalTabText,
+      optExpHasProblem,
+      allThreeInfosOk: saveTipOpened && probTipExcl && commitTipExcl,
       tipOpen: !!infoTip && !infoTip.hidden && infoBtn?.getAttribute('aria-expanded') === 'true',
       bgAvg,
       allDisabled: !!document.getElementById('codestyle-commit-all')?.disabled,
@@ -300,8 +314,12 @@ try {
   await api.settings({ theme: "dark" });
   await wait(120);
   check(
-    "3. Live Code Style modal (Light): Rules tab per-rule triggers, 4/4 badge, readable (i) tooltip, Escape dismisses only tooltip, Global tab clean",
+    "3. Live Code Style modal (Light): Rules tab per-rule triggers, 4/4 & 0/8 badges, Option Explicit omits Problems, all 3 (i) tooltips mutually exclusive, Escape dismisses only tooltip, Global tab clean",
     uiPreEsc.countText === "4 / 4" &&
+      uiPreEsc.saveCountText === "0 / 8" &&
+      uiPreEsc.probCountText === "0 / 8" &&
+      !uiPreEsc.optExpHasProblem &&
+      uiPreEsc.allThreeInfosOk &&
       uiPreEsc.globalTabText === "Global" &&
       uiPreEsc.tipOpen &&
       uiPreEsc.bgAvg > 180 &&
