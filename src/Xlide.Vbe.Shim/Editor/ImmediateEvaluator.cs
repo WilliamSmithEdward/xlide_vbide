@@ -29,7 +29,7 @@ internal sealed partial class ImmediateEvaluator
     /// would pick instead. Internal because the session must treat this module as invisible: it
     /// briefly exists, and nothing of it may reach a tab, the explorer, or the editor.
     /// </summary>
-    internal const string ScratchModule = "XlideImmediateScratch";
+    internal const string ScratchModule = Xlide.Vbe.Core.Editor.EphemeralModules.ScratchModule;
 
     /// <summary>Procedure the module exposes, which is what gets run by name.</summary>
     private const string ScratchProcedure = "XlideImmediateRun";

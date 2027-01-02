@@ -839,6 +839,11 @@ internal sealed partial class AddInSession
     /// <summary>Reads a module's text and hands it to the surface, with its squiggles.</summary>
     private void ShowModuleInSurface(string component, string? projectId = null)
     {
+        if (IsEphemeralComponent(component))
+        {
+            return;
+        }
+
         using var found = FindComponent(component, projectId, out var owner);
 
         if (found is null)

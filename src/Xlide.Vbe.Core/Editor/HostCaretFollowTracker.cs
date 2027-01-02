@@ -86,9 +86,9 @@ public sealed class HostCaretFollowTracker
     /// </summary>
     public void RecordBaseline(HostCaretLocation? location)
     {
-        if (location is not null)
+        if (location is { } loc && !EphemeralModules.IsEphemeral(loc.Module))
         {
-            _baseline = location;
+            _baseline = loc;
         }
     }
 
@@ -100,9 +100,9 @@ public sealed class HostCaretFollowTracker
     /// </summary>
     public void OnHostWindowCameForward(HostCaretLocation? current)
     {
-        if (!_leftForHost && _baseline is null && current is not null)
+        if (!_leftForHost && _baseline is null && current is { } loc && !EphemeralModules.IsEphemeral(loc.Module))
         {
-            _baseline = current;
+            _baseline = loc;
         }
 
         _leftForHost = true;
@@ -164,7 +164,7 @@ public sealed class HostCaretFollowTracker
         long nowMs
     )
     {
-        if (!IsFollowing(nowMs) || current is not { } now)
+        if (!IsFollowing(nowMs) || current is not { } now || EphemeralModules.IsEphemeral(now.Module))
         {
             return null;
         }
@@ -198,7 +198,7 @@ public sealed class HostCaretFollowTracker
             return HostCaretFollowDecision.None;
         }
 
-        if (current is not { } now)
+        if (current is not { } now || EphemeralModules.IsEphemeral(now.Module))
         {
             return HostCaretFollowDecision.None;
         }

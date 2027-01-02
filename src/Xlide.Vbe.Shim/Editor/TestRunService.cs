@@ -29,8 +29,8 @@ namespace Xlide.Vbe.Shim.Editor;
 internal static partial class TestRunService
 {
     internal const string AssertModuleName = "XlideAssert";
-    internal const string DispatchModuleName = "XlideTestDispatch";
-    internal const string RunnerModulePrefix = "XlideRun";
+    internal const string DispatchModuleName = EphemeralModules.DispatchModuleName;
+    internal const string RunnerModulePrefix = EphemeralModules.RunnerModulePrefix;
 
     /// <summary>
     /// The generated runner's entry point. IN THIS PRODUCT'S OWN NAME SPACE because Access's
@@ -164,18 +164,13 @@ internal static partial class TestRunService
     /// than spelling the two names again, which is where the pair had drifted into a second
     /// copy of itself.
     /// </summary>
-    internal static bool IsRunScaffolding(string? name) =>
-        name is { Length: > 0 }
-            && (string.Equals(name, DispatchModuleName, StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith(RunnerModulePrefix, StringComparison.OrdinalIgnoreCase));
+    internal static bool IsRunScaffolding(string? name) => EphemeralModules.IsRunScaffolding(name);
 
     /// <summary>
     /// Transient modules created by XLIDE at runtime (test-run scaffolding and the Immediate
     /// scratch module), never the developer's persistent XlideAssert module.
     /// </summary>
-    internal static bool IsEphemeralGeneratedModule(string? name) =>
-        IsRunScaffolding(name)
-            || string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
+    internal static bool IsEphemeralGeneratedModule(string? name) => EphemeralModules.IsEphemeral(name);
 
     internal static bool IsGeneratedModule(string name) =>
         string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase) || IsEphemeralGeneratedModule(name);

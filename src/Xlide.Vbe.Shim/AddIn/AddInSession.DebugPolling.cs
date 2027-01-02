@@ -1235,7 +1235,7 @@ internal sealed partial class AddInSession
     private bool _hostCaretFollowWasActive;
 
     private static HostCaretLocation? ToHostCaret(PaneSelection? selection) =>
-        selection is { } sel
+        selection is { } sel && !IsEphemeralComponent(sel.Module)
             ? new HostCaretLocation(
                 sel.ProjectId,
                 sel.Module,
@@ -1397,11 +1397,20 @@ internal sealed partial class AddInSession
             || _activeHistoryTab is not null
             || _activePqTab is not null;
 
+        // Check live mode rather than only the prior tick's `_inBreak`: dismissing a compile
+        // error box returns foreground to the frame before UpdateDebugState() has polled Break
+        // Mode, and host-caret following must never switch tabs or steal ActiveCodePane from a
+        // fresh Break Mode stop (for example in XlideImmediateScratch).
+        var canFollowHostCaret = followHostCaret
+            && !_inBreak
+            && !_nativeVbeMode
+            && EffectiveProjectMode() == DesignMode;
+
         // If the host switched ActiveCodePane to a different module (for example Access Build
         // Event opening a Form module for the first time before or without a pane WinEvent),
         // switch the surface to that module before adopting text and placing the caret (#686).
         // Uses read-only PeekModuleSwitch so Evaluate() below still sees the caret move.
-        if (followHostCaret && !_inBreak && !_nativeVbeMode)
+        if (canFollowHostCaret)
         {
             var initialActive = ToHostCaret(ActivePaneSelection());
 
@@ -1482,7 +1491,7 @@ internal sealed partial class AddInSession
         // was adopted: the host also points at a handler that already exists, and writes
         // nothing to do it. Uses module-scoped Select() so pendingCaret guarantees the landing
         // hits the right document even across async tab activation or initial page load (#686).
-        if (followHostCaret && !_inBreak && !_nativeVbeMode && surface.Module is { } shown)
+        if (canFollowHostCaret && surface.Module is { } shown)
         {
             var current = ToHostCaret(ActivePaneSelection());
             var decision = _hostCaretFollow.Evaluate(

@@ -527,6 +527,22 @@ console.log(
   const colOut = patchColumn.text.split("\r\n");
   assert.equal(colOut[0].indexOf("As"), 28);
   assert.equal(colOut[1].indexOf("As"), 28);
+
+  // 8g. Pressing Enter on a whitespace-only indented blank line preserves its indent like VBE7,
+  // even when trailing-whitespace is in lineCommitRules, while non-blank lines still trim and
+  // whole-document Format still strips blank-line whitespace when configured to remove.
+  const blankIndentSrc = "Sub A()\r\n    x = 1   \r\n    \r\n    \r\nEnd Sub\r\n";
+  assert.equal(
+    cs.autoStyleCommittedLine(blankIndentSrc, 3, cs.DEFAULT_CODE_STYLE_CONFIG),
+    null,
+    "Enter on whitespace-only indented blank line must preserve auto-indent",
+  );
+  const nonBlankTrim = cs.autoStyleCommittedLine(blankIndentSrc, 2, cs.DEFAULT_CODE_STYLE_CONFIG);
+  assert.deepEqual(nonBlankTrim, { startLine: 2, endLine: 2, text: "    x = 1" });
+  const wholeBlankTrim = cs.formatVbaCodeStyle(blankIndentSrc, cs.DEFAULT_CODE_STYLE_CONFIG, {
+    forceSpaces: true,
+  });
+  assert.equal(wholeBlankTrim.output, "Sub A()\r\n    x = 1\r\n\r\n\r\nEnd Sub\r\n");
 }
 console.log(
   "ok   autoStyleCommittedLine honors selective activation, opt-out, and alignment styles",

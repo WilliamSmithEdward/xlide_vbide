@@ -273,4 +273,33 @@ public class HostCaretFollowTrackerTests
         Assert.Equal(HostCaretFollowActionKind.MoveCaret, decision.Kind);
         Assert.Equal(5, decision.Target?.StartLine);
     }
+
+    [Theory]
+    [InlineData("XlideImmediateScratch")]
+    [InlineData("xlideimmediatescratch")]
+    [InlineData("XlideTestDispatch")]
+    [InlineData("XlideRun001")]
+    public void EphemeralGeneratedModulesAreIgnoredWithoutPoisoningBaseline(string ephemeralName)
+    {
+        var tracker = new HostCaretFollowTracker();
+        var runner = new HostCaretLocation("proj:xl", "Runner", 18, 1, 18, 1);
+        var scratch = new HostCaretLocation("proj:xl", ephemeralName, 3, 1, 3, 1);
+
+        // Cold-start ephemeral location must not seed baseline.
+        tracker.OnHostWindowCameForward(scratch);
+        Assert.Null(tracker.Baseline);
+
+        // Real baseline recorded, then Compile Error dialog closes and VBE frame returns
+        // foreground while ActiveCodePane sits on the ephemeral scratch module.
+        tracker.RecordBaseline(runner);
+        tracker.RecordBaseline(scratch);
+        Assert.Equal("Runner", tracker.Baseline?.Module);
+
+        tracker.OnEditorFrameCameForward(1000);
+        Assert.Null(tracker.PeekModuleSwitch(scratch, "Runner", "proj:xl", 1050));
+
+        var decision = tracker.Evaluate(scratch, "Runner", "proj:xl", false, false, 1050);
+        Assert.Equal(HostCaretFollowActionKind.None, decision.Kind);
+        Assert.Equal("Runner", tracker.Baseline?.Module);
+    }
 }
