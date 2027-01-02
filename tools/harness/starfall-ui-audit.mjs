@@ -2858,13 +2858,19 @@ await runPageProbe({
         const head = card.querySelector(".modal-head");
         const headPos = head ? getComputedStyle(head).position : "";
         const normRect = card.getBoundingClientRect();
+        // Manual zoom before maximizing should still auto-refit when maximizing.
+        document.getElementById("depgraph-zoom-in")?.click();
+        await pause(20);
+        const manualZoomText = document.getElementById("depgraph-zoom-pct")?.textContent;
         maxBtn?.click();
         await pause(80);
         const maxRect = card.getBoundingClientRect();
+        const maxZoomText = document.getElementById("depgraph-zoom-pct")?.textContent;
         const maxOk =
           card.classList.contains("modal-maximized") &&
           Boolean(handle?.hidden) &&
           maxBtn?.getAttribute("aria-pressed") === "true" &&
+          maxZoomText !== manualZoomText &&
           Math.abs(maxRect.width - (window.innerWidth - 12)) <= 3 &&
           Math.abs(maxRect.height - (window.innerHeight - 12)) <= 3;
 

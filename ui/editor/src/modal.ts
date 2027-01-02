@@ -663,6 +663,7 @@ export function createModalHeader(options: {
       if ((event.target as Element | null)?.closest("button, input, select, a")) {
         return;
       }
+      window.getSelection()?.removeAllRanges();
       maxModal.toggleMaximized();
     });
     return { head, title, close, maximize };

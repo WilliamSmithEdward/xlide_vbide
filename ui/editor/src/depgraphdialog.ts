@@ -2238,10 +2238,12 @@ export function openDepGraphDialog(
 
   handleMaximizeChange = (): void => {
     clearResizeTimer();
+    userManualZoom = false;
     requestAnimationFrame(() => {
       if (!currentSvgEl) return;
-      if (!userManualZoom) {
-        rerender(true);
+      rerender(true);
+      if (focusedNode) {
+        scrollNodeIntoView(focusedNode.module);
       }
     });
   };
