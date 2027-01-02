@@ -230,6 +230,8 @@ export function createProductivityTools(deps: {
     };
   };
 
+  let depGraphRequestSeq = 0;
+
   const openDependencyGraph = async (
     project?: string,
     options?: {
@@ -241,6 +243,7 @@ export function createProductivityTools(deps: {
       moduleFilter?: string;
     },
   ): Promise<void> => {
+    const reqSeq = ++depGraphRequestSeq;
     const activeDoc = workspace.activeDocument();
     const targetProject =
       project ?? activeDoc?.project ?? shell.currentProjects()[0]?.name ?? undefined;
@@ -253,6 +256,9 @@ export function createProductivityTools(deps: {
     const caretCtx = activeModule && activeDoc ? resolveActiveEditorProcedure() : null;
 
     const { moduleGraph, procGraph } = await fetchBothGraphs(targetProject);
+    if (reqSeq !== depGraphRequestSeq) {
+      return;
+    }
 
     // Resolve procedure at caret (or called callee word under cursor) when requested.
     let resolvedProcFocus = options?.focusProcedure;

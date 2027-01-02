@@ -3143,6 +3143,7 @@ export function openDepGraphDialog(
           showContextMenu(event.clientX, event.clientY, items);
         },
         onEdgeAction: (edge, event) => {
+          if (event.type === "click" && suppressNextModuleClick) return;
           const items: ContextMenuItem[] = [];
           if (procGraph.nodes.length > 0) {
             items.push({
@@ -3636,9 +3637,10 @@ export function openDepGraphDialog(
 
   filterInput.addEventListener("input", () => {
     searchActiveIdx = 0;
+    const isEmpty = filterInput.value.length === 0;
     if (activeTab === "modules") {
       modFilterText = filterInput.value;
-      if (graph.nodes.length > 60) {
+      if (!isEmpty && graph.nodes.length > 60) {
         clearFilterTimer();
         filterTimer = window.setTimeout(() => {
           filterTimer = null;
@@ -3650,7 +3652,7 @@ export function openDepGraphDialog(
     } else {
       procFilterText = filterInput.value;
       procCustomPositions.clear();
-      if (procGraph.nodes.length > 60) {
+      if (!isEmpty && procGraph.nodes.length > 60) {
         clearFilterTimer();
         filterTimer = window.setTimeout(() => {
           filterTimer = null;
