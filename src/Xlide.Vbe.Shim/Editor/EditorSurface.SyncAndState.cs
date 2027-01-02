@@ -97,7 +97,13 @@ internal sealed partial class EditorSurface : IDisposable
                             row?.PasswordChar,
                             row?.MultiLine,
                             row?.TabStyle,
-                            row?.TabOrientation
+                            row?.TabOrientation,
+                            row?.FontUnderline,
+                            row?.FontStrikethrough,
+                            row?.Orientation,
+                            row?.ShowDropButtonWhen,
+                            row?.MultiRow,
+                            row?.Accelerator
                         );
                     })];
         }
@@ -206,7 +212,13 @@ internal sealed partial class EditorSurface : IDisposable
                     PasswordChar: DraftText(control.Properties, "PasswordChar"),
                     MultiLine: DraftBool(control.Properties, "MultiLine"),
                     TabStyle: DraftEnumOrInt(control.Properties, "Style", DraftTabStyleNames),
-                    TabOrientation: DraftEnumOrInt(control.Properties, "TabOrientation", DraftTabOrientationNames)
+                    TabOrientation: DraftEnumOrInt(control.Properties, "TabOrientation", DraftTabOrientationNames),
+                    FontUnderline: DraftBool(control.Properties, "Font.Underline"),
+                    FontStrikethrough: DraftBool(control.Properties, "Font.Strikethrough"),
+                    Orientation: DraftEnumOrInt(control.Properties, "Orientation", DraftOrientationNames),
+                    ShowDropButtonWhen: DraftEnumOrInt(control.Properties, "ShowDropButtonWhen", DraftShowDropButtonNames),
+                    MultiRow: DraftBool(control.Properties, "MultiRow"),
+                    Accelerator: DraftText(control.Properties, "Accelerator")
                 )
             )
             .ToArray();
@@ -315,6 +327,20 @@ internal sealed partial class EditorSurface : IDisposable
         ["fmTabOrientationBottom"] = 1,
         ["fmTabOrientationLeft"] = 2,
         ["fmTabOrientationRight"] = 3,
+    };
+
+    private static readonly Dictionary<string, int> DraftOrientationNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmOrientationAuto"] = -1,
+        ["fmOrientationVertical"] = 0,
+        ["fmOrientationHorizontal"] = 1,
+    };
+
+    private static readonly Dictionary<string, int> DraftShowDropButtonNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fmShowDropButtonWhenNever"] = 0,
+        ["fmShowDropButtonWhenFocus"] = 1,
+        ["fmShowDropButtonWhenAlways"] = 2,
     };
 
     private static string? DraftText(IReadOnlyList<Core.Forms.PropertySpec> properties, string name) =>

@@ -77,11 +77,65 @@ export function paintPictureSurface(element: HTMLElement, picture: FormMarkupPic
  * scales a point to 4/3 of a pixel and a picture's pixel IS a CSS pixel, which is also what the
  * runtime does with it at 96dpi.
  */
+/** Keys out pixels matching the top-left corner color (MSForms caption-picture color keying). */
+function keyOutCornerColor(image: HTMLImageElement): string | null {
+  if (image.naturalWidth === 0) {
+    return null;
+  }
+
+  const sheet = document.createElement("canvas");
+  sheet.width = image.naturalWidth;
+  sheet.height = image.naturalHeight;
+  const ink = sheet.getContext("2d", { willReadFrequently: false });
+  if (ink === null) {
+    return null;
+  }
+
+  ink.drawImage(image, 0, 0);
+
+  let field: ImageData;
+  try {
+    field = ink.getImageData(0, 0, sheet.width, sheet.height);
+  } catch {
+    // A picture the page may not read back. Nothing to key, and the opaque draw still stands.
+    return null;
+  }
+
+  // The top-left pixel is the key, which is the corner MSForms takes it from.
+  // Skip keying when the top-left pixel is already transparent (PNG/ICO with alpha),
+  // or RGB (0, 0, 0) would punch out opaque black pixels across the icon.
+  const pixels = field.data;
+  if (pixels[3] === 0) {
+    return null;
+  }
+  const [red, green, blue] = [pixels[0], pixels[1], pixels[2]];
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (pixels[at] === red && pixels[at + 1] === green && pixels[at + 2] === blue) {
+      pixels[at + 3] = 0;
+    }
+  }
+
+  ink.putImageData(field, 0, 0);
+  return sheet.toDataURL("image/png");
+}
+
 export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): void {
   const position = picture.position ?? 7;
   if (position === 12) {
     box.style.backgroundImage = `url("${picture.src}")`;
     box.classList.add("dc-picture-tile");
+    const loader = document.createElement("img");
+    const applyKeyed = (): void => {
+      const keyed = keyOutCornerColor(loader);
+      if (keyed) {
+        box.style.backgroundImage = `url("${keyed}")`;
+      }
+    };
+    loader.addEventListener("load", applyKeyed, { once: true });
+    loader.src = picture.src;
+    if (loader.complete && loader.naturalWidth > 0) {
+      applyKeyed();
+    }
     return;
   }
 
@@ -113,41 +167,11 @@ export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): 
       return;
     }
 
-    const sheet = document.createElement("canvas");
-    sheet.width = image.naturalWidth;
-    sheet.height = image.naturalHeight;
-    const ink = sheet.getContext("2d", { willReadFrequently: false });
-    if (ink === null) {
-      return;
+    const keyed = keyOutCornerColor(image);
+    if (keyed) {
+      image.dataset.keyed = "yes";
+      image.src = keyed;
     }
-
-    ink.drawImage(image, 0, 0);
-
-    let field: ImageData;
-    try {
-      field = ink.getImageData(0, 0, sheet.width, sheet.height);
-    } catch {
-      // A picture the page may not read back. Nothing to key, and the opaque draw still stands.
-      return;
-    }
-
-    // The top-left pixel is the key, which is the corner MSForms takes it from.
-    // Skip keying when the top-left pixel is already transparent (PNG/ICO with alpha),
-    // or RGB (0, 0, 0) would punch out opaque black pixels across the icon.
-    const pixels = field.data;
-    if (pixels[3] === 0) {
-      return;
-    }
-    const [red, green, blue] = [pixels[0], pixels[1], pixels[2]];
-    for (let at = 0; at < pixels.length; at += 4) {
-      if (pixels[at] === red && pixels[at + 1] === green && pixels[at + 2] === blue) {
-        pixels[at + 3] = 0;
-      }
-    }
-
-    ink.putImageData(field, 0, 0);
-    image.dataset.keyed = "yes";
-    image.src = sheet.toDataURL("image/png");
   };
 
   /*

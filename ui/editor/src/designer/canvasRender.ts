@@ -70,6 +70,12 @@ export function dressDraftPayload(
           multiLine: row.multiLine ?? worn.multiLine ?? null,
           tabStyle: row.tabStyle ?? worn.tabStyle ?? null,
           tabOrientation: row.tabOrientation ?? worn.tabOrientation ?? null,
+          fontUnderline: row.fontUnderline ?? worn.fontUnderline ?? null,
+          fontStrikethrough: row.fontStrikethrough ?? worn.fontStrikethrough ?? null,
+          orientation: row.orientation ?? worn.orientation ?? null,
+          showDropButtonWhen: row.showDropButtonWhen ?? worn.showDropButtonWhen ?? null,
+          multiRow: row.multiRow ?? worn.multiRow ?? null,
+          accelerator: row.accelerator ?? worn.accelerator ?? null,
         }
       : row;
   });
@@ -223,11 +229,24 @@ export function renderFormControl(
   if (row.fontItalic) {
     box.classList.add("dc-font-italic");
   }
+  if (row.fontUnderline) {
+    box.classList.add("dc-font-underline");
+  }
+  if (row.fontStrikethrough) {
+    box.classList.add("dc-font-strike");
+  }
   const transparentBack = row.backStyle === 0;
   if (transparentBack) {
     box.classList.add("dc-transparent");
   } else if (row.backColor) {
-    box.style.background = row.backColor;
+    if (row.type === "Image" && !row.picture) {
+      // Clear the default empty-Image diagonal X placeholder when a custom BackColor is set.
+      box.style.background = row.backColor;
+    } else {
+      // Use backgroundColor rather than background shorthand so .dc-picture-tile's no-repeat
+      // and center positioning are never overridden by inline shorthand resets.
+      box.style.backgroundColor = row.backColor;
+    }
     if (row.type === "Frame") {
       box.style.setProperty("--dc-frame-bg", row.backColor);
     }
@@ -291,7 +310,7 @@ export function renderFormControl(
 
         const legend = document.createElement("div");
         legend.className = "dc-frame-caption";
-        legend.textContent = caption;
+        appendCaptionWithAccelerator(legend, caption, row.accelerator);
         box.appendChild(legend);
       }
 
@@ -320,11 +339,14 @@ export function renderFormControl(
 
       const open = openTabOf(row, pages, headers.length);
       for (const [index, header] of headers.entries()) {
-        const tab = document.createElement("span");
-        tab.className = "dc-page-tab" + (index === open ? " current" : "");
-        tab.textContent = header;
-        tab.dataset.tab = String(index);
         const own = kin[index];
+        const tab = document.createElement("span");
+        tab.className =
+          "dc-page-tab" +
+          (index === open ? " current" : "") +
+          (own?.enabled === false ? " dc-disabled" : "");
+        appendCaptionWithAccelerator(tab, header, own?.accelerator);
+        tab.dataset.tab = String(index);
         if (own) {
           tab.dataset.name = own.name;
           if (row.type !== "TabStrip") {
@@ -352,9 +374,14 @@ export function renderFormControl(
         if (tabStyle === 1) {
           box.classList.add("dc-tabs-buttons");
         }
+        if (row.multiRow) {
+          box.classList.add("dc-tabs-multirow");
+        }
         if (tabOrient === 1) {
           box.classList.add("dc-tabs-bottom");
-          strip.style.height = `${Math.max(18, strung)}px`;
+          if (!row.multiRow) {
+            strip.style.height = `${Math.max(18, strung)}px`;
+          }
           edge.style.bottom = `${Math.max(0, strung)}px`;
         } else if (tabOrient === 2 || tabOrient === 3) {
           box.classList.add(tabOrient === 2 ? "dc-tabs-left" : "dc-tabs-right");
@@ -369,7 +396,9 @@ export function renderFormControl(
             edge.style.right = `${sideW}px`;
           }
         } else {
-          strip.style.height = `${Math.max(18, strung)}px`;
+          if (!row.multiRow) {
+            strip.style.height = `${Math.max(18, strung)}px`;
+          }
           edge.style.top = `${Math.max(0, strung)}px`;
         }
       }
@@ -437,7 +466,7 @@ export function renderFormControl(
       const glyph = document.createElement("span");
       glyph.className = row.type === "CheckBox" ? "dc-glyph-box" : "dc-glyph-dot";
       box.appendChild(glyph);
-      box.appendChild(document.createTextNode(caption));
+      appendCaptionWithAccelerator(box, caption, row.accelerator, true);
       break;
     }
 
@@ -445,15 +474,25 @@ export function renderFormControl(
       if (row.text) {
         box.appendChild(document.createTextNode(row.text));
       }
-      const arrow = document.createElement("span");
-      arrow.className = "dc-drop-arrow";
-      box.appendChild(arrow);
+      if (row.showDropButtonWhen === 0) {
+        box.classList.add("dc-combo-nodrop");
+      } else {
+        const arrow = document.createElement("span");
+        arrow.className = "dc-drop-arrow";
+        box.appendChild(arrow);
+      }
       break;
     }
 
     case "ScrollBar":
     case "SpinButton": {
-      const vertical = (row.height ?? 0) >= (row.width ?? 0);
+      // MSForms Orientation: 0 = Vertical, 1 = Horizontal, -1/unspecified = Auto (height >= width).
+      const vertical =
+        row.orientation === 0
+          ? true
+          : row.orientation === 1
+            ? false
+            : (row.height ?? 0) >= (row.width ?? 0);
       box.classList.add(vertical ? "dc-axis-v" : "dc-axis-h");
       const startCap = document.createElement("span");
       startCap.className = "dc-arrow dc-arrow-start";
@@ -473,7 +512,8 @@ export function renderFormControl(
 
     default:
       if (caption) {
-        box.appendChild(document.createTextNode(caption));
+        const isFlexButton = row.type === "CommandButton" || row.type === "ToggleButton";
+        appendCaptionWithAccelerator(box, caption, row.accelerator, isFlexButton);
       }
       break;
   }
@@ -490,6 +530,43 @@ export function renderFormControl(
   }
 
   return box;
+}
+
+/**
+ * Appends `caption` into `host`, underlining the first case-insensitive match of MSForms'
+ * `Accelerator` key with a `<u>` element. When `wrapInSpan` is true (flex containers with gap
+ * or direction), wraps the accelerated run in a single `<span>` so the word never splits into
+ * multiple flex items.
+ */
+function appendCaptionWithAccelerator(
+  host: HTMLElement,
+  caption: string,
+  accelerator?: string | null,
+  wrapInSpan = false,
+): void {
+  const key = accelerator?.charAt(0) ?? "";
+  if (!key || !caption) {
+    host.appendChild(document.createTextNode(caption));
+    return;
+  }
+  const idx = caption.toLowerCase().indexOf(key.toLowerCase());
+  if (idx < 0) {
+    host.appendChild(document.createTextNode(caption));
+    return;
+  }
+  const target = wrapInSpan ? document.createElement("span") : host;
+  if (idx > 0) {
+    target.appendChild(document.createTextNode(caption.slice(0, idx)));
+  }
+  const u = document.createElement("u");
+  u.textContent = caption.charAt(idx);
+  target.appendChild(u);
+  if (idx + 1 < caption.length) {
+    target.appendChild(document.createTextNode(caption.slice(idx + 1)));
+  }
+  if (wrapInSpan) {
+    host.appendChild(target);
+  }
 }
 
 /** Applies MSForms BorderStyle / BorderColor / SpecialEffect surface parity classes. */

@@ -507,6 +507,12 @@ export interface FormMarkupControl {
   multiLine?: boolean | null;
   tabStyle?: number | null;
   tabOrientation?: number | null;
+  fontUnderline?: boolean | null;
+  fontStrikethrough?: boolean | null;
+  orientation?: number | null;
+  showDropButtonWhen?: number | null;
+  multiRow?: boolean | null;
+  accelerator?: string | null;
 }
 
 /** A form's projection as one answer: the markup text and the spec it prints. */

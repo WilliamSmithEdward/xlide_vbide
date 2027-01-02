@@ -884,7 +884,13 @@ internal static partial class FormDesignService
         string? PasswordChar = null,
         bool? MultiLine = null,
         int? TabStyle = null,
-        int? TabOrientation = null
+        int? TabOrientation = null,
+        bool? FontUnderline = null,
+        bool? FontStrikethrough = null,
+        int? Orientation = null,
+        int? ShowDropButtonWhen = null,
+        bool? MultiRow = null,
+        string? Accelerator = null
     );
 
     /// <summary>
@@ -1292,6 +1298,8 @@ internal static partial class FormDesignService
         double? fontSize = null;
         bool? fontBold = null;
         bool? fontItalic = null;
+        bool? fontUnderline = null;
+        bool? fontStrikethrough = null;
 
         try
         {
@@ -1303,6 +1311,8 @@ internal static partial class FormDesignService
                 fontSize = TryNumber(font, "Size");
                 fontBold = TryFlag(font, "Bold");
                 fontItalic = TryFlag(font, "Italic");
+                fontUnderline = TryFlag(font, "Underline");
+                fontStrikethrough = TryFlag(font, "Strikethrough");
             }
         }
 
@@ -1349,7 +1359,7 @@ internal static partial class FormDesignService
         var isChecked = spec.Type is "CheckBox" or "OptionButton" or "ToggleButton"
             ? TryFlag(control, "Value")
             : null;
-        var enabled = spec.Type is not ("Page" or "Tab") ? TryFlag(control, "Enabled") : null;
+        var enabled = spec.Type is not "Tab" ? TryFlag(control, "Enabled") : null;
         var wordWrap = CanHaveWordWrap(spec.Type) ? TryFlag(control, "WordWrap") : null;
         var rawText = spec.Type is "TextBox" or "ComboBox" ? TryText(control, "Text") : null;
         var text = rawText is { Length: > 0 } ? rawText : null;
@@ -1358,6 +1368,11 @@ internal static partial class FormDesignService
         var multiLine = spec.Type == "TextBox" ? TryFlag(control, "MultiLine") : null;
         var tabStyle = spec.Type is "MultiPage" or "TabStrip" ? TryInt(control, "Style") : null;
         var tabOrientation = spec.Type is "MultiPage" or "TabStrip" ? TryInt(control, "TabOrientation") : null;
+        var orientation = spec.Type is "ScrollBar" or "SpinButton" ? TryInt(control, "Orientation") : null;
+        var showDropButtonWhen = spec.Type == "ComboBox" ? TryInt(control, "ShowDropButtonWhen") : null;
+        var multiRow = spec.Type is "MultiPage" or "TabStrip" ? TryFlag(control, "MultiRow") : null;
+        var rawAccel = CanHaveAccelerator(spec.Type) ? TryText(control, "Accelerator") : null;
+        var accelerator = rawAccel is { Length: > 0 } ? rawAccel : null;
 
         return new DesignRow(
             spec,
@@ -1386,15 +1401,24 @@ internal static partial class FormDesignService
             passwordChar,
             multiLine == true ? true : null,
             tabStyle,
-            tabOrientation
+            tabOrientation,
+            fontUnderline == true ? true : null,
+            fontStrikethrough == true ? true : null,
+            orientation,
+            showDropButtonWhen,
+            multiRow == true ? true : null,
+            accelerator
         );
     }
+
+    private static bool CanHaveAccelerator(string type) =>
+        type is "Label" or "CommandButton" or "CheckBox" or "OptionButton" or "ToggleButton" or "Frame" or "Page" or "Tab";
 
     private static bool CanHaveWordWrap(string type) =>
         type is "Label" or "CommandButton" or "CheckBox" or "OptionButton" or "ToggleButton";
 
     private static bool CanHaveBackStyle(string type) =>
-        type is "Label" or "CheckBox" or "OptionButton" or "ToggleButton" or "Image";
+        type is "Label" or "CheckBox" or "OptionButton" or "ToggleButton" or "CommandButton" or "TextBox" or "ComboBox" or "Image";
 
     private static bool CanHaveBorder(string type) =>
         type is "Label" or "TextBox" or "ComboBox" or "ListBox" or "Frame" or "Image";
@@ -1496,6 +1520,7 @@ internal static partial class FormDesignService
                 continue;
             }
 
+            var rawTabAccel = TryText(tab, "Accelerator");
             rows.Add(
                 context.IdentityOnly
                     ? IdentityRow("Tab", name, stripName)
@@ -1511,7 +1536,8 @@ internal static partial class FormDesignService
                         null,
                         null,
                         null,
-                        null
+                        null,
+                        Accelerator: rawTabAccel is { Length: > 0 } ? rawTabAccel : null
                     )
             );
         }

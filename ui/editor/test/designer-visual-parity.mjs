@@ -228,13 +228,15 @@ check(
     assert.equal(formEl.style.getPropertyValue("--dc-form-bg"), "#2d333b");
 
     const opq = host.find((el) => el.dataset.control === "OpqLbl");
-    assert.equal(opq.style.background, "#e11d48");
+    assert.equal(opq.style.backgroundColor, "#e11d48");
+    assert.equal(opq.style.background, undefined);
     assert.equal(opq.classList.contains("dc-transparent"), false);
     assert.equal(opq.classList.contains("dc-border-single"), true);
     assert.equal(opq.style.borderColor, "#ffff00");
     assert.equal(opq.classList.contains("dc-text-center"), true);
 
     const trn = host.find((el) => el.dataset.control === "TrnLbl");
+    assert.equal(trn.style.backgroundColor, undefined);
     assert.equal(trn.style.background, undefined);
     assert.equal(trn.classList.contains("dc-transparent"), true);
     assert.equal(trn.classList.contains("dc-border-single"), true);
@@ -545,6 +547,183 @@ check(
       idxImage > 0 && idxTransparent > idxImage,
       ".dc-transparent must follow .dc-Image in cascade",
     );
+    const idxRight = controlsCss.indexOf(".dc-tabs-right .dc-page-tab");
+    const idxButtons = controlsCss.indexOf(".dc-tabs-buttons .dc-page-tab");
+    assert.ok(
+      idxRight > 0 && idxButtons > idxRight,
+      ".dc-tabs-buttons .dc-page-tab must follow orientation tab rules in cascade",
+    );
+  },
+);
+
+check(
+  "renderFormCanvas renders Font.Underline/Strikethrough, explicit Orientation, ShowDropButtonWhen=0, MultiRow/Page.Enabled, and Accelerator",
+  () => {
+    const host = new FakeElement("div");
+    renderFormCanvas({
+      canvasScroll: host,
+      moduleName: "NovelR2Form",
+      payload: {
+        markup: null,
+        reason: null,
+        form: { caption: "R2", width: 500, height: 300, backColor: "#e6eef8" },
+        controls: [
+          {
+            type: "Label",
+            name: "LblUnder",
+            caption: "Under",
+            left: 10,
+            top: 10,
+            width: 80,
+            height: 20,
+            fontUnderline: true,
+          },
+          {
+            type: "Label",
+            name: "LblStrike",
+            caption: "Strike",
+            left: 100,
+            top: 10,
+            width: 80,
+            height: 20,
+            fontStrikethrough: true,
+          },
+          {
+            type: "SpinButton",
+            name: "SpinWV",
+            left: 10,
+            top: 40,
+            width: 64,
+            height: 24,
+            orientation: 0,
+          },
+          {
+            type: "SpinButton",
+            name: "SpinTH",
+            left: 80,
+            top: 40,
+            width: 24,
+            height: 64,
+            orientation: 1,
+          },
+          {
+            type: "ScrollBar",
+            name: "ScrWV",
+            left: 110,
+            top: 40,
+            width: 64,
+            height: 24,
+            orientation: 0,
+          },
+          {
+            type: "ScrollBar",
+            name: "ScrTH",
+            left: 180,
+            top: 40,
+            width: 24,
+            height: 64,
+            orientation: 1,
+          },
+          {
+            type: "ComboBox",
+            name: "CboNone",
+            left: 220,
+            top: 40,
+            width: 90,
+            height: 20,
+            showDropButtonWhen: 0,
+          },
+          {
+            type: "ComboBox",
+            name: "CboAlways",
+            left: 320,
+            top: 40,
+            width: 90,
+            height: 20,
+            showDropButtonWhen: 2,
+          },
+          {
+            type: "CommandButton",
+            name: "BtnAcc",
+            caption: "Apply",
+            left: 10,
+            top: 120,
+            width: 80,
+            height: 24,
+            accelerator: "A",
+          },
+          {
+            type: "CheckBox",
+            name: "ChkAcc",
+            caption: "Enable Sync",
+            left: 100,
+            top: 120,
+            width: 100,
+            height: 20,
+            accelerator: "E",
+          },
+          {
+            type: "MultiPage",
+            name: "MPMR",
+            left: 220,
+            top: 100,
+            width: 140,
+            height: 80,
+            multiRow: true,
+          },
+          { type: "Page", name: "Page1", caption: "First", parent: "MPMR" },
+          { type: "Page", name: "Page2", caption: "Disabled", parent: "MPMR", enabled: false },
+        ],
+      },
+      openTabOf: () => 0,
+    });
+
+    assert.equal(
+      host.find((el) => el.dataset.control === "LblUnder").classList.contains("dc-font-underline"),
+      true,
+    );
+    assert.equal(
+      host.find((el) => el.dataset.control === "LblStrike").classList.contains("dc-font-strike"),
+      true,
+    );
+    assert.equal(
+      host.find((el) => el.dataset.control === "SpinWV").classList.contains("dc-axis-v"),
+      true,
+    );
+    assert.equal(
+      host.find((el) => el.dataset.control === "SpinTH").classList.contains("dc-axis-h"),
+      true,
+    );
+    assert.equal(
+      host.find((el) => el.dataset.control === "ScrWV").classList.contains("dc-axis-v"),
+      true,
+    );
+    assert.equal(
+      host.find((el) => el.dataset.control === "ScrTH").classList.contains("dc-axis-h"),
+      true,
+    );
+
+    const cboNone = host.find((el) => el.dataset.control === "CboNone");
+    assert.equal(cboNone.classList.contains("dc-combo-nodrop"), true);
+    assert.equal(
+      cboNone.find((el) => el.classList.contains("dc-drop-arrow")),
+      null,
+    );
+    const cboAlways = host.find((el) => el.dataset.control === "CboAlways");
+    assert.equal(cboAlways.classList.contains("dc-combo-nodrop"), false);
+    assert.ok(cboAlways.find((el) => el.classList.contains("dc-drop-arrow")));
+
+    const btnAcc = host.find((el) => el.dataset.control === "BtnAcc");
+    const btnU = btnAcc.find((el) => el.tagName === "U");
+    assert.equal(btnU?.textContent, "A");
+    const chkAcc = host.find((el) => el.dataset.control === "ChkAcc");
+    const chkU = chkAcc.find((el) => el.tagName === "U");
+    assert.equal(chkU?.textContent, "E");
+
+    const mpmr = host.find((el) => el.dataset.control === "MPMR");
+    assert.equal(mpmr.classList.contains("dc-tabs-multirow"), true);
+    const disTab = mpmr.find((el) => el.dataset.page === "Page2");
+    assert.equal(disTab?.classList.contains("dc-disabled"), true);
   },
 );
 

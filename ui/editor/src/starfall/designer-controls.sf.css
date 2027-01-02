@@ -21,6 +21,10 @@
     padding: 2px 17px 2px 3px;
   }
 
+  .dc-ComboBox.dc-combo-nodrop {
+    padding: 2px 3px;
+  }
+
   .dc-ComboBox .dc-drop-arrow {
     position: absolute;
     right: 0;
@@ -239,24 +243,6 @@
     box-shadow: none;
   }
 
-  /* fmTabStyleButtons (1): flat button tabs over a borderless page body. */
-  .dc-tabs-buttons > .dc-page-rule {
-    border: 0;
-    box-shadow: none;
-  }
-
-  .dc-tabs-buttons .dc-page-tab {
-    border-radius: 0;
-    border-bottom: 1px solid #696969;
-    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #808080;
-  }
-
-  .dc-tabs-buttons .dc-page-tab.current {
-    background-color: #808080;
-    margin-bottom: 0;
-    box-shadow: inset 1px 1px 0 #404040, inset -1px -1px 0 #fff;
-  }
-
   /* fmTabOrientationBottom (1): tabs along the bottom edge, body anchored to top. */
   .dc-tabs-bottom > .dc-page-strip {
     position: absolute;
@@ -330,6 +316,31 @@
   .dc-tabs-right .dc-page-tab.current {
     margin-left: -1px;
     margin-bottom: 0;
+  }
+
+  /* fmTabStyleButtons (1): flat 4-sided button tabs over a borderless page body. Declared after
+  orientation rules so Bottom/Left/Right orientations keep full rectangular button borders. */
+  .dc-tabs-buttons > .dc-page-rule {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .dc-tabs-buttons .dc-page-tab {
+    border: 1px solid #696969;
+    border-radius: 0;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #808080;
+  }
+
+  .dc-tabs-buttons .dc-page-tab.current {
+    background-color: #808080;
+    margin: 0;
+    box-shadow: inset 1px 1px 0 #404040, inset -1px -1px 0 #fff;
+  }
+
+  .dc-tabs-multirow > .dc-page-strip {
+    flex-wrap: wrap;
+    height: auto;
+    align-content: flex-end;
   }
 
   .dc-ScrollBar,
@@ -804,6 +815,18 @@
 
   .dc-font-italic {
     font-style: italic;
+  }
+
+  .dc-font-underline {
+    text-decoration: underline;
+  }
+
+  .dc-font-strike {
+    text-decoration: line-through;
+  }
+
+  .dc-font-underline.dc-font-strike {
+    text-decoration: underline line-through;
   }
 
   .dc-transparent {

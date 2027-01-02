@@ -222,7 +222,13 @@ public sealed record FormMarkupControl(
     [property: JsonPropertyName("passwordChar")] string? PasswordChar = null,
     [property: JsonPropertyName("multiLine")] bool? MultiLine = null,
     [property: JsonPropertyName("tabStyle")] int? TabStyle = null,
-    [property: JsonPropertyName("tabOrientation")] int? TabOrientation = null
+    [property: JsonPropertyName("tabOrientation")] int? TabOrientation = null,
+    [property: JsonPropertyName("fontUnderline")] bool? FontUnderline = null,
+    [property: JsonPropertyName("fontStrikethrough")] bool? FontStrikethrough = null,
+    [property: JsonPropertyName("orientation")] int? Orientation = null,
+    [property: JsonPropertyName("showDropButtonWhen")] int? ShowDropButtonWhen = null,
+    [property: JsonPropertyName("multiRow")] bool? MultiRow = null,
+    [property: JsonPropertyName("accelerator")] string? Accelerator = null
 );
 
 /// <summary>
