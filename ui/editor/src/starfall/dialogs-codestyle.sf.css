@@ -235,6 +235,53 @@
       width: 112px;
     }
 
+    & .cs-triggers-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      min-width: 0;
+    }
+
+    & .cs-trigger-bulk-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+      min-width: 0;
+      padding: 5px 7px;
+      border: 1px solid $color.border-subtle;
+      border-radius: $radius.sm;
+      background: $color.bg;
+    }
+
+    & .cs-trigger-bulk-head {
+      @include xl-flex-row(4px);
+      justify-content: space-between;
+      min-height: 18px;
+      min-width: 0;
+    }
+
+    & .cs-trigger-bulk-title {
+      @include xl-truncate-rules();
+      font-size: 11px;
+      font-weight: 600;
+      color: $color.fg;
+    }
+
+    & .cs-trigger-bulk-actions {
+      @include xl-flex-row(4px);
+      min-width: 0;
+
+      & [data-sf~="xl-btn"] {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 22px;
+        padding-inline: 4px;
+        font-size: 11px;
+        border-color: $color.edge;
+      }
+    }
+
     & .cs-rules-list,
     & .cs-global-scroll {
       @include xl-scroll-list-rules();
@@ -354,37 +401,6 @@
       @include xl-inline-row(4px);
     }
 
-    & .cs-auto-pill {
-      @include xl-truncate-rules();
-      max-width: 112px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      height: 20px;
-      padding: 0 7px;
-      border: 1px solid $color.edge;
-      border-radius: $radius.pill;
-      background: transparent;
-      color: $color.muted;
-      font: inherit;
-      font-size: 10px;
-      cursor: pointer;
-
-      &:hover:not(:disabled) {
-        @include xl-control-hover-rules();
-        border-color: $color.accent;
-      }
-
-      &[aria-pressed="true"] {
-        @include xl-option-active-rules();
-        font-weight: 600;
-      }
-
-      &:disabled {
-        @include xl-disabled-rules();
-      }
-    }
-
     /* Rule descriptions explain behavior and intentionally wrap cleanly. */
     & .cs-rule-desc {
       margin: 0;
@@ -432,14 +448,25 @@
 
     & .cs-chip-check {
       @include xl-check-row-rules();
+      max-width: 100%;
       padding: 2px 7px;
       border: 1px solid $color.border-subtle;
       border-radius: $radius.sm;
       background: $color.bg;
       font-size: 11px;
 
+      & span {
+        @include xl-truncate-rules();
+      }
+
       &:hover {
         border-color: $color.accent | alpha(60%);
+      }
+
+      &.active {
+        border-color: $color.accent | alpha(55%);
+        background: $color.accent | alpha(10%);
+        color: $color.fg;
       }
 
       &.disabled {
@@ -563,29 +590,6 @@
       font-size: 11px;
       line-height: 1.4;
       cursor: pointer;
-    }
-
-    & .cs-commit-header {
-      @include xl-flex-row(8px);
-      justify-content: space-between;
-      padding-top: 6px;
-      border-top: 1px solid $color.border-subtle;
-      min-width: 0;
-    }
-
-    & .cs-commit-title-group {
-      @include xl-flex-row(4px);
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    & .cs-commit-actions {
-      @include xl-inline-row(4px);
-
-      & [data-sf~="xl-btn"] {
-        flex: 0 0 auto;
-        border-color: $color.edge;
-      }
     }
 
     & .cs-export-actions {

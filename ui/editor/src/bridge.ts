@@ -142,6 +142,12 @@ export class EditorBridge {
   /** Fires whenever a module's live text changes (user edit or host adoption), so Outline stays current. */
   onDocumentTextChanged: ((module: string, project: string | null) => void) | null = null;
 
+  /** Fires just before an open document's Monaco model is disposed. */
+  onDocumentClosed: ((id: DocumentId, model: monaco.editor.ITextModel) => void) | null = null;
+
+  /** Fires when the host clears all open documents. */
+  onDocumentsCleared: (() => void) | null = null;
+
   /** The floating search widget; assigned after construction, the same way openSettings is.
    * Search answers from the host route here - the widget owns the whole search UI. */
   searchWidget: SearchWidget | null = null;
@@ -354,6 +360,7 @@ export class EditorBridge {
         this.hostActive = null;
         this.debug.setCurrentLine(null);
         this.debug.setBreakpoints([]);
+        this.onDocumentsCleared?.();
       },
     });
 
@@ -470,6 +477,7 @@ export class EditorBridge {
         this.lang.deleteDocEpoch(key);
       }
       this.debug.onModelClosing(model);
+      this.onDocumentClosed?.(id, model);
     };
 
     transport.subscribe((message) => this.handle(message));

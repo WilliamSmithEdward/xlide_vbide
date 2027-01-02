@@ -349,6 +349,18 @@ export class Shell {
         ? { formatRuleLabel: (code: string) => handlers.formatRuleLabel!(code) }
         : {}),
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
+      ...(handlers.isCodeStyleRule ? { isCodeStyleRule: handlers.isCodeStyleRule } : {}),
+      ...(handlers.canFixCodeStyleRule
+        ? { canFixCodeStyleRule: handlers.canFixCodeStyleRule }
+        : {}),
+      ...(handlers.fixCodeStyleRule ? { fixCodeStyleRule: handlers.fixCodeStyleRule } : {}),
+      ...(handlers.suppressCodeStyleFinding
+        ? { suppressCodeStyleFinding: handlers.suppressCodeStyleFinding }
+        : {}),
+      ...(handlers.hideCodeStyleRuleFromProblems
+        ? { hideCodeStyleRuleFromProblems: handlers.hideCodeStyleRuleFromProblems }
+        : {}),
+      ...(handlers.openCodeStyle ? { openCodeStyle: handlers.openCodeStyle } : {}),
       reanalyse: () => this.hostCommand("reanalyse"),
       unignoreProject: (project) => this.hostCommand("unignoreProject", project),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
@@ -1455,6 +1467,11 @@ export class Shell {
   /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */
   setPowerQueryFindings(findings: ShellFinding[]): void {
     this.problemsPanel.setPowerQueryFindings(findings);
+  }
+
+  /** Replaces the live Code Style info diagnostics, merging with analyzer and Power Query findings (#673). */
+  setCodeStyleFindings(findings: ShellFinding[]): void {
+    this.problemsPanel.setCodeStyleFindings(findings);
   }
 
   private hostCommand(id: string, project?: string): void {

@@ -83,7 +83,9 @@ export interface ModalsAndDialogsDeps {
 
 export interface ModalsAndDialogsController {
   openSettings(): void;
-  openCodeStyle(onClosed?: () => void): void;
+  openCodeStyle(
+    onClosedOrOptions?: (() => void) | { onClosed?: () => void; focusRuleCode?: string },
+  ): void;
   openCodeStyleWelcome(
     showDontShowAgain?: boolean,
     startup?: { step?: WelcomeStepIndicator | undefined; closed?: () => void },
@@ -112,7 +114,15 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     getWorkspace()?.activeEditor().focus();
   };
 
-  const openCodeStyle = (onClosed?: () => void): void => {
+  const openCodeStyle = (
+    onClosedOrOptions?: (() => void) | { onClosed?: () => void; focusRuleCode?: string },
+  ): void => {
+    const onClosed =
+      typeof onClosedOrOptions === "function" ? onClosedOrOptions : onClosedOrOptions?.onClosed;
+    const focusRuleCode =
+      typeof onClosedOrOptions === "object" && onClosedOrOptions !== null
+        ? onClosedOrOptions.focusRuleCode
+        : undefined;
     openCodeStyleDialog({
       changeSettings: (patch) => bridge.changeSettings(patch),
       activeModuleSource: () => {
@@ -123,6 +133,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
         }
         return { name: active.module, source: model.getValue() };
       },
+      ...(focusRuleCode ? { focusRuleCode } : {}),
       closed: () => {
         if (onClosed) {
           onClosed();

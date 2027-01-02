@@ -4,10 +4,13 @@
 
 export {
   activeCustomPresetOf,
+  activeProblemRulesOf,
+  activeSaveRulesOf,
   applyPresetToConfig,
   basePresetOf,
   cloneCodeStyleConfig,
   CODE_STYLE_PRESETS,
+  CURRENT_CODE_STYLE_SCHEMA_VERSION,
   CUSTOM_PRESET_PREFIX,
   customPresetSlug,
   DEFAULT_CODE_STYLE_CONFIG,
@@ -83,6 +86,7 @@ export {
   type HostLibrary,
 } from "./names.js";
 export {
+  FIXABLE_RULE_CODES,
   KNOWN_RULE_CODES,
   LINE_COMMIT_SAFE_RULES,
   RULES,

@@ -64,6 +64,16 @@ export class Workspace {
   /** Precomputed finding counts and highest severity per (project, module) and unscoped module for O(1) tab badges. */
   private findingsByScoped = new Map<string, ProblemBadgeSummary>();
   private findingsUnscoped = new Map<string, ProblemBadgeSummary>();
+  private vbaFindings: {
+    module: string;
+    project?: string | null;
+    severity?: "error" | "warning" | "info" | "hint";
+  }[] = [];
+  private codeStyleFindings: {
+    module: string;
+    project?: string | null;
+    severity?: "error" | "warning" | "info" | "hint";
+  }[] = [];
 
   /** How many open tabs share each lowercased module name, across every group. */
   openNameCounts = new Map<string, number>();
@@ -420,26 +430,53 @@ export class Workspace {
       severity?: "error" | "warning" | "info" | "hint";
     }[],
   ): void {
+    this.vbaFindings = findings;
+    this.rebuildFindingCounts();
+  }
+
+  /** Replaces live Code Style info findings for tab problem badges (#673). */
+  setCodeStyleFindings(
+    findings: {
+      module: string;
+      project?: string | null;
+      severity?: "error" | "warning" | "info" | "hint";
+    }[],
+  ): void {
+    this.codeStyleFindings = findings;
+    this.rebuildFindingCounts();
+  }
+
+  private rebuildFindingCounts(): void {
     this.findingsByScoped.clear();
     this.findingsUnscoped.clear();
-    for (const finding of findings) {
-      const moduleLower = finding.module.toLowerCase();
-      const sev = badgeTypeForSeverity(finding.severity);
-      if (finding.project == null) {
-        const prev = this.findingsUnscoped.get(moduleLower);
-        this.findingsUnscoped.set(moduleLower, {
-          count: (prev?.count ?? 0) + 1,
-          badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
-        });
-      } else {
-        const key = `${finding.project.toLowerCase()}\0${moduleLower}`;
-        const prev = this.findingsByScoped.get(key);
-        this.findingsByScoped.set(key, {
-          count: (prev?.count ?? 0) + 1,
-          badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
-        });
+    const accumulate = (
+      list: readonly {
+        module: string;
+        project?: string | null;
+        severity?: "error" | "warning" | "info" | "hint";
+      }[],
+    ): void => {
+      for (const finding of list) {
+        const moduleLower = finding.module.toLowerCase();
+        const sev = badgeTypeForSeverity(finding.severity);
+        if (finding.project == null) {
+          const prev = this.findingsUnscoped.get(moduleLower);
+          this.findingsUnscoped.set(moduleLower, {
+            count: (prev?.count ?? 0) + 1,
+            badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
+          });
+        } else {
+          const key = `${finding.project.toLowerCase()}\0${moduleLower}`;
+          const prev = this.findingsByScoped.get(key);
+          this.findingsByScoped.set(key, {
+            count: (prev?.count ?? 0) + 1,
+            badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
+          });
+        }
       }
-    }
+    };
+    accumulate(this.vbaFindings);
+    accumulate(this.codeStyleFindings);
     for (const group of this.groups) {
       group.renderTabs();
     }
@@ -534,14 +571,19 @@ export class Workspace {
     if (!oldLow || !nextLow || oldLow === nextLow) {
       return;
     }
-    const prefix = `${oldLow}\0`;
-    const nextPrefix = `${nextLow}\0`;
-    for (const [key, summary] of [...this.findingsByScoped]) {
-      if (key.startsWith(prefix)) {
-        this.findingsByScoped.delete(key);
-        this.findingsByScoped.set(`${nextPrefix}${key.slice(prefix.length)}`, summary);
-      }
-    }
+    const renameList = (
+      list: {
+        module: string;
+        project?: string | null;
+        severity?: "error" | "warning" | "info" | "hint";
+      }[],
+    ) =>
+      list.map((f) =>
+        (f.project ?? "").toLowerCase() === oldLow ? { ...f, project: nextTrimmed } : f,
+      );
+    this.vbaFindings = renameList(this.vbaFindings);
+    this.codeStyleFindings = renameList(this.codeStyleFindings);
+    this.rebuildFindingCounts();
     for (const group of this.groups) {
       group.renameProject(oldProject, newProject);
     }

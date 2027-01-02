@@ -537,6 +537,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.problems.suppressInlineMenu": "Suppress '{code}' Here (inline comment)",
   "ui.vbide.problems.turnOffRuleMenu": "Turn Off '{code}' on This Machine",
   "ui.vbide.problems.analyzerRulesMenu": "Analyzer Rules...",
+  "ui.vbide.problems.codeStyleFixModuleMenu": "Fix '{code}' in Module",
+  "ui.vbide.problems.codeStyleHideFromProblemsMenu": "Hide '{code}' from Problems",
+  "ui.vbide.problems.codeStyleSettingsMenu": "Code Style Settings...",
   "ui.vbide.properties.nothingSelected": "Nothing selected",
   "ui.vbide.properties.emptyNoMatch": 'No properties matching "{query}".',
   "ui.vbide.properties.emptyNone": "No properties to show.",
@@ -4098,17 +4101,14 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.resetToPreset": "Reset to Preset",
   "ui.vbide.codestyle.presetsLabel": "Code Style Presets",
   "ui.vbide.codestyle.tab.rules": "Rules ({enabled}/{total})",
-  "ui.vbide.codestyle.tab.global": "Global & Auto-Style",
+  "ui.vbide.codestyle.tab.global": "Global",
   "ui.vbide.codestyle.tab.io": "Import / Export",
   "ui.vbide.codestyle.searchPlaceholder": "Filter rules...",
   "ui.vbide.codestyle.noMatchingRules": "No rules match this filter.",
   "ui.vbide.codestyle.commaSeparatedHint": "Comma-separated prefixes",
   "ui.vbide.codestyle.badge.vbeHint": "Matches what the native VBE enforces on edit",
   "ui.vbide.codestyle.badge.reportOnly": "Report only",
-  "ui.vbide.codestyle.autoOnEnterPill": "Auto: Enter",
   "ui.vbide.codestyle.autoOnEnterHint": "Apply this rule when pressing Enter on a line",
-  "ui.vbide.codestyle.autoOnEnterEnableHint":
-    "Turn on Auto-style line on Enter and apply this rule on Enter",
   "ui.vbide.codestyle.autoOnEnterDisabledHint": "Enable this rule first to run it on Enter",
   "ui.vbide.codestyle.autoOnEnterDisabledSavedHint":
     "Enter selection saved; enable this rule to activate",
@@ -4124,21 +4124,35 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.auto.onLineCommit": "Auto-style line on Enter",
   "ui.vbide.codestyle.auto.onLineCommitDesc":
     "Apply selected rules to the line you leave when pressing Enter.",
-  "ui.vbide.codestyle.auto.lineCommitRulesLabel": "Rules active on Enter:",
-  "ui.vbide.codestyle.auto.lineCommitInfoAria": "About rules active on Enter",
   "ui.vbide.codestyle.auto.lineCommitInfoTooltip":
-    "Only rules enabled in the Rules tab run on Enter. Rules turned off in Rules stay visible here as disabled chips with their Enter selection saved, so re-enabling a rule restores your choice.",
+    "Enabled rules always run on manual Format Document (Shift+Alt+F). Check On Save, On Enter (available on 17 line-safe rules), or Problems on any rule to run it automatically or report violations live as info messages. Turning a rule off keeps its trigger choices saved.",
+  "ui.vbide.codestyle.trigger.onSave": "On Save",
+  "ui.vbide.codestyle.trigger.onSaveHint": "Apply this rule automatically before saving the file",
+  "ui.vbide.codestyle.trigger.onSaveDisabledHint": "Enable this rule first to run it on Save",
+  "ui.vbide.codestyle.trigger.onSaveDisabledSavedHint":
+    "Save selection saved; enable this rule to activate",
+  "ui.vbide.codestyle.trigger.onEnter": "On Enter",
+  "ui.vbide.codestyle.trigger.problems": "Problems",
+  "ui.vbide.codestyle.trigger.problemsHint":
+    "Show violations of this rule as info messages in the Problems pane",
+  "ui.vbide.codestyle.trigger.problemsDisabledHint":
+    "Enable this rule first to show it in Problems",
+  "ui.vbide.codestyle.trigger.problemsDisabledSavedHint":
+    "Problems selection saved; enable this rule to activate",
+  "ui.vbide.codestyle.trigger.onQuickFix": "On Quick Fix",
+  "ui.vbide.codestyle.trigger.onQuickFixDisabledHint":
+    "Enable this rule first to align declarations on Quick Fix",
+  "ui.vbide.codestyle.trigger.all": "All",
+  "ui.vbide.codestyle.trigger.none": "None",
+  "ui.vbide.codestyle.trigger.saveAllHint": "Enable On Save for all enabled fixable rules",
+  "ui.vbide.codestyle.trigger.saveNoneHint": "Clear On Save for all enabled rules",
+  "ui.vbide.codestyle.trigger.problemAllHint": "Show all enabled rules in Problems",
+  "ui.vbide.codestyle.trigger.problemNoneHint": "Clear Problems for all enabled rules",
+  "ui.vbide.codestyle.trigger.infoAria": "About per-rule auto-style and Problems triggers",
   "ui.vbide.codestyle.auto.lineCommitActiveCount": "{active} / {enabled}",
   "ui.vbide.codestyle.auto.selectAllHint": "Select all enabled Enter-safe rules",
-  "ui.vbide.codestyle.auto.clearAll": "Clear All",
   "ui.vbide.codestyle.auto.clearAllHint":
     "Clear all enabled Enter-safe rules (preserves disabled rules' saved selections)",
-  "ui.vbide.codestyle.auto.chipPausedHint": "{rule}: Auto-style rules are off",
-  "ui.vbide.codestyle.auto.chipEnterOffHint": "{rule}: turn on Auto-style line on Enter to edit",
-  "ui.vbide.codestyle.auto.chipDisabledSavedHint":
-    "{rule}: disabled in Rules tab (Enter selection saved; enable in Rules to activate)",
-  "ui.vbide.codestyle.auto.chipDisabledHint":
-    "{rule}: disabled in Rules tab (enable in Rules to run on Enter)",
   "ui.vbide.codestyle.mirrorCommentRequiresContinueHint":
     "Turn on Continue comment on newline to mirror comment spacing",
   "ui.vbide.codestyle.auto.onQuickFix": "Auto-align declarations on Quick Fix",

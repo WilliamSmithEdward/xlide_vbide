@@ -55,26 +55,43 @@ const PAUSED_MOD = "Issue673PausedNew";
 const initialSettings = await api.settings();
 
 const setCodeStyle = async (cs) => {
-  await api.settings({ codeStyle: cs === null ? "null" : JSON.stringify(cs) });
+  const payload = cs === null ? null : { schemaVersion: 2, ...cs };
+  await api.settings({ codeStyle: payload === null ? "null" : JSON.stringify(payload) });
   await waitFor(
     "codeStyle synced to page",
     async () => {
       const pageCs = (await api.ui())?.settings?.codeStyle;
       if (!pageCs) return false;
-      if (cs === null) return true;
-      if (pageCs.enabled !== (cs.enabled !== false)) return false;
-      if (cs.preset && pageCs.preset !== cs.preset) return false;
-      if (cs.autoStyle) {
-        if (Boolean(pageCs.autoStyle?.onLineCommit) !== Boolean(cs.autoStyle.onLineCommit)) {
+      if (payload === null) return true;
+      if (pageCs.enabled !== (payload.enabled !== false)) return false;
+      if (payload.preset && pageCs.preset !== payload.preset) return false;
+      if (payload.autoStyle) {
+        if (Boolean(pageCs.autoStyle?.onLineCommit) !== Boolean(payload.autoStyle.onLineCommit)) {
           return false;
         }
-        if (Boolean(pageCs.autoStyle?.formatOnSave) !== Boolean(cs.autoStyle.formatOnSave)) {
+        if (Boolean(pageCs.autoStyle?.formatOnSave) !== Boolean(payload.autoStyle.formatOnSave)) {
           return false;
         }
-        if (Array.isArray(cs.autoStyle.lineCommitRules)) {
+        if (Array.isArray(payload.autoStyle.lineCommitRules)) {
           if (
             sortedRules(pageCs.autoStyle?.lineCommitRules) !==
-            sortedRules(cs.autoStyle.lineCommitRules)
+            sortedRules(payload.autoStyle.lineCommitRules)
+          ) {
+            return false;
+          }
+        }
+        if (Array.isArray(payload.autoStyle.saveRules)) {
+          if (
+            sortedRules(pageCs.autoStyle?.saveRules) !==
+            sortedRules(payload.autoStyle.saveRules)
+          ) {
+            return false;
+          }
+        }
+        if (Array.isArray(payload.autoStyle.problemRules)) {
+          if (
+            sortedRules(pageCs.autoStyle?.problemRules) !==
+            sortedRules(payload.autoStyle.problemRules)
           ) {
             return false;
           }
@@ -186,20 +203,34 @@ try {
     JSON.stringify(uiAfterNull?.settings?.codeStyle?.autoStyle),
   );
 
-  // Verify debug route codeStyleLineCommitRules accepts explicit empty list and csv
-  const rCsv = await api.settings({ codeStyleLineCommitRules: "keyword-case,spacing" });
-  const rEmpty = await api.settings({ codeStyleLineCommitRules: "" });
+  // Verify debug route codeStyleLineCommitRules, codeStyleSaveRules, and codeStyleProblemRules
+  const rCsv = await api.settings({
+    codeStyleLineCommitRules: "keyword-case,spacing",
+    codeStyleSaveRules: "spacing",
+    codeStyleProblemRules: "max-line-length,rem-comments",
+  });
+  const rEmpty = await api.settings({
+    codeStyleLineCommitRules: "",
+    codeStyleSaveRules: "",
+    codeStyleProblemRules: "",
+  });
   check(
-    "2. Host settings route codeStyleLineCommitRules handles csv and preserves explicit empty []",
+    "2. Host settings route codeStyleLineCommitRules, codeStyleSaveRules, and codeStyleProblemRules handle csv and explicit empty []",
     sortedRules(rCsv?.codeStyle?.autoStyle?.lineCommitRules) === "keyword-case,spacing" &&
+      sortedRules(rCsv?.codeStyle?.autoStyle?.saveRules) === "spacing" &&
+      rCsv?.codeStyle?.autoStyle?.formatOnSave === true &&
+      sortedRules(rCsv?.codeStyle?.autoStyle?.problemRules) === "max-line-length,rem-comments" &&
       Array.isArray(rEmpty?.codeStyle?.autoStyle?.lineCommitRules) &&
-      rEmpty.codeStyle.autoStyle.lineCommitRules.length === 0,
-    JSON.stringify({ csv: rCsv?.codeStyle?.autoStyle?.lineCommitRules, empty: rEmpty?.codeStyle?.autoStyle?.lineCommitRules }),
+      rEmpty.codeStyle.autoStyle.lineCommitRules.length === 0 &&
+      rEmpty?.codeStyle?.autoStyle?.formatOnSave === false &&
+      rEmpty?.codeStyle?.autoStyle?.saveRules?.length === 0 &&
+      rEmpty?.codeStyle?.autoStyle?.problemRules?.length === 0,
+    JSON.stringify({ csv: rCsv?.codeStyle?.autoStyle, empty: rEmpty?.codeStyle?.autoStyle }),
   );
   await api.settings({ codeStyleLineCommitRules: DEFAULT_COMMIT_RULES.join(",") });
   await wait(80);
 
-  // Live modal: Light tooltip contrast, Escape dismissal, Clear All -> 1-click Auto: Enter & Select All recovery, pause gating
+  // Live modal: Rules tab per-rule triggers, Light tooltip contrast, Escape dismissal, All/None recovery, pause gating, clean Global tab
   await api.settings({ theme: "light" });
   await wait(160);
   await api.act("settings");
@@ -209,9 +240,12 @@ try {
 
   const uiPreEsc = await api.ask(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    document.getElementById('codestyle-tab-global')?.click();
+    document.getElementById('codestyle-tab-rules')?.click();
     await sleep(60);
     const countText = document.getElementById('codestyle-commit-count')?.textContent?.trim();
+    const saveCountText = document.getElementById('codestyle-save-count')?.textContent?.trim();
+    const probCountText = document.getElementById('codestyle-problem-count')?.textContent?.trim();
+    const globalTabText = document.getElementById('codestyle-tab-global')?.textContent?.trim();
     const infoBtn = document.getElementById('codestyle-commit-info');
     const infoTip = document.getElementById('codestyle-commit-info-detail');
     infoBtn?.click();
@@ -221,6 +255,9 @@ try {
     const bgAvg = bgMatch ? (Number(bgMatch[1]) + Number(bgMatch[2]) + Number(bgMatch[3])) / 3 : 0;
     return {
       countText,
+      saveCountText,
+      probCountText,
+      globalTabText,
       tipOpen: !!infoTip && !infoTip.hidden && infoBtn?.getAttribute('aria-expanded') === 'true',
       bgAvg,
       allDisabled: !!document.getElementById('codestyle-commit-all')?.disabled,
@@ -232,31 +269,40 @@ try {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const cardStillOpen = !!document.getElementById('codestyle-card');
     const tipHidden = !!document.getElementById('codestyle-commit-info-detail')?.hidden;
-    // Clear All -> Select All 1-click recovery -> master pause gating -> Reset to Preset
+    // None -> All 1-click recovery -> master pause gating -> clean Global tab
     document.getElementById('codestyle-commit-none')?.click();
     await sleep(60);
-    const clearOff = document.getElementById('codestyle-auto-enter')?.checked === false &&
+    const clearOff = document.getElementById('codestyle-rule-enter-spacing')?.checked === false &&
       document.getElementById('codestyle-commit-all')?.disabled === false;
     document.getElementById('codestyle-commit-all')?.click();
     await sleep(60);
-    const recovered = document.getElementById('codestyle-auto-enter')?.checked === true &&
+    const recovered = document.getElementById('codestyle-rule-enter-spacing')?.checked === true &&
       document.getElementById('codestyle-commit-count')?.textContent?.trim() === '4 / 4';
     document.getElementById('codestyle-master-toggle')?.click();
     await sleep(60);
-    const pausedOk = !!document.getElementById('codestyle-auto-enter')?.disabled &&
-      !!document.getElementById('codestyle-auto-save')?.disabled &&
-      !document.getElementById('codestyle-indent-width')?.disabled &&
+    const pausedRulesOk = !!document.getElementById('codestyle-rule-enter-spacing')?.disabled &&
+      !!document.getElementById('codestyle-rule-save-spacing')?.disabled &&
+      !!document.getElementById('codestyle-rule-problem-spacing')?.disabled &&
       !document.getElementById('codestyle-commit-info')?.disabled;
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(60);
+    const globalClean = !document.getElementById('codestyle-auto-save') &&
+      !document.getElementById('codestyle-auto-enter') &&
+      !document.getElementById('codestyle-indent-width')?.disabled &&
+      !!document.getElementById('codestyle-tab-width')?.disabled;
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
     document.getElementById('codestyle-master-toggle')?.click();
     await sleep(60);
-    return { cardStillOpen, tipHidden, clearOff, recovered, pausedOk };
+    return { cardStillOpen, tipHidden, clearOff, recovered, pausedOk: pausedRulesOk && globalClean };
   })()`);
   await api.act("closeDialogs");
   await api.settings({ theme: "dark" });
   await wait(120);
   check(
-    "3. Live Code Style modal (Light): 4/4 badge, readable (i) tooltip, Escape dismisses only tooltip, 1-click Select All recovery, pause gating",
+    "3. Live Code Style modal (Light): Rules tab per-rule triggers, 4/4 badge, readable (i) tooltip, Escape dismisses only tooltip, Global tab clean",
     uiPreEsc.countText === "4 / 4" &&
+      uiPreEsc.globalTabText === "Global" &&
       uiPreEsc.tipOpen &&
       uiPreEsc.bgAvg > 180 &&
       uiPreEsc.allDisabled &&
@@ -862,6 +908,144 @@ try {
       closeSaveVbe.includes("    cs = 19 + 23") &&
       closeSaveExec?.text === "42",
     JSON.stringify({ sibLiveTxt, closeSaveVbe, closeSaveExec }),
+  );
+
+  // 15. Per-rule On Save (only selected rule runs on Save; others stay Manual Format only) and
+  //     live "Show in Problems" info diagnostics + Monaco xlide-codestyle markers + context menu actions.
+  await api.pane("open", { module: MOD, project: project.projectId });
+  await waitFor("MOD reopened for check 15", async () => (await api.ui()).workspace.active?.module === MOD, {
+    budgetMs: 10000,
+  });
+  await setCodeStyle({
+    enabled: true,
+    preset: "default",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "auto",
+    hosts: ["excel"],
+    rules: {
+      "rem-comments": { enabled: true },
+      "max-line-length": { enabled: true, options: { max: 40 } },
+    },
+    autoStyle: {
+      formatOnSave: true,
+      saveRules: ["spacing"],
+      onLineCommit: false,
+      onQuickFix: false,
+      lineCommitRules: [],
+      problemRules: ["rem-comments", "max-line-length"],
+    },
+  });
+  await setActiveModelText(
+    [
+      "Option Explicit",
+      "Public Sub PerRuleSaveAndProblems673()",
+      "    Rem keep rem on save",
+      "    Dim x As Long",
+      "    x=1+2",
+      "    Dim longMsg As String: longMsg = \"123456789012345678901234567890\"",
+      "End Sub",
+      "",
+    ].join(CRLF),
+  );
+  await wait(350);
+  await api.command("save");
+  await wait(600);
+  const afterSelectiveSave = await readLive();
+  const selectiveSaveOk =
+    afterSelectiveSave.includes("    x = 1 + 2") &&
+    afterSelectiveSave.includes("    Rem keep rem on save");
+
+  await api.act("panel", { name: "problems", open: true });
+  await wait(450);
+  const probCheck1 = await api.ask(`(() => {
+    const rows = [...document.querySelectorAll('#panel-list .row[data-line]')].map((r) => ({
+      code: r.dataset.code,
+      line: Number(r.dataset.line),
+      module: r.dataset.moduleName,
+      cls: r.className,
+    }));
+    return {
+      csRows: rows.filter((r) => r.module === "${MOD}" && (r.code === "rem-comments" || r.code === "max-line-length")),
+    };
+  })()`);
+  const remSquiggle = await api.revealing({ line: 3, column: 6 });
+  const lenSquiggle = await api.revealing({ line: 6, column: 50 });
+
+  // Right-click rem-comments row -> Suppress inline, then right-click max-line-length row -> Hide from Problems
+  await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const remRow = [...document.querySelectorAll('#panel-list .row[data-line]')]
+      .find((r) => r.dataset.moduleName === "${MOD}" && r.dataset.code === "rem-comments");
+    if (!remRow) return false;
+    const rect = remRow.getBoundingClientRect();
+    remRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 8 }));
+    await sleep(120);
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')];
+    const sup = items.find((el) => /Suppress/i.test(el.textContent ?? ''));
+    if (sup) {
+      sup.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      sup.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    }
+    await sleep(350);
+    return true;
+  })()`);
+  await wait(400);
+  const afterSuppressText = await readLive();
+  const probAfterSuppress = await api.ask(`(() =>
+    [...document.querySelectorAll('#panel-list .row[data-line]')]
+      .filter((r) => r.dataset.moduleName === "${MOD}")
+      .map((r) => r.dataset.code)
+      .sort()
+  )()`);
+
+  await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const lenRow = [...document.querySelectorAll('#panel-list .row[data-line]')]
+      .find((r) => r.dataset.moduleName === "${MOD}" && r.dataset.code === "max-line-length");
+    if (!lenRow) return false;
+    const rect = lenRow.getBoundingClientRect();
+    lenRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 8 }));
+    await sleep(120);
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')];
+    const hide = items.find((el) => /Hide/i.test(el.textContent ?? ''));
+    if (hide) {
+      hide.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      hide.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    }
+    await sleep(350);
+    return true;
+  })()`);
+  await wait(450);
+  const probAfterHide = await api.ask(`(() =>
+    [...document.querySelectorAll('#panel-list .row[data-line]')]
+      .filter((r) => r.dataset.moduleName === "${MOD}" && (r.dataset.code === "rem-comments" || r.dataset.code === "max-line-length"))
+      .map((r) => r.dataset.code)
+  )()`);
+  const lenSquiggleAfterHide = await api.revealing({ line: 7, column: 50 });
+  const settingsAfterHide = await api.settings();
+  check(
+    "15. Per-rule On Save formats only opted-in rules, and Show in Problems emits info markers with inline Suppress & Hide actions",
+    selectiveSaveOk &&
+      (remSquiggle?.squiggles ?? []).some((s) => s.code === "rem-comments" && s.severity === "info") &&
+      (lenSquiggle?.squiggles ?? []).some((s) => s.code === "max-line-length" && s.severity === "info") &&
+      probCheck1?.csRows?.length >= 2 &&
+      afterSuppressText.includes("'@xlide-style-ignore-next-line: rem-comments") &&
+      !probAfterSuppress?.includes("rem-comments") &&
+      probAfterSuppress?.includes("max-line-length") &&
+      probAfterHide?.length === 0 &&
+      !(lenSquiggleAfterHide?.squiggles ?? []).some((s) => s.code === "max-line-length") &&
+      !(settingsAfterHide?.codeStyle?.autoStyle?.problemRules ?? []).includes("max-line-length"),
+    JSON.stringify({
+      selectiveSaveOk,
+      remSquiggles: remSquiggle?.squiggles,
+      lenSquiggles: lenSquiggle?.squiggles,
+      probCheck1,
+      probAfterSuppress,
+      probAfterHide,
+      problemRulesAfterHide: settingsAfterHide?.codeStyle?.autoStyle?.problemRules,
+    }),
   );
 } finally {
   await api.act("closeDialogs").catch(() => {});

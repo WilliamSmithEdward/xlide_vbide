@@ -5,6 +5,8 @@
 
 import { HOSTS, type HostLibrary } from "./names.js";
 import {
+  FIXABLE_RULE_CODES,
+  KNOWN_RULE_CODES,
   RULES,
   RULES_BY_CODE,
   validateOptionValue,
@@ -12,6 +14,9 @@ import {
   type OptionValue,
   type Rule,
 } from "./rules/index.js";
+
+/** Schema version for persisted Code Style config (v2 adds per-rule save/problem triggers and v1 Default Enter migration, #673). */
+export const CURRENT_CODE_STYLE_SCHEMA_VERSION = 2;
 
 /** Built-in Code Style presets: Default (XLIDE's native baseline), Full (all rules), Minimal. */
 export const CODE_STYLE_PRESETS = ["default", "full", "minimal"] as const;
@@ -40,6 +45,10 @@ export interface CodeStyleAutoStyleConfig {
   onQuickFix: boolean;
   /** Rule codes selectively opted into live Enter / line-commit auto-styling. */
   lineCommitRules: string[];
+  /** Fixable rule codes selectively opted into Format on Save (#673). */
+  saveRules: string[];
+  /** Rule codes surfaced as info diagnostics in the Problems pane and editor (#673). */
+  problemRules: string[];
 }
 
 export interface CodeStyleCustomPreset {
@@ -57,6 +66,8 @@ export interface CodeStyleCustomPreset {
 }
 
 export interface CodeStyleConfig {
+  /** Persisted schema version (`2` = current with per-rule Save/Problems triggers & v1 Default Enter migration). */
+  schemaVersion: number;
   /** Master on/off switch for all automatic code-style and formatting rules. */
   enabled: boolean;
   /** Active preset ID: built-in (`"default" | "full" | "minimal"`) or custom (`"custom:<slug>"`). */
@@ -235,6 +246,7 @@ export const DEFAULT_LINE_COMMIT_RULES: readonly string[] = [
 ];
 
 export const DEFAULT_CODE_STYLE_CONFIG: CodeStyleConfig = {
+  schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
   enabled: true,
   preset: "default",
   indentWidth: 4,
@@ -248,6 +260,8 @@ export const DEFAULT_CODE_STYLE_CONFIG: CodeStyleConfig = {
     onLineCommit: true,
     onQuickFix: false,
     lineCommitRules: [...DEFAULT_LINE_COMMIT_RULES],
+    saveRules: [],
+    problemRules: [],
   },
   customPresets: {},
 };
@@ -277,6 +291,8 @@ function cloneAutoStyle(auto: Readonly<CodeStyleAutoStyleConfig>): CodeStyleAuto
     onLineCommit: auto.onLineCommit,
     onQuickFix: auto.onQuickFix,
     lineCommitRules: [...auto.lineCommitRules],
+    saveRules: [...(auto.saveRules ?? [])],
+    problemRules: [...(auto.problemRules ?? [])],
   };
 }
 
@@ -300,6 +316,7 @@ export function cloneCodeStyleConfig(config: CodeStyleConfig): CodeStyleConfig {
     customPresets[slug] = cloneCustomPreset(preset);
   }
   return {
+    schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
     enabled: config.enabled !== false,
     preset: config.preset,
     indentWidth: config.indentWidth,
@@ -334,6 +351,35 @@ function normalizeLineCommitRules(raw: unknown): string[] {
     const code = item.trim().toLowerCase();
     const rule = RULES_BY_CODE.get(code);
     if (rule && rule.lineCommitSafe && !out.includes(code)) {
+      out.push(code);
+    }
+  }
+  out.sort();
+  return out;
+}
+
+function normalizeSaveRules(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const code = item.trim().toLowerCase();
+    const rule = RULES_BY_CODE.get(code);
+    if (rule && rule.fixable && !out.includes(code)) {
+      out.push(code);
+    }
+  }
+  out.sort();
+  return out;
+}
+
+function normalizeProblemRules(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const code = item.trim().toLowerCase();
+    if (KNOWN_RULE_CODES.has(code) && !out.includes(code)) {
       out.push(code);
     }
   }
@@ -394,12 +440,34 @@ function normalizeAutoStyle(raw: unknown, legacyAutoAlign?: boolean): CodeStyleA
     }
     lineCommitRules = [...defaults].sort();
   }
+
+  let saveRules: string[];
+  let formatOnSave: boolean;
+  if (rawAuto?.saveRules !== undefined) {
+    saveRules = normalizeSaveRules(rawAuto.saveRules);
+    formatOnSave =
+      rawAuto.formatOnSave !== undefined
+        ? rawAuto.formatOnSave === true && saveRules.length > 0
+        : saveRules.length > 0;
+  } else if (rawAuto?.formatOnSave === true) {
+    saveRules = [...FIXABLE_RULE_CODES];
+    formatOnSave = true;
+  } else {
+    saveRules = [];
+    formatOnSave = false;
+  }
+
+  const problemRules =
+    rawAuto?.problemRules !== undefined ? normalizeProblemRules(rawAuto.problemRules) : [];
+
   return {
-    formatOnSave: rawAuto?.formatOnSave === true,
+    formatOnSave,
     onLineCommit: rawAuto?.onLineCommit !== false,
     onQuickFix:
       rawAuto?.onQuickFix !== undefined ? rawAuto.onQuickFix === true : legacyAutoAlign === true,
     lineCommitRules,
+    saveRules,
+    problemRules,
   };
 }
 
@@ -536,7 +604,33 @@ export function normalizeCodeStyleConfig(
       ? normalizeHosts(obj.hosts, presetGlobals.hosts)
       : [...presetGlobals.hosts];
 
-  const autoStyle = normalizeAutoStyle(obj.autoStyle, legacy?.autoAlignAsKeywords);
+  const rawSchemaVersion =
+    typeof obj.schemaVersion === "number" && Number.isFinite(obj.schemaVersion)
+      ? Math.trunc(obj.schemaVersion)
+      : 0;
+  let autoStyle = normalizeAutoStyle(obj.autoStyle, legacy?.autoAlignAsKeywords);
+
+  // One-time v1 -> v2 upgrade migration for existing Default-preset users (#673):
+  // Prior versions persisted `onLineCommit: true, lineCommitRules: []` (or `onLineCommit: false`
+  // / `["align-declarations"]`) while running live keyword/identifier recasing unconditionally.
+  // Upgrade those v1 Default configs once by unioning their active v1 rules with the 4 defaults,
+  // stamping `schemaVersion: 2` so any future explicit opt-out is always respected.
+  if (
+    hasRaw &&
+    rawSchemaVersion < CURRENT_CODE_STYLE_SCHEMA_VERSION &&
+    enabled &&
+    preset === "default"
+  ) {
+    const merged = new Set<string>(autoStyle.onLineCommit ? autoStyle.lineCommitRules : []);
+    for (const code of DEFAULT_LINE_COMMIT_RULES) {
+      merged.add(code);
+    }
+    autoStyle = {
+      ...autoStyle,
+      onLineCommit: true,
+      lineCommitRules: [...merged].sort(),
+    };
+  }
 
   // Legacy migration when upgrading from settings stored before Code Style rules existed.
   if (!hasRaw) {
@@ -558,6 +652,7 @@ export function normalizeCodeStyleConfig(
   }
 
   return {
+    schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
     enabled,
     preset,
     indentWidth,
@@ -569,6 +664,37 @@ export function normalizeCodeStyleConfig(
     autoStyle,
     customPresets,
   };
+}
+
+/** Returns the set of enabled fixable rules that should run automatically on Save (#673). */
+export function activeSaveRulesOf(config: CodeStyleConfig): Set<string> {
+  const out = new Set<string>();
+  if (config.enabled === false || !config.autoStyle.formatOnSave) {
+    return out;
+  }
+  const resolved = resolveCodeStyleSettings(config);
+  for (const code of config.autoStyle.saveRules ?? []) {
+    const desc = RULES_BY_CODE.get(code);
+    if (desc && desc.fixable && resolved.rules[code] !== undefined) {
+      out.add(code);
+    }
+  }
+  return out;
+}
+
+/** Returns the set of enabled rules that should emit info findings in the Problems pane (#673). */
+export function activeProblemRulesOf(config: CodeStyleConfig): Set<string> {
+  const out = new Set<string>();
+  if (config.enabled === false) {
+    return out;
+  }
+  const resolved = resolveCodeStyleSettings(config);
+  for (const code of config.autoStyle.problemRules ?? []) {
+    if (KNOWN_RULE_CODES.has(code) && resolved.rules[code] !== undefined) {
+      out.add(code);
+    }
+  }
+  return out;
 }
 
 /**
@@ -715,6 +841,7 @@ export function applyPresetToConfig(current: CodeStyleConfig, presetId: string):
   if (customSlug && next.customPresets[customSlug]) {
     const saved = next.customPresets[customSlug]!;
     return {
+      schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
       enabled: next.enabled,
       preset: `${CUSTOM_PRESET_PREFIX}${customSlug}`,
       indentWidth: saved.indentWidth,
@@ -731,6 +858,7 @@ export function applyPresetToConfig(current: CodeStyleConfig, presetId: string):
   const builtIn: CodeStylePreset = isCodeStylePreset(presetId) ? presetId : "default";
   const presetGlobals = presetGlobalsFor(builtIn);
   return {
+    schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
     enabled: next.enabled,
     preset: builtIn,
     indentWidth: next.indentWidth,
@@ -883,6 +1011,7 @@ export function resetConfigToPreset(current: CodeStyleConfig): CodeStyleConfig {
   const preset = basePresetOf(next);
   const globals = presetGlobalsFor(preset);
   return {
+    schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
     enabled: next.enabled,
     preset,
     indentWidth: DEFAULT_CODE_STYLE_CONFIG.indentWidth,
@@ -908,7 +1037,9 @@ export function isCustomizedFromPreset(config: CodeStyleConfig): boolean {
     baseline.autoStyle.formatOnSave !== config.autoStyle.formatOnSave ||
     baseline.autoStyle.onLineCommit !== config.autoStyle.onLineCommit ||
     baseline.autoStyle.onQuickFix !== config.autoStyle.onQuickFix ||
-    !sameStringList(baseline.autoStyle.lineCommitRules, config.autoStyle.lineCommitRules)
+    !sameStringList(baseline.autoStyle.lineCommitRules, config.autoStyle.lineCommitRules) ||
+    !sameStringList(baseline.autoStyle.saveRules ?? [], config.autoStyle.saveRules ?? []) ||
+    !sameStringList(baseline.autoStyle.problemRules ?? [], config.autoStyle.problemRules ?? [])
   ) {
     return true;
   }
@@ -959,7 +1090,8 @@ export function toXlideCodeStyleJson(config: CodeStyleConfig): string {
 
   const payload = {
     format: "xlide-codestyle",
-    version: 1,
+    version: 2,
+    schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION,
     enabled: config.enabled !== false,
     preset: base,
     indentWidth: config.indentWidth,
@@ -1003,6 +1135,9 @@ export function parseXlideCodeStyleJson(
   }
   const normalized = normalizeCodeStyleConfig({
     ...obj,
+    ...(typeof obj.schemaVersion !== "number" && obj.version === 2
+      ? { schemaVersion: CURRENT_CODE_STYLE_SCHEMA_VERSION }
+      : {}),
     customPresets: current.customPresets,
   });
   return { config: normalized };

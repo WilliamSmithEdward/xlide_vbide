@@ -58,6 +58,17 @@ export interface ProblemsPanelHandlers {
   turnOffRule(code: string): void;
   formatRuleLabel?(code: string): string;
   openAnalysisRules(focusCode?: string): void;
+  isCodeStyleRule?(code: string): boolean;
+  canFixCodeStyleRule?(code: string): boolean;
+  fixCodeStyleRule?(module: string, project: string | null, code: string): void;
+  suppressCodeStyleFinding?(
+    module: string,
+    project: string | null,
+    line: number,
+    code: string,
+  ): void;
+  hideCodeStyleRuleFromProblems?(code: string): void;
+  openCodeStyle?(focusRuleCode?: string): void;
   reanalyse(): void;
   unignoreProject(project: string): void;
   focusEditor?: () => void;
@@ -88,6 +99,7 @@ export class ProblemsPanel {
   private activeModuleFace: string | null = null;
   private vbaFindings: ShellFinding[] = [];
   private pqFindings: ShellFinding[] = [];
+  private codeStyleFindings: ShellFinding[] = [];
   private findings: ShellFinding[] = [];
   private findingsRevision = 0;
   private projectsRevision = 0;
@@ -277,6 +289,43 @@ export class ProblemsPanel {
             } catch {
               // Omit quick fixes if lookup failed, and still show the rest of the menu.
             }
+          } else if (
+            code.length > 0 &&
+            module.length > 0 &&
+            line >= 1 &&
+            face !== "pq" &&
+            this.handlers.isCodeStyleRule?.(code)
+          ) {
+            items.push({});
+            const ruleLabel = this.handlers.formatRuleLabel?.(code) ?? code;
+
+            if (this.handlers.canFixCodeStyleRule?.(code) && this.handlers.fixCodeStyleRule) {
+              items.push({
+                label: uiT("ui.vbide.problems.codeStyleFixModuleMenu", { code: ruleLabel }),
+                run: () => this.handlers.fixCodeStyleRule!(module, project, code),
+              });
+            }
+
+            if (code !== "suppression-directive" && this.handlers.suppressCodeStyleFinding) {
+              items.push({
+                label: uiT("ui.vbide.problems.suppressInlineMenu", { code: ruleLabel }),
+                run: () => this.handlers.suppressCodeStyleFinding!(module, project, line, code),
+              });
+            }
+
+            if (this.handlers.hideCodeStyleRuleFromProblems) {
+              items.push({
+                label: uiT("ui.vbide.problems.codeStyleHideFromProblemsMenu", { code: ruleLabel }),
+                run: () => this.handlers.hideCodeStyleRuleFromProblems!(code),
+              });
+            }
+
+            if (this.handlers.openCodeStyle) {
+              items.push({
+                label: uiT("ui.vbide.problems.codeStyleSettingsMenu"),
+                run: () => this.handlers.openCodeStyle!(code),
+              });
+            }
           } else if (code.length > 0 && module.length > 0 && line >= 1 && face !== "pq") {
             items.push({});
 
@@ -442,9 +491,9 @@ export class ProblemsPanel {
       });
     this.vbaFindings = renameList(this.vbaFindings);
     this.pqFindings = renameList(this.pqFindings);
+    this.codeStyleFindings = renameList(this.codeStyleFindings);
     if (movedFindings) {
-      this.findings =
-        this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
+      this.findings = this.mergedFindings();
       this.findingsRevision += 1;
     }
     if (this.activeModuleProject && this.activeModuleProject.toLowerCase() === oldLow) {
@@ -465,6 +514,12 @@ export class ProblemsPanel {
   /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */
   setPowerQueryFindings(findings: ShellFinding[]): void {
     this.pqFindings = findings;
+    this.applyMergedFindings();
+  }
+
+  /** Replaces the live Code Style info diagnostics, merging with analyzer and Power Query findings (#673). */
+  setCodeStyleFindings(findings: ShellFinding[]): void {
+    this.codeStyleFindings = findings;
     this.applyMergedFindings();
   }
 
@@ -493,9 +548,15 @@ export class ProblemsPanel {
     this.render();
   }
 
+  private mergedFindings(): ShellFinding[] {
+    if (this.pqFindings.length === 0 && this.codeStyleFindings.length === 0) {
+      return this.vbaFindings;
+    }
+    return [...this.vbaFindings, ...this.pqFindings, ...this.codeStyleFindings];
+  }
+
   private applyMergedFindings(): void {
-    const merged =
-      this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
+    const merged = this.mergedFindings();
     if (findingsEqual(this.findings, merged)) {
       return;
     }

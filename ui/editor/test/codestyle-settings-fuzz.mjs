@@ -108,17 +108,43 @@ const mod = await importTsSource(
     identifierCase: true,
   });
 
-  // Explicit empty lineCommitRules stays empty across normalization.
+  // v2 explicit empty lineCommitRules stays empty across normalization (never re-migrated).
   const explicitEmpty = mod.normalizeCodeStyleConfig({
+    schemaVersion: 2,
     preset: "default",
     autoStyle: { onLineCommit: false, lineCommitRules: [] },
   });
+  assert.equal(explicitEmpty.schemaVersion, 2);
   assert.equal(explicitEmpty.autoStyle.onLineCommit, false);
   assert.deepEqual(explicitEmpty.autoStyle.lineCommitRules, []);
   assert.deepEqual(mod.liveCanonicalCasePolicy(explicitEmpty), {
     keywordCase: false,
     identifierCase: false,
   });
+
+  // v1 persisted Default preset (missing schemaVersion) migrates one-time to the 4 defaults.
+  const migratedV1 = mod.normalizeCodeStyleConfig({
+    preset: "default",
+    autoStyle: { onLineCommit: true, lineCommitRules: [] },
+  });
+  assert.equal(migratedV1.schemaVersion, 2);
+  assert.equal(migratedV1.autoStyle.onLineCommit, true);
+  assert.deepEqual(migratedV1.autoStyle.lineCommitRules, mod.DEFAULT_LINE_COMMIT_RULES);
+
+  // Per-rule Save & Problems gating respect master pause and rule enablement.
+  const withSaveAndProblems = mod.normalizeCodeStyleConfig({
+    schemaVersion: 2,
+    preset: "default",
+    autoStyle: {
+      formatOnSave: true,
+      saveRules: ["spacing", "rem-comments"],
+      problemRules: ["spacing", "max-line-length", "rem-comments"],
+    },
+  });
+  assert.deepEqual([...mod.activeSaveRulesOf(withSaveAndProblems)], ["spacing"]);
+  assert.deepEqual([...mod.activeProblemRulesOf(withSaveAndProblems)], ["spacing"]);
+  assert.equal(mod.activeSaveRulesOf({ ...withSaveAndProblems, enabled: false }).size, 0);
+  assert.equal(mod.activeProblemRulesOf({ ...withSaveAndProblems, enabled: false }).size, 0);
 
   // Omitted lineCommitRules populates the 4 vanilla defaults.
   const omitted = mod.normalizeCodeStyleConfig({ preset: "default" });

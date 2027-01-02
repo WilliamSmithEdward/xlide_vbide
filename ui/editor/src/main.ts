@@ -80,7 +80,14 @@ import {
   namesTheSameProject,
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
-import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
+import {
+  CODE_STYLE_SLIDES,
+  KNOWN_RULE_CODES,
+  RULES_BY_CODE,
+  activeSaveRulesOf,
+  ensureCodeStyleNamesLoaded,
+  formatVbaCodeStyle,
+} from "./codestyle/index.js";
 import { markNotTyped, registerFormatting, syncModelEolToOutput } from "./format.js";
 import {
   clearAllModelOccurrenceHighlights,
@@ -141,6 +148,7 @@ import {
   installGlobalHotkeys,
   installMonacoKeybindingRules,
 } from "./main/inputAndHotkeys.js";
+import { createCodeStyleProblemsController } from "./main/codeStyleProblems.js";
 import { createModalsAndDialogs, installErrorForwarding } from "./main/modalsAndDialogs.js";
 import { createPowerQueryMenus } from "./main/powerQueryMenus.js";
 import { createPowerQueryRuntime } from "./main/powerQueryRuntime.js";
@@ -838,6 +846,16 @@ function boot(): void {
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
 
+  const codeStyleTitleKeyByCode = new Map<string, string>(
+    CODE_STYLE_SLIDES.map((s) => [s.ruleCode, s.titleKey]),
+  );
+  const codeStyleProblems = createCodeStyleProblemsController({
+    documents,
+    getBridge: () => activeBridge,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+  });
+
   shell = new Shell(document.body, {
     activateModule: (name, project) => activeBridge.activateModule(name, project),
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
@@ -925,8 +943,24 @@ function boot(): void {
     turnOffRule: (code) => activeBridge.setRuleSeverity(code, "off"),
     canTurnOffRule: (code) => getTurnOffableCodes()?.has(code) ?? false,
     canSuppressRule: (code) => code !== SUPPRESSION_DIRECTIVE_CODE,
-    formatRuleLabel: (code) => formatRuleLabelForCode(code),
+    formatRuleLabel: (code) => {
+      if (KNOWN_RULE_CODES.has(code)) {
+        const key = codeStyleTitleKeyByCode.get(code);
+        const title = key ? uiT(key) : "";
+        return title ? `${title} (${code})` : code;
+      }
+      return formatRuleLabelForCode(code);
+    },
     openAnalysisRules: modals.openAnalysisRules,
+    isCodeStyleRule: (code) => KNOWN_RULE_CODES.has(code),
+    canFixCodeStyleRule: (code) => RULES_BY_CODE.get(code)?.fixable === true,
+    fixCodeStyleRule: (module, project, code) =>
+      codeStyleProblems.fixRuleInModule(module, project, code),
+    suppressCodeStyleFinding: (module, project, line, code) =>
+      codeStyleProblems.suppressFindingInline(module, project, line, code),
+    hideCodeStyleRuleFromProblems: (code) => codeStyleProblems.hideRuleFromProblems(code),
+    openCodeStyle: (focusRuleCode) =>
+      modals.openCodeStyle(focusRuleCode ? { focusRuleCode } : undefined),
     command: modals.runShellCommand,
     commandAvailable: modals.isShellCommandAvailable,
     pinnedCommandsChanged: (next) => activeBridge.changeSetting("toolbarPinnedCommands", next),
@@ -1057,6 +1091,7 @@ function boot(): void {
     pqRuntime,
     outline,
     searchWidget,
+    codeStyleProblems,
   });
 
   pqRuntime.wireBridgeAndFocusHandlers();
@@ -1066,23 +1101,31 @@ function boot(): void {
     outline?.handleDocumentTextChanged(module, project);
     shell?.refreshExplorerOutline(module, project);
     panes?.regionsPane.schedule();
+    codeStyleProblems.handleDocumentTextChanged(module, project);
   };
+  activeBridge.onDocumentClosed = (id, model) => {
+    codeStyleProblems.handleDocumentClosed(id, model);
+  };
+  activeBridge.onDocumentsCleared = () => {
+    codeStyleProblems.handleClearAll();
+  };
+  codeStyleProblems.scheduleAll(0);
 
   let formatBeforeSaveInFlight: Promise<void> | null = null;
 
   onSettingsApplied((next) => {
-    if (next.codeStyle.enabled && next.codeStyle.autoStyle.formatOnSave) {
+    if (activeSaveRulesOf(next.codeStyle).size > 0) {
       void ensureCodeStyleNamesLoaded();
     }
   });
 
   const applyFormatVbaModelForSave = (moduleName: string, project: string | null): void => {
     const cs = currentSettings().codeStyle;
+    const saveRules = activeSaveRulesOf(cs);
     // Resolve strictly by requested module/project (never fall back to a different active tab).
     const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
     if (
-      !cs.enabled ||
-      !cs.autoStyle.formatOnSave ||
+      saveRules.size === 0 ||
       !model ||
       model.isDisposed() ||
       model.getLanguageId() !== VBA_LANGUAGE_ID
@@ -1092,6 +1135,8 @@ function boot(): void {
     const text = model.getValue();
     const result = formatVbaCodeStyle(text, cs, {
       forceSpaces: true,
+      onlyRules: saveRules,
+      collectViolations: false,
     });
     if (result.safetyRefused) {
       shell?.notify(
@@ -1146,8 +1191,7 @@ function boot(): void {
     if (
       action === "save" &&
       !face &&
-      cs.enabled &&
-      cs.autoStyle.formatOnSave &&
+      activeSaveRulesOf(cs).size > 0 &&
       !activeBridge.isInBreakMode()
     ) {
       applyFormatVbaModelForSave(name, project ?? null);

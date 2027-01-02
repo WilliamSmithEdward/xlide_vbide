@@ -44,6 +44,7 @@ import { openUpdateDialog, pressUpdateButton } from "../updatedialog.js";
 import { nestOutlineSymbolsInRegions } from "../vbafolding.js";
 import type { VimModeController } from "../vimmode.js";
 import type { Workspace } from "../workspace.js";
+import type { CodeStyleProblemsController } from "./codeStyleProblems.js";
 import { toExplorerOutline, type PowerQueryRuntime } from "./powerQueryRuntime.js";
 import type { VbaCodeActionsRegistration } from "./vbaCodeActions.js";
 import type { VbaLanguageProvidersResult } from "./vbaLanguageProviders.js";
@@ -435,6 +436,7 @@ export function wireToolPanes(deps: {
   pqRuntime: PowerQueryRuntime;
   outline: OutlineController;
   searchWidget?: SearchWidget;
+  codeStyleProblems?: CodeStyleProblemsController;
 }): PanesBundle {
   const {
     bridge,
@@ -447,6 +449,7 @@ export function wireToolPanes(deps: {
     pqRuntime,
     outline,
     searchWidget,
+    codeStyleProblems,
   } = deps;
 
   // The Tests pane: a projection of the host's setTests message, its gestures posted back
@@ -927,6 +930,7 @@ export function wireToolPanes(deps: {
     pqRuntime.renameProject(oldProject, newProject);
     searchWidget?.renameProject(oldProject, newProject);
     outline.renameProject(oldProject, newProject);
+    codeStyleProblems?.renameProject(oldProject, newProject);
   };
   bridge.breakpointsClearedAll = () => {
     deferredHostArms.clear();

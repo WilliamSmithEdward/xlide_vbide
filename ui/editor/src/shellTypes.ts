@@ -149,6 +149,23 @@ export interface ShellHandlers {
   formatRuleLabel?(code: string): string;
   /** The developer asked for the analyzer rules dialog, focused on one rule when named. */
   openAnalysisRules(focusCode?: string): void;
+  /** Whether `code` belongs to the Code Style rule set rather than the host analyzer (#673). */
+  isCodeStyleRule?(code: string): boolean;
+  /** Whether the Code Style rule supports auto-fixing in place (#673). */
+  canFixCodeStyleRule?(code: string): boolean;
+  /** Runs one Code Style rule across the finding's open module (#673). */
+  fixCodeStyleRule?(module: string, project: string | null, code: string): void;
+  /** Inserts an inline `'@xlide-style-ignore-next-line: <code>` directive above the finding (#673). */
+  suppressCodeStyleFinding?(
+    module: string,
+    project: string | null,
+    line: number,
+    code: string,
+  ): void;
+  /** Unchecks "Show in Problems" for one Code Style rule (#673). */
+  hideCodeStyleRuleFromProblems?(code: string): void;
+  /** Opens the Code Style settings dialog, optionally focused on one rule (#673). */
+  openCodeStyle?(focusRuleCode?: string): void;
   /** The developer entered a line in the Immediate panel. */
   evaluate(text: string): void;
   /** The developer expands or collapses an object in the Locals panel. */

@@ -121,6 +121,8 @@ internal sealed partial class AddInSession
                             || request.Query.ContainsKey("codeStyleOnLineCommit")
                             || request.Query.ContainsKey("codeStyleOnQuickFix")
                             || request.Query.ContainsKey("codeStyleLineCommitRules")
+                            || request.Query.ContainsKey("codeStyleSaveRules")
+                            || request.Query.ContainsKey("codeStyleProblemRules")
                         )
                         {
                             var baseCs = nextCodeStyle
@@ -130,6 +132,8 @@ internal sealed partial class AddInSession
                                 );
                             var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
                             var nextCommitRules = baseAuto.LineCommitRules;
+                            var nextSaveRules = baseAuto.SaveRules;
+                            var nextProblemRules = baseAuto.ProblemRules;
 
                             if (request.Query.TryGetValue("codeStyleLineCommitRules", out var commitRaw))
                             {
@@ -144,14 +148,63 @@ internal sealed partial class AddInSession
                                     ];
                             }
 
+                            if (request.Query.TryGetValue("codeStyleSaveRules", out var saveRaw))
+                            {
+                                nextSaveRules = string.IsNullOrWhiteSpace(saveRaw)
+                                    ? []
+                                    :
+                                    [
+                                        .. saveRaw.Split(
+                                            [',', ';'],
+                                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                                        )
+                                    ];
+                            }
+
+                            if (request.Query.TryGetValue("codeStyleProblemRules", out var probRaw))
+                            {
+                                nextProblemRules = string.IsNullOrWhiteSpace(probRaw)
+                                    ? []
+                                    :
+                                    [
+                                        .. probRaw.Split(
+                                            [',', ';'],
+                                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                                        )
+                                    ];
+                            }
+
+                            var nextFormatOnSave = request.Query.ContainsKey("codeStyleFormatOnSave")
+                                ? Flag("codeStyleFormatOnSave", baseAuto.FormatOnSave)
+                                : request.Query.ContainsKey("codeStyleSaveRules")
+                                    ? (nextSaveRules?.Count ?? 0) > 0
+                                    : baseAuto.FormatOnSave;
+
+                            if (
+                                request.Query.ContainsKey("codeStyleFormatOnSave")
+                                && !request.Query.ContainsKey("codeStyleSaveRules")
+                            )
+                            {
+                                nextSaveRules = nextFormatOnSave ? [.. ProductSettings.AllFixableCodeStyleRules] : [];
+                            }
+
+                            var nextOnLineCommit = request.Query.ContainsKey("codeStyleOnLineCommit")
+                                ? Flag("codeStyleOnLineCommit", baseAuto.OnLineCommit)
+                                : request.Query.ContainsKey("codeStyleLineCommitRules")
+                                    ? (nextCommitRules?.Count ?? 0) > 0
+                                    : baseAuto.OnLineCommit;
+
                             nextCodeStyle = baseCs with
                             {
+                                SchemaVersion = ProductSettings.CurrentCodeStyleSchemaVersion,
                                 AutoStyle = baseAuto with
                                 {
-                                    FormatOnSave = Flag("codeStyleFormatOnSave", baseAuto.FormatOnSave),
-                                    OnLineCommit = Flag("codeStyleOnLineCommit", baseAuto.OnLineCommit),
+                                    FormatOnSave = nextFormatOnSave,
+                                    OnLineCommit = nextOnLineCommit,
                                     OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix),
-                                    LineCommitRules = nextCommitRules
+                                    LineCommitRules = nextCommitRules,
+                                    SaveRules = nextSaveRules,
+                                    ProblemRules = nextProblemRules
                                 }
                             };
                             hasExplicitCodeStyle = true;

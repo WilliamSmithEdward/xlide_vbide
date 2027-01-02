@@ -12,9 +12,11 @@ import {
   CODE_STYLE_PRESETS,
   CODE_STYLE_SLIDES,
   CUSTOM_PRESET_PREFIX,
+  FIXABLE_RULE_CODES,
   HOSTS,
   LINE_COMMIT_SAFE_RULES,
   RULES,
+  RULES_BY_CODE,
   activeCustomPresetOf,
   applyPresetToConfig,
   basePresetOf,
@@ -64,6 +66,8 @@ export interface CodeStyleDialogOptions {
   changeSettings: (patch: Partial<EditorSettings>) => void;
   /** Returns the currently active VBA module's name and source, or null when none is open. */
   activeModuleSource?: () => { name: string; source: string } | null;
+  /** Optional rule code to focus and scroll to immediately on open (e.g. from Problems menu). */
+  focusRuleCode?: string;
   /** Runs after the dialog closes. */
   closed?: () => void;
 }
@@ -589,7 +593,18 @@ function choiceLabel(choice: string): string {
 
 /** Opens the interactive Code Style modal (singleton). */
 export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
+  const initialFocusRule =
+    options.focusRuleCode && RULES_BY_CODE.has(options.focusRuleCode)
+      ? options.focusRuleCode
+      : null;
   if (focusExistingModal("codestyle-backdrop", "#codestyle-search")) {
+    if (initialFocusRule) {
+      const target = document.querySelector<HTMLElement>(
+        `#codestyle-rules-list [data-rule-code="${initialFocusRule}"]`,
+      );
+      target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      target?.querySelector<HTMLInputElement>(".cs-rule-checkbox")?.focus();
+    }
     return;
   }
 
@@ -598,8 +613,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   let activeTab: ConfigTab = "rules";
   let activeCategory: CategoryFilter = "all";
   let searchQuery = "";
-  let highlightedSlideId: string | null = "indent";
-  let slideIndex = slideIndexForRule("indent");
+  let highlightedSlideId: string | null = initialFocusRule ?? "indent";
+  let slideIndex = slideIndexForRule(initialFocusRule ?? "indent");
   let showWhitespaceOverride: boolean | null = null;
   let namePromptMode: "saveAs" | "rename" | null = null;
   let statusOverride: string | null = null;
@@ -947,7 +962,12 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   disableAllRulesBtn.dataset.sf = sf("xl-btn", "compact");
 
   searchRow.append(searchInput, catSelect, disableAllRulesBtn);
-  rulesToolbar.append(searchRow);
+
+  const triggersBar = document.createElement("div");
+  triggersBar.id = "codestyle-triggers-bar";
+  triggersBar.className = "cs-triggers-bar";
+
+  rulesToolbar.append(searchRow, triggersBar);
 
   const rulesList = document.createElement("div");
   rulesList.id = "codestyle-rules-list";
@@ -955,7 +975,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   rulesPanel.append(rulesToolbar, rulesList);
 
-  // Global & Auto-Style panel
+  // Global panel
   const globalPanel = document.createElement("div");
   globalPanel.id = "codestyle-global-panel";
   globalPanel.className = "cs-panel";
@@ -1122,8 +1142,30 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const next = cloneCodeStyleConfig(config);
     const existing = next.rules[code];
     next.rules[code] = existing?.options ? { enabled, options: existing.options } : { enabled };
-    if (code === "align-declarations" && !enabled) {
-      next.autoStyle.onQuickFix = false;
+    if (enabled) {
+      if (next.autoStyle.saveRules.includes(code)) {
+        next.autoStyle.formatOnSave = true;
+      }
+      if (next.autoStyle.lineCommitRules.includes(code)) {
+        next.autoStyle.onLineCommit = true;
+      }
+    } else {
+      const nextConfigured = resolveConfiguredRules(next);
+      if (code === "align-declarations") {
+        next.autoStyle.onQuickFix = false;
+      }
+      if (
+        next.autoStyle.formatOnSave &&
+        !next.autoStyle.saveRules.some((c) => nextConfigured[c] !== undefined)
+      ) {
+        next.autoStyle.formatOnSave = false;
+      }
+      if (
+        next.autoStyle.onLineCommit &&
+        !next.autoStyle.lineCommitRules.some((c) => nextConfigured[c] !== undefined)
+      ) {
+        next.autoStyle.onLineCommit = false;
+      }
     }
     commitCodeStyle(next);
   };
@@ -1147,14 +1189,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     commitCodeStyle(next);
   };
 
-  const toggleLineCommitRule = (code: string, keepGlobalSlide = false): void => {
-    if (keepGlobalSlide) {
-      highlightedSlideId = "auto-on-line-commit";
-      slideIndex = slideIndexForGlobal("auto-on-line-commit");
-    } else {
-      highlightedSlideId = code;
-      slideIndex = slideIndexForRule(code);
-    }
+  const toggleLineCommitRule = (code: string): void => {
+    highlightedSlideId = code;
+    slideIndex = slideIndexForRule(code);
     showWhitespaceOverride = null;
     const next = cloneCodeStyleConfig(config);
     const cur = new Set(next.autoStyle.lineCommitRules);
@@ -1171,6 +1208,61 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       next.autoStyle.onLineCommit = true;
     }
     next.autoStyle.lineCommitRules = [...cur].sort();
+    commitCodeStyle(next);
+  };
+
+  const toggleSaveRule = (code: string): void => {
+    highlightedSlideId = code;
+    slideIndex = slideIndexForRule(code);
+    showWhitespaceOverride = null;
+    const next = cloneCodeStyleConfig(config);
+    const cur = new Set(next.autoStyle.saveRules);
+    const wasActive = next.autoStyle.formatOnSave && cur.has(code);
+    if (wasActive) {
+      cur.delete(code);
+      const nextConfigured = resolveConfiguredRules(next);
+      const hasRemainingEnabled = [...cur].some((c) => nextConfigured[c] !== undefined);
+      if (!hasRemainingEnabled) {
+        next.autoStyle.formatOnSave = false;
+      }
+    } else {
+      cur.add(code);
+      next.autoStyle.formatOnSave = true;
+    }
+    next.autoStyle.saveRules = [...cur].sort();
+    commitCodeStyle(next);
+  };
+
+  const toggleProblemRule = (code: string): void => {
+    highlightedSlideId = code;
+    slideIndex = slideIndexForRule(code);
+    showWhitespaceOverride = null;
+    const next = cloneCodeStyleConfig(config);
+    const cur = new Set(next.autoStyle.problemRules);
+    if (cur.has(code)) {
+      cur.delete(code);
+    } else {
+      cur.add(code);
+    }
+    next.autoStyle.problemRules = [...cur].sort();
+    commitCodeStyle(next);
+  };
+
+  const toggleQuickFixAlign = (checked: boolean): void => {
+    highlightedSlideId = "align-declarations";
+    slideIndex = slideIndexForRule("align-declarations");
+    showWhitespaceOverride = null;
+    const next = cloneCodeStyleConfig(config);
+    next.autoStyle.onQuickFix = checked;
+    if (checked) {
+      const nextConfigured = resolveConfiguredRules(next);
+      if (!nextConfigured["align-declarations"]) {
+        const existing = next.rules["align-declarations"];
+        next.rules["align-declarations"] = existing?.options
+          ? { enabled: true, options: existing.options }
+          : { enabled: true };
+      }
+    }
     commitCodeStyle(next);
   };
 
@@ -1557,11 +1649,326 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     return row;
   };
 
+  const renderTriggersBar = (): void => {
+    dismissInfoTooltip?.();
+    dismissInfoTooltip = null;
+    isInfoTooltipOpen = () => false;
+
+    const masterEnabled = config.enabled !== false;
+    const configuredRules = resolveConfiguredRules(config);
+
+    const enabledFixableCodes = FIXABLE_RULE_CODES.filter(
+      (code) => configuredRules[code] !== undefined,
+    );
+    const saveSet = new Set(config.autoStyle.saveRules);
+    const activeSaveCodes = config.autoStyle.formatOnSave
+      ? enabledFixableCodes.filter((code) => saveSet.has(code))
+      : [];
+
+    const enabledLineCommitCodes = LINE_COMMIT_SAFE_RULES.filter(
+      (r) => configuredRules[r.code] !== undefined,
+    ).map((r) => r.code);
+    const commitSet = new Set(config.autoStyle.lineCommitRules);
+    const activeCommitCodes = config.autoStyle.onLineCommit
+      ? enabledLineCommitCodes.filter((code) => commitSet.has(code))
+      : [];
+
+    const enabledAllCodes = RULES.filter((r) => configuredRules[r.code] !== undefined).map(
+      (r) => r.code,
+    );
+    const problemSet = new Set(config.autoStyle.problemRules);
+    const activeProblemCodes = enabledAllCodes.filter((code) => problemSet.has(code));
+
+    triggersBar.replaceChildren();
+
+    const makeBulkCard = (opts: {
+      titleText: string;
+      countId: string;
+      activeCount: number;
+      enabledCount: number;
+      allId: string;
+      allHint: string;
+      allDisabled: boolean;
+      onAll: () => void;
+      noneId: string;
+      noneHint: string;
+      noneDisabled: boolean;
+      onNone: () => void;
+      extraHeadNodes?: HTMLElement[];
+    }): HTMLElement => {
+      const cardEl = document.createElement("div");
+      cardEl.className = "cs-trigger-bulk-card";
+
+      const headRow = document.createElement("div");
+      headRow.className = "cs-trigger-bulk-head";
+
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "cs-head-title-group";
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "cs-trigger-bulk-title";
+      titleEl.textContent = opts.titleText;
+      titleWrap.appendChild(titleEl);
+      if (opts.extraHeadNodes) {
+        for (const node of opts.extraHeadNodes) {
+          titleWrap.appendChild(node);
+        }
+      }
+
+      const countEl = document.createElement("span");
+      countEl.id = opts.countId;
+      countEl.className = "cs-preset-count";
+      countEl.textContent = uiT("ui.vbide.codestyle.auto.lineCommitActiveCount", {
+        active: masterEnabled ? opts.activeCount : 0,
+        enabled: opts.enabledCount,
+      });
+
+      headRow.append(titleWrap, countEl);
+
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "cs-trigger-bulk-actions";
+
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.id = opts.allId;
+      allBtn.dataset.sf = sf("xl-btn", "compact");
+      allBtn.textContent = uiT("ui.vbide.codestyle.trigger.all");
+      allBtn.title = opts.allHint;
+      allBtn.disabled = opts.allDisabled;
+      allBtn.addEventListener("click", opts.onAll);
+
+      const noneBtn = document.createElement("button");
+      noneBtn.type = "button";
+      noneBtn.id = opts.noneId;
+      noneBtn.dataset.sf = sf("xl-btn", "compact");
+      noneBtn.textContent = uiT("ui.vbide.codestyle.trigger.none");
+      noneBtn.title = opts.noneHint;
+      noneBtn.disabled = opts.noneDisabled;
+      noneBtn.addEventListener("click", opts.onNone);
+
+      actionsRow.append(allBtn, noneBtn);
+      cardEl.append(headRow, actionsRow);
+      return cardEl;
+    };
+
+    // Info glyph + viewport-clamped tooltip explaining manual vs On Save / On Enter / Problems.
+    const infoTipId = "codestyle-commit-info-detail";
+    const infoBtn = document.createElement("button");
+    infoBtn.type = "button";
+    infoBtn.id = "codestyle-commit-info";
+    infoBtn.className = "cs-info-btn";
+    infoBtn.dataset.sf = sf("xl-info-btn");
+    infoBtn.setAttribute("aria-label", uiT("ui.vbide.codestyle.trigger.infoAria"));
+    infoBtn.setAttribute("aria-expanded", "false");
+    infoBtn.setAttribute("aria-controls", infoTipId);
+    infoBtn.dataset.escapeFirst = "true";
+
+    const infoGlyph = document.createElement("span");
+    infoGlyph.setAttribute("aria-hidden", "true");
+    infoGlyph.textContent = "i";
+    infoBtn.appendChild(infoGlyph);
+
+    const infoTip = document.createElement("div");
+    infoTip.id = infoTipId;
+    infoTip.className = "cs-info-tooltip";
+    infoTip.dataset.sf = sf("xl-info-tooltip", "fixed");
+    infoTip.setAttribute("role", "tooltip");
+    infoTip.hidden = true;
+    infoTip.textContent = uiT("ui.vbide.codestyle.auto.lineCommitInfoTooltip");
+
+    let infoHideTimer = 0;
+    const cancelInfoHide = (): void => {
+      if (infoHideTimer !== 0) {
+        window.clearTimeout(infoHideTimer);
+        infoHideTimer = 0;
+      }
+    };
+
+    const showInfoTip = (open: boolean): void => {
+      cancelInfoHide();
+      infoBtn.setAttribute("aria-expanded", String(open));
+      infoTip.hidden = !open;
+      if (!open) {
+        return;
+      }
+      const btnRect = infoBtn.getBoundingClientRect();
+      const cardRect = modal.card.getBoundingClientRect();
+      const tipRect = infoTip.getBoundingClientRect();
+      const minLeft = Math.max(8, cardRect.left + 8);
+      const maxRight = Math.min(window.innerWidth - 8, cardRect.right - 8);
+      const maxLeft = Math.max(minLeft, maxRight - tipRect.width);
+      const isRtl = document.documentElement.dir === "rtl";
+      const preferredLeft = isRtl ? btnRect.right - tipRect.width : btnRect.left;
+      const clampedLeft = Math.min(maxLeft, Math.max(minLeft, preferredLeft));
+
+      const limitBottom = Math.min(window.innerHeight - 8, cardRect.bottom - 8);
+      const limitTop = Math.max(8, cardRect.top + 8);
+      let top = btnRect.bottom + 6;
+      if (top + tipRect.height > limitBottom) {
+        const aboveTop = btnRect.top - tipRect.height - 6;
+        if (aboveTop >= limitTop) {
+          top = aboveTop;
+        } else {
+          top = Math.max(limitTop, limitBottom - tipRect.height);
+        }
+      }
+      const inlineOffset = isRtl ? window.innerWidth - clampedLeft - tipRect.width : clampedLeft;
+      infoTip.style.insetInlineStart = `${Math.round(inlineOffset)}px`;
+      infoTip.style.insetBlockStart = `${Math.round(top)}px`;
+    };
+
+    dismissInfoTooltip = () => showInfoTip(false);
+    isInfoTooltipOpen = () => infoBtn.getAttribute("aria-expanded") === "true";
+
+    infoBtn.addEventListener("pointerenter", () => showInfoTip(true));
+    infoTip.addEventListener("pointerenter", cancelInfoHide);
+    infoBtn.addEventListener("focus", () => showInfoTip(true));
+    infoBtn.addEventListener("blur", () => showInfoTip(false));
+    infoBtn.addEventListener("click", () =>
+      showInfoTip(infoBtn.getAttribute("aria-expanded") !== "true"),
+    );
+
+    const onInfoLeave = (event: PointerEvent): void => {
+      const to = event.relatedTarget;
+      if (!(to instanceof Node) || (!infoBtn.contains(to) && !infoTip.contains(to))) {
+        if (document.activeElement !== infoBtn) {
+          cancelInfoHide();
+          infoHideTimer = window.setTimeout(() => {
+            infoHideTimer = 0;
+            if (
+              document.activeElement !== infoBtn &&
+              !infoBtn.matches(":hover") &&
+              !infoTip.matches(":hover")
+            ) {
+              showInfoTip(false);
+            }
+          }, 120);
+        }
+      }
+    };
+
+    infoBtn.addEventListener("pointerleave", onInfoLeave);
+    infoTip.addEventListener("pointerleave", onInfoLeave);
+    infoBtn.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && infoBtn.getAttribute("aria-expanded") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+        showInfoTip(false);
+      }
+    });
+
+    triggersBar.append(
+      makeBulkCard({
+        titleText: uiT("ui.vbide.codestyle.trigger.onSave"),
+        countId: "codestyle-save-count",
+        activeCount: activeSaveCodes.length,
+        enabledCount: enabledFixableCodes.length,
+        allId: "codestyle-save-all",
+        allHint: uiT("ui.vbide.codestyle.trigger.saveAllHint"),
+        allDisabled:
+          !masterEnabled ||
+          enabledFixableCodes.length === 0 ||
+          (config.autoStyle.formatOnSave && activeSaveCodes.length === enabledFixableCodes.length),
+        onAll: () => {
+          selectSlideForGlobal("auto-format-on-save");
+          const next = cloneCodeStyleConfig(config);
+          const merged = new Set(next.autoStyle.saveRules);
+          for (const code of enabledFixableCodes) merged.add(code);
+          next.autoStyle.saveRules = [...merged].sort();
+          next.autoStyle.formatOnSave = true;
+          commitCodeStyle(next);
+        },
+        noneId: "codestyle-save-none",
+        noneHint: uiT("ui.vbide.codestyle.trigger.saveNoneHint"),
+        noneDisabled: !masterEnabled || activeSaveCodes.length === 0,
+        onNone: () => {
+          selectSlideForGlobal("auto-format-on-save");
+          const next = cloneCodeStyleConfig(config);
+          const enabledSet = new Set(enabledFixableCodes);
+          next.autoStyle.saveRules = next.autoStyle.saveRules.filter(
+            (code) => !enabledSet.has(code),
+          );
+          next.autoStyle.formatOnSave = false;
+          commitCodeStyle(next);
+        },
+      }),
+      makeBulkCard({
+        titleText: uiT("ui.vbide.codestyle.trigger.onEnter"),
+        countId: "codestyle-commit-count",
+        activeCount: activeCommitCodes.length,
+        enabledCount: enabledLineCommitCodes.length,
+        allId: "codestyle-commit-all",
+        allHint: uiT("ui.vbide.codestyle.auto.selectAllHint"),
+        allDisabled:
+          !masterEnabled ||
+          enabledLineCommitCodes.length === 0 ||
+          (config.autoStyle.onLineCommit &&
+            activeCommitCodes.length === enabledLineCommitCodes.length),
+        onAll: () => {
+          selectSlideForGlobal("auto-on-line-commit");
+          const next = cloneCodeStyleConfig(config);
+          const merged = new Set(next.autoStyle.lineCommitRules);
+          for (const code of enabledLineCommitCodes) merged.add(code);
+          next.autoStyle.lineCommitRules = [...merged].sort();
+          next.autoStyle.onLineCommit = true;
+          commitCodeStyle(next);
+        },
+        noneId: "codestyle-commit-none",
+        noneHint: uiT("ui.vbide.codestyle.auto.clearAllHint"),
+        noneDisabled: !masterEnabled || activeCommitCodes.length === 0,
+        onNone: () => {
+          selectSlideForGlobal("auto-on-line-commit");
+          const next = cloneCodeStyleConfig(config);
+          const enabledSet = new Set(enabledLineCommitCodes);
+          next.autoStyle.lineCommitRules = next.autoStyle.lineCommitRules.filter(
+            (code) => !enabledSet.has(code),
+          );
+          next.autoStyle.onLineCommit = false;
+          commitCodeStyle(next);
+        },
+        extraHeadNodes: [infoBtn, infoTip],
+      }),
+      makeBulkCard({
+        titleText: uiT("ui.vbide.codestyle.trigger.problems"),
+        countId: "codestyle-problem-count",
+        activeCount: activeProblemCodes.length,
+        enabledCount: enabledAllCodes.length,
+        allId: "codestyle-problem-all",
+        allHint: uiT("ui.vbide.codestyle.trigger.problemAllHint"),
+        allDisabled:
+          !masterEnabled ||
+          enabledAllCodes.length === 0 ||
+          activeProblemCodes.length === enabledAllCodes.length,
+        onAll: () => {
+          const next = cloneCodeStyleConfig(config);
+          const merged = new Set(next.autoStyle.problemRules);
+          for (const code of enabledAllCodes) merged.add(code);
+          next.autoStyle.problemRules = [...merged].sort();
+          commitCodeStyle(next);
+        },
+        noneId: "codestyle-problem-none",
+        noneHint: uiT("ui.vbide.codestyle.trigger.problemNoneHint"),
+        noneDisabled: !masterEnabled || activeProblemCodes.length === 0,
+        onNone: () => {
+          const next = cloneCodeStyleConfig(config);
+          const enabledSet = new Set(enabledAllCodes);
+          next.autoStyle.problemRules = next.autoStyle.problemRules.filter(
+            (code) => !enabledSet.has(code),
+          );
+          commitCodeStyle(next);
+        },
+      }),
+    );
+  };
+
   const renderRulesList = (): void => {
+    renderTriggersBar();
     const masterEnabled = config.enabled !== false;
     const configuredRules = resolveConfiguredRules(config);
     const query = searchQuery.trim().toLowerCase();
+    const saveSet = new Set(config.autoStyle.saveRules);
     const commitSet = new Set(config.autoStyle.lineCommitRules);
+    const problemSet = new Set(config.autoStyle.problemRules);
 
     rulesList.className = masterEnabled ? "cs-rules-list" : "cs-rules-list paused";
     rulesList.replaceChildren();
@@ -1648,31 +2055,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         tags.appendChild(repBadge);
       }
 
-      if (rule.lineCommitSafe) {
-        const autoBtn = document.createElement("button");
-        autoBtn.type = "button";
-        autoBtn.id = `codestyle-rule-auto-${rule.code}`;
-        autoBtn.className = "cs-auto-pill";
-        const autoSaved = commitSet.has(rule.code);
-        const autoActive = config.autoStyle.onLineCommit && autoSaved;
-        autoBtn.setAttribute("aria-pressed", autoActive ? "true" : "false");
-        autoBtn.disabled = !masterEnabled || !enabled;
-        autoBtn.textContent = uiT("ui.vbide.codestyle.autoOnEnterPill");
-        if (!masterEnabled) {
-          autoBtn.title = uiT("ui.vbide.codestyle.autoOnEnterPausedHint");
-        } else if (!enabled) {
-          autoBtn.title = autoSaved
-            ? uiT("ui.vbide.codestyle.autoOnEnterDisabledSavedHint")
-            : uiT("ui.vbide.codestyle.autoOnEnterDisabledHint");
-        } else if (!config.autoStyle.onLineCommit) {
-          autoBtn.title = uiT("ui.vbide.codestyle.autoOnEnterEnableHint");
-        } else {
-          autoBtn.title = uiT("ui.vbide.codestyle.autoOnEnterHint");
-        }
-        autoBtn.addEventListener("click", () => toggleLineCommitRule(rule.code));
-        tags.appendChild(autoBtn);
-      }
-
       top.append(toggleGroup, tags);
       card.appendChild(top);
 
@@ -1681,6 +2063,119 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       descEl.textContent = desc;
       descEl.addEventListener("click", () => selectSlideForRule(rule.code));
       card.appendChild(descEl);
+
+      // Per-rule trigger checkboxes: On Save (fixable), On Enter (line-commit-safe),
+      // Problems (all 27 rules), and On Quick Fix (align-declarations).
+      const triggersRow = document.createElement("div");
+      triggersRow.className = "cs-opt-chips";
+      const triggerDisabled = !masterEnabled || !enabled;
+
+      const addTriggerCheckbox = (opts: {
+        id: string;
+        label: string;
+        checked: boolean;
+        active: boolean;
+        hint: string;
+        onChange: (checked: boolean) => void;
+      }): void => {
+        const lbl = document.createElement("label");
+        lbl.className = [
+          "cs-chip-check",
+          triggerDisabled ? "disabled" : "",
+          opts.active && !triggerDisabled ? "active" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        lbl.title = opts.hint;
+        const tcb = document.createElement("input");
+        tcb.type = "checkbox";
+        tcb.id = opts.id;
+        tcb.checked = opts.checked;
+        tcb.disabled = triggerDisabled;
+        tcb.addEventListener("change", () => opts.onChange(tcb.checked));
+        const txt = document.createElement("span");
+        txt.textContent = opts.label;
+        lbl.append(tcb, txt);
+        triggersRow.appendChild(lbl);
+      };
+
+      if (rule.fixable) {
+        const saveSaved = saveSet.has(rule.code);
+        const saveActive = config.autoStyle.formatOnSave && saveSaved;
+        const saveHint = !masterEnabled
+          ? uiT("ui.vbide.codestyle.autoOnEnterPausedHint")
+          : !enabled
+            ? saveSaved
+              ? uiT("ui.vbide.codestyle.trigger.onSaveDisabledSavedHint")
+              : uiT("ui.vbide.codestyle.trigger.onSaveDisabledHint")
+            : uiT("ui.vbide.codestyle.trigger.onSaveHint");
+        addTriggerCheckbox({
+          id: `codestyle-rule-save-${rule.code}`,
+          label: uiT("ui.vbide.codestyle.trigger.onSave"),
+          checked: enabled ? saveActive : saveSaved,
+          active: saveActive,
+          hint: saveHint,
+          onChange: () => toggleSaveRule(rule.code),
+        });
+      }
+
+      if (rule.lineCommitSafe) {
+        const enterSaved = commitSet.has(rule.code);
+        const enterActive = config.autoStyle.onLineCommit && enterSaved;
+        const enterHint = !masterEnabled
+          ? uiT("ui.vbide.codestyle.autoOnEnterPausedHint")
+          : !enabled
+            ? enterSaved
+              ? uiT("ui.vbide.codestyle.autoOnEnterDisabledSavedHint")
+              : uiT("ui.vbide.codestyle.autoOnEnterDisabledHint")
+            : uiT("ui.vbide.codestyle.autoOnEnterHint");
+        addTriggerCheckbox({
+          id: `codestyle-rule-enter-${rule.code}`,
+          label: uiT("ui.vbide.codestyle.trigger.onEnter"),
+          checked: enabled ? enterActive : enterSaved,
+          active: enterActive,
+          hint: enterHint,
+          onChange: () => toggleLineCommitRule(rule.code),
+        });
+      }
+
+      {
+        const problemSaved = problemSet.has(rule.code);
+        const problemHint = !masterEnabled
+          ? uiT("ui.vbide.codestyle.autoOnEnterPausedHint")
+          : !enabled
+            ? problemSaved
+              ? uiT("ui.vbide.codestyle.trigger.problemsDisabledSavedHint")
+              : uiT("ui.vbide.codestyle.trigger.problemsDisabledHint")
+            : uiT("ui.vbide.codestyle.trigger.problemsHint");
+        addTriggerCheckbox({
+          id: `codestyle-rule-problem-${rule.code}`,
+          label: uiT("ui.vbide.codestyle.trigger.problems"),
+          checked: problemSaved,
+          active: problemSaved,
+          hint: problemHint,
+          onChange: () => toggleProblemRule(rule.code),
+        });
+      }
+
+      if (rule.code === "align-declarations") {
+        const qfActive = config.autoStyle.onQuickFix && enabled;
+        const qfHint = !masterEnabled
+          ? uiT("ui.vbide.codestyle.autoOnEnterPausedHint")
+          : !enabled
+            ? uiT("ui.vbide.codestyle.trigger.onQuickFixDisabledHint")
+            : uiT("ui.vbide.codestyle.auto.onQuickFixDesc");
+        addTriggerCheckbox({
+          id: "codestyle-rule-quickfix-align-declarations",
+          label: uiT("ui.vbide.codestyle.trigger.onQuickFix"),
+          checked: qfActive,
+          active: qfActive,
+          hint: qfHint,
+          onChange: (checked) => toggleQuickFixAlign(checked),
+        });
+      }
+
+      card.appendChild(triggersRow);
 
       const isRuleOptionDisabled = (optName: string): boolean => {
         if (!activeOpts) return false;
@@ -1985,304 +2480,12 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   };
 
   const renderGlobalPanel = (): void => {
-    dismissInfoTooltip?.();
-    dismissInfoTooltip = null;
     const settings = currentSettings();
     const masterEnabled = config.enabled !== false;
     const pausedHint = uiT("ui.vbide.codestyle.autoOnEnterPausedHint");
-    const configuredRules = resolveConfiguredRules(config);
     globalScroll.replaceChildren();
 
-    // Section 1: Auto-Styling Triggers
-    const autoGroup = document.createElement("div");
-    autoGroup.className = "cs-global-group";
-
-    const autoHead = document.createElement("div");
-    autoHead.dataset.sf = sf("xl-section-head");
-    autoHead.textContent = uiT("ui.vbide.codestyle.section.autoStyle");
-    autoGroup.appendChild(autoHead);
-
-    autoGroup.appendChild(
-      makeGlobalToggleRow(
-        "codestyle-auto-save",
-        uiT("ui.vbide.codestyle.auto.formatOnSave"),
-        uiT("ui.vbide.codestyle.auto.formatOnSaveDesc"),
-        config.autoStyle.formatOnSave,
-        (val) => {
-          const next = cloneCodeStyleConfig(config);
-          next.autoStyle.formatOnSave = val;
-          commitCodeStyle(next);
-        },
-        "auto-format-on-save",
-        { disabled: !masterEnabled, disabledTitle: pausedHint },
-      ),
-    );
-
-    autoGroup.appendChild(
-      makeGlobalToggleRow(
-        "codestyle-auto-enter",
-        uiT("ui.vbide.codestyle.auto.onLineCommit"),
-        uiT("ui.vbide.codestyle.auto.onLineCommitDesc"),
-        config.autoStyle.onLineCommit,
-        (val) => {
-          const next = cloneCodeStyleConfig(config);
-          next.autoStyle.onLineCommit = val;
-          commitCodeStyle(next);
-        },
-        "auto-on-line-commit",
-        { disabled: !masterEnabled, disabledTitle: pausedHint },
-      ),
-    );
-
-    // Selective line-commit rules chip selector
-    const enabledLineCommitCodes = LINE_COMMIT_SAFE_RULES.filter(
-      (r) => configuredRules[r.code] !== undefined,
-    ).map((r) => r.code);
-    const activeCommitSet = new Set(config.autoStyle.lineCommitRules);
-    const selectedEnabledCommitCodes = enabledLineCommitCodes.filter((code) =>
-      activeCommitSet.has(code),
-    );
-    const activeOnEnterCount =
-      masterEnabled && config.autoStyle.onLineCommit ? selectedEnabledCommitCodes.length : 0;
-
-    const commitHead = document.createElement("div");
-    commitHead.className = "cs-commit-header";
-
-    const commitTitleGroup = document.createElement("div");
-    commitTitleGroup.className = "cs-commit-title-group";
-
-    const commitTitle = document.createElement("span");
-    commitTitle.className = "cs-global-desc";
-    commitTitle.dataset.sf = sf("xl-truncate");
-    commitTitle.textContent = uiT("ui.vbide.codestyle.auto.lineCommitRulesLabel");
-
-    const commitCount = document.createElement("span");
-    commitCount.id = "codestyle-commit-count";
-    commitCount.className = "cs-preset-count";
-    commitCount.textContent = uiT("ui.vbide.codestyle.auto.lineCommitActiveCount", {
-      active: activeOnEnterCount,
-      enabled: enabledLineCommitCodes.length,
-    });
-
-    const infoTipId = "codestyle-commit-info-detail";
-    const infoBtn = document.createElement("button");
-    infoBtn.type = "button";
-    infoBtn.id = "codestyle-commit-info";
-    infoBtn.className = "cs-info-btn";
-    infoBtn.dataset.sf = sf("xl-info-btn");
-    infoBtn.setAttribute("aria-label", uiT("ui.vbide.codestyle.auto.lineCommitInfoAria"));
-    infoBtn.setAttribute("aria-expanded", "false");
-    infoBtn.setAttribute("aria-controls", infoTipId);
-    infoBtn.dataset.escapeFirst = "true";
-
-    const infoGlyph = document.createElement("span");
-    infoGlyph.setAttribute("aria-hidden", "true");
-    infoGlyph.textContent = "i";
-    infoBtn.appendChild(infoGlyph);
-
-    const infoTip = document.createElement("div");
-    infoTip.id = infoTipId;
-    infoTip.className = "cs-info-tooltip";
-    infoTip.dataset.sf = sf("xl-info-tooltip", "fixed");
-    infoTip.setAttribute("role", "tooltip");
-    infoTip.hidden = true;
-    infoTip.textContent = uiT("ui.vbide.codestyle.auto.lineCommitInfoTooltip");
-
-    let infoHideTimer = 0;
-    const cancelInfoHide = (): void => {
-      if (infoHideTimer !== 0) {
-        window.clearTimeout(infoHideTimer);
-        infoHideTimer = 0;
-      }
-    };
-
-    const showInfoTip = (open: boolean): void => {
-      cancelInfoHide();
-      infoBtn.setAttribute("aria-expanded", String(open));
-      infoTip.hidden = !open;
-      if (!open) {
-        return;
-      }
-      const btnRect = infoBtn.getBoundingClientRect();
-      const cardRect = modal.card.getBoundingClientRect();
-      const tipRect = infoTip.getBoundingClientRect();
-      const minLeft = Math.max(8, cardRect.left + 8);
-      const maxRight = Math.min(window.innerWidth - 8, cardRect.right - 8);
-      const maxLeft = Math.max(minLeft, maxRight - tipRect.width);
-      const isRtl = document.documentElement.dir === "rtl";
-      const preferredLeft = isRtl ? btnRect.right - tipRect.width : btnRect.left;
-      const clampedLeft = Math.min(maxLeft, Math.max(minLeft, preferredLeft));
-
-      const limitBottom = Math.min(window.innerHeight - 8, cardRect.bottom - 8);
-      const limitTop = Math.max(8, cardRect.top + 8);
-      let top = btnRect.bottom + 6;
-      if (top + tipRect.height > limitBottom) {
-        const aboveTop = btnRect.top - tipRect.height - 6;
-        if (aboveTop >= limitTop) {
-          top = aboveTop;
-        } else {
-          top = Math.max(limitTop, limitBottom - tipRect.height);
-        }
-      }
-      const inlineOffset = isRtl ? window.innerWidth - clampedLeft - tipRect.width : clampedLeft;
-      infoTip.style.insetInlineStart = `${Math.round(inlineOffset)}px`;
-      infoTip.style.insetBlockStart = `${Math.round(top)}px`;
-    };
-
-    dismissInfoTooltip = () => showInfoTip(false);
-    isInfoTooltipOpen = () => infoBtn.getAttribute("aria-expanded") === "true";
-
-    infoBtn.addEventListener("pointerenter", () => showInfoTip(true));
-    infoTip.addEventListener("pointerenter", cancelInfoHide);
-    infoBtn.addEventListener("focus", () => showInfoTip(true));
-    infoBtn.addEventListener("blur", () => showInfoTip(false));
-    infoBtn.addEventListener("click", () =>
-      showInfoTip(infoBtn.getAttribute("aria-expanded") !== "true"),
-    );
-
-    const onInfoLeave = (event: PointerEvent): void => {
-      const to = event.relatedTarget;
-      if (!(to instanceof Node) || (!infoBtn.contains(to) && !infoTip.contains(to))) {
-        if (document.activeElement !== infoBtn) {
-          cancelInfoHide();
-          infoHideTimer = window.setTimeout(() => {
-            infoHideTimer = 0;
-            if (
-              document.activeElement !== infoBtn &&
-              !infoBtn.matches(":hover") &&
-              !infoTip.matches(":hover")
-            ) {
-              showInfoTip(false);
-            }
-          }, 120);
-        }
-      }
-    };
-
-    infoBtn.addEventListener("pointerleave", onInfoLeave);
-    infoTip.addEventListener("pointerleave", onInfoLeave);
-    infoBtn.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && infoBtn.getAttribute("aria-expanded") === "true") {
-        event.preventDefault();
-        event.stopPropagation();
-        showInfoTip(false);
-      }
-    });
-
-    commitTitleGroup.append(commitTitle, commitCount, infoBtn, infoTip);
-
-    const commitActions = document.createElement("div");
-    commitActions.className = "cs-commit-actions";
-
-    const allEnabledSelected =
-      enabledLineCommitCodes.length > 0 &&
-      selectedEnabledCommitCodes.length === enabledLineCommitCodes.length;
-
-    const allCommitBtn = document.createElement("button");
-    allCommitBtn.type = "button";
-    allCommitBtn.id = "codestyle-commit-all";
-    allCommitBtn.dataset.sf = sf("xl-btn", "compact");
-    allCommitBtn.textContent = uiT("ui.vbide.edit.selectAll");
-    allCommitBtn.title = uiT("ui.vbide.codestyle.auto.selectAllHint");
-    allCommitBtn.disabled =
-      !masterEnabled ||
-      enabledLineCommitCodes.length === 0 ||
-      (config.autoStyle.onLineCommit && allEnabledSelected);
-    allCommitBtn.addEventListener("click", () => {
-      selectSlideForGlobal("auto-on-line-commit");
-      const next = cloneCodeStyleConfig(config);
-      const merged = new Set(next.autoStyle.lineCommitRules);
-      for (const code of enabledLineCommitCodes) merged.add(code);
-      next.autoStyle.lineCommitRules = [...merged].sort();
-      next.autoStyle.onLineCommit = true;
-      commitCodeStyle(next);
-    });
-
-    const noneCommitBtn = document.createElement("button");
-    noneCommitBtn.type = "button";
-    noneCommitBtn.id = "codestyle-commit-none";
-    noneCommitBtn.dataset.sf = sf("xl-btn", "compact");
-    noneCommitBtn.textContent = uiT("ui.vbide.codestyle.auto.clearAll");
-    noneCommitBtn.title = uiT("ui.vbide.codestyle.auto.clearAllHint");
-    noneCommitBtn.disabled =
-      !masterEnabled || !config.autoStyle.onLineCommit || selectedEnabledCommitCodes.length === 0;
-    noneCommitBtn.addEventListener("click", () => {
-      selectSlideForGlobal("auto-on-line-commit");
-      const next = cloneCodeStyleConfig(config);
-      const enabledSet = new Set(enabledLineCommitCodes);
-      next.autoStyle.lineCommitRules = next.autoStyle.lineCommitRules.filter(
-        (code) => !enabledSet.has(code),
-      );
-      next.autoStyle.onLineCommit = false;
-      commitCodeStyle(next);
-    });
-
-    commitActions.append(allCommitBtn, noneCommitBtn);
-    commitHead.append(commitTitleGroup, commitActions);
-    autoGroup.appendChild(commitHead);
-
-    const commitChips = document.createElement("div");
-    commitChips.className = "cs-opt-chips";
-    for (const rule of LINE_COMMIT_SAFE_RULES) {
-      const ruleEnabled = configuredRules[rule.code] !== undefined;
-      const chipDisabled = !masterEnabled || !config.autoStyle.onLineCommit || !ruleEnabled;
-      const savedChecked = activeCommitSet.has(rule.code);
-      const labelName = ruleTitle(rule.code);
-      const chip = document.createElement("label");
-      chip.className = chipDisabled ? "cs-chip-check disabled" : "cs-chip-check";
-      chip.dataset.ruleCode = rule.code;
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.id = `codestyle-commit-rule-${rule.code}`;
-      cb.checked = savedChecked;
-      cb.disabled = chipDisabled;
-      cb.addEventListener("change", () => toggleLineCommitRule(rule.code, true));
-      const span = document.createElement("span");
-      span.textContent = rule.code;
-      if (!masterEnabled) {
-        chip.title = uiT("ui.vbide.codestyle.auto.chipPausedHint", { rule: labelName });
-      } else if (!ruleEnabled) {
-        chip.title = savedChecked
-          ? uiT("ui.vbide.codestyle.auto.chipDisabledSavedHint", { rule: labelName })
-          : uiT("ui.vbide.codestyle.auto.chipDisabledHint", { rule: labelName });
-      } else if (!config.autoStyle.onLineCommit) {
-        chip.title = uiT("ui.vbide.codestyle.auto.chipEnterOffHint", { rule: labelName });
-      } else {
-        chip.title = labelName;
-      }
-      chip.append(cb, span);
-      commitChips.appendChild(chip);
-    }
-    autoGroup.appendChild(commitChips);
-
-    autoGroup.appendChild(
-      makeGlobalToggleRow(
-        "codestyle-auto-quickfix",
-        uiT("ui.vbide.codestyle.auto.onQuickFix"),
-        uiT("ui.vbide.codestyle.auto.onQuickFixDesc"),
-        config.autoStyle.onQuickFix && configuredRules["align-declarations"] !== undefined,
-        (val) => {
-          const next = cloneCodeStyleConfig(config);
-          next.autoStyle.onQuickFix = val;
-          if (val) {
-            const nextConfigured = resolveConfiguredRules(next);
-            if (!nextConfigured["align-declarations"]) {
-              const existing = next.rules["align-declarations"];
-              next.rules["align-declarations"] = existing?.options
-                ? { enabled: true, options: existing.options }
-                : { enabled: true };
-            }
-          }
-          commitCodeStyle(next);
-        },
-        "auto-on-quick-fix",
-        { disabled: !masterEnabled, disabledTitle: pausedHint },
-      ),
-    );
-
-    globalScroll.appendChild(autoGroup);
-
-    // Section 2: Global Formatting Options
+    // Section 1: Global Formatting Options
     const fmtGroup = document.createElement("div");
     fmtGroup.className = "cs-global-group";
 
@@ -3046,6 +3249,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   });
 
   tabGlobalBtn.addEventListener("click", () => {
+    dismissInfoTooltip?.();
     activeTab = "global";
     renderHeaderAndPresets();
     renderGlobalPanel();
@@ -3058,6 +3262,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     renderIoPanel();
   });
 
+  rulesList.addEventListener("scroll", () => dismissInfoTooltip?.(), { passive: true });
   globalScroll.addEventListener("scroll", () => dismissInfoTooltip?.(), { passive: true });
   resizeTooltipHandler = () => dismissInfoTooltip?.();
   window.addEventListener("resize", resizeTooltipHandler);
@@ -3177,7 +3382,18 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   renderAll();
   applySplitWidth(splitWidth);
-  searchInput.focus();
+  if (initialFocusRule) {
+    const target = rulesList.querySelector<HTMLElement>(`[data-rule-code="${initialFocusRule}"]`);
+    target?.scrollIntoView({ block: "nearest" });
+    const targetCb = target?.querySelector<HTMLInputElement>(".cs-rule-checkbox");
+    if (targetCb && !targetCb.disabled) {
+      targetCb.focus();
+    } else {
+      searchInput.focus();
+    }
+  } else {
+    searchInput.focus();
+  }
 
   if (!isFullNamesTableLoaded()) {
     void ensureCodeStyleNamesLoaded().then((loaded) => {
