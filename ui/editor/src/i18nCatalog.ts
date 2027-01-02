@@ -1765,7 +1765,18 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.depgraph.zoomIn": "Zoom in",
   "ui.vbide.depgraph.zoomOut": "Zoom out",
   "ui.vbide.depgraph.zoomFit": "Fit",
+  "ui.vbide.depgraph.zoomReset": "Reset zoom to 100%",
   "ui.vbide.depgraph.openModule": "Open {module}",
+  "ui.vbide.depgraph.scopeAria": "Neighborhood filter",
+  "ui.vbide.depgraph.scopeAll": "All",
+  "ui.vbide.depgraph.scope1Hop": "1-hop",
+  "ui.vbide.depgraph.scope2Hop": "2-hop",
+  "ui.vbide.depgraph.scopeNeedFocus": "Select a module to filter its neighborhood",
+  "ui.vbide.depgraph.summaryFiltered": "{visible} of {total} modules ({edges} edges)",
+  "ui.vbide.depgraph.idleHint":
+    "Click a module to focus or filter 1-hop / 2-hop; double-click to open; Ctrl+Scroll to zoom",
+  "ui.vbide.depgraph.callersGroup": "Callers ({count})",
+  "ui.vbide.depgraph.calleesGroup": "Callees ({count})",
   "ui.vbide.health.fixOptionExplicit": "Fix Missing Option Explicit",
   "ui.vbide.refactor.errorHandlerExists": "This procedure already has an On Error GoTo handler.",
   "ui.vbide.refactor.caretProcedure":

@@ -235,11 +235,7 @@
     padding: 0;
 
     &.pq-modal-maximized {
-      width: calc(100vw - 12px);
-      height: calc(100vh - 12px);
-      max-width: none;
-      max-height: none;
-      border-radius: $radius.md;
+      @include xl-modal-maximized-rules();
     }
   }
 

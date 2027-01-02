@@ -67,6 +67,22 @@
       background: $color.surface-2;
     }
 
+    & .modal-head-main {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    & .modal-head-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 2px;
+      flex: 0 0 auto;
+    }
+
     & .modal-title {
       font-weight: 600;
       line-height: 1.4;
@@ -149,6 +165,8 @@
     overflow: hidden;
 
     & .modal-head {
+      position: static;
+      flex: 0 0 auto;
       padding-bottom: 8px;
       border-bottom: 1px solid $color.border-subtle;
     }
@@ -156,6 +174,16 @@
 
   @variant resizable {
     position: relative;
+  }
+}
+
+@layer sf.overrides {
+  .modal-backdrop.modal-backdrop-maximized {
+    padding: 6px;
+  }
+
+  .modal-card.modal-maximized {
+    @include xl-modal-maximized-rules();
   }
 }
 

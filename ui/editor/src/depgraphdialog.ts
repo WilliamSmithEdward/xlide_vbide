@@ -1,12 +1,14 @@
 /*
  * Module Dependency Graph modal: renders an interactive SVG architecture map of all
  * modules in the project, designed to stay readable on both small and wide/complex
- * workbooks (30-100+ modules):
- *   - Layered topological layout (default for >= 8 modules) & Circular layout toggle
- *   - Hide-isolated toggle (auto-enabled on large workbooks with edges)
- *   - Smooth Bezier edges, wheel zoom + drag-to-pan + Zoom/Fit toolbar
- *   - Single-click neighborhood focus highlighting + double-click or button to open module
- *   - Circular dependency (SCC) highlighting and Mermaid export
+ * workbooks (30-150+ modules):
+ *   - Maximize/restore via shared modal scaffold + generous horizontal default geometry
+ *   - Landscape-aware layered topological layout (automatic horizontal tiers on wide
+ *     shallow graphs; left-to-right columns on deep/compact graphs) & Circular toggle
+ *   - Optional 1-hop / 2-hop focused neighborhood isolation with focal Callers -> Center -> Callees
+ *     layout in 1-hop mode and walk-the-graph re-centering
+ *   - Dense-graph edge clarity, Hide-isolated toggle, wheel zoom + drag-to-pan + Zoom/Fit toolbar
+ *   - Single-click focus + double-click or button to open module, SCC cycle highlighting, Mermaid export
  */
 
 import {
@@ -27,6 +29,9 @@ export interface DepGraphDialogHost {
 
 export const DEPGRAPH_MIN_WIDTH = 480;
 export const DEPGRAPH_MIN_HEIGHT = 360;
+const MIN_ZOOM = 0.15;
+const MAX_ZOOM = 2.5;
+const DENSE_EDGE_THRESHOLD = 80;
 
 /** Clamps a Dependency Graph modal width/height cleanly inside the current viewport. */
 export function clampDepGraphSize(
@@ -102,14 +107,230 @@ export function truncateGraphLabel(label: string, maxUnits = 17): string {
   return `${out}\u2026`;
 }
 
-type LayoutMode = "layered" | "circular";
+export type LayoutMode = "layered" | "circular";
+export type NeighborhoodScope = "all" | "1-hop" | "2-hop";
+export type LayoutOrientation = "lr" | "tb";
 
-function computeLayeredPositions(
+export interface TierBand {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  index: number;
+}
+
+export interface FocalGroupLabel {
+  x: number;
+  y: number;
+  kind: "callers" | "callees";
+  count: number;
+}
+
+export interface PositionedGraph {
+  pos: Map<string, { x: number; y: number }>;
+  width: number;
+  height: number;
+  orientation: LayoutOrientation;
+  bands: TierBand[];
+  groupLabels?: FocalGroupLabel[];
+}
+
+/**
+ * Computes undirected BFS hop distances from `rootModule` over `edges` up to `maxHops`.
+ * Distance 0 is `rootModule`, 1 is direct callers/callees, 2 is 2-hop neighbors.
+ */
+export function computeNeighborhood(
+  edges: readonly ModuleDependencyEdge[],
+  rootModule: string,
+  maxHops: number,
+): Map<string, number> {
+  const distances = new Map<string, number>();
+  if (!rootModule || maxHops < 0) {
+    return distances;
+  }
+  const adj = new Map<string, Set<string>>();
+  const addLink = (a: string, b: string): void => {
+    let set = adj.get(a);
+    if (!set) {
+      set = new Set<string>();
+      adj.set(a, set);
+    }
+    set.add(b);
+  };
+  for (const e of edges) {
+    addLink(e.from, e.to);
+    addLink(e.to, e.from);
+  }
+
+  distances.set(rootModule, 0);
+  const queue: string[] = [rootModule];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++]!;
+    const dist = distances.get(cur)!;
+    if (dist >= maxHops) continue;
+    for (const next of adj.get(cur) ?? []) {
+      if (!distances.has(next)) {
+        distances.set(next, dist + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return distances;
+}
+
+export interface FilteredDepGraph {
+  visibleNodes: ModuleDependencyNode[];
+  visibleEdges: ModuleDependencyEdge[];
+  hopDistances: Map<string, number> | null;
+  effectiveScope: NeighborhoodScope;
+}
+
+/**
+ * Filters `graph` according to Cycles-only, Hide-isolated, optional 1-hop / 2-hop neighborhood
+ * isolation around `focusedModule`, and module name substring filter.
+ */
+export function filterGraphNodesAndEdges(
+  graph: ModuleDependencyGraph,
+  opts: {
+    filter: string;
+    cyclesOnly: boolean;
+    hideIsolated: boolean;
+    scope: NeighborhoodScope;
+    focusedModule: string | null;
+  },
+): FilteredDepGraph {
+  const q = opts.filter.trim().toLowerCase();
+  const baseNodes = graph.nodes.filter((n) => {
+    if (opts.cyclesOnly && !n.inCycle) return false;
+    if (opts.hideIsolated && n.isIsolated && n.module !== opts.focusedModule) return false;
+    return true;
+  });
+  const baseSet = new Set(baseNodes.map((n) => n.module));
+  const baseEdges = graph.edges.filter(
+    (e) => baseSet.has(e.from) && baseSet.has(e.to) && (!opts.cyclesOnly || e.inCycle),
+  );
+
+  const canIsolate =
+    opts.scope !== "all" && opts.focusedModule !== null && baseSet.has(opts.focusedModule);
+  const effectiveScope: NeighborhoodScope = canIsolate ? opts.scope : "all";
+
+  let visibleNodes: ModuleDependencyNode[];
+  let hopDistances: Map<string, number> | null = null;
+  if (canIsolate && opts.focusedModule) {
+    const maxHops = effectiveScope === "1-hop" ? 1 : 2;
+    hopDistances = computeNeighborhood(baseEdges, opts.focusedModule, maxHops);
+    visibleNodes = baseNodes.filter((n) => {
+      if (!hopDistances!.has(n.module)) return false;
+      if (q && n.module !== opts.focusedModule && !n.module.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  } else {
+    visibleNodes = baseNodes.filter((n) => !q || n.module.toLowerCase().includes(q));
+  }
+
+  const visibleSet = new Set(visibleNodes.map((n) => n.module));
+  const visibleEdges = baseEdges.filter((e) => visibleSet.has(e.from) && visibleSet.has(e.to));
+  return { visibleNodes, visibleEdges, hopDistances, effectiveScope };
+}
+
+function sortByConnectivity(list: ModuleDependencyNode[]): void {
+  list.sort(
+    (a, b) =>
+      b.inDegree + b.outDegree - (a.inDegree + a.outDegree) ||
+      compareLocaleStrings(a.module, b.module),
+  );
+}
+
+/**
+ * Orders nodes within a horizontal tier so intra-layer circular dependency partners sit
+ * immediately adjacent to each other (never split across row boundaries when avoidable),
+ * preventing cycle arrows from slicing diagonally across unrelated modules.
+ */
+function orderLayerGroupingCycles(
+  list: readonly ModuleDependencyNode[],
+  edges: readonly ModuleDependencyEdge[],
+  rowWidth: number,
+): ModuleDependencyNode[] {
+  const byName = new Map(list.map((n) => [n.module, n]));
+  const adj = new Map<string, Set<string>>();
+  for (const e of edges) {
+    if (!e.inCycle || e.from === e.to) continue;
+    if (!byName.has(e.from) || !byName.has(e.to)) continue;
+    if (!adj.has(e.from)) adj.set(e.from, new Set());
+    if (!adj.has(e.to)) adj.set(e.to, new Set());
+    adj.get(e.from)!.add(e.to);
+    adj.get(e.to)!.add(e.from);
+  }
+  if (adj.size === 0) {
+    return [...list];
+  }
+
+  const visited = new Set<string>();
+  const cycleGroups: ModuleDependencyNode[][] = [];
+  for (const n of list) {
+    if (!adj.has(n.module) || visited.has(n.module)) continue;
+    const group: ModuleDependencyNode[] = [];
+    const q = [n.module];
+    visited.add(n.module);
+    while (q.length > 0) {
+      const cur = q.shift()!;
+      group.push(byName.get(cur)!);
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          q.push(nxt);
+        }
+      }
+    }
+    sortByConnectivity(group);
+    cycleGroups.push(group);
+  }
+
+  const rest = list.filter((n) => !visited.has(n.module));
+  const ordered: ModuleDependencyNode[] = [];
+  let restIdx = 0;
+
+  for (const group of cycleGroups) {
+    // Keep compact cycle clusters (2-3 nodes) intact on the same visual row whenever possible.
+    if (rowWidth >= 2 && group.length <= rowWidth) {
+      const colInRow = ordered.length % rowWidth;
+      const spaceLeft = rowWidth - colInRow;
+      if (colInRow > 0 && group.length > spaceLeft) {
+        const fill = Math.min(spaceLeft, rest.length - restIdx);
+        for (let i = 0; i < fill; i++) {
+          ordered.push(rest[restIdx++]!);
+        }
+      }
+    }
+    ordered.push(...group);
+  }
+  while (restIdx < rest.length) {
+    ordered.push(rest[restIdx++]!);
+  }
+  return ordered;
+}
+
+/**
+ * Computes a landscape-oriented topological layout:
+ *  - Compact or deep-pipeline graphs use Left-to-Right (`lr`) columns (wrapping tall columns into
+ *    sub-lanes when a single column exceeds 14 nodes).
+ *  - Wide, shallow large graphs (such as 100+ module workbooks concentrated into 2-5 layers)
+ *    automatically lay out as Top-to-Bottom (`tb`) horizontal tiers sized to fill horizontal
+ *    viewport width instead of collapsing into an unreadable vertical skyscraper.
+ */
+export function computeLayeredPositions(
   nodes: readonly ModuleDependencyNode[],
   edges: readonly ModuleDependencyEdge[],
-): { pos: Map<string, { x: number; y: number }>; width: number; height: number } {
+  opts?: { preferredAspect?: number | undefined },
+): PositionedGraph {
   const pos = new Map<string, { x: number; y: number }>();
-  if (nodes.length === 0) return { pos, width: 680, height: 300 };
+  const bands: TierBand[] = [];
+  if (nodes.length === 0) {
+    return { pos, width: 680, height: 300, orientation: "lr", bands };
+  }
 
   const nodeNames = new Set(nodes.map((n) => n.module));
   const outMap = new Map<string, string[]>();
@@ -124,22 +345,22 @@ function computeLayeredPositions(
     inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1);
   }
 
-  // Assign columns via Kahn-style longest-path layering (cycles placed cleanly by remaining degree).
-  const colOf = new Map<string, number>();
+  // Assign layers via Kahn longest-path layering (cycles placed cleanly by remaining degree).
+  const layerOf = new Map<string, number>();
   const remainingIn = new Map(inDeg);
   const queue: string[] = [];
   for (const n of nodes) {
     if (!n.isIsolated && (remainingIn.get(n.module) ?? 0) === 0) {
       queue.push(n.module);
-      colOf.set(n.module, 0);
+      layerOf.set(n.module, 0);
     }
   }
   while (queue.length > 0) {
     const cur = queue.shift()!;
-    const curCol = colOf.get(cur) ?? 0;
+    const curLayer = layerOf.get(cur) ?? 0;
     for (const next of outMap.get(cur) ?? []) {
-      const nextCol = Math.max(colOf.get(next) ?? 0, Math.min(curCol + 1, 8));
-      colOf.set(next, nextCol);
+      const nextLayer = Math.max(layerOf.get(next) ?? 0, Math.min(curLayer + 1, 8));
+      layerOf.set(next, nextLayer);
       const deg = (remainingIn.get(next) ?? 1) - 1;
       remainingIn.set(next, deg);
       if (deg === 0) queue.push(next);
@@ -149,49 +370,271 @@ function computeLayeredPositions(
   // Place any cycle members not reached by zero-in-degree roots.
   for (const n of nodes) {
     if (n.isIsolated) continue;
-    if (!colOf.has(n.module)) {
-      colOf.set(n.module, n.inDegree === 0 ? 0 : 1);
+    if (!layerOf.has(n.module)) {
+      layerOf.set(n.module, n.inDegree === 0 ? 0 : 1);
     }
   }
 
-  // Group connected nodes into columns; cap column height by wrapping very tall columns.
-  const cols = new Map<number, ModuleDependencyNode[]>();
+  const layers = new Map<number, ModuleDependencyNode[]>();
   const isolated: ModuleDependencyNode[] = [];
   for (const n of nodes) {
     if (n.isIsolated) {
       isolated.push(n);
       continue;
     }
-    const c = colOf.get(n.module) ?? 0;
-    const list = cols.get(c) ?? [];
+    const c = layerOf.get(n.module) ?? 0;
+    const list = layers.get(c) ?? [];
     list.push(n);
-    cols.set(c, list);
+    layers.set(c, list);
   }
 
-  const colKeys = [...cols.keys()].sort((a, b) => a - b);
-  const colSpacing = NODE_W + 64;
+  const layerKeys = [...layers.keys()].sort((a, b) => a - b);
+  let maxLayerSize = 0;
+  let connectedCount = 0;
+  for (const key of layerKeys) {
+    const list = layers.get(key)!;
+    sortByConnectivity(list);
+    maxLayerSize = Math.max(maxLayerSize, list.length);
+    connectedCount += list.length;
+  }
+
+  const preferredAspect = Math.max(1.2, Math.min(2.5, opts?.preferredAspect ?? 1.85));
+
+  // Pure-cycle / single-layer views (such as "Circular only"): group separate cycle components
+  // side-by-side horizontally instead of dumping every cycle node into one vertical stack.
+  if (layerKeys.length === 1 && connectedCount >= 2 && isolated.length === 0) {
+    const onlyLayer = layers.get(layerKeys[0]!)!;
+    const adj = new Map<string, Set<string>>();
+    for (const n of onlyLayer) adj.set(n.module, new Set());
+    for (const e of edges) {
+      if (adj.has(e.from) && adj.has(e.to)) {
+        adj.get(e.from)!.add(e.to);
+        adj.get(e.to)!.add(e.from);
+      }
+    }
+    const visited = new Set<string>();
+    const components: ModuleDependencyNode[][] = [];
+    const byName = new Map(onlyLayer.map((n) => [n.module, n]));
+    for (const n of onlyLayer) {
+      if (visited.has(n.module)) continue;
+      const comp: ModuleDependencyNode[] = [];
+      const q = [n.module];
+      visited.add(n.module);
+      while (q.length > 0) {
+        const cur = q.shift()!;
+        comp.push(byName.get(cur)!);
+        for (const nxt of adj.get(cur) ?? []) {
+          if (!visited.has(nxt)) {
+            visited.add(nxt);
+            q.push(nxt);
+          }
+        }
+      }
+      sortByConnectivity(comp);
+      components.push(comp);
+    }
+
+    if (components.length >= 2) {
+      const compGapX = 48;
+      const compGapY = 56;
+      const padX = 56;
+      const padY = 48;
+      const maxRowW = Math.max(960, Math.round(connectedCount * 115));
+
+      let curX = padX;
+      let curY = padY;
+      let rowH = 0;
+
+      for (const comp of components) {
+        let compW: number;
+        let compH: number;
+        const localPos: { node: ModuleDependencyNode; x: number; y: number }[] = [];
+        if (comp.length === 1) {
+          compW = NODE_W;
+          compH = NODE_H;
+          localPos.push({ node: comp[0]!, x: NODE_W / 2, y: NODE_H / 2 });
+        } else if (comp.length === 2) {
+          // Pair stacked vertically with wide 42px channel so bidirectional cycle arrows bow cleanly.
+          const pairGap = NODE_H + 42;
+          compW = NODE_W + 32;
+          compH = NODE_H + pairGap;
+          localPos.push({ node: comp[0]!, x: compW / 2, y: NODE_H / 2 });
+          localPos.push({ node: comp[1]!, x: compW / 2, y: NODE_H / 2 + pairGap });
+        } else {
+          const r = Math.max(76, Math.ceil((comp.length * 145) / (2 * Math.PI)));
+          const rx = r + 24;
+          const ry = Math.round(r * 0.78);
+          compW = rx * 2 + NODE_W;
+          compH = ry * 2 + NODE_H;
+          comp.forEach((node, i) => {
+            const a = (2 * Math.PI * i) / comp.length - Math.PI / 2;
+            localPos.push({
+              node,
+              x: compW / 2 + rx * Math.cos(a),
+              y: compH / 2 + ry * Math.sin(a),
+            });
+          });
+        }
+
+        if (curX > padX && curX + compW > maxRowW) {
+          curX = padX;
+          curY += rowH + compGapY;
+          rowH = 0;
+        }
+        for (const lp of localPos) {
+          pos.set(lp.node.module, { x: curX + lp.x, y: curY + lp.y });
+        }
+        bands.push({
+          x: curX - 12,
+          y: curY - 12,
+          width: compW + 24,
+          height: compH + 24,
+          index: bands.length,
+        });
+        curX += compW + compGapX;
+        rowH = Math.max(rowH, compH);
+      }
+
+      const xs = [...pos.values()].map((p) => p.x);
+      const ys = [...pos.values()].map((p) => p.y);
+      const minX = Math.min(...xs) - NODE_W / 2;
+      const maxX = Math.max(...xs) + NODE_W / 2;
+      const maxY = Math.max(...ys) + NODE_H / 2;
+      const contentW = maxX - minX;
+      const width = Math.round(Math.max(760, contentW + 96));
+      const shiftX = (width - contentW) / 2 - minX;
+      if (Math.abs(shiftX) > 0.5) {
+        for (const p of pos.values()) p.x += shiftX;
+        for (const b of bands) b.x += shiftX;
+      }
+      return { pos, width, height: Math.round(Math.max(320, maxY + 48)), orientation: "lr", bands };
+    }
+  }
+
+  const useHorizontalTiers =
+    layerKeys.length > 0 && maxLayerSize > 10 && maxLayerSize > layerKeys.length * 2.2;
+
+  if (useHorizontalTiers) {
+    const colPitch = NODE_W + 18;
+    const rowPitch = NODE_H + 16;
+    const tierGap = 54;
+    const bandPadX = 16;
+    const bandPadY = 14;
+    const padX = 48;
+    const padY = 36;
+
+    const targetCols = Math.max(
+      5,
+      Math.min(
+        12,
+        Math.ceil(Math.sqrt(connectedCount * preferredAspect * 1.2 * (rowPitch / colPitch))),
+      ),
+    );
+    const maxColsUsed = Math.min(targetCols, Math.max(maxLayerSize, 1));
+    const gridW = maxColsUsed * colPitch - (colPitch - NODE_W);
+
+    let cursorY = padY;
+    layerKeys.forEach((lKey, tierIdx) => {
+      const list = orderLayerGroupingCycles(layers.get(lKey)!, edges, targetCols);
+      const rows = Math.ceil(list.length / targetCols);
+      const bandTop = cursorY - bandPadY;
+      let maxRowY = cursorY;
+
+      for (let r = 0; r < rows; r++) {
+        const start = r * targetCols;
+        const rowNodes = list.slice(start, start + targetCols);
+        const rowW = rowNodes.length * colPitch - (colPitch - NODE_W);
+        const rowStartX = padX + (gridW - rowW) / 2 + NODE_W / 2;
+        const y = cursorY + r * rowPitch + NODE_H / 2;
+        rowNodes.forEach((node, idx) => {
+          pos.set(node.module, { x: rowStartX + idx * colPitch, y });
+        });
+        maxRowY = y;
+      }
+
+      const bandHeight = maxRowY + NODE_H / 2 + bandPadY - bandTop;
+      bands.push({
+        x: padX - bandPadX,
+        y: bandTop,
+        width: gridW + bandPadX * 2,
+        height: bandHeight,
+        index: tierIdx,
+      });
+      cursorY = bandTop + bandHeight + tierGap;
+    });
+
+    let maxY = cursorY - tierGap + 36;
+    if (isolated.length > 0) {
+      const isoCols = Math.max(
+        targetCols,
+        Math.min(12, Math.ceil(Math.sqrt(isolated.length * 1.8))),
+      );
+      const isoStartY = cursorY;
+      let maxIsoY = isoStartY;
+      isolated.forEach((node, idx) => {
+        const gx = idx % isoCols;
+        const gy = Math.floor(idx / isoCols);
+        const x = padX + gx * colPitch + NODE_W / 2;
+        const y = isoStartY + gy * rowPitch + NODE_H / 2;
+        pos.set(node.module, { x, y });
+        if (y > maxIsoY) maxIsoY = y;
+      });
+      maxY = Math.max(maxY, maxIsoY + NODE_H / 2 + 36);
+    }
+
+    const xs = [...pos.values()].map((p) => p.x);
+    const minX = Math.min(...xs) - NODE_W / 2;
+    const maxX = Math.max(...xs) + NODE_W / 2;
+    const contentW = maxX - minX;
+    const width = Math.round(Math.max(760, contentW + 96));
+    const shiftX = (width - contentW) / 2 - minX;
+    if (Math.abs(shiftX) > 0.5) {
+      for (const p of pos.values()) {
+        p.x += shiftX;
+      }
+      for (const b of bands) {
+        b.x += shiftX;
+      }
+    }
+    return { pos, width, height: Math.round(Math.max(320, maxY)), orientation: "tb", bands };
+  }
+
+  // Left-to-Right (`lr`) layered layout, wrapping any column exceeding maxColHeight into sub-lanes.
+  const subLanePitch = NODE_W + 20;
+  const layerGap = 68;
   const rowSpacing = NODE_H + 16;
   const padX = 96;
   const padY = 44;
+  const maxRowsPerLane = Math.max(
+    10,
+    Math.min(15, Math.ceil(Math.sqrt(Math.max(connectedCount, 1) * 1.3))),
+  );
 
+  let cursorX = padX;
   let maxColRows = 0;
-  colKeys.forEach((cKey, colIdx) => {
-    const list = cols.get(cKey)!;
-    list.sort(
-      (a, b) =>
-        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) ||
-        compareLocaleStrings(a.module, b.module),
-    );
-    maxColRows = Math.max(maxColRows, list.length);
-    const x = padX + colIdx * colSpacing;
-    list.forEach((node, rowIdx) => {
-      pos.set(node.module, { x, y: padY + rowIdx * rowSpacing });
+  layerKeys.forEach((lKey) => {
+    const list = layers.get(lKey)!;
+    const subLanes = Math.max(1, Math.ceil(list.length / maxRowsPerLane));
+    const rowsPerLane = Math.ceil(list.length / subLanes);
+    maxColRows = Math.max(maxColRows, rowsPerLane);
+    list.forEach((node, idx) => {
+      const lane = Math.floor(idx / rowsPerLane);
+      const rowIdx = idx % rowsPerLane;
+      pos.set(node.module, {
+        x: cursorX + lane * subLanePitch,
+        y: padY + rowIdx * rowSpacing,
+      });
     });
+    cursorX += (subLanes - 1) * subLanePitch + NODE_W + layerGap;
   });
 
-  // Place isolated modules in a neat bottom grid so they never distort connected columns.
+  // Place isolated modules in a wide horizontal grid below connected columns.
   const connectedH = maxColRows > 0 ? padY + maxColRows * rowSpacing + 16 : padY;
-  const gridCols = Math.max(3, colKeys.length, Math.min(6, Math.ceil(Math.sqrt(isolated.length))));
+  const gridCols = Math.max(
+    4,
+    layerKeys.length,
+    Math.min(10, Math.ceil(Math.sqrt(isolated.length * 1.6))),
+  );
   let maxIsoY = connectedH;
   isolated.forEach((node, idx) => {
     const gx = idx % gridCols;
@@ -205,7 +648,7 @@ function computeLayeredPositions(
   const contentMinX = Math.min(...[...pos.values()].map((p) => p.x - NODE_W / 2));
   const contentMaxX = Math.max(...[...pos.values()].map((p) => p.x + NODE_W / 2));
   const contentW = contentMaxX - contentMinX;
-  const width = Math.round(Math.max(680, contentW + 80));
+  const width = Math.round(Math.max(720, contentW + 96));
   const shiftX = (width - contentW) / 2 - contentMinX;
   if (Math.abs(shiftX) > 0.5) {
     for (const p of pos.values()) {
@@ -213,22 +656,185 @@ function computeLayeredPositions(
     }
   }
   const maxY = Math.max(320, maxIsoY + NODE_H + 36);
-  return { pos, width, height: Math.round(maxY) };
+  return { pos, width, height: Math.round(maxY), orientation: "lr", bands };
 }
 
-function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): {
-  pos: Map<string, { x: number; y: number }>;
-  width: number;
-  height: number;
-} {
+/**
+ * Dedicated 1-hop focal layout: direct callers on the left, focused module centered in the
+ * middle (with bidirectional 2-cycle partners cleanly beside it), and direct callees on the right.
+ * Large caller/callee fan-ins wrap into compact side-by-side columns so even mega-hubs stay
+ * horizontal and legible.
+ */
+export function computeFocalPositions(
+  nodes: readonly ModuleDependencyNode[],
+  edges: readonly ModuleDependencyEdge[],
+  focusedModule: string,
+): PositionedGraph {
+  const pos = new Map<string, { x: number; y: number }>();
+  const bands: TierBand[] = [];
+  if (nodes.length === 0) {
+    return { pos, width: 680, height: 300, orientation: "lr", bands };
+  }
+
+  const incoming = new Set<string>();
+  const outgoing = new Set<string>();
+  for (const e of edges) {
+    if (e.to === focusedModule && e.from !== focusedModule) incoming.add(e.from);
+    if (e.from === focusedModule && e.to !== focusedModule) outgoing.add(e.to);
+  }
+
+  const callers: ModuleDependencyNode[] = [];
+  const mutual: ModuleDependencyNode[] = [];
+  const callees: ModuleDependencyNode[] = [];
+  let centerNode: ModuleDependencyNode | null = null;
+
+  for (const n of nodes) {
+    if (n.module === focusedModule) {
+      centerNode = n;
+    } else if (incoming.has(n.module) && outgoing.has(n.module)) {
+      mutual.push(n);
+    } else if (incoming.has(n.module)) {
+      callers.push(n);
+    } else if (outgoing.has(n.module)) {
+      callees.push(n);
+    } else {
+      callees.push(n);
+    }
+  }
+
+  sortByConnectivity(callers);
+  sortByConnectivity(mutual);
+  sortByConnectivity(callees);
+
+  const packSide = (list: ModuleDependencyNode[]): { cols: number; rows: number } => {
+    if (list.length === 0) return { cols: 0, rows: 0 };
+    const maxRows = Math.max(15, Math.min(18, Math.ceil(Math.sqrt(list.length * 1.8))));
+    const cols = Math.ceil(list.length / maxRows);
+    const rows = Math.ceil(list.length / cols);
+    return { cols, rows };
+  };
+
+  const callerPack = packSide(callers);
+  const calleePack = packSide(callees);
+  const multiCol = callerPack.cols > 1 || calleePack.cols > 1;
+  // When mega-hubs wrap into multiple columns, widen vertical corridors and stagger outer
+  // columns by half a row pitch so outer curves thread between inner cards instead of behind them.
+  const rowSpacing = multiCol ? NODE_H + 20 : NODE_H + 16;
+  const mutualSpacing = NODE_H + 40;
+  const subColSpacing = multiCol ? NODE_W + 24 : NODE_W + 20;
+  const groupGap = 92;
+  const padX = 72;
+  const hasGroupLabels = callers.length > 0 || callees.length > 0;
+  const labelBandH = hasGroupLabels ? 24 : 0;
+  const padY = 48 + labelBandH;
+
+  const callerH =
+    callerPack.rows > 0
+      ? (callerPack.rows - 1) * rowSpacing + (callerPack.cols > 1 ? rowSpacing * 0.5 : 0)
+      : 0;
+  const calleeH =
+    calleePack.rows > 0
+      ? (calleePack.rows - 1) * rowSpacing + (calleePack.cols > 1 ? rowSpacing * 0.5 : 0)
+      : 0;
+  const centerH = mutual.length * mutualSpacing;
+  const totalContentH = Math.max(callerH, calleeH, centerH);
+  const centerY = padY + totalContentH / 2;
+
+  const groupLabels: FocalGroupLabel[] = [];
+  let cursorX = padX + NODE_W / 2;
+
+  if (callers.length > 0) {
+    const startY = centerY - callerH / 2;
+    const callerBlockLeft = cursorX - NODE_W / 2;
+    const callerBlockW = (callerPack.cols - 1) * subColSpacing + NODE_W;
+    callers.forEach((node, idx) => {
+      // Fill inner column (closest to center) first so short edges sit right beside focus.
+      const colFromInner = Math.floor(idx / callerPack.rows);
+      const col = callerPack.cols - 1 - colFromInner;
+      const row = idx % callerPack.rows;
+      const staggerY = colFromInner % 2 === 1 ? rowSpacing * 0.5 : 0;
+      pos.set(node.module, {
+        x: cursorX + col * subColSpacing,
+        y: startY + row * rowSpacing + staggerY,
+      });
+    });
+    groupLabels.push({
+      x: callerBlockLeft + callerBlockW / 2,
+      y: startY - NODE_H / 2 - 14,
+      kind: "callers",
+      count: callers.length,
+    });
+    cursorX += (callerPack.cols - 1) * subColSpacing + NODE_W + groupGap;
+  }
+
+  if (centerNode) {
+    const centerBlockStartY = mutual.length === 0 ? centerY : centerY - centerH / 2;
+    pos.set(centerNode.module, { x: cursorX, y: centerBlockStartY });
+    mutual.forEach((node, idx) => {
+      pos.set(node.module, {
+        x: cursorX,
+        y: centerBlockStartY + (idx + 1) * mutualSpacing,
+      });
+    });
+    cursorX += NODE_W + groupGap;
+  }
+
+  if (callees.length > 0) {
+    const startY = centerY - calleeH / 2;
+    const calleeBlockLeft = cursorX - NODE_W / 2;
+    const calleeBlockW = (calleePack.cols - 1) * subColSpacing + NODE_W;
+    callees.forEach((node, idx) => {
+      const col = Math.floor(idx / calleePack.rows);
+      const row = idx % calleePack.rows;
+      const staggerY = col % 2 === 1 ? rowSpacing * 0.5 : 0;
+      pos.set(node.module, {
+        x: cursorX + col * subColSpacing,
+        y: startY + row * rowSpacing + staggerY,
+      });
+    });
+    groupLabels.push({
+      x: calleeBlockLeft + calleeBlockW / 2,
+      y: startY - NODE_H / 2 - 14,
+      kind: "callees",
+      count: callees.length,
+    });
+  }
+
+  const xs = [...pos.values()].map((p) => p.x);
+  const ys = [...pos.values()].map((p) => p.y);
+  const minX = Math.min(...xs) - NODE_W / 2;
+  const maxX = Math.max(...xs) + NODE_W / 2;
+  const minY = Math.min(
+    Math.min(...ys) - NODE_H / 2,
+    ...(groupLabels.length > 0 ? groupLabels.map((l) => l.y - 12) : [Infinity]),
+  );
+  const maxY = Math.max(...ys) + NODE_H / 2;
+  const contentW = maxX - minX;
+  const width = Math.round(Math.max(680, contentW + 96));
+  const height = Math.round(Math.max(300, maxY - minY + 72));
+  const shiftX = (width - contentW) / 2 - minX;
+  const shiftY = (height - (maxY - minY)) / 2 - minY;
+  for (const p of pos.values()) {
+    p.x += shiftX;
+    p.y += shiftY;
+  }
+  for (const l of groupLabels) {
+    l.x += shiftX;
+    l.y += shiftY;
+  }
+
+  return { pos, width, height, orientation: "lr", bands, groupLabels };
+}
+
+function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): PositionedGraph {
   const pos = new Map<string, { x: number; y: number }>();
   const n = nodes.length;
-  if (n === 0) return { pos, width: 680, height: 300 };
+  if (n === 0) return { pos, width: 680, height: 300, orientation: "lr", bands: [] };
 
   const minPerimeter = n * 148;
   const radius = Math.max(120, Math.ceil(minPerimeter / (2 * Math.PI)));
-  const width = Math.max(680, radius * 2 + 220);
-  const height = Math.max(340, Math.min(900, Math.round(radius * 1.55 + 120)));
+  const width = Math.max(720, radius * 2 + 220);
+  const height = Math.max(340, Math.min(960, Math.round(radius * 1.45 + 120)));
   const cx = width / 2;
   const cy = height / 2;
   const rx = Math.max(120, width / 2 - 100);
@@ -240,7 +846,86 @@ function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): {
     const y = n === 1 ? cy : cy + ry * Math.sin(angle);
     pos.set(node.module, { x, y });
   });
-  return { pos, width, height };
+  return { pos, width, height, orientation: "lr", bands: [] };
+}
+
+function computeEdgePath(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  layout: LayoutMode,
+  orientation: LayoutOrientation,
+): string {
+  // Same-column stacked nodes (such as bidirectional cycle pairs): bow opposing arrows cleanly
+  // left and right between top/bottom edges so arrowheads never collide.
+  if (Math.abs(b.x - a.x) <= 10 && Math.abs(b.y - a.y) > NODE_H * 0.6) {
+    const goingDown = b.y > a.y;
+    const bowX = goingDown ? 24 : -24;
+    const x1 = a.x + (goingDown ? 12 : -12);
+    const y1 = goingDown ? a.y + NODE_H / 2 : a.y - NODE_H / 2;
+    const x2 = b.x + (goingDown ? 12 : -12);
+    const y2 = goingDown ? b.y - NODE_H / 2 - 4 : b.y + NODE_H / 2 + 4;
+    const midY = (y1 + y2) / 2;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${(x1 + bowX).toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  // Same-row adjacent horizontal nodes (such as side-by-side cycle partners inside a tier):
+  // arch gently above (left->right) and below (right->left) within the row gutter so both
+  // opposing arrows stay crisp without overlapping the narrow horizontal gap.
+  if (
+    layout === "layered" &&
+    orientation === "tb" &&
+    Math.abs(b.y - a.y) <= 10 &&
+    Math.abs(b.x - a.x) > NODE_W * 0.6 &&
+    Math.abs(b.x - a.x) <= NODE_W + 64
+  ) {
+    const goingRight = b.x > a.x;
+    const x1 = goingRight ? a.x + NODE_W / 2 - 16 : a.x - NODE_W / 2 + 16;
+    const x2 = goingRight ? b.x - NODE_W / 2 + 16 : b.x + NODE_W / 2 - 16;
+    const y1 = goingRight ? a.y - NODE_H / 2 : a.y + NODE_H / 2;
+    const y2 = goingRight ? b.y - NODE_H / 2 - 3 : b.y + NODE_H / 2 + 3;
+    const midX = (x1 + x2) / 2;
+    const ctrlY = goingRight ? a.y - NODE_H / 2 - 12 : a.y + NODE_H / 2 + 12;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  if (layout === "layered" && orientation === "tb" && Math.abs(b.y - a.y) > NODE_H + 6) {
+    const goingDown = b.y > a.y;
+    const x1 = a.x;
+    const y1 = goingDown ? a.y + NODE_H / 2 : a.y - NODE_H / 2;
+    const x2 = b.x;
+    const y2 = goingDown ? b.y - NODE_H / 2 - 4 : b.y + NODE_H / 2 + 4;
+    const ctrlDy = Math.max(30, Math.abs(y2 - y1) * 0.45);
+    const bowX = goingDown ? 0 : Math.sign(x2 - x1 || 1) * 24;
+    const c1x = x1 + bowX;
+    const c2x = x2 + bowX;
+    const c1y = goingDown ? y1 + ctrlDy : y1 - ctrlDy;
+    const c2y = goingDown ? y2 - ctrlDy : y2 + ctrlDy;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  if (layout === "layered" && orientation === "lr" && Math.abs(b.x - a.x) > 10) {
+    const x1 = b.x > a.x ? a.x + NODE_W / 2 : a.x - NODE_W / 2;
+    const y1 = a.y;
+    const x2 = b.x > a.x ? b.x - NODE_W / 2 - 4 : b.x + NODE_W / 2 + 4;
+    const y2 = b.y;
+    const ctrlDx = Math.max(36, Math.abs(x2 - x1) * 0.52);
+    const c1x = b.x > a.x ? x1 + ctrlDx : x1 - ctrlDx;
+    const c2x = b.x > a.x ? x2 - ctrlDx : x2 + ctrlDx;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${y1.toFixed(1)}, ${c2x.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const padStart = Math.min(48, dist / 3);
+  const padEnd = Math.min(56, dist / 3);
+  const x1 = a.x + (dx / dist) * padStart;
+  const y1 = a.y + (dy / dist) * padStart;
+  const x2 = b.x - (dx / dist) * padEnd;
+  const y2 = b.y - (dy / dist) * padEnd;
+  const mx = (x1 + x2) / 2 - (dy / dist) * 14;
+  const my = (y1 + y2) / 2 + (dx / dist) * 14;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
 function buildGraphSvg(
@@ -249,27 +934,37 @@ function buildGraphSvg(
     filter: string;
     cyclesOnly: boolean;
     hideIsolated: boolean;
+    scope: NeighborhoodScope;
     layout: LayoutMode;
     focusedModule: string | null;
+    preferredAspect?: number;
   },
   handlers: {
-    onFocusModule: (node: ModuleDependencyNode) => void;
+    onFocusModule: (node: ModuleDependencyNode, detail: number) => void;
     onOpenModule: (node: ModuleDependencyNode) => void;
+    onKeyboardFocus: (node: ModuleDependencyNode) => void;
   },
-): { svg: SVGSVGElement; width: number; height: number } {
-  const q = opts.filter.trim().toLowerCase();
-  const visibleNodes = graph.nodes.filter((n) => {
-    if (opts.cyclesOnly && !n.inCycle) return false;
-    if (opts.hideIsolated && n.isIsolated) return false;
-    if (q && !n.module.toLowerCase().includes(q)) return false;
-    return true;
-  });
-  const visibleSet = new Set(visibleNodes.map((n) => n.module));
-  const visibleEdges = graph.edges.filter(
-    (e) => visibleSet.has(e.from) && visibleSet.has(e.to) && (!opts.cyclesOnly || e.inCycle),
+): {
+  svg: SVGSVGElement;
+  width: number;
+  height: number;
+  visibleNodes: ModuleDependencyNode[];
+  visibleEdges: ModuleDependencyEdge[];
+  effectiveScope: NeighborhoodScope;
+} {
+  const { visibleNodes, visibleEdges, hopDistances, effectiveScope } = filterGraphNodesAndEdges(
+    graph,
+    {
+      filter: opts.filter,
+      cyclesOnly: opts.cyclesOnly,
+      hideIsolated: opts.hideIsolated,
+      scope: opts.scope,
+      focusedModule: opts.focusedModule,
+    },
   );
+  const visibleSet = new Set(visibleNodes.map((n) => n.module));
 
-  // Neighborhood highlight set when a node is focused.
+  // Direct 1-hop neighborhood highlight set around the focused module.
   const neighborSet = new Set<string>();
   if (opts.focusedModule && visibleSet.has(opts.focusedModule)) {
     neighborSet.add(opts.focusedModule);
@@ -280,22 +975,38 @@ function buildGraphSvg(
   }
   const hasFocus = neighborSet.size > 0;
 
-  const { pos, width, height } =
-    opts.layout === "layered"
-      ? computeLayeredPositions(visibleNodes, visibleEdges)
-      : computeCircularPositions(visibleNodes);
+  let laidOut: PositionedGraph;
+  if (opts.layout === "circular") {
+    laidOut = computeCircularPositions(visibleNodes);
+  } else if (
+    effectiveScope === "1-hop" &&
+    opts.focusedModule &&
+    visibleSet.has(opts.focusedModule)
+  ) {
+    laidOut = computeFocalPositions(visibleNodes, visibleEdges, opts.focusedModule);
+  } else {
+    laidOut = computeLayeredPositions(visibleNodes, visibleEdges, {
+      preferredAspect: opts.preferredAspect,
+    });
+  }
+  const { pos, width, height, orientation, bands, groupLabels } = laidOut;
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
-  svg.setAttribute("class", "depgraph-svg");
+  svg.setAttribute(
+    "class",
+    visibleEdges.length > DENSE_EDGE_THRESHOLD ? "depgraph-svg depgraph-dense" : "depgraph-svg",
+  );
+  svg.setAttribute("data-orientation", orientation);
+  svg.setAttribute("data-scope", effectiveScope);
   svg.setAttribute("dir", "ltr");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", uiT("ui.vbide.depgraph.title"));
 
   if (visibleNodes.length === 0) {
-    return { svg, width, height };
+    return { svg, width, height, visibleNodes, visibleEdges, effectiveScope };
   }
 
   const defs = document.createElementNS(SVG_NS, "defs");
@@ -320,55 +1031,56 @@ function buildGraphSvg(
   }
   svg.appendChild(defs);
 
-  // Draw curved Bezier edges first so nodes sit cleanly on top.
+  // Subtle alternating architectural tier bands in horizontal-tier mode.
+  if (bands.length > 1) {
+    const bandGroup = document.createElementNS(SVG_NS, "g");
+    bandGroup.setAttribute("data-layer", "bands");
+    for (const b of bands) {
+      const rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", b.x.toFixed(1));
+      rect.setAttribute("y", b.y.toFixed(1));
+      rect.setAttribute("width", b.width.toFixed(1));
+      rect.setAttribute("height", b.height.toFixed(1));
+      rect.setAttribute("rx", "8");
+      rect.setAttribute(
+        "class",
+        b.index % 2 === 0 ? "depgraph-tier-band" : "depgraph-tier-band depgraph-tier-band-alt",
+      );
+      bandGroup.appendChild(rect);
+    }
+    svg.appendChild(bandGroup);
+  }
+
+  // Draw curved Bezier edges inside a dedicated layer so focused edges can lift above dimmed ones.
+  const edgeGroup = document.createElementNS(SVG_NS, "g");
+  edgeGroup.setAttribute("data-layer", "edges");
+  const focusedEdgeEls: SVGPathElement[] = [];
+
   for (const edge of visibleEdges) {
     const a = pos.get(edge.from);
     const b = pos.get(edge.to);
     if (!a || !b) continue;
 
-    const isRelevant =
-      !hasFocus || edge.from === opts.focusedModule || edge.to === opts.focusedModule;
+    const isDirectToFocus =
+      hasFocus && (edge.from === opts.focusedModule || edge.to === opts.focusedModule);
+    const isRelevant = !hasFocus || isDirectToFocus || effectiveScope === "2-hop";
+    const isFocusedEdge = isDirectToFocus;
+    const isDimmedEdge = hasFocus && !isRelevant;
 
-    let d: string;
-    if (opts.layout === "layered" && Math.abs(b.x - a.x) > 10) {
-      const x1 = b.x > a.x ? a.x + NODE_W / 2 : a.x - NODE_W / 2;
-      const y1 = a.y;
-      const x2 = b.x > a.x ? b.x - NODE_W / 2 - 4 : b.x + NODE_W / 2 + 4;
-      const y2 = b.y;
-      const ctrlDx = Math.max(36, Math.abs(x2 - x1) * 0.45);
-      const c1x = b.x > a.x ? x1 + ctrlDx : x1 - ctrlDx;
-      const c2x = b.x > a.x ? x2 - ctrlDx : x2 + ctrlDx;
-      d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${y1.toFixed(1)}, ${c2x.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-    } else {
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const padStart = Math.min(48, dist / 3);
-      const padEnd = Math.min(56, dist / 3);
-      const x1 = a.x + (dx / dist) * padStart;
-      const y1 = a.y + (dy / dist) * padStart;
-      const x2 = b.x - (dx / dist) * padEnd;
-      const y2 = b.y - (dy / dist) * padEnd;
-      // Gentle curve offset to keep reciprocal edges visually distinct.
-      const mx = (x1 + x2) / 2 - (dy / dist) * 14;
-      const my = (y1 + y2) / 2 + (dx / dist) * 14;
-      d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-    }
-
+    const d = computeEdgePath(a, b, opts.layout, orientation);
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
     path.setAttribute("fill", "none");
     path.setAttribute("data-from", edge.from);
     path.setAttribute("data-to", edge.to);
     if (edge.inCycle) path.setAttribute("data-cycle", "1");
-    const isFocusedEdge = hasFocus && isRelevant;
     path.setAttribute(
       "class",
       [
         "depgraph-edge",
         edge.inCycle ? "depgraph-edge-cycle" : "",
         isFocusedEdge ? "depgraph-edge-focused" : "",
-        !isRelevant ? "depgraph-dimmed" : "",
+        isDimmedEdge ? "depgraph-dimmed" : "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -385,20 +1097,52 @@ function buildGraphSvg(
     const title = document.createElementNS(SVG_NS, "title");
     title.textContent = `\u2066${edge.from}\u2069 -> \u2066${edge.to}\u2069 (${edge.callCount})`;
     path.appendChild(title);
-    svg.appendChild(path);
+    if (isFocusedEdge) {
+      focusedEdgeEls.push(path);
+    } else {
+      edgeGroup.appendChild(path);
+    }
+  }
+  for (const path of focusedEdgeEls) {
+    edgeGroup.appendChild(path);
+  }
+  svg.appendChild(edgeGroup);
+
+  // Subtle column headers in 1-hop focal mode ("Callers (N)" / "Callees (N)").
+  if (groupLabels && groupLabels.length > 0) {
+    const labelGroup = document.createElementNS(SVG_NS, "g");
+    labelGroup.setAttribute("data-layer", "labels");
+    for (const gl of groupLabels) {
+      const text = document.createElementNS(SVG_NS, "text");
+      text.setAttribute("x", gl.x.toFixed(1));
+      text.setAttribute("y", gl.y.toFixed(1));
+      text.setAttribute("text-anchor", "middle");
+      text.setAttribute("dominant-baseline", "central");
+      text.setAttribute("class", "depgraph-group-label");
+      text.textContent = uiT(
+        gl.kind === "callers" ? "ui.vbide.depgraph.callersGroup" : "ui.vbide.depgraph.calleesGroup",
+        { count: String(gl.count) },
+      );
+      labelGroup.appendChild(text);
+    }
+    svg.appendChild(labelGroup);
   }
 
-  // Draw module nodes.
+  // Draw module nodes on top of edges.
+  const nodeGroup = document.createElementNS(SVG_NS, "g");
+  nodeGroup.setAttribute("data-layer", "nodes");
   for (const node of visibleNodes) {
     const p = pos.get(node.module)!;
     const isFocused = opts.focusedModule === node.module;
-    const isDimmed = hasFocus && !neighborSet.has(node.module);
+    const hop = hopDistances?.get(node.module);
+    const isDimmed = hasFocus && effectiveScope === "all" && !neighborSet.has(node.module);
     const g = document.createElementNS(SVG_NS, "g");
     const cls = [
       "depgraph-node",
       node.inCycle ? "depgraph-node-cycle" : "",
       node.isHub ? "depgraph-node-hub" : "",
       node.isIsolated ? "depgraph-node-isolated" : "",
+      hop === 2 ? "depgraph-node-hop2" : "",
       isFocused ? "depgraph-node-focused" : "",
       isDimmed ? "depgraph-dimmed" : "",
     ]
@@ -406,12 +1150,13 @@ function buildGraphSvg(
       .join(" ");
     g.setAttribute("class", cls);
     g.setAttribute("data-module", node.module);
+    if (hop !== undefined) g.setAttribute("data-hop", String(hop));
     g.setAttribute("transform", `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
     g.addEventListener("click", (event) => {
       event.stopPropagation();
-      handlers.onFocusModule(node);
+      handlers.onFocusModule(node, event.detail);
     });
     g.addEventListener("dblclick", (event) => {
       event.stopPropagation();
@@ -423,7 +1168,7 @@ function buildGraphSvg(
         handlers.onOpenModule(node);
       } else if (event.key === " ") {
         event.preventDefault();
-        handlers.onFocusModule(node);
+        handlers.onKeyboardFocus(node);
       }
     });
 
@@ -448,20 +1193,44 @@ function buildGraphSvg(
     });
 
     g.append(rect, label, tip);
-    svg.appendChild(g);
+    nodeGroup.appendChild(g);
   }
+  svg.appendChild(nodeGroup);
 
-  return { svg, width, height };
+  return { svg, width, height, visibleNodes, visibleEdges, effectiveScope };
 }
 
 export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphDialogHost): void {
   closeDepGraphDialog();
+
+  let recenterTimer: number | null = null;
+  let resizeTimer: number | null = null;
+  let stageObserver: ResizeObserver | null = null;
+  const clearRecenterTimer = (): void => {
+    if (recenterTimer !== null) {
+      window.clearTimeout(recenterTimer);
+      recenterTimer = null;
+    }
+  };
+  const clearResizeTimer = (): void => {
+    if (resizeTimer !== null) {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = null;
+    }
+  };
+
+  let handleMaximizeChange: ((isMax: boolean) => void) | null = null;
 
   const modal = openModal({
     backdropId: "depgraph-backdrop",
     cardId: "depgraph-card",
     label: uiT("ui.vbide.depgraph.title"),
     variant: "tool",
+    maximizable: {
+      onChange: (isMax) => {
+        handleMaximizeChange?.(isMax);
+      },
+    },
     resizable: {
       preferenceKey: "depGraphDialog",
       minWidth: DEPGRAPH_MIN_WIDTH,
@@ -469,6 +1238,10 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       handleId: "depgraph-resize-handle",
     },
     closed: () => {
+      clearRecenterTimer();
+      clearResizeTimer();
+      stageObserver?.disconnect();
+      stageObserver = null;
       if (activeDepGraph === modal) {
         activeDepGraph = null;
       }
@@ -477,18 +1250,22 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   activeDepGraph = modal;
   const { card, dismiss } = modal;
 
+  const summary = document.createElement("span");
+  summary.id = "depgraph-summary";
+  summary.className = "depgraph-summary";
+  const fullSummaryText = uiT("ui.vbide.depgraph.summary", {
+    modules: String(graph.nodes.length),
+    edges: String(graph.edges.length),
+    cycles: String(graph.cycles.length),
+  });
+  summary.textContent = fullSummaryText;
+
   const { head } = createModalHeader({
     title: uiT("ui.vbide.depgraph.title"),
     closeId: "depgraph-close",
     onClose: () => dismiss(),
-  });
-
-  const summary = document.createElement("p");
-  summary.className = "health-summary";
-  summary.textContent = uiT("ui.vbide.depgraph.summary", {
-    modules: String(graph.nodes.length),
-    edges: String(graph.edges.length),
-    cycles: String(graph.cycles.length),
+    subtitle: summary,
+    maximize: { id: "depgraph-maximize", modal },
   });
 
   const controls = document.createElement("div");
@@ -499,6 +1276,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   filterInput.id = "depgraph-filter";
   filterInput.className = "depgraph-filter";
   filterInput.dataset.sf = sf("xl-field");
+  filterInput.dataset.escapeClear = "";
   filterInput.placeholder = uiT("ui.vbide.depgraph.filterPlaceholder");
 
   const cyclesLabel = document.createElement("label");
@@ -522,8 +1300,68 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   isoLabel.append(isoBox, isoText);
 
   let layoutMode: LayoutMode = graph.nodes.length >= 8 ? "layered" : "circular";
+  let scope: NeighborhoodScope = "all";
   let focusedNode: ModuleDependencyNode | null = null;
   let zoom = 1;
+  let userManualZoom = false;
+
+  const scopeGroup = document.createElement("div");
+  scopeGroup.className = "depgraph-scope-group";
+  scopeGroup.setAttribute("role", "group");
+  scopeGroup.setAttribute("aria-label", uiT("ui.vbide.depgraph.scopeAria"));
+
+  const makeScopeBtn = (
+    id: string,
+    mode: NeighborhoodScope,
+    labelKey:
+      "ui.vbide.depgraph.scopeAll" | "ui.vbide.depgraph.scope1Hop" | "ui.vbide.depgraph.scope2Hop",
+  ): HTMLButtonElement => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = id;
+    btn.className = "depgraph-scope-btn";
+    btn.textContent = uiT(labelKey);
+    btn.setAttribute("aria-pressed", String(scope === mode));
+    btn.addEventListener("click", () => {
+      if (mode !== "all" && !focusedNode) return;
+      if (scope === mode) return;
+      clearRecenterTimer();
+      // Clearing a search query used to find the focused node ensures all callers/callees appear.
+      if (scope === "all" && mode !== "all" && filterInput.value.trim().length > 0) {
+        filterInput.value = "";
+      }
+      scope = mode;
+      userManualZoom = false;
+      rerender(true);
+    });
+    return btn;
+  };
+
+  const scopeAllBtn = makeScopeBtn("depgraph-scope-all", "all", "ui.vbide.depgraph.scopeAll");
+  const scope1HopBtn = makeScopeBtn("depgraph-scope-1hop", "1-hop", "ui.vbide.depgraph.scope1Hop");
+  const scope2HopBtn = makeScopeBtn("depgraph-scope-2hop", "2-hop", "ui.vbide.depgraph.scope2Hop");
+  scopeGroup.append(scopeAllBtn, scope1HopBtn, scope2HopBtn);
+
+  const syncScopeButtons = (): void => {
+    const hasFocus = focusedNode !== null;
+    const needFocusTip = uiT("ui.vbide.depgraph.scopeNeedFocus");
+    for (const [btn, mode] of [
+      [scopeAllBtn, "all"],
+      [scope1HopBtn, "1-hop"],
+      [scope2HopBtn, "2-hop"],
+    ] as const) {
+      const active = scope === mode;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.classList.toggle("active", active);
+      const disabled = mode !== "all" && !hasFocus;
+      btn.disabled = disabled;
+      if (disabled) {
+        btn.title = needFocusTip;
+      } else {
+        btn.removeAttribute("title");
+      }
+    }
+  };
 
   const layoutBtn = document.createElement("button");
   layoutBtn.type = "button";
@@ -538,12 +1376,24 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   };
   updateLayoutBtn();
 
+  const zoomGroup = document.createElement("div");
+  zoomGroup.className = "depgraph-zoom-group";
+
   const zoomOutBtn = document.createElement("button");
   zoomOutBtn.type = "button";
-  zoomOutBtn.className = "modal-button";
+  zoomOutBtn.id = "depgraph-zoom-out";
+  zoomOutBtn.className = "modal-button depgraph-zoom-btn";
   zoomOutBtn.title = uiT("ui.vbide.depgraph.zoomOut");
   zoomOutBtn.setAttribute("aria-label", uiT("ui.vbide.depgraph.zoomOut"));
   zoomOutBtn.textContent = "-";
+
+  const zoomPctBtn = document.createElement("button");
+  zoomPctBtn.type = "button";
+  zoomPctBtn.id = "depgraph-zoom-pct";
+  zoomPctBtn.className = "modal-button depgraph-zoom-pct";
+  zoomPctBtn.title = uiT("ui.vbide.depgraph.zoomReset");
+  zoomPctBtn.setAttribute("aria-label", uiT("ui.vbide.depgraph.zoomReset"));
+  zoomPctBtn.textContent = "100%";
 
   const zoomFitBtn = document.createElement("button");
   zoomFitBtn.type = "button";
@@ -553,10 +1403,15 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
 
   const zoomInBtn = document.createElement("button");
   zoomInBtn.type = "button";
-  zoomInBtn.className = "modal-button";
+  zoomInBtn.id = "depgraph-zoom-in";
+  zoomInBtn.className = "modal-button depgraph-zoom-btn";
   zoomInBtn.title = uiT("ui.vbide.depgraph.zoomIn");
   zoomInBtn.setAttribute("aria-label", uiT("ui.vbide.depgraph.zoomIn"));
   zoomInBtn.textContent = "+";
+
+  zoomGroup.append(zoomOutBtn, zoomPctBtn, zoomFitBtn, zoomInBtn);
+
+  let currentVisibleGraph: ModuleDependencyGraph = graph;
 
   const copyMermaidBtn = document.createElement("button");
   copyMermaidBtn.type = "button";
@@ -564,7 +1419,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   copyMermaidBtn.className = "modal-button";
   copyMermaidBtn.textContent = uiT("ui.vbide.depgraph.copyMermaid");
   copyMermaidBtn.addEventListener("click", () => {
-    copyWithButtonFeedback(copyMermaidBtn, formatDependencyGraphMermaid(graph), {
+    copyWithButtonFeedback(copyMermaidBtn, formatDependencyGraphMermaid(currentVisibleGraph), {
       copiedLabel: uiT("ui.vbide.depgraph.copied"),
       idleLabel: () => uiT("ui.vbide.depgraph.copyMermaid"),
       durationMs: 1400,
@@ -576,10 +1431,9 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     filterInput,
     cyclesLabel,
     isoLabel,
+    scopeGroup,
     layoutBtn,
-    zoomOutBtn,
-    zoomFitBtn,
-    zoomInBtn,
+    zoomGroup,
     copyMermaidBtn,
   );
 
@@ -630,8 +1484,15 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       return;
     }
     if (focusedNode) {
+      clearRecenterTimer();
       focusedNode = null;
-      applyFocusState();
+      if (scope !== "all") {
+        scope = "all";
+        userManualZoom = false;
+        rerender(true);
+      } else {
+        applyFocusState();
+      }
     }
   });
 
@@ -640,9 +1501,23 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   let currentSvgEl: SVGSVGElement | null = null;
 
   const applyZoom = (): void => {
+    zoomPctBtn.textContent = `${Math.round(zoom * 100)}%`;
     if (!currentSvgEl) return;
     currentSvgEl.style.width = `${Math.round(currentSvgW * zoom)}px`;
     currentSvgEl.style.height = `${Math.round(currentSvgH * zoom)}px`;
+  };
+
+  const fitToStage = (maxZoom = 1.15): void => {
+    if (!currentSvgEl) return;
+    const availW = Math.max(240, stage.clientWidth - 24);
+    const availH = Math.max(180, stage.clientHeight - 24);
+    zoom = Math.max(
+      MIN_ZOOM,
+      Math.min(maxZoom, Math.min(availW / currentSvgW, availH / currentSvgH)),
+    );
+    applyZoom();
+    stage.scrollLeft = Math.max(0, (stage.scrollWidth - stage.clientWidth) / 2);
+    stage.scrollTop = Math.max(0, (stage.scrollHeight - stage.clientHeight) / 2);
   };
 
   stage.addEventListener(
@@ -650,8 +1525,17 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      zoom = Math.max(0.35, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
+      const prevZoom = zoom;
+      const rect = stage.getBoundingClientRect();
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
+      const docX = (stage.scrollLeft + offsetX) / prevZoom;
+      const docY = (stage.scrollTop + offsetY) / prevZoom;
+      zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
+      userManualZoom = true;
       applyZoom();
+      stage.scrollLeft = Math.max(0, docX * zoom - offsetX);
+      stage.scrollTop = Math.max(0, docY * zoom - offsetY);
     },
     { passive: false },
   );
@@ -682,6 +1566,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   foot.append(focusInfo, openFocusedBtn, doneBtn);
 
   const syncFooter = (): void => {
+    syncScopeButtons();
     if (focusedNode) {
       focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
         module: focusedNode.module,
@@ -694,7 +1579,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       });
       openFocusedBtn.hidden = false;
     } else {
-      focusInfo.textContent = "";
+      focusInfo.textContent = uiT("ui.vbide.depgraph.idleHint");
       openFocusedBtn.hidden = true;
     }
   };
@@ -710,6 +1595,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
 
     const focusedMod = focusedNode?.module ?? null;
     const neighborSet = new Set<string>();
+    const edgeGroup = currentSvgEl.querySelector<SVGGElement>('g[data-layer="edges"]');
     const edgeEls = [...currentSvgEl.querySelectorAll<SVGPathElement>("path.depgraph-edge")];
     const nodeEls = [...currentSvgEl.querySelectorAll<SVGGElement>("g.depgraph-node")];
 
@@ -723,15 +1609,17 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       }
     }
     const hasFocus = focusedMod !== null;
+    const liftFocused: SVGPathElement[] = [];
 
     for (const edgeEl of edgeEls) {
       const from = edgeEl.getAttribute("data-from") ?? "";
       const to = edgeEl.getAttribute("data-to") ?? "";
       const inCycle = edgeEl.getAttribute("data-cycle") === "1";
-      const isRelevant = !hasFocus || from === focusedMod || to === focusedMod;
-      const isFocusedEdge = hasFocus && isRelevant;
+      const isDirect = hasFocus && (from === focusedMod || to === focusedMod);
+      const isRelevant = !hasFocus || isDirect || scope === "2-hop";
+      const isFocusedEdge = isDirect;
       edgeEl.classList.toggle("depgraph-edge-focused", isFocusedEdge);
-      edgeEl.classList.toggle("depgraph-dimmed", !isRelevant);
+      edgeEl.classList.toggle("depgraph-dimmed", hasFocus && !isRelevant);
       edgeEl.setAttribute(
         "marker-end",
         inCycle
@@ -740,47 +1628,127 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
             ? "url(#dg-arrow-focused)"
             : "url(#dg-arrow)",
       );
+      if (isFocusedEdge) {
+        liftFocused.push(edgeEl);
+      }
+    }
+    if (edgeGroup) {
+      for (const edgeEl of liftFocused) {
+        edgeGroup.appendChild(edgeEl);
+      }
     }
 
     for (const nodeEl of nodeEls) {
       const mod = nodeEl.getAttribute("data-module") ?? "";
       const isFocused = focusedMod === mod;
-      const isDimmed = hasFocus && !neighborSet.has(mod);
+      const isDimmed = hasFocus && scope === "all" && !neighborSet.has(mod);
       nodeEl.classList.toggle("depgraph-node-focused", isFocused);
       nodeEl.classList.toggle("depgraph-dimmed", isDimmed);
     }
   };
 
-  const rerender = (): void => {
+  const stageAspect = (): number => {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    return w > 200 && h > 160 ? Math.max(1.2, Math.min(2.4, w / h)) : 1.85;
+  };
+
+  const rerender = (autoFit = false): void => {
+    clearRecenterTimer();
     const built = buildGraphSvg(
       graph,
       {
         filter: filterInput.value,
         cyclesOnly: cyclesBox.checked,
         hideIsolated: isoBox.checked,
+        scope,
         layout: layoutMode,
         focusedModule: focusedNode?.module ?? null,
+        preferredAspect: stageAspect(),
       },
       {
-        onFocusModule: (node) => {
-          focusedNode = focusedNode?.module === node.module ? null : node;
+        onFocusModule: (node, detail) => {
+          if (detail >= 2) {
+            // Second click of a native double-click: cancel any pending neighborhood re-center.
+            clearRecenterTimer();
+            return;
+          }
+          if (scope === "all") {
+            focusedNode = focusedNode?.module === node.module ? null : node;
+            applyFocusState();
+            return;
+          }
+          // In 1-hop / 2-hop mode, clicking the center node is a no-op so dblclick can open it;
+          // clicking a neighbor highlights immediately and re-centers after the double-click window.
+          if (focusedNode?.module === node.module) {
+            return;
+          }
+          focusedNode = node;
           applyFocusState();
+          clearRecenterTimer();
+          recenterTimer = window.setTimeout(() => {
+            recenterTimer = null;
+            if (focusedNode?.module === node.module && scope !== "all") {
+              userManualZoom = false;
+              rerender(true);
+            }
+          }, 220);
         },
         onOpenModule: (node) => {
+          clearRecenterTimer();
           dismiss();
           host.navigate(node.module, 1, node.project);
         },
+        onKeyboardFocus: (node) => {
+          clearRecenterTimer();
+          if (scope === "all") {
+            focusedNode = focusedNode?.module === node.module ? null : node;
+            applyFocusState();
+          } else if (focusedNode?.module !== node.module) {
+            focusedNode = node;
+            userManualZoom = false;
+            rerender(true);
+          }
+        },
       },
     );
+
+    scope = built.effectiveScope;
     currentSvgEl = built.svg;
     currentSvgW = built.width;
     currentSvgH = built.height;
+    currentVisibleGraph =
+      built.visibleNodes.length === graph.nodes.length &&
+      built.visibleEdges.length === graph.edges.length
+        ? graph
+        : {
+            nodes: built.visibleNodes,
+            edges: built.visibleEdges,
+            cycles: graph.cycles.filter((cycle) =>
+              cycle.every((m) => built.visibleNodes.some((n) => n.module === m)),
+            ),
+          };
+
+    const isFiltered =
+      built.visibleNodes.length !== graph.nodes.length ||
+      built.visibleEdges.length !== graph.edges.length;
+    summary.textContent = isFiltered
+      ? uiT("ui.vbide.depgraph.summaryFiltered", {
+          visible: String(built.visibleNodes.length),
+          total: String(graph.nodes.length),
+          edges: String(built.visibleEdges.length),
+        })
+      : fullSummaryText;
+
     const renderedNodes = built.svg.querySelectorAll<SVGGElement>("g.depgraph-node");
     if (
       focusedNode &&
       ![...renderedNodes].some((el) => el.getAttribute("data-module") === focusedNode?.module)
     ) {
       focusedNode = null;
+      if (scope !== "all") {
+        scope = "all";
+      }
     }
     if (renderedNodes.length === 0) {
       const empty = document.createElement("div");
@@ -790,47 +1758,126 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       currentSvgEl = null;
     } else {
       stage.replaceChildren(built.svg);
-      applyZoom();
+      if (autoFit) {
+        fitToStage(scope === "all" ? 1 : 1.15);
+      } else {
+        applyZoom();
+      }
     }
 
     syncFooter();
   };
 
+  handleMaximizeChange = (): void => {
+    clearResizeTimer();
+    requestAnimationFrame(() => {
+      if (!currentSvgEl) return;
+      if (!userManualZoom) {
+        rerender(true);
+      }
+    });
+  };
+
+  // Standard Ctrl+= / Ctrl+- / Ctrl+0 zoom shortcuts inside the dependency graph modal.
+  card.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey) return;
+    if (event.key === "=" || event.key === "+") {
+      event.preventDefault();
+      zoom = Math.min(MAX_ZOOM, zoom * 1.2);
+      userManualZoom = true;
+      applyZoom();
+    } else if (event.key === "-") {
+      event.preventDefault();
+      zoom = Math.max(MIN_ZOOM, zoom / 1.2);
+      userManualZoom = true;
+      applyZoom();
+    } else if (event.key === "0") {
+      event.preventDefault();
+      userManualZoom = false;
+      fitToStage(scope === "all" ? 1 : 1.15);
+    }
+  });
+
+  // Dynamically re-adapt tier column count & fit when user drags the resize handle or resizes Excel.
+  let lastObservedW = 0;
+  let lastObservedH = 0;
+  if (typeof ResizeObserver === "function") {
+    stageObserver = new ResizeObserver(() => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      if (w < 200 || h < 120) return;
+      if (lastObservedW === 0 && lastObservedH === 0) {
+        lastObservedW = w;
+        lastObservedH = h;
+        return;
+      }
+      if (Math.abs(w - lastObservedW) <= 24 && Math.abs(h - lastObservedH) <= 24) {
+        return;
+      }
+      lastObservedW = w;
+      lastObservedH = h;
+      if (userManualZoom || !currentSvgEl) return;
+      clearResizeTimer();
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        if (!currentSvgEl || userManualZoom) return;
+        if (layoutMode === "layered" && scope !== "1-hop") {
+          rerender(true);
+        } else {
+          fitToStage(scope === "all" ? 1 : 1.15);
+        }
+      }, 90);
+    });
+    stageObserver.observe(stage);
+  }
+
   layoutBtn.addEventListener("click", () => {
     layoutMode = layoutMode === "layered" ? "circular" : "layered";
     updateLayoutBtn();
-    zoom = 1;
-    rerender();
+    userManualZoom = false;
+    rerender(true);
   });
   zoomInBtn.addEventListener("click", () => {
-    zoom = Math.min(2.5, zoom * 1.2);
+    zoom = Math.min(MAX_ZOOM, zoom * 1.2);
+    userManualZoom = true;
     applyZoom();
   });
   zoomOutBtn.addEventListener("click", () => {
-    zoom = Math.max(0.35, zoom / 1.2);
+    zoom = Math.max(MIN_ZOOM, zoom / 1.2);
+    userManualZoom = true;
+    applyZoom();
+  });
+  zoomPctBtn.addEventListener("click", () => {
+    zoom = 1;
+    userManualZoom = true;
     applyZoom();
   });
   zoomFitBtn.addEventListener("click", () => {
-    const availW = Math.max(300, stage.clientWidth - 20);
-    const availH = Math.max(220, stage.clientHeight - 20);
-    zoom = Math.max(0.35, Math.min(1.2, Math.min(availW / currentSvgW, availH / currentSvgH)));
-    applyZoom();
+    userManualZoom = false;
+    fitToStage(1.2);
   });
 
-  filterInput.addEventListener("input", rerender);
-  cyclesBox.addEventListener("change", rerender);
-  isoBox.addEventListener("change", rerender);
-  rerender();
+  filterInput.addEventListener("input", () => rerender(false));
+  cyclesBox.addEventListener("change", () => {
+    userManualZoom = false;
+    rerender(true);
+  });
+  isoBox.addEventListener("change", () => {
+    userManualZoom = false;
+    rerender(true);
+  });
 
-  card.append(head, summary, controls, stage, foot);
+  card.append(head, controls, stage, foot);
 
-  // Auto-fit wide graphs on initial open so the full architecture is immediately visible.
+  // Measure the real mounted stage geometry before initial layout + auto-fit so wide graphs
+  // immediately fill the horizontal viewport cleanly on first paint.
+  rerender(false);
   requestAnimationFrame(() => {
-    const availW = stage.clientWidth - 24;
-    const availH = stage.clientHeight - 24;
-    if (availW > 200 && availH > 160 && (currentSvgW > availW || currentSvgH > availH)) {
-      zoom = Math.max(0.35, Math.min(1, Math.min(availW / currentSvgW, availH / currentSvgH)));
-      applyZoom();
+    if (stage.clientWidth > 200 && stage.clientHeight > 160) {
+      rerender(false);
+      if (currentSvgW > stage.clientWidth - 24 || currentSvgH > stage.clientHeight - 24) {
+        fitToStage(1);
+      }
     }
   });
 }
